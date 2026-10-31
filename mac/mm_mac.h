@@ -563,8 +563,10 @@ MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
  * The real detector, over a reader that expands on demand — see the
  * definition for why it has no buffer of its own.
  */
-MMStatus mm_mac_image_probe(MMImageExpand *x, MMMacWork *work,
-                            MMImageInfo *info);
+struct MMExpandModuleTag;
+MMStatus mm_mac_image_probe(MMImageExpand *x,
+                            const struct MMExpandModuleTag *ex,
+                            MMMacWork *work, MMImageInfo *info);
 
 MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,
                            MMImageExpand *x);

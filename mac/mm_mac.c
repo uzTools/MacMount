@@ -18,6 +18,7 @@
 #include <Resources.h>
 
 #include "mm_mac.h"
+#include "mm_exmod.h"
 #include "mm_bytes.h"
 
 /*
@@ -196,7 +197,8 @@ int mm_mac_rsrc_reader(short vRefNum, long dirID, const unsigned char *name,
  * heap for.
  */
 typedef struct {
-    MMImageExpand *x;
+    MMImageExpand        *x;
+    const MMExpandModule *ex;   /* the engine, out of 'MMex' (0)      */
     uint32_t       at;          /* the window wanted, in the volume   */
     uint32_t       want;
     uint32_t       got;
@@ -253,19 +255,19 @@ static MMStatus probe_read(void *ctx, uint32_t offset, void *buf,
 
     /* The last read stopped the walk on purpose, which leaves it looking
        exactly like one that failed.  This is what says which it was. */
-    mm_image_expand_rewind(c->x);
-    st = mm_image_expand_begin(c->x, &io);
+    c->ex->imageRewind(c->x);
+    st = c->ex->imageBegin(c->x, &io);
     if (st != kMMOk)
         return st;
     /* From the chunk that holds the first byte wanted, and not from the
        volume's first: `VERIFIED.md`, "Expanding on the LC475". */
-    st = mm_image_expand_seek(c->x, offset);
+    st = c->ex->imageSeek(c->x, offset);
     if (st != kMMOk)
         return st;
     for (;;) {
-        if (mm_image_expand_done(c->x))
+        if (c->ex->imageDone(c->x))
             break;
-        st = mm_image_expand_step(c->x);
+        st = c->ex->imageStep(c->x);
         if (st == MM_PROBE_ENOUGH)
             break;
         if (st != kMMOk)
@@ -295,16 +297,17 @@ static MMStatus probe_read(void *ctx, uint32_t offset, void *buf,
  * something unpresentable.  Anything else is a refusal and *info carries
  * the name.
  */
-MMStatus mm_mac_image_probe(MMImageExpand *x, MMMacWork *work,
-                            MMImageInfo *info)
+MMStatus mm_mac_image_probe(MMImageExpand *x, const MMExpandModule *ex,
+                            MMMacWork *work, MMImageInfo *info)
 {
     MMProbeCap cap;
     MMReader   rd;
 
-    if (!x || !work || !info)
+    if (!x || !ex || !work || !info)
         return kMMErrParam;
 
     cap.x    = x;
+    cap.ex   = ex;
     cap.at   = 0;
     cap.want = 0;
     cap.got  = 0;
@@ -327,7 +330,7 @@ MMStatus mm_mac_image_probe(MMImageExpand *x, MMMacWork *work,
          * mm_image_expand_begin with no idea why.  That is exactly what
          * happened the first time this ran.
          */
-        mm_image_expand_rewind(x);
+        ex->imageRewind(x);
         return st;
     }
 }

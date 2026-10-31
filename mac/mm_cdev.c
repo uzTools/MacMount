@@ -54,6 +54,7 @@
 #include "mm_drvr.h"
 #include "mm_mac.h"
 #include "mm_expand.h"
+#include "mm_exmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
 
@@ -621,6 +622,9 @@ typedef struct {
      */
     MMCapture   cap;
     MMMacWork   work;
+    /* The expansion module's table, filled while 'MMex' is loaded and
+       locked (load_expansion), and meaning nothing outside that. */
+    MMExpandModule ex;
     MMMountSpec spec;
 } MMPanel;
 
@@ -2711,7 +2715,7 @@ static void collect_orphans(MMPanel *pan)
             }
             (void)mm_mac_close_file(ref);
         }
-        mm_mac_expand_free_ram(ram);
+        DisposePtr((Ptr)ram);
     }
 }
 
@@ -3439,7 +3443,7 @@ static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
  * the row now NAMES that file and the CAPTURE HAS BEEN CLOSED: the
  * caller captures and mounts it like any other row.
  */
-static Boolean offer_expand(MMPanel *pan, MMRow *row)
+static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
 {
     MMDartHeader   hdr;
     MMReader       rd;
@@ -3495,7 +3499,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
         avail = pan->cap.info.compressedBytes;
         if (avail == 0 || at > rd.size || avail > rd.size - at)
             return false;
-        mm_reader_window(&win, &rd, at, avail, &rd);
+        pan->ex.readerWindow(&win, &rd, at, avail, &rd);
         take  = (avail < (uint32_t)sizeof head) ? avail
                                                 : (uint32_t)sizeof head;
         if (rd.read(rd.ctx, 0, head, take) != kMMOk)
@@ -3579,7 +3583,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
         {
             MMImageInfo inner;
 
-            if (mm_mac_image_probe(image, &pan->work, &inner) != kMMOk
+            if (mm_mac_image_probe(image, &pan->ex, &pan->work, &inner) != kMMOk
                 && inner.refused != kMMFormatUnknown) {
                 DisposePtr((Ptr)image);
                 pstr(pan->expandWhy, kSInsideIt);
@@ -3630,7 +3634,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
      * never does, which is the right answer and not a failure — the
      * System 6 system heap is fixed at boot.
      */
-    st = mm_mac_expand_to_ram(&job, volumeBytes);
+    st = pan->ex.expandToRam(&job, volumeBytes);
     if (st == kMMOk) {
         toRam = true;
     } else {
@@ -3658,15 +3662,15 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
             DisposePtr(mem);
             return false;
         }
-        st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
+        st = pan->ex.expandCreate(&job, volumeBytes, reply.vRefNum, 0L,
                                   reply.fName);
     }
     if (st == kMMOk) {
-        st = isDart ? mm_dart_expand_begin(dart, &rd, &hdr, &job.io)
-                    : mm_image_expand_begin(image, &job.io);
+        st = isDart ? pan->ex.dartBegin(dart, &rd, &hdr, &job.io)
+                    : pan->ex.imageBegin(image, &job.io);
     }
     if (st != kMMOk) {
-        (void)mm_mac_expand_end(&job, 0);
+        (void)pan->ex.expandEnd(&job, 0);
         DisposePtr(mem);
         say_s(pan, st == kMMErrNoSpace
                    ? kSNoRoomOnThatDisk
@@ -3696,11 +3700,11 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     for (;;) {
         uint16_t done;
 
-        if (isDart ? mm_dart_expand_done(dart)
-                   : mm_image_expand_done(image))
+        if (isDart ? pan->ex.dartDone(dart)
+                   : pan->ex.imageDone(image))
             break;
-        st = isDart ? mm_dart_expand_step(dart)
-                    : mm_image_expand_step(image);
+        st = isDart ? pan->ex.dartStep(dart)
+                    : pan->ex.imageStep(image);
         if (st != kMMOk)
             break;
         if (dlg != 0) {
@@ -3718,9 +3722,9 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
         SetPort(save);
     }
 
-    kept = (Boolean)(st == kMMOk && (isDart ? mm_dart_expand_done(dart)
-                                            : mm_image_expand_done(image)));
-    (void)mm_mac_expand_end(&job, kept ? 1 : 0);
+    kept = (Boolean)(st == kMMOk && (isDart ? pan->ex.dartDone(dart)
+                                            : pan->ex.imageDone(image)));
+    (void)pan->ex.expandEnd(&job, kept ? 1 : 0);
     DisposePtr(mem);
 
     if (!kept) {
@@ -3758,7 +3762,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
          */
         err = mm_mac_open_driver(&pan->drvrRef);
         if (err != noErr) {
-            mm_mac_expand_free_ram(job.ram);
+            DisposePtr((Ptr)job.ram);
             msg[0] = 0;
             pcatnum(msg, kSTheDriverWouldNot, (long)err, kSNone);
             say(pan, msg);
@@ -3776,7 +3780,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
              * Nothing took the block, so it is still ours to give back —
              * the mount is what would have owned it from here on.
              */
-            mm_mac_expand_free_ram(job.ram);
+            DisposePtr((Ptr)job.ram);
             say_s(pan, kSExpandedNotMounted);
             return false;
         }
@@ -3799,6 +3803,60 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     pcopy(row->fileName, reply.fName,
           (unsigned char)(sizeof row->fileName - 1));
     return true;
+}
+
+/*
+ * The expansion module, loaded for one offer and unlocked after it.
+ *
+ * 'MMex' (0) in this file holds the codecs and both expansion engines
+ * (mac/mm_exmod.h), so none of them is in the code the visit holds
+ * whole.  Loaded, LOCKED — the table points into it — and entered at
+ * offset 0, which fills the table.  Unlocked afterwards and left
+ * purgeable: a load's check followed by a Mount's expansion finds it
+ * still there, and the Memory Manager takes it back when it wants room.
+ *
+ * THE CACHES, because the code arrived as DATA: a 68040's copyback data
+ * cache may still hold it, and its instruction cache an older one from
+ * the same addresses.  HWPriv pushes the first (3) and invalidates the
+ * second (1).  A machine with no _HWPriv has no cache to flush.
+ */
+#define kTrapHWPriv  0x98u          /* _HWPriv = $A198, an OS trap      */
+
+static Handle load_expansion(MMPanel *pan)
+{
+    Handle h = GetResource(kMMExpandModuleType, kMMExpandModuleID);
+    /* An address in memory becoming one to call, which ISO C has no
+       conversion for: the bytes of one pointer copied into the other. */
+    union {
+        Ptr  code;
+        void (*fill)(MMExpandModule *);
+    } entry;
+
+    if (h == 0 || *h == 0)
+        return 0;
+    HLock(h);
+    if (GetOSTrapAddress(kTrapHWPriv)
+        != GetToolTrapAddress(kTrapUnimplemented)) {
+        HWPriv(3L, 0L);                 /* FlushDataCache          */
+        HWPriv(1L, 0L);                 /* FlushInstructionCache   */
+    }
+    entry.code = *h;
+    entry.fill(&pan->ex);
+    return h;
+}
+
+static Boolean offer_expand(MMPanel *pan, MMRow *row)
+{
+    Handle  h = load_expansion(pan);
+    Boolean ok;
+
+    if (h == 0) {
+        pstr(pan->expandWhy, kSNoExpansionModule);
+        return false;
+    }
+    ok = offer_expand_loaded(pan, row);
+    HUnlock(h);
+    return ok;
 }
 
 /*

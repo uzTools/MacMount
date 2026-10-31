@@ -5594,3 +5594,22 @@ the largest code measured opening Standard File on 6.0.8's MultiFinder
 at 512 KB — fails a panel that crosses it, the way `CDEV_MARGIN_FLOOR`
 holds the addressing margin. `MACOS-NOTES.md` has the platform fact.
 
+## M135 — the expansion out of the panel's code
+
+A cdev is loaded whole for a visit, and the panel's was 72 KB of which
+the codecs and both expansion engines — 7 KB — are used only while
+Mount expands an archive. They are 'MMex' (0) in the panel's file now:
+`mac/mm_exmod.c` is the entry at offset 0, filling a table of twelve
+functions the caller owns, and `mac/exmod.ld` lays the module out the
+way `driver/drvr.ld` lays out the driver. The panel's `load_expansion`
+gets the resource, locks it, pushes and invalidates the caches with
+`_HWPriv` where that exists, and enters it; `offer_expand` unlocks it
+after, purgeable. The Mac layer's on-demand reader takes the table as
+an argument. The eight objects are out of the panel's link, so a call
+that goes round the table fails to link.
+
+Panel code 65912 bytes, 9088 under the ceiling; the plain panel some
+7 KB less. The detection and capture half — some 38 KB more, used only
+around Load, Mount and the row check — is the next cut, and a larger
+one: thirty-odd calls rather than twelve.
+

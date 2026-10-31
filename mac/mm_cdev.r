@@ -39,6 +39,15 @@ data 'DRVR' (31, ".MacMount", sysheap, locked) {
     $$read("MacMount.drvr")
 };
 
+/*
+ * The expansion module (mac/mm_exmod.h): the codecs and the two
+ * expansion engines, loaded while Mount expands and released after.
+ * Purgeable, so between expansions it costs the visit nothing.
+ */
+data 'MMex' (0, "MacMount expansion", purgeable) {
+    $$read("MacMount.exmod")
+};
+
 /* ------------------------------------------------------------------ */
 /* The panel                                                           */
 /* ------------------------------------------------------------------ */

@@ -324,12 +324,42 @@ $(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
 # This buys room; it does not remove the limit.  The next thing that
 # grows the cdev may move a different pair apart, and the answer then is
 # to look at which two and why -- not to shuffle blindly.
+# THE EXPANSION MODULE, 'MMex' (0): the codecs and the two expansion
+# engines, linked as a code resource of their own and loaded only while
+# Mount expands (mac/mm_exmod.h).  These are taken OUT of the panel's
+# link, so a call that bypasses the module's table fails to link rather
+# than quietly putting seven kilobytes back.
+EXMOD_CORE = mm_dart_expand mm_dart_rle mm_lzhuf mm_image_expand mm_adc \
+             mm_inflate mm_codec
+EXMOD_OBJ  = $(M68K_BUILD)/mm_exmod.o $(M68K_BUILD)/mm_expand.o \
+             $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE))
+
+$(M68K_BUILD)/mm_exmod.o: mac/mm_exmod.c mac/mm_exmod.h mac/mm_expand.h \
+                          $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.exmod: $(EXMOD_OBJ) mac/exmod.ld
+	$(M68K_LD) -T mac/exmod.ld --defsym EXMOD_BASE=0 --gc-sections \
+	    $(EXMOD_OBJ) -o $(M68K_BUILD)/exmod_at_0.elf
+	$(M68K_LD) -T mac/exmod.ld --defsym EXMOD_BASE=0x40000 --gc-sections \
+	    $(EXMOD_OBJ) -o $(M68K_BUILD)/exmod_at_40000.elf
+	$(M68K_OC) -O binary $(M68K_BUILD)/exmod_at_0.elf $@
+	$(M68K_OC) -O binary $(M68K_BUILD)/exmod_at_40000.elf \
+	    $(M68K_BUILD)/exmod_moved.bin
+	cmp $@ $(M68K_BUILD)/exmod_moved.bin \
+	    || (echo "FAIL: the expansion module is not position-independent" \
+	        >&2; exit 1)
+	python3 tools/check_driver.py --code-resource \
+	    $(M68K_BUILD)/exmod_at_0.elf
+
 CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o \
-                $(filter-out $(M68K_BUILD)/mm_log.o,$(CORE_M68K_OBJ))
+                $(filter-out $(M68K_BUILD)/mm_log.o \
+                             $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)),\
+                             $(CORE_M68K_OBJ))
 
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
            $(M68K_BUILD)/fdrop.o $(M68K_BUILD)/fdrop_asm.o \
-           $(M68K_BUILD)/mm_mac.o $(M68K_BUILD)/mm_expand.o $(CDEV_CORE_OBJ)
+           $(M68K_BUILD)/mm_mac.o $(CDEV_CORE_OBJ)
 
 # The panel's link script.  `make names-variant` swaps in a copy that
 # keeps MacsBug names in the panel's own code, for a crash read on a
@@ -360,7 +390,7 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
-      $(M68K_BUILD)/MacMount.cdev
+      $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod
 
 # ------------------------------------------------- on a real Macintosh
 
@@ -400,6 +430,7 @@ macapp: m68k
 # runs, and both binaries it reads are there.
 $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.drvr \
+                            $(M68K_BUILD)/MacMount.exmod \
                             $(M68K_BUILD)/mm_strings.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
@@ -500,9 +531,11 @@ $(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) $(CDEV_LD)
 $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount-nodrag.cdev \
                                    $(M68K_BUILD)/MacMount.drvr \
+                                   $(M68K_BUILD)/MacMount.exmod \
                                    $(M68K_BUILD)/mm_strings.r
 	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
 	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
+	cp $(M68K_BUILD)/MacMount.exmod $(NODRAG)/MacMount.exmod
 	cd $(NODRAG) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
 	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt

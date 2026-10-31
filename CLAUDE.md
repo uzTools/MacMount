@@ -1367,6 +1367,16 @@ and what tells you when a new situation is the same shape.
     margin rather than heap — `OPEN_ITEMS.md` §2.32 carries both figures,
     because both move and this file does not track state.
 
+    *And the code is not the panel's to hold.* The codecs and both
+    engines are a code resource of their own, `'MMex'` (0) in the
+    panel's file (`mac/mm_exmod.h`), loaded while Mount expands or a
+    load checks that it could, and purgeable otherwise: a cdev's code is
+    held whole for a visit, and under 6.0.8's MultiFinder at 512 KB that
+    is what Standard File has to fit beside (`MACOS-NOTES.md`). The
+    panel reaches it through a table the module's entry fills, and a
+    call that bypasses the table fails to link, because the objects are
+    not in the panel's link at all.
+
     *And the LINE is still DART's*, which is the one thing that does not
     move: whether the volume's bytes are in the file, or are known
     without being anywhere. A codec this program has turns the second

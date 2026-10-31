@@ -2568,9 +2568,17 @@ since 0.8.1, `VERIFIED.md` has the table.
 
 *What follows:* the build refuses a panel whose code passes
 `CDEV_CODE_CEILING` (75000, the Makefile). Sentences live in a
-purgeable 'STR#' rather than in the code (`mac/mm_strings.txt`), and
-MacsBug names are discarded from the panel too (`mac/cdev.ld`;
-`make names-variant` keeps them for a bench build). The plain panel,
+purgeable 'STR#' rather than in the code (`mac/mm_strings.txt`), the
+expansion codecs in a purgeable code resource of their own
+(`mac/mm_exmod.h`), and MacsBug names are discarded from the panel too
+(`mac/cdev.ld`; `make names-variant` keeps them for a bench build).
+
+*And code loaded as data has to have the caches told.* A 68040's data
+cache is copyback, so code just read into memory by the Resource
+Manager may not be in RAM yet, and its instruction cache may hold
+whatever was at those addresses before. `load_expansion` in
+`mac/mm_cdev.c` calls `_HWPriv` 3 (FlushDataCache) and 1
+(FlushInstructionCache) before it jumps, where the trap exists. The plain panel,
 without the drag sender, is some 7 KB under any of this.
 
 ### Other things that only bite once

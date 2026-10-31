@@ -8116,3 +8116,19 @@ three pieces round a number, the "not enough memory" box with the Path
 line under it — read exactly as before, out of the resource. The build
 now refuses a panel whose code passes 75000 bytes (`CDEV_CODE_CEILING`).
 
+### The expansion module, 'MMex' (0), on three machines (2026-10-31)
+
+The codecs and both engines out of the panel's code and into a code
+resource of their own (`mac/mm_exmod.h`): panel code 65912 bytes, from
+72756; the module 7170, position-independent, linked twice and compared,
+no data.
+
+| tier | run | result |
+|---|---|---|
+| Mac OS 8.1, Basilisk II (a Quadra, 68040, JIT) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | the row "Compressed: Mount expands it" — which needs the module's decoder to have read inside the image at load — and Mount's offer. Code loaded as data, run on a 68040: the cache flush is what that asks of |
+| System 7.0.1, 4 MB | `panel.py --expand`, `udif_udzo_800k.dmg` | expanded into memory through the module, mounted, "Mounted." on a fresh visit |
+| System 6.0.8, 1 MB | `panel.py --expand`, `dart_800k_fast.dart` | to a file, mounted, then the System 6 Desktop-file alert |
+
+Run beside another session's QEMU guest on the box's other core, one
+emulator of ours at a time.
+

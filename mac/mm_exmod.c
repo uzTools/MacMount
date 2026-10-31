@@ -1,0 +1,28 @@
+/*
+ * mm_exmod.c — the entry point of the expansion module (mm_exmod.h).
+ *
+ * In a section of its own so that mac/exmod.ld can put it at offset 0 of
+ * the code resource, which is where the panel jumps.  Every address it
+ * hands out is computed from the program counter (-mpcrel), so the table
+ * is right wherever the Resource Manager loaded the module — and right
+ * only for as long as it stays there, which is why the panel keeps the
+ * resource locked between filling the table and releasing it.
+ */
+#include "mm_exmod.h"
+
+__attribute__((section(".text.exmodentry")))
+void mm_exmod_fill(MMExpandModule *m)
+{
+    m->expandCreate = mm_mac_expand_create;
+    m->expandToRam  = mm_mac_expand_to_ram;
+    m->expandEnd    = mm_mac_expand_end;
+    m->dartBegin    = mm_dart_expand_begin;
+    m->dartStep     = mm_dart_expand_step;
+    m->dartDone     = mm_dart_expand_done;
+    m->readerWindow = mm_reader_window;
+    m->imageBegin   = mm_image_expand_begin;
+    m->imageRewind  = mm_image_expand_rewind;
+    m->imageStep    = mm_image_expand_step;
+    m->imageSeek    = mm_image_expand_seek;
+    m->imageDone    = mm_image_expand_done;
+}
