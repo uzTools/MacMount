@@ -8072,3 +8072,10 @@ not what is drawn; both passed, and the shots are what is claimed.
 What it is for — the delay the LC475 showed when the list moved — is not
 measurable on an emulator that runs as fast as its host, and waits for
 `fix14`.
+
+**And the floor, after the immediate-read refusal** (`2518711`,
+`.MacMount` 7706 bytes): System 4.1 at 512 KB still answers
+**`open -32 6`**, two images loaded and mounted, `Test Volume` window
+open. The 56 bytes did not cost the sixth slot. Run alone, on a box the
+other session had handed over.
+
