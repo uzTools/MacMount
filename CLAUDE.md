@@ -960,7 +960,7 @@ and what tells you when a new situation is the same shape.
     dropping the MacsBug names gave 700 bytes back and it answered
     **six**; the host-identity guard, 164 bytes of `DRVR` spent so a
     swapped disk cannot be read as the image's, took one back and it
-    answered **five**; M130's thinning took 264 bytes off the `DRVR`
+    answered **five**; the thinning of M129 and M130 took 264 bytes off the `DRVR`
     and it answers **six**. Nothing about the gate changed on any of
     the five. So the figure above is what the
     floor granted on the day it was last measured and not a property of
