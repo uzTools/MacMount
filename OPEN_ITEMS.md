@@ -363,13 +363,11 @@ is in `dragdrop/PARKED.md`, with what is still open about dragging in
 
 *Found on the LC475, 2026-10-26/27; the observations are in `VERIFIED.md`,
 "The rest of Session 7". Each line goes when it is fixed and has run on
-the machine that found it; the section goes with the last of them.*
+the machine that found it; the section goes with the last of them. What
+fix3 to fix9 closed is in `VERIFIED.md`, "The §2.45 fixes on the LC475".
+Every line below is BUILT and waits for the LC475 — `fix11` has all of
+it — except the last, which is not built.*
 
-- **The NDIF refusal says a false thing first.** A Disk Copy 6 image whose
-  chunks are in a codec this program has not got puts up "That image's
-  block map could not be read." and then "Disk Copy 6 image: compressed,
-  not supported." The map was read. One box, naming the reason: a
-  compression method MacMount has not got.
 - **The "Path:" line reports the last mount's path.** After an in-memory
   mount it says `sync` on every later box, because it reads the panel's
   mount spec rather than the path the next mount will take.
@@ -389,28 +387,6 @@ the machine that found it; the section goes with the last of them.*
   stray key would empty a row.
 - **The reason beside a greyed Mount**, which is §2.19 and was met on the
   bench: eight mounted, a grey button, and nothing saying why.
-
-*Found trying `fix3` on the LC475, 2026-10-29, and built since; each goes
-with the rest when the LC475 has run it:*
-
-- **Icons drawn as (!) once the selection left the visible rows.** The
-  selected slot packed into the scroll bar's refCon went negative, which
-  set every bit. Only a visible selection is packed now; under emulation
-  a 24-row list scrolled eight rows up, idle for 15 seconds, drew every
-  icon.
-- **A change of selection flickered down the whole list.** Every refresh
-  set every line and invalidated the whole frame; now a line is set only
-  when it changes, and only the rows that changed are redrawn.
-- **Return or a double-click on a row Mount is grey for put up the box**
-  as well as the line beside it. It beeps.
-- **`Audio only.bin` did not find `Audio only.cue`**, because the sheet
-  beside a picked file had to have a data track; an audio one now leads
-  to the sheet's own path.
-- **Loading mounted things** — a dropped folder offered two expansions
-  and mounted both. A load only loads (decision 51, amended).
-- **The full list's box** — "did not all fit: the list is full" — is
-  right, and is noted here only because a 24-image folder is what
-  reaches it.
 
 *And one that is a speed rather than a fault, put here at the
 maintainer's word, 2026-10-31:*
@@ -453,6 +429,53 @@ the "What not to do" line and decision 38 — the capability check named,
 the fixtures (`hybrid_apm_hfsplus.img`, the real Firmware Restoration
 `.dmg`) run under emulation on 9.2.2 and 8.1 showing the HFS+ volume and
 on 7.5 showing the ISO, and then the iMac, `BENCH.md` Session 4.
+
+### 2.47 What M129's review found and left
+
+*Four reviews of the whole tree, 2026-10-31 (`PROGRESS.md` M129). What
+they found and was fixed is gone; this is what was found and was not,
+each with why.*
+
+- **A read that bypasses the request queue, arriving while another is in
+  flight, would corrupt it.** `mm_drvr_prime` sends an immediate call
+  (`noQueueBit`) down the synchronous path, which reuses the shared
+  bounce buffer and, on the same mount, the host parameter block the
+  in-flight read still has queued. Nothing issues immediate reads to
+  `.MacMount` — the File Manager always queues — so it has never
+  happened. What closes it is refusing an immediate call while ANY mount
+  is busy, which needs a driver-wide flag rather than the per-mount
+  `busy`; it costs `DRVR` bytes and a run at the floor (decision 34).
+- **A compressed DART inside a MacBinary wrapper never expands.**
+  Detection records where the archive starts (`compressedAt`), but
+  `mm_dart_expand_begin` reads its table at an absolute offset and
+  expects the archive to end at the end of the file, so it reads the
+  table out of the MacBinary header. It fails safe — "could not be
+  expanded", nothing left on the disk — and the offer is a dead end. What
+  closes it is handing the expander a window reader over the data fork.
+  No fixture has one.
+- **A compressed NDIF of 161 to 192 chunks is called damaged.**
+  `detect_ndif` names any `bcem` larger than `MM_SCRATCH_MIN` plain
+  `kMMFormatNDIF`, which reads as damage, while the expansion path takes
+  up to `MM_EXPAND_MAX_CHUNKS` (192). Nothing is mis-mounted; the user is
+  told the wrong thing and is not offered the expansion that would work.
+- **`fixtures/dart_800k.dart` does not expand on the emulator** — "The
+  image could not be expanded", in `c6f18f8` and in M129 alike. The two
+  real LZH DARTs expand in the core and are pinned by
+  `test_dart_expand_lzh`, so this is the fixture or the Mac side's
+  handling of it, not yet known which.
+- **`panel.py --expand` is behind the panel.** It still expects the offer
+  at load and a Save As before the thermometer, which decision 51's "a
+  load only loads" moved to Mount; it photographs the right things in the
+  wrong order, and on System 7 ends with exit 1. Read its shots, not its
+  status, until it is rewritten.
+- **About 150 more bytes of `DRVR` and 300 lines of core can go**, with no
+  behaviour change claimed: the TOC owner as a pointer instead of a slot
+  index (three exact divisions), one VCB walk instead of two, the
+  orphan park/take pairs as one, null checks the Device Manager makes
+  impossible; and in the core, one catalog leaf walk for HFS and HFS+,
+  one `koly`/`bcem` reader instead of three each, one chunk emitter, and
+  `src/mm_segs.c`, a second concatenation reader beside the Mac layer's.
+  Each driver change needs a run at the floor before it is believed.
 
 ### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
 

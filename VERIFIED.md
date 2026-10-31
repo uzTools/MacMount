@@ -7999,3 +7999,28 @@ the status. And `dart_800k.dart` — the LZH fixture — is "could not be
 expanded" in this build and in `c6f18f8` alike, so that is not this
 work's; the two real LZH DARTs are the ones `test_dart_expand_lzh`
 pins.
+
+### The §2.45 fixes on the LC475 (7.6.1), fix3 to fix9, 2026-10-29/31
+
+Reported by the maintainer at the machine, build by build; what is
+listed is what was said to work, and nothing is inferred past it.
+
+- **A load only loads.** A folder of Synthetic images dragged onto the
+  panel loads every image and mounts none; a compressed one becomes a row
+  saying "Compressed: Mount expands it". `DART fast.dart` then expands
+  and mounts from Mount.
+- **The NDIF refusal** is one box naming the method, and Mount on a
+  compressed NDIF whose codec MacMount has not got says so instead of
+  doing nothing.
+- **`Audio only.bin` finds `Audio only.cue`**, and its five tracks show
+  Apple's track icons.
+- **The (!) icons** are gone with the selection scrolled out of view.
+- **The flicker** — on a change of selection, on the arrows past the
+  visible rows, on a fast click on the scroll arrows, and on the Mount
+  button and the line under it — is gone at `fix9`, after every change
+  to a dialog item went through `item_set`. "Good."
+- **Return or a double-click on a greyed Mount beeps**, without a box.
+- **A 24-image folder** fills the list and says it did not all fit.
+
+What it said is NOT closed: moving the list still shows a short delay
+before the icons are drawn (§2.45).
