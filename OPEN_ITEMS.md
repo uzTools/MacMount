@@ -412,6 +412,21 @@ with the rest when the LC475 has run it:*
   right, and is noted here only because a 24-image folder is what
   reaches it.
 
+*And one that is a speed rather than a fault, put here at the
+maintainer's word, 2026-10-31:*
+
+- **Moving the list still has a visible delay before the icons are
+  drawn**, now without flicker. Each icon is drawn as a line per run of
+  one colour — about a hundred QuickDraw calls for a colour icon, and a
+  colour set before each in colour — so a scroll that redraws five rows
+  is about five hundred. Whether the screen is in colour is now asked
+  once per redraw (`fix10`) rather than per icon; what is left is the
+  drawing. **What closes it is one CopyBits per icon**: the one-bit
+  image is already a BitMap's bytes, and a colour one would be made once
+  per visit as a small offscreen image in the APPLICATION heap, which no
+  rule here forbids. It is several hundred bytes of panel against a
+  margin of 973 (§2.32), so it waits for margin to be found first.
+
 ### 2.46 HFS+ inside an image, on the systems that can read it
 
 *Asked for by the maintainer, 2026-10-26, at the LC475 with Apple's

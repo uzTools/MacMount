@@ -1959,7 +1959,7 @@ static short icon_bit(const unsigned char *bits, short row, short col)
  * and it looks like a fault in the panel rather than in the icon.
  */
 static void draw_media_icon(const Rect *where, MMMediaKind kind,
-                            Boolean shaded)
+                            Boolean shaded, Boolean screenColour)
 {
     short                at     = icon_at(kind);
     const unsigned char *mono   = &kIconBlob[at];
@@ -1967,7 +1967,7 @@ static void draw_media_icon(const Rect *where, MMMediaKind kind,
     short                nCol   = kIconBlob[at + kIconMonoBytes];
     const unsigned char *pal    = &kIconBlob[at + kIconMonoBytes + 1];
     const unsigned char *pix    = pal + nCol * 3;
-    Boolean              colour = (nCol > 0) && icon_in_colour(where);
+    Boolean              colour = (Boolean)(nCol > 0 && screenColour);
     short                row;
 
     PenNormal();
@@ -2066,6 +2066,7 @@ static pascal void draw_list(WindowPtr wp, short item)
     short     slot;
     short     chosen = -1;
     long      packed = 0;        /* the scroll bar's refCon: see above  */
+    short     inColour = -1;     /* not asked yet                       */
 
     /*
      * The list's rectangle is this item's left and right and the scroll
@@ -2179,8 +2180,18 @@ static pascal void draw_list(WindowPtr wp, short item)
             long nib = (packed >> (kRefKindShift + slot * kRefKindWidth))
                        & kRefKindMask;
 
+            /*
+             * Whether the screen is in colour, asked ONCE per redraw and
+             * at the first icon drawn: it was asked for every icon, and
+             * the asking — SysEnvirons and a walk of the devices — was
+             * part of what the LC475 felt when the list moved.  The icons
+             * are one column, so they are on one screen.
+             */
+            if (inColour < 0)
+                inColour = (short)icon_in_colour(&icon);
             draw_media_icon(&icon, (MMMediaKind)(nib & kRefKindOnly),
-                            (Boolean)((nib & kRefMounted) != 0));
+                            (Boolean)((nib & kRefMounted) != 0),
+                            (Boolean)inColour);
         }
 
         /*
