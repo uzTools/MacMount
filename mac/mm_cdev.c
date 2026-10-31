@@ -1814,6 +1814,8 @@ static MMRow *row_add(MMPanel *pan)
 #define kTrapUnimplemented   0x9Fu   /* _Unimplemented                  */
 #define kTrapSysEnvirons     0x90u   /* _SysEnvirons = $A090, an OS trap */
 #define kIconDepthMin        4       /* below this, the one-bit member  */
+#define kIconColoursMax      24      /* the most any icon in mm_icons.h
+                                        has: the disc's                 */
 
 static Boolean icon_in_colour(const Rect *where)
 {
@@ -1910,99 +1912,127 @@ static short icon_bit(const unsigned char *bits, short row, short col)
 /*
  * Draw one icon, 16 pixels square, at the top-left of `where`.
  *
- * A RUN AT A TIME rather than a pixel at a time: a stretch of one colour
- * is one MoveTo and one LineTo, and a row costs a handful of calls
- * instead of sixteen.  That matters on the floor, where the visible rows
- * are redrawn on every update and the machine is a 7.8 MHz 68000.
+ * ONE CopyBits, out of a 16x16 image made here: what the LC475 felt as a
+ * delay when the list moved was the drawing, a MoveTo and a LineTo per
+ * run of one colour and a colour set before each — about a hundred
+ * QuickDraw calls an icon and five hundred a scroll (`OPEN_ITEMS.md`
+ * §2.45).  Building the image is a loop over 256 bytes in memory.
  *
- * LineTo stops one pixel short of where it is sent, so a run covering
- * columns a..b inclusive ends at b + 1.
+ * EVERY PIXEL OF THE SQUARE, ONCE, IN ITS FINAL COLOUR — the shape's
+ * from the icon, the corners outside the mask white — and no erase
+ * first.  An erase blanked the icon for a moment at every redraw, which
+ * on the LC475 was the list's icons flickering at every scroll.  Drawn
+ * over itself, an icon that has not changed does not visibly change,
+ * and one that has (a row's kind does change) leaves nothing of the old
+ * shape behind, which is what the erase was for.
  *
- * The foreground colour goes back to black before this returns.  Without
- * that, the row frames, the separators and every static text the Dialog
- * Manager draws afterwards come out in whatever ink the last run left
- * behind — which is the defect this would otherwise have shipped with,
- * and it looks like a fault in the panel rather than in the icon.
+ * MOUNTED is every other pixel of the shape in black, the Finder's
+ * pattern for an icon whose disk or folder is open: over the drawing
+ * rather than instead of it, so the shape still says what the medium
+ * is, and inside the mask, so the corners stay clear.
+ *
+ * In colour, `ct` is the caller's colour table, room for the icon's own
+ * colours and two more: white for outside the mask and black for the
+ * shading.  Null, or an icon with no colours, is the one-bit member,
+ * which is clean outside its mask and so is copied as it is (shaded,
+ * through 32 bytes on the stack).  Either way the source is drawn with
+ * the foreground black and the background white, which CopyBits would
+ * otherwise colourise it with.
  */
 static void draw_media_icon(const Rect *where, MMMediaKind kind,
-                            Boolean shaded, Boolean screenColour)
+                            Boolean shaded, CTabHandle ct)
 {
-    short                at     = icon_at(kind);
-    const unsigned char *mono   = &kIconBlob[at];
-    const unsigned char *mask   = mono + 32;
-    short                nCol   = kIconBlob[at + kIconMonoBytes];
-    const unsigned char *pal    = &kIconBlob[at + kIconMonoBytes + 1];
-    const unsigned char *pix    = pal + nCol * 3;
-    Boolean              colour = (Boolean)(nCol > 0 && screenColour);
-    short                row;
+    short                at   = icon_at(kind);
+    const unsigned char *mono = &kIconBlob[at];
+    const unsigned char *mask = mono + 32;
+    short                nCol = kIconBlob[at + kIconMonoBytes];
+    const unsigned char *pal  = &kIconBlob[at + kIconMonoBytes + 1];
+    const unsigned char *pix  = pal + nCol * 3;
+    GrafPtr              port;
+    Rect                 src, dst;
+    short                i;
 
-    PenNormal();
-    /*
-     * EVERY PIXEL OF THE SQUARE, ONCE, IN ITS FINAL COLOUR — the shape's
-     * from the icon, the corners outside the mask white — and no erase
-     * first.  It used to EraseRect the square and draw the shape on the
-     * white, so every redraw blanked the icon for a moment: on the LC475
-     * the list's icons flickered at every scroll.  Drawn over itself, an
-     * icon that has not changed does not visibly change, and one that has
-     * (a row's kind does change) leaves nothing of the old shape behind,
-     * which is what the erase was for.
-     */
-#define MM_INK(r, c) (icon_bit(mask, (r), (c)) \
-                        ? (colour ? (short)pix[(r) * 16 + (c)] \
-                                  : icon_bit(mono, (r), (c))) \
-                        : (short)(colour ? -1 : 0))
-    for (row = 0; row < 16; row++) {
-        short start = 0, col, ink = MM_INK(row, 0);
-
-        /* Each pixel's ink asked once; a run ends where the next one
-           differs, and column 16 differs from everything. */
-        for (col = 1; col <= 16; col++) {
-            short next = (short)(col < 16 ? MM_INK(row, col) : -2);
-
-            if (next == ink)
-                continue;
-            if (colour && ink >= 0) {
-                const unsigned char *c = pal + ink * 3;
-                RGBColor             rgb;
-                unsigned short      *ch = &rgb.red;
-                short                k;
-
-                /* Eight bits a channel becoming sixteen: the byte
-                   repeated, so 0xFF is white and not almost-white.
-                   Red, green and blue, in that order in the struct. */
-                for (k = 0; k < 3; k++)
-                    ch[k] = (unsigned short)((c[k] << 8) | c[k]);
-                RGBForeColor(&rgb);
-            } else {
-                ForeColor(ink > 0 && !colour ? (long)blackColor
-                                             : (long)whiteColor);
-            }
-            MoveTo((short)(where->left + start), (short)(where->top + row));
-            LineTo((short)(where->left + col - 1),
-                   (short)(where->top + row));
-            start = col;
-            ink   = next;
-        }
-    }
-#undef MM_INK
+    SetRect(&src, 0, 0, 16, 16);
+    dst = src;
+    OffsetRect(&dst, where->left, where->top);
+    GetPort(&port);
     ForeColor((long)blackColor);
-    /*
-     * MOUNTED: every other pixel of the shape in black, the Finder's
-     * pattern for an icon whose disk or folder is open.  Over the drawn
-     * icon rather than instead of it, so the shape still says what the
-     * medium is, and inside the mask, so the corners stay clear.
-     */
-    if (shaded) {
-        for (row = 0; row < 16; row++) {
-            short col;
+    BackColor((long)whiteColor);
 
-            for (col = (short)(row & 1); col < 16; col += 2)
-                if (icon_bit(mask, row, col)) {
-                    MoveTo((short)(where->left + col),
-                           (short)(where->top + row));
-                    Line(0, 0);
-                }
+    /* An icon with more colours than the table holds is drawn in one
+       bit rather than written past the table's end: kIconColoursMax is
+       a fact about mm_icons.h, which is generated. */
+    if (ct != 0 && nCol > 0 && nCol <= kIconColoursMax) {
+        PixMap         pm;
+        unsigned char  buf[256];
+        ColorSpec     *cs;
+
+        for (i = 0; i < 256; i++) {
+            short row = (short)(i >> 4), col = (short)(i & 15);
+
+            if (!icon_bit(mask, row, col))
+                buf[i] = (unsigned char)nCol;           /* white        */
+            else if (shaded && ((row + col) & 1) == 0)
+                buf[i] = (unsigned char)(nCol + 1);     /* black        */
+            else
+                buf[i] = pix[i];
         }
+
+        /* A new seed for every icon: the table's contents change from
+           one to the next, and a seed QuickDraw has seen is a mapping it
+           may reuse. */
+        (**ct).ctSeed  = GetCTSeed();
+        (**ct).ctFlags = 0;
+        (**ct).ctSize  = (short)(nCol + 1);
+        cs = (**ct).ctTable;
+        for (i = 0; i < nCol + 2; i++) {
+            /* Eight bits a channel becoming sixteen: the byte repeated,
+               so 0xFF is white and not almost-white.  Past the icon's
+               own, white and then black. */
+            unsigned short v[3];
+            short          k;
+
+            for (k = 0; k < 3; k++) {
+                unsigned char c = (unsigned char)(i < nCol ? pal[i * 3 + k]
+                                                  : i == nCol ? 0xFF : 0);
+                v[k] = (unsigned short)((c << 8) | c);
+            }
+            cs[i].value     = i;
+            cs[i].rgb.red   = v[0];
+            cs[i].rgb.green = v[1];
+            cs[i].rgb.blue  = v[2];
+        }
+
+        pm.baseAddr   = (Ptr)buf;
+        pm.rowBytes   = (short)(16 | 0x8000);   /* a PixMap, not a BitMap */
+        pm.bounds     = src;
+        pm.pmVersion  = 0;
+        pm.packType   = 0;
+        pm.packSize   = 0;
+        pm.hRes       = 0x00480000L;            /* 72 dpi                 */
+        pm.vRes       = 0x00480000L;
+        pm.pixelType  = 0;                      /* chunky                 */
+        pm.pixelSize  = 8;
+        pm.cmpCount   = 1;
+        pm.cmpSize    = 8;
+        pm.planeBytes = 0;
+        pm.pmTable    = ct;
+        pm.pmReserved = 0;
+        CopyBits((BitMap *)&pm, &port->portBits, &src, &dst, srcCopy,
+                 (RgnHandle)0);
+    } else {
+        unsigned char bits[32];
+        BitMap        bm;
+
+        /* Every other pixel, starting at column 0 on an even row and
+           column 1 on an odd one, and only inside the mask. */
+        for (i = 0; i < 32; i++)
+            bits[i] = (unsigned char)(mono[i]
+                    | (shaded ? (mask[i] & ((i & 2) ? 0x55 : 0xAA)) : 0));
+        bm.baseAddr = (Ptr)bits;
+        bm.rowBytes = 2;
+        bm.bounds   = src;
+        CopyBits(&bm, &port->portBits, &src, &dst, srcCopy, (RgnHandle)0);
     }
 }
 
@@ -2037,6 +2067,7 @@ static pascal void draw_list(WindowPtr wp, short item)
     short     chosen = -1;
     long      packed = 0;        /* the scroll bar's refCon: see above  */
     short     inColour = -1;     /* not asked yet                       */
+    CTabHandle ct      = 0;      /* the icons' colour table, in colour  */
 
     /*
      * The list's rectangle is this item's left and right and the scroll
@@ -2157,11 +2188,21 @@ static pascal void draw_list(WindowPtr wp, short item)
              * part of what the LC475 felt when the list moved.  The icons
              * are one column, so they are on one screen.
              */
-            if (inColour < 0)
+            if (inColour < 0) {
                 inColour = (short)icon_in_colour(&icon);
+                /*
+                 * One colour table for the redraw, in the application
+                 * heap and given straight back below: the most colours
+                 * an icon has, plus white and black (draw_media_icon).
+                 * No room is not a failure — the icons are drawn in one
+                 * bit, which is what a shallower screen gets anyway.
+                 */
+                if (inColour)
+                    ct = (CTabHandle)NewHandle((Size)(sizeof(ColorTable)
+                             + (kIconColoursMax + 1) * sizeof(ColorSpec)));
+            }
             draw_media_icon(&icon, (MMMediaKind)(nib & kRefKindOnly),
-                            (Boolean)((nib & kRefMounted) != 0),
-                            (Boolean)inColour);
+                            (Boolean)((nib & kRefMounted) != 0), ct);
         }
 
         /*
@@ -2220,6 +2261,8 @@ static pascal void draw_list(WindowPtr wp, short item)
             }
         }
     }
+    if (ct != 0)
+        DisposeHandle((Handle)ct);
 }
 
 /*

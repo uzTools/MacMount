@@ -347,9 +347,10 @@ HEADER = '''/*
  *         coding was tried and made two of the three BIGGER: these are
  *         dithered drawings, so most runs are one pixel long.
  *
- * The mask is used at every depth: a pixel outside it is not drawn at
- * all, so whatever is behind the row shows through and the corners stay
- * the shape Apple drew rather than becoming a white square.
+ * The mask is used at every depth: a pixel outside it is drawn WHITE,
+ * which is the list's own background, so the corners stay the shape
+ * Apple drew and an icon drawn over the last one leaves nothing of it
+ * (`draw_media_icon` in mac/mm_cdev.c, which copies all 256 at once).
  */
 #ifndef MM_ICONS_H
 #define MM_ICONS_H

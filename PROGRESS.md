@@ -5505,8 +5505,9 @@ whatever is in front of them is margin spent.
 
 ## M131 — what the review left that could be closed
 
-Three of `OPEN_ITEMS.md` §2.47's items fixed and one explained; the
-driver's immediate-read hazard is what remains.
+Three of the items `OPEN_ITEMS.md` §2.47 held fixed and one explained;
+the driver's immediate-read hazard went in M132, and the section with
+it.
 
 **A compressed DART in a MacBinary wrapper expands.** Detection recorded
 where the archive starts and not how long it is, and the expander reads
@@ -5531,4 +5532,26 @@ the load makes, presses Mount for the offer, and sends Return only where
 a box is up. A Return with nothing up used to be harmless and is Mount
 since the panel took the keyboard — the old script was unmounting the
 volume the expansion had just put up, and then mounting it again.
+
+## M132 — the icons in one CopyBits, and the last of §2.47
+
+**The icons.** Moving the list on the LC475 showed the icons a beat
+after the rows, without flicker: each was drawn a run of one colour at a
+time, a MoveTo and a LineTo and a colour set before each, about a
+hundred QuickDraw calls an icon. Now each is built as a 16x16 image in
+memory — 256 bytes of colour numbers on a colour screen, with white
+outside the mask and black for a mounted row's shading appended to the
+icon's own colours in a table allocated once per redraw; 32 bytes of the
+one-bit member otherwise — and drawn with ONE CopyBits. Seventy bytes of
+panel, and not one of margin.
+
+**The driver's immediate read.** A Prime with `noQueueBit` set arrives
+outside the queue, so it could arrive in the middle of a queued read
+waiting on the host disk, and the synchronous path would then reuse the
+bounce buffer every mount shares — and on the same mount, the host
+parameter block that read had queued. It is refused with `ioErr` while
+any mount is busy, and the `!mnt->busy` test that could never be true of
+a queued call is gone. Nothing issues immediate reads to `.MacMount`; 56
+bytes of `DRVR` for a corruption that has never happened, because the
+alternative to refusing it is somebody else's read coming back wrong.
 

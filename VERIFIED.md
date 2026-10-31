@@ -8056,3 +8056,19 @@ took the keyboard a Return is Mount, and the System 7 run shows the
 expanded volume unmounted by it and the offer put up again. Read
 together with the shots of the M129 runs above, which were taken by
 that script.
+
+### M132's icons, on the emulators (2026-10-31)
+
+One CopyBits an icon, run both ways. **Both runs overlapped another
+session's QEMU guest** for their whole length — a check that printed the
+busy processes and did not stop — which risks the harness's timing and
+not what is drawn; both passed, and the shots are what is claimed.
+
+| tier | run | result |
+|---|---|---|
+| Mac OS 8.1, Basilisk II, colour | `tools/bii/panel.py` | the floppy in Apple's greys, its notched corner white outside the mask; mounted, black on alternate pixels with the greys between — the colour path, table and all |
+| System 6.0.8, 1 MB, Mini vMac | `panel.py` | the one-bit floppy crisp on the unmounted row and checkered on the mounted one, the same as the previous build in the same run |
+
+What it is for — the delay the LC475 showed when the list moved — is not
+measurable on an emulator that runs as fast as its host, and waits for
+`fix14`.

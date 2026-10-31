@@ -1096,6 +1096,29 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     drvr_setup_device(mnt);
 
     /*
+     * AN IMMEDIATE CALL WHILE A READ IS IN FLIGHT IS REFUSED.  noQueueBit
+     * means the Device Manager bypassed the queue, so this can arrive in
+     * the middle of a queued read that is waiting on the host disk — and
+     * the synchronous path below would reuse the bounce buffer every
+     * mount shares and, on the same mount, the host parameter block that
+     * read still has queued.  Nothing issues immediate reads to us; the
+     * File Manager always queues.  So this is a refusal that has never
+     * been needed, written because the alternative is somebody else's
+     * read being corrupted rather than refused.
+     */
+    if (pb->ioParam.ioTrap & 0x0200) {
+        short i;
+
+        for (i = 0; i < st->maxMounts; i++) {
+            if (st->mount[i].busy) {
+                mm_log_event(&st->log, "nowbusy", (int32_t)vblock, i);
+                pb->ioParam.ioActCount = 0;
+                return (short)ioErr;
+            }
+        }
+    }
+
+    /*
      * Asynchronously, unless the mount asked for the canonical path or
      * the call was made immediately.
      *
@@ -1104,10 +1127,12 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
      * completion routine to finish, so going asynchronous there would
      * strand it.  One request at a time per mount, because there is one
      * cursor and one host parameter block, and both are fields of the
-     * mount rather than allocations.
+     * mount rather than allocations — and a QUEUED request never finds
+     * its mount busy, because the queue is what serialises them, which is
+     * why `busy` is asked only about an immediate one, above.
      */
     if (!MM_DRVR_FORCE_SYNC && mnt->asyncReads
-        && !(pb->ioParam.ioTrap & 0x0200) && !mnt->busy) {
+        && !(pb->ioParam.ioTrap & 0x0200)) {
 
         long settled;
 

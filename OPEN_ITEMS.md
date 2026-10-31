@@ -365,8 +365,8 @@ is in `dragdrop/PARKED.md`, with what is still open about dragging in
 "The rest of Session 7". Each line goes when it is fixed and has run on
 the machine that found it; the section goes with the last of them. What
 fix3 to fix9 closed is in `VERIFIED.md`, "The §2.45 fixes on the LC475".
-Every line below is BUILT and waits for the LC475 — `fix11` has all of
-it — except the last, which is not built.*
+Every line below is BUILT and waits for the LC475; `fix14` has all of
+it.*
 
 - **The "Path:" line reports the last mount's path.** After an in-memory
   mount it says `sync` on every later box, because it reads the panel's
@@ -388,22 +388,11 @@ it — except the last, which is not built.*
 - **The reason beside a greyed Mount**, which is §2.19 and was met on the
   bench: eight mounted, a grey button, and nothing saying why.
 
-*And one that is a speed rather than a fault, put here at the
-maintainer's word, 2026-10-31:*
-
-- **Moving the list still has a visible delay before the icons are
-  drawn**, now without flicker. Each icon is drawn as a line per run of
-  one colour — about a hundred QuickDraw calls for a colour icon, and a
-  colour set before each in colour — so a scroll that redraws five rows
-  is about five hundred. Whether the screen is in colour is now asked
-  once per redraw (`fix10`) rather than per icon; what is left is the
-  drawing. **What closes it is one CopyBits per icon**: the one-bit
-  image is already a BitMap's bytes, and a colour one would be made once
-  per visit as a small offscreen image in the APPLICATION heap, which no
-  rule here forbids. It is several hundred bytes of panel against a
-  margin of 1525 (§2.32, after M129's thinning) — room for it now, and
-  the next thing to spend it on. The run scan in `draw_media_icon`
-  already asks each pixel's ink once rather than twice.
+- **Moving the list had a visible delay before the icons were drawn** —
+  put here at the maintainer's word, 2026-10-31, as a speed rather than
+  a fault. Each icon was a line per run of one colour, about a hundred
+  QuickDraw calls, five hundred a scroll; it is ONE CopyBits now, out of
+  a 16x16 image built in memory (M132). `fix14` has it.
 
 ### 2.46 HFS+ inside an image, on the systems that can read it
 
@@ -429,21 +418,6 @@ the "What not to do" line and decision 38 — the capability check named,
 the fixtures (`hybrid_apm_hfsplus.img`, the real Firmware Restoration
 `.dmg`) run under emulation on 9.2.2 and 8.1 showing the HFS+ volume and
 on 7.5 showing the ISO, and then the iMac, `BENCH.md` Session 4.
-
-### 2.47 What M129's review found and left
-
-*Four reviews of the whole tree, 2026-10-31 (`PROGRESS.md` M129). What
-they found and was fixed is gone (M129 to M131); this is what is left.*
-
-- **A read that bypasses the request queue, arriving while another is in
-  flight, would corrupt it.** `mm_drvr_prime` sends an immediate call
-  (`noQueueBit`) down the synchronous path, which reuses the shared
-  bounce buffer and, on the same mount, the host parameter block the
-  in-flight read still has queued. Nothing issues immediate reads to
-  `.MacMount` — the File Manager always queues — so it has never
-  happened. What closes it is refusing an immediate call while ANY mount
-  is busy, which needs a driver-wide flag rather than the per-mount
-  `busy`; it costs `DRVR` bytes and a run at the floor (decision 34).
 
 ### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
 
