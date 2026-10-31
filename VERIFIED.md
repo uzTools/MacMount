@@ -8153,3 +8153,17 @@ addressing margin.
 The first row ran the module before its runtime was moved to the
 middle (357 bytes of margin, the same code); every other row is the
 committed build.
+
+### 6.0.8 under MultiFinder at 512 KB, with the capture module (2026-10-31)
+
+`panel.py --system 6 --multifinder --mem 512K`. Load works: Standard
+File, the row "Raw image, HFS, 800K". Mount does not. With fix17's order
+the panel said the capture code would not load; with the driver opened
+FIRST it says the same, so `.MacMount`'s open succeeded, where 0.8.1's
+panel said "The driver would not open: error -108". A probe build put
+the heap's figures in the failure message at Mount: current zone the
+system zone, `FreeMem` 36850 = `FreeMemSys`, `MaxBlock` 32790, the
+module's handle purged and 260172 bytes below the application zone —
+the module is 36350. Loading into `ApplicationZone()` instead made Load
+fail too. The driver-first order was kept and run on 6.0.8 at 1 MB: two
+images mounted, as before. `OPEN_ITEMS.md` §2.48.

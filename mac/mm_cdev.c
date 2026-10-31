@@ -4290,11 +4290,26 @@ static void do_unload(MMPanel *pan, short index)
 
 static void do_mount_held(MMPanel *pan, short index);
 
-/* Held for the whole of it, the capture and the mount that uses it. */
+/*
+ * Held for the whole of it, the capture and the mount that uses it.  The
+ * driver is opened FIRST: where the system heap has no room for it, that
+ * is the limit, and the module failing to load after it would report the
+ * wrong one.
+ */
 static void do_mount(MMPanel *pan, short index)
 {
     Str255 s;
+    OSErr  err;
 
+    if (index < 0 || index >= pan->nRows)
+        return;
+    err = mm_mac_open_driver(&pan->drvrRef);
+    if (err != noErr) {
+        s[0] = 0;
+        pcatnum(s, kSTheDriverWouldNot, (long)err, kSNone);
+        say(pan, s);
+        return;
+    }
     if (!hold_capture(pan)) {
         pstr(s, kSNoCaptureModule);
         say(pan, s);
@@ -4318,14 +4333,6 @@ static void do_mount_held(MMPanel *pan, short index)
     r = &pan->row[index];
     if (r->adopted || row_mounted(r) || row_stranded(r))
         return;
-
-    err = mm_mac_open_driver(&pan->drvrRef);
-    if (err != noErr) {
-        s[0] = 0;
-        pcatnum(s, kSTheDriverWouldNot, (long)err, kSNone);
-        say(pan, s);
-        return;
-    }
 
     /*
      * The capture, run now rather than remembered from the load.

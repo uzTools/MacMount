@@ -2549,6 +2549,21 @@ section has the runs.
 *How to repeat it:* the command above, then read the word at $0AF0 and
 walk the zone at $1400 in `ram-after-drop.bin`.
 
+### Under MultiFinder, a cdev's GetResource reads into the SYSTEM heap
+
+*Found on:* System 6.0.8 under its own MultiFinder, Macintosh Plus
+emulated at 512 KB, `panel.py --system 6 --multifinder --mem 512K` with
+the heap's figures put in the failure message, 2026-10-31.
+
+While the Control Panel calls a cdev, the current zone is the system
+zone: `FreeMem` and `FreeMemSys` agree, and the handle of a resource the
+panel read with `GetResource` sits 260172 bytes below
+`ApplicationZone()`. So a code resource the panel loads competes with
+`.MacMount`, not with the DA Handler. Switching to `ApplicationZone()`
+around the `GetResource` does not help at 512 KB: that zone could not
+take a 36 KB module at all, and Load failed where it had worked.
+`OPEN_ITEMS.md` §2.48 is what this leaves.
+
 ### Under 6.0.8's MultiFinder at 512 KB, a cdev's code past about 75 KB leaves Standard File no room, and the machine stops
 
 *Found on:* System 6.0.8 under its own MultiFinder, Macintosh Plus

@@ -394,6 +394,28 @@ it.*
   QuickDraw calls, five hundred a scroll; it is ONE CopyBits now, out of
   a 16x16 image built in memory (M132). `fix14` has it.
 
+### 2.48 Mounting on 6.0.8 under MultiFinder at 512 KB
+
+What is missing is the mount: Load works there, and Mount says "The
+capture code would not load: there may not be room."  **The driver opens
+now**, since the panel's code went from 65912 to 30390 bytes — so the
+limit moved rather than went.  Under MultiFinder the panel's resources
+are read into the SYSTEM heap (MACOS-NOTES.md), the capture module
+included, and at Mount the driver is already there: Load opened it to
+keep the list (decision 41).  Measured at Mount, with the module purged:
+36850 bytes free, the largest block **32790**, against a module of
+**36350**.  Putting the module in the application zone instead is
+worse — Load then fails too, so the DA Handler's zone is the smaller
+pool.
+
+*What would close it* is the module needing about 4 KB less at once.
+The code a 512 KB System 6 machine can never reach is the lever: the
+HFS+ host walk (decision 38), the segmented and spanning gathers
+(decisions 47 and 48) — a third module loaded only on meeting one of
+them, the way the HFS+ node buffer is allocated only on meeting such a
+volume.  Measure what it gives before believing it: the block also has
+to be contiguous.
+
 ### 2.46 HFS+ inside an image, on the systems that can read it
 
 *Asked for by the maintainer, 2026-10-26, at the LC475 with Apple's
