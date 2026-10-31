@@ -946,23 +946,23 @@ and what tells you when a new situation is the same shape.
     how far *down* to go, never how far up.
 
     *And the FLOOR is where it comes down, which is this paragraph's own
-    prediction arriving.* System 4.1 at 512 KB answers **five**, out of
-    the driver's own ring — `open -32 5` — where the primary target
-    answers eight. Half the RAM and three slots fewer, with **not one
+    prediction arriving.* System 4.1 at 512 KB answers **six**, out of
+    the driver's own ring — `open -32 6` — where the primary target
+    answers eight. Half the RAM and two slots fewer, with **not one
     constant changed** to get there, which is the whole of why the
-    capacity is asked for rather than stated. It answered six until
-    0.7.0; what took the sixth is the host-identity guard, 164 bytes of
-    `DRVR` spent so a swapped disk cannot be read as the image's
-    (`MACOS-NOTES.md`). Six of them were fed at once once — six volumes
-    on the desktop across four geometries, one opened and read while the
-    other five were up.
+    capacity is asked for rather than stated. Six of them were fed at
+    once once — six volumes on the desktop across four geometries, one
+    opened and read while the other five were up.
 
-    *The number has MOVED FOUR TIMES, and what moved it was the
+    *The number has MOVED FIVE TIMES, and what moved it was the
     driver's size rather than any decision here.* It was five; the
     expansion work grew `.MacMount` and the floor answered **three**;
     dropping the MacsBug names gave 700 bytes back and it answered
-    **six**; the host-identity guard took one back and it answers
-    **five**. Nothing about the gate changed on any of the four. So the figure above is what the
+    **six**; the host-identity guard, 164 bytes of `DRVR` spent so a
+    swapped disk cannot be read as the image's, took one back and it
+    answered **five**; M130's thinning took 264 bytes off the `DRVR`
+    and it answers **six**. Nothing about the gate changed on any of
+    the five. So the figure above is what the
     floor granted on the day it was last measured and not a property of
     this program — which is the difference between a capacity asked for
     and a capacity stated, said once here so that a future session

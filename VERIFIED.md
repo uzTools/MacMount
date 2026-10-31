@@ -8024,3 +8024,20 @@ listed is what was said to work, and nothing is inferred past it.
 
 What it said is NOT closed: moving the list still shows a short delay
 before the icons are drawn (§2.45).
+
+### M130's thinning, on the emulators (2026-10-31)
+
+`b7df8a7`'s binaries — `.MacMount` 7650 bytes, panel 75904 — in Mini
+vMac on an emulated Plus.
+
+| tier | run | result |
+|---|---|---|
+| System 4.1, 512 KB | `panel.py --system 4` | **`open -32 6`** — a sixth slot back from 7914 → 7650 bytes of `DRVR`; two images mounted, `Test Volume` window open |
+| System 6.0.8, 1 MB | `probe.py --unwrap --segment ×2`, `ndif_seg1of3.bin` | 3 segments, 5120 stream bytes, 3 host runs, 9 extents, 62 blocks compared, map agrees with the disk; `Test Volume`, 1570 blocks, `Read Me` read back — the row of the segmented-image table, unchanged, through the core's `MMSegStream` and the Mac layer's `part_read` |
+| System 6.0.8, 1 MB | `probe.py --image cd_spangap.cue --track ×3` | 3 files, 846720 stream bytes, 2 gaps in the map, 63 blocks compared, map agrees with the disk; mount `-57`, because stock 6.0.8 has no ISO 9660 translator and this run installed none |
+| System 6.0.8, 1 MB | `probe.py --catalog` | catalog route requested, catalog agrees, map agrees, `Test Volume` mounted and read — the HFS half of `mm_catalog_leaf_find` |
+| System 7.5.3, 4 MB | `panel.py --image cd_audio_only.cue --keep-extras` | `Audio CD 1`, Track 1 to Track 5 — csCode 100 answered from the table the TOC owner pointer now guards |
+
+The HFS+ half of the shared walk ran on the host against a disk Drive
+Setup wrote (`tests/unit_hfsplus_real.c`) and on no Macintosh; the
+tier that takes it on a machine is Mac OS 9, under QEMU, not run here.

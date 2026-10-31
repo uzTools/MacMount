@@ -991,8 +991,9 @@ The boot blocks' `bbSysHeapSize` (the long at offset 0x86) is the system
 heap a 512 KB machine starts with, before any `sysz` grows it. System
 4.1's stock disk says `0x10000`, 64 KB; the stock disks of 4.2, 4.3,
 6.0, 6.0.2, 6.0.3, 6.0.4, 6.0.5 and 6.0.7 all say `0x20000`, 128 KB.
-On the emulated Plus at 512 KB, 4.1 grants MacMount five mount slots,
-and every one of the others grants the full eight. Changing only that
+On the emulated Plus at 512 KB, 4.1 granted MacMount five mount slots
+(six since M130 made the driver 264 bytes smaller), and every one of the
+others grants the full eight. Changing only that
 long on 4.2's disk to `0x10000` makes 4.2 grant five as well.
 
 So **the floor's capacity belongs to the System disk the machine boots
