@@ -425,7 +425,9 @@ maintainer's word, 2026-10-31:*
   image is already a BitMap's bytes, and a colour one would be made once
   per visit as a small offscreen image in the APPLICATION heap, which no
   rule here forbids. It is several hundred bytes of panel against a
-  margin of 973 (§2.32), so it waits for margin to be found first.
+  margin of 1525 (§2.32, after M129's thinning) — room for it now, and
+  the next thing to spend it on. The run scan in `draw_media_icon`
+  already asks each pixel's ink once rather than twice.
 
 ### 2.46 HFS+ inside an image, on the systems that can read it
 

@@ -2708,7 +2708,7 @@ static void probe_report_capture(MMCapture *cap, MMMacWork *work)
      * and the machine both allow it — which is not the same as MacMount
      * having a write path, and does not claim to be.
      */
-            say2("write denial    ", (long)cap->denial);
+            say2("write denial    ", (long)mm_mac_capture_denial(cap));
 
     /*
      * And what the cue sheet said, when the file MMProbe opened was one.

@@ -316,29 +316,13 @@ typedef struct {
     short            hostVRefNum;
 
     /*
-     * Why writing is unavailable, or kMMWriteOk.  Decided once, here,
-     * because deciding it costs File Manager calls and the panel redraws
-     * far more often than it captures.
-     *
-     * Decision 3: the reason is always displayed next to the disabled
-     * control, so it has to be the reason that actually applies.  The core
-     * settles the ones that follow from the image — an ISO 9660 file
-     * system, a 2352-byte sector form — and capture adds the ones only the
-     * machine knows: a locked file, a locked disk, a file somebody else
-     * already has open for writing.
-     *
-     * Fragmentation is deliberately not among them; see decision 20.
-     */
-    MMWriteDenial    denial;
-
-    /*
      * What else is on the disc, from the cue sheet the user picked, and
      * what became of it.
      *
      * One sentence rather than the sheet it came from, for the reason in
      * MMMacWork: nothing after the capture needs the tracks themselves.
-     * It is also decided once, here, like the write denial and for the
-     * same reason — the panel redraws far more often than it captures.
+     * It is also decided once, here, because the panel redraws far more
+     * often than it captures.
      *
      * A mixed-mode disc mounted from a bare .bin looks exactly like a
      * single-track one, so kMMCueAbsent is a result to display and not a
@@ -499,17 +483,6 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
                                 MMHfsExtent *out, uint32_t *outCount);
 
 /*
- * The image file's own locked bit — the one Get Info shows — as 1, 0, or
- * -1 when the File Manager would not say.
- *
- * The panel draws a checkbox from this and re-reads it rather than
- * remembering it (decision 28): the user is told to change it in the
- * Finder, so a cached answer would be stale after exactly the action the
- * panel recommends.
- */
-short mm_mac_image_locked(const MMCapture *cap);
-
-/*
  * Set that bit.  Done once, when an image is loaded, and never undone by
  * us — the bit belongs to the file rather than to the session, and Get
  * Info is the way back.
@@ -522,6 +495,21 @@ short mm_mac_image_locked(const MMCapture *cap);
  * convention is consulted.  It is what other software sees.
  */
 OSErr mm_mac_lock_image(const MMCapture *cap);
+
+/*
+ * Why writing into this image would be refused, or kMMWriteOk — asked
+ * after a capture, and only by a caller that will show it.
+ *
+ * Decision 3: the reason is always displayed next to the disabled
+ * control, so it has to be the reason that actually applies.  The core
+ * settles the ones that follow from the image — an ISO 9660 file system,
+ * a 2352-byte sector form — and this adds the ones only the machine
+ * knows: a locked file, a locked disk, a file somebody else already has
+ * open for writing, which it finds out by opening the image read/write
+ * and closing it again.  Fragmentation is deliberately not among them;
+ * see decision 20.
+ */
+MMWriteDenial mm_mac_capture_denial(const MMCapture *cap);
 
 /* The two injected interfaces, rebuilt from a capture.  Both point into
    *cap, so it must not move while either is in use. */
@@ -838,21 +826,12 @@ OSErr mm_mac_open_named(ConstStr255Param name, short *refOut);
 DCtlPtr mm_mac_dce_for(short drvrRef);
 
 /*
- * The drive queue entry .MacMount is currently serving, or 0.
- *
- * The panel is a code resource that is thrown away between visits, so it
- * cannot remember what it mounted.  It asks the drive queue instead,
- * which is the same answer however the volume got there — including one
- * mounted by a previous visit, or by MMProbe.
- */
-short mm_mac_our_drive(short drvrRef);
-
-/*
  * Every drive queue entry .MacMount is serving, in queue order, up to
  * `max` of them, and how many there were.
  *
- * The same question as mm_mac_our_drive and the same one walk, asked once
- * now that there can be more than one volume up at a time: the panel
+ * The panel cannot remember what it mounted — it is a code resource
+ * thrown away between visits — so it asks the drive queue, which is the
+ * same answer however the volume got there.  It
  * reconciles its rows against this on every null event, so a volume that
  * went away without telling anybody — the Finder's Trash, which is the
  * ordinary way out — is noticed wherever it was in the list.

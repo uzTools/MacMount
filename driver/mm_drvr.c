@@ -427,6 +427,15 @@ static uint32_t drvr_host_stamp(short drive)
      */
     VCB *v = *(VCB *volatile *)0x0358L;
 
+    /*
+     * Drive 0 is NO drive, which is what a volume in memory has -- and
+     * is also what an ejected volume's VCB says while its dimmed icon is
+     * on the desktop.  Matched, the expansion's mount took that floppy's
+     * date for its own, and went offline for good when the floppy was
+     * put away.
+     */
+    if (drive == 0)
+        return 0;
     for (; v != (VCB *)0; v = (VCB *)v->qLink) {
         if (v->vcbDrvNum == drive)
             return (uint32_t)v->vcbCrDate;
@@ -780,14 +789,14 @@ static void drvr_setup_device(MMMount *mnt)
     mnt->dev.readBlocks  = mnt->ramBase ? drvr_read_ram_blocks
                                         : drvr_read_blocks;
     /*
-     * Null, always.  Nothing this driver serves is writable, and the way
-     * to say so is not to have a way to write.  What a write path needs
-     * from this file is a function here again — not a second engine; the
-     * contract in CLAUDE.md is one map and one formula with the bytes
-     * going the other way, and mm_transfer_write is still in the core.
+     * dev.writeBlocks is null, always, and nothing here stores it: the
+     * block is cleared at Open and nothing ever sets it.  Nothing this
+     * driver serves is writable, and the way to say so is not to have a
+     * way to write.  What a write path needs from this file is a function
+     * here again — not a second engine; the contract in CLAUDE.md is one
+     * map and one formula with the bytes going the other way, and
+     * mm_transfer_write is still in the core.
      */
-    mnt->dev.writeBlocks = (MMStatus (*)(void *, uint32_t, uint32_t,
-                                         const void *))0;
 }
 
 /*
@@ -1097,12 +1106,14 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     writing = ((pb->ioParam.ioTrap & 0x00FF) == 0x03);
 
     /*
-     * Read-only by default, always.  Returning wPrErr is only half of it
-     * — the other half is the writeProt byte in Status, which is what
-     * makes the File Manager mark the volume read-only at mount time and
-     * stop trying to write the master directory block in the first place.
+     * Read-only by default, always — and every mount is, because
+     * drvr_mount refuses one that is not.  Returning wPrErr is only half
+     * of it: the other half is the writeProt byte in Status, which is
+     * what makes the File Manager mark the volume read-only at mount
+     * time and stop trying to write the master directory block in the
+     * first place.
      */
-    if (writing && mnt->writeProtected) {
+    if (writing) {
         mm_log_event(&st->log, "wprot", (int32_t)pb->ioParam.ioPosOffset, 0);
         return (short)wPrErr;
     }
@@ -1121,17 +1132,6 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     blocks = (uint32_t)count / kMMPresentedBlockSize;
 
     drvr_setup_device(mnt);
-
-    if (writing) {
-        /*
-         * Not reachable: every mount is write-protected and has already
-         * returned wPrErr above.  Kept as the second statement of
-         * decision 1 rather than as an assertion, because the thing being
-         * prevented is a write reaching the user's image file.
-         */
-        mm_log_event(&st->log, "nowrite", (int32_t)vblock, (int32_t)blocks);
-        return (short)wPrErr;
-    }
 
     /*
      * Asynchronously, unless the mount asked for the canonical path or
@@ -1321,7 +1321,6 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     if (mnt == (MMMount *)0)
         return (short)fBsyErr;
 
-    mnt->writeProtected = spec->writeProtected;
     /* What a Finder is told is in the drive, decided by detection in
        application context and carried here (MMMountSpec). */
     mnt->mediaKind      = spec->mediaKind;
@@ -1348,7 +1347,9 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->imageRefNum    = spec->imageRefNum;
     mnt->imageVRefNum   = spec->imageVRefNum;
     mnt->imageFileID    = spec->imageFileID;
+#if MM_DRVR_TRACE
     mnt->owner          = st;
+#endif
     mnt->busy           = 0;
     mnt->inIssue        = 0;
     mnt->stepDone       = 0;
@@ -1403,7 +1404,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      * needs diskInPlace to say NON-ejectable"); ARCHAEOLOGY.md has what
      * each system does afterwards.  Do not change it to 2.
      */
-    mnt->driveFlags[0] = mnt->writeProtected ? 0x80u : 0x00u;
+    mnt->driveFlags[0] = 0x80u;         /* write-protected, always */
     mnt->driveFlags[1] = 0;               /* no disk in it yet */
     mnt->driveFlags[2] = 1;               /* installed        */
     mnt->driveFlags[3] = 0;               /* sides: not a floppy */

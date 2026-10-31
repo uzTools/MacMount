@@ -2278,6 +2278,25 @@ void test_cue_toc(void)
     }
 
     /*
+     * TRACK NUMBERS WITH A GAP are refused.  The driver answers a track
+     * by number as an index from the first, so 01 then 05 would send a
+     * ReadTOC for track 4 three entries past a two-entry table.
+     */
+    {
+        static const char text[] =
+            "FILE \"disc.bin\" BINARY\n"
+            "  TRACK 01 AUDIO\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 05 AUDIO\n"
+            "    INDEX 01 03:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        sectors[0] = 6u * 60u * 75u;
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMErrCorrupt);
+    }
+
+    /*
      * THE FIXTURE THE MACHINE RUNS, compiled here so that what the
      * emulator is handed has been checked somewhere a failure prints a
      * line rather than drawing a screen.  Five tracks of forty sectors

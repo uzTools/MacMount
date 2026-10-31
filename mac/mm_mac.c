@@ -452,25 +452,6 @@ void mm_mac_device(MMCapture *cap, MMDevice *d)
 pascal OSErr mm_post_event(short evCode, long evMsg) M68K_INLINE(0xA02F);
 
 /*
- * _AllocContig, for the same reason and by the same mechanism.
- *
- * Retro68 declares PBAllocContig as glue rather than as an inline trap,
- * and glue is not built -mpcrel, which a code resource cannot have.  The
- * trap itself is _Allocate with the contiguous bit: $A210 beside
- * PBAllocateSync's $A010.
- *
- * It is the whole reason the shadow needs no map (decision 7).  A
- * volume-bitmap operation that writes no data, so preallocating 800K —
- * or 650 MB — costs a search of the bitmap and nothing else; and it
- * either gets one contiguous run or fails, which is a clean go/no-go
- * rather than something that half-works.
- */
-#if TARGET_CPU_68K
-#pragma parameter __D0 mm_pb_alloc_contig(__A0)
-#endif
-pascal OSErr mm_pb_alloc_contig(ParmBlkPtr pb) M68K_INLINE(0xA210);
-
-/*
  * Close a file, and open a driver by name, through the parameter-block
  * traps rather than through FSClose and OpenDriver.
  *
@@ -484,7 +465,7 @@ pascal OSErr mm_pb_alloc_contig(ParmBlkPtr pb) M68K_INLINE(0xA210);
  * PBOpenSync with a name beginning in a period is exactly what OpenDriver
  * does; the trap dispatches to the Device Manager on the period.
  */
-static OSErr mac_close(short refNum)
+OSErr mm_mac_close_file(short refNum)
 {
     ParamBlockRec pb;
 
@@ -493,12 +474,7 @@ static OSErr mac_close(short refNum)
     return PBCloseSync(&pb);
 }
 
-OSErr mm_mac_close_file(short refNum)
-{
-    return mac_close(refNum);
-}
-
-static OSErr mac_open_driver_named(ConstStr255Param name, short *refOut)
+OSErr mm_mac_open_named(ConstStr255Param name, short *refOut)
 {
     ParamBlockRec pb;
     OSErr         err;
@@ -512,12 +488,6 @@ static OSErr mac_open_driver_named(ConstStr255Param name, short *refOut)
     if (err == noErr)
         *refOut = pb.ioParam.ioRefNum;
     return err;
-}
-
-/* The same thing, for callers outside this file.  See mm_mac.h. */
-OSErr mm_mac_open_named(ConstStr255Param name, short *refOut)
-{
-    return mac_open_driver_named(name, refOut);
 }
 
 /* ------------------------------------------------------------------ */
@@ -571,20 +541,6 @@ static short free_drive_number(void)
             highest = d->dQDrive;
     }
     return (short)(highest + 1);
-}
-
-short mm_mac_our_drive(short drvrRef)
-{
-    QHdrPtr q = &LMGetDrvQHdr();
-    DrvQEl *d;
-
-    if (drvrRef == 0)
-        return 0;
-    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
-        if (d->dQRefNum == drvrRef)
-            return d->dQDrive;
-    }
-    return 0;
 }
 
 short mm_mac_our_drives(short drvrRef, short *drives, short max)
@@ -1102,7 +1058,6 @@ static MMStatus overflow_extents(const MMHostVol *hv,
 /* Capture                                                             */
 /* ------------------------------------------------------------------ */
 
-static MMWriteDenial capture_denial(const MMCapture *cap, const VCB *vcb);
 
 /* Pascal strings, copied rather than pointed at: the panel's caller owns
    the buffer the file name came out of and will reuse it. */
@@ -1178,7 +1133,6 @@ static MMStatus capture_fail(MMCapture *cap, OSErr err, MMStatus st)
 static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
                             uint32_t fileBytes, MMStatus *st)
 {
-    ParamBlockRec pb;
     MMCueParse    parse;
     uint32_t      offset = 0;      /* how much of the file has been read  */
     uint32_t      have   = 0;      /* bytes in the buffer, unparsed       */
@@ -1205,14 +1159,8 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
             want = fileBytes - offset;
 
         if (want > 0u) {
-            pb.ioParam.ioCompletion = 0;
-            pb.ioParam.ioRefNum     = cap->file.refNum;
-            pb.ioParam.ioBuffer     = (Ptr)(work->scratch + have);
-            pb.ioParam.ioReqCount   = (long)want;
-            pb.ioParam.ioPosMode    = fsFromStart;
-            pb.ioParam.ioPosOffset  = (long)offset;
-            if (PBReadSync(&pb) != noErr
-                || pb.ioParam.ioActCount != (long)want) {
+            if (mac_file_read(&cap->file, offset, work->scratch + have,
+                              want) != kMMOk) {
                 /* Unreadable before we know what it is: not a sheet, and
                    detection will say what it makes of the file. */
                 if (first)
@@ -1362,7 +1310,7 @@ static MMStatus host_file_runs(MMCapture *cap, MMMacWork *work,
      * runs, and an FCB holds three.
      */
     if (st == kMMErrFragmented) {
-        uint32_t k;
+        uint32_t k, inRecord = extCount;
 
         for (k = 0; k < extCount; k++)
             covered += work->ext[k].blockCount;
@@ -1372,8 +1320,9 @@ static MMStatus host_file_runs(MMCapture *cap, MMMacWork *work,
                               &cap->overflowDepth);
         if (st != kMMOk)
             return capture_fail(cap, cap->disk.lastErr, st);
-        cap->overflowRuns = extCount - MM_HFS_EXTENTS_PER_RECORD;
-
+        /* Against what the record held, which is eight on HFS+ and not
+           the three an HFS record holds. */
+        cap->overflowRuns = extCount - inRecord;
 
         st = mm_hfs_file_extents(geom, work->ext, extCount, cap->fileBytes,
                                  &cap->host);
@@ -2238,7 +2187,6 @@ static MMStatus capture_image(short vRefNum, long dirID,
     cap->overflowRuns  = 0;
     cap->overflowDepth = 0;
     cap->osErr         = noErr;
-    cap->denial        = kMMWriteDeniedUnknownFS;
     /* Like info above: a track list carried over from the last image
        would be a wrong answer rather than a missing one. */
     cap->cueState      = kMMCueAbsent;
@@ -2618,7 +2566,6 @@ static MMStatus capture_image(short vRefNum, long dirID,
             return st;
     }
 
-    cap->denial = capture_denial(cap, vcb);
     return kMMOk;
 }
 
@@ -2923,7 +2870,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
 void mm_mac_capture_close(MMCapture *cap)
 {
     if (cap->file.refNum != 0) {
-        (void)mac_close(cap->file.refNum);
+        (void)mm_mac_close_file(cap->file.refNum);
         cap->file.refNum = 0;
     }
 }
@@ -2976,29 +2923,6 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
 /* ------------------------------------------------------------------ */
 
 /*
- * The Finder's locked bit, which is bit 0 of ioFlAttrib and the one Get
- * Info shows.
- *
- * -1 rather than 0 when it cannot be read at all.  "Not locked" and
- * "could not ask" are different answers, and the panel draws a checkbox
- * from this: rounding one into the other would put a tick — or no tick —
- * on the strength of a File Manager call that failed.
- */
-short mm_mac_image_locked(const MMCapture *cap)
-{
-    HParamBlockRec hpb;
-
-    hpb.fileParam.ioCompletion = 0;
-    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
-    hpb.fileParam.ioVRefNum    = cap->vRefNum;
-    hpb.fileParam.ioDirID      = cap->dirID;
-    hpb.fileParam.ioFDirIndex  = 0;          /* by name, not by index */
-    if (PBHGetFInfoSync(&hpb) != noErr)
-        return -1;
-    return (short)(hpb.fileParam.ioFlAttrib & 0x01);
-}
-
-/*
  * Lock it.
  *
  * Called once, when an image is loaded, and never undone by us: the bit
@@ -3038,12 +2962,19 @@ OSErr mm_mac_lock_image(const MMCapture *cap)
 /* ------------------------------------------------------------------ */
 
 /*
- * Decided once, at capture time.  Everything below costs File Manager
- * calls, and the panel redraws far more often than it captures.
+ * Asked by whoever wants the answer, after a capture, and NOT by every
+ * capture: it opens the image read/write to find out, and the panel —
+ * which captures on every load and every mount — has no write path to
+ * show a reason for (MM_WRITE_IMPLEMENTED).  MMProbe prints it.  It is
+ * kept whole for the day writing returns (decisions 3 and 36).
  */
-static MMWriteDenial capture_denial(const MMCapture *cap, const VCB *vcb)
+MMWriteDenial mm_mac_capture_denial(const MMCapture *cap)
 {
     HParamBlockRec hpb;
+    const VCB     *vcb = vcb_for_vrefnum(cap->hostVRefNum);
+
+    if (vcb == (const VCB *)0)
+        return kMMWriteDeniedUnknownFS;
 
     /*
      * What the image itself settles: an ISO 9660 file system has no
@@ -3093,7 +3024,7 @@ static MMWriteDenial capture_denial(const MMCapture *cap, const VCB *vcb)
     hpb.ioParam.ioMisc       = 0;
     if (PBHOpenSync(&hpb) != noErr)
         return kMMWriteDeniedOpenElsewhere;
-    (void)mac_close(hpb.ioParam.ioRefNum);
+    (void)mm_mac_close_file(hpb.ioParam.ioRefNum);
 
     /*
      * What is NOT asked any more: whether there is room beside the image
@@ -3117,7 +3048,7 @@ static MMWriteDenial capture_denial(const MMCapture *cap, const VCB *vcb)
  * Read as pointers it yields a DCE full of plausible nonsense, which is
  * worse than a crash because it looks like evidence.
  */
-static DCtlPtr dce_for(short drvrRef)
+DCtlPtr mm_mac_dce_for(short drvrRef)
 {
     DCtlHandle *table = (DCtlHandle *)LMGetUTableBase();
     short       unit  = (short)(~drvrRef);
@@ -3127,12 +3058,6 @@ static DCtlPtr dce_for(short drvrRef)
     if (table[unit] == 0)
         return (DCtlPtr)0;
     return *table[unit];
-}
-
-/* The same, for callers outside this file.  See mm_mac.h. */
-DCtlPtr mm_mac_dce_for(short drvrRef)
-{
-    return dce_for(drvrRef);
 }
 
 /* The driver's name is a Pascal string in its own header, immediately
@@ -3191,7 +3116,7 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
      * resource chain, so this is idempotent: called again while a volume
      * is mounted it returns the same reference number and loads nothing.
      */
-    err = mac_open_driver_named((ConstStr255Param)"\p.MacMount", &ref);
+    err = mm_mac_open_named((ConstStr255Param)"\p.MacMount", &ref);
     if (err != noErr)
         return err;
     *drvrRefOut = ref;
@@ -3211,7 +3136,7 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
      * and does nothing, which is the right answer on every call after the
      * first.
      */
-    dce = dce_for(ref);
+    dce = mm_mac_dce_for(ref);
     if (dce != 0 && (dce->dCtlFlags & MM_DCTL_RAM_BASED) != 0 && dce->dCtlDriver != 0) {
         Handle h = (Handle)dce->dCtlDriver;
 
@@ -3225,6 +3150,16 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
 /* Byte-wise, for the same reason the driver reads it back that way: a
    long punned out of an array of INTEGERs is both an aliasing violation
    and, on a 68000, an alignment question. */
+/* Every call this layer makes to the driver starts the same way. */
+static void ctl_pb(CntrlParam *pb, short drvrRef, short drive, short code)
+{
+    pb->ioCompletion = 0;
+    pb->ioNamePtr    = 0;
+    pb->ioVRefNum    = drive;
+    pb->ioCRefNum    = drvrRef;
+    pb->csCode       = code;
+}
+
 static void put_ctl_pointer(short *csParam, const void *p)
 {
     uint32_t v = (uint32_t)(uintptr_t)p;
@@ -3236,15 +3171,13 @@ static void put_ctl_pointer(short *csParam, const void *p)
     b[3] = (uint8_t)v;
 }
 
-static OSErr mount_spec(MMMountSpec *spec, short drvrRef, short driveNum,
-                        short *driveOut, short *vRefOut);
+static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
+                        short drvrRef, short *driveOut, short *vRefOut);
 
 OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
                    short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut)
 {
-    short driveNum;
-
     /*
      * A writable mount is refused here rather than made read-only: the
      * shadow it would have needed is parked, and a caller that asks for
@@ -3255,21 +3188,9 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
     if (writable)
         return paramErr;
 
-    driveNum = free_drive_number();
-
-    spec->version        = MM_MOUNT_SPEC_VERSION;
-    spec->driveNumber    = driveNum;
     spec->hostDrvrRefNum = cap->disk.drvrRefNum;
     spec->hostDriveNum   = cap->disk.driveNum;
-    spec->hostBlockSize  = 512;
     spec->hostBlockCount = cap->hostBlockCount;
-    /*
-     * Read-only unless the caller has established otherwise, and the
-     * answer is carried here rather than remembered anywhere: a
-     * remembered read/write flag is the mechanism that causes the
-     * accident this design exists to prevent (decision 5).
-     */
-    spec->writeProtected = (uint8_t)(writable ? 0 : 1);
     /*
      * Asynchronous reads to the host driver.  A setting rather than a
      * compile-time choice — decision 14 — and the synchronous path is one
@@ -3282,11 +3203,6 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
      * The driver only carries it; see MMMountSpec.
      */
     spec->imageRefNum    = cap->file.refNum;
-    /* And which file that is, which the panel needs back after the
-       reference number has stopped meaning anything — see MMMountSpec. */
-    spec->imageVRefNum   = cap->hostVRefNum;
-    spec->imageFileID    = cap->fileID;
-    spec->map            = &cap->composed;
     /*
      * NOT IN MEMORY, said rather than left.  The spec lives in the
      * panel's storage for the whole visit, and the in-memory mount below
@@ -3314,33 +3230,7 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
      */
     spec->toc            = (cap->info.audioDisc && toc != 0)
                          ? toc : (const MMDiscTOC *)0;
-    /*
-     * WHAT THE MEDIUM IS, which a Finder asks the driver for and the
-     * driver cannot work out: it sees a block count and nothing else.
-     *
-     * `mm_media_kind` is what decides, rather than a test written out
-     * again here, and it is the same call the panel's row icon goes
-     * through — so the picture on the desktop and the picture in the row
-     * cannot disagree.  It is also the version that is TESTED
-     * (`tests/unit_text.c`) and the one that gets a hybrid disc right: a
-     * hybrid presents its HFS volume, so a rule asking what was
-     * PRESENTED calls a CD-ROM a floppy, and that function asks what the
-     * image was found to HOLD instead.
-     *
-     * Its one guess — that an image too big to be a floppy is a hard
-     * disk — is allowed here for the reason stated where it lives: the
-     * kind reaches an icon and nothing else, so a 650 MB raw HFS image
-     * that was really somebody's CD-ROM is a wrong picture and never a
-     * wrong mount.
-     */
-    switch (mm_media_kind(&cap->info)) {
-    case kMMMediaCD:       spec->mediaKind = MM_MEDIA_DISC;     break;
-    case kMMMediaHardDisk: spec->mediaKind = MM_MEDIA_HARDDISK; break;
-    default:               spec->mediaKind = MM_MEDIA_DEFAULT;  break;
-    }
-
-
-    return mount_spec(spec, drvrRef, driveNum, driveOut, vRefOut);
+    return mount_spec(cap, spec, drvrRef, driveOut, vRefOut);
 }
 
 /*
@@ -3369,7 +3259,6 @@ OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
                        short *driveOut, short *vRefOut)
 {
     MMImageInfo raw;
-    short       driveNum;
 
     if (!ram || !cap || !spec || bytes == 0)
         return paramErr;
@@ -3392,29 +3281,69 @@ OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
     if (mm_build_map(&raw, &cap->composed) != kMMOk)
         return paramErr;
 
-    driveNum = free_drive_number();
-
-    spec->version        = MM_MOUNT_SPEC_VERSION;
-    spec->driveNumber    = driveNum;
     spec->hostDrvrRefNum = 0;
     spec->hostDriveNum   = 0;
-    spec->hostBlockSize  = 512;
     spec->hostBlockCount = bytes / 512u;
-    spec->writeProtected = 1;
     spec->asyncReads     = 0;      /* the driver forces this too */
     spec->imageRefNum    = 0;
-    spec->imageVRefNum   = cap->hostVRefNum;
-    spec->imageFileID    = cap->fileID;
-    spec->map            = &cap->composed;
     spec->toc            = (const MMDiscTOC *)0;
     spec->ramBase        = ram;
     spec->ramBytes       = bytes;
+
+    return mount_spec(cap, spec, drvrRef, driveOut, vRefOut);
+}
+
+/*
+ * What the two mounts above have in common, written once: which image
+ * the volume belongs to, what it looks like, the Control call and the
+ * PBMountVol behind it.
+ */
+static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
+                        short drvrRef, short *driveOut, short *vRefOut)
+{
+    CntrlParam    cpb;
+    ParamBlockRec vpb;
+    OSErr         err;
+    short         driveNum = free_drive_number();
+
+    spec->version        = MM_MOUNT_SPEC_VERSION;
+    spec->driveNumber    = driveNum;
+    spec->hostBlockSize  = 512;
     /*
-     * What the medium is, from the ARCHIVE's info, which is all there is
-     * — the expansion produced bytes rather than a detection.  Every
-     * image small enough to hold in memory on these machines is a
-     * floppy, which is what that answers, and the kind reaches an icon
-     * and nothing else (mm_media_kind).
+     * Read-only always: mm_mac_mount refuses a writable mount before it
+     * gets here, and a remembered read/write flag is the mechanism that
+     * causes the accident this design exists to prevent (decision 5).
+     */
+    spec->writeProtected = 1;
+    /*
+     * Which file this is, which the panel needs back after the reference
+     * number has stopped meaning anything — see MMMountSpec.  A volume in
+     * memory has no file of its own and carries the ARCHIVE's, which is
+     * the row it belongs to (mm_mac_mount_ram).
+     */
+    spec->imageVRefNum   = cap->hostVRefNum;
+    spec->imageFileID    = cap->fileID;
+    spec->map            = &cap->composed;
+    /*
+     * WHAT THE MEDIUM IS, which a Finder asks the driver for and the
+     * driver cannot work out: it sees a block count and nothing else.
+     *
+     * `mm_media_kind` is what decides, rather than a test written out
+     * again here, and it is the same call the panel's row icon goes
+     * through — so the picture on the desktop and the picture in the row
+     * cannot disagree.  It is also the version that is TESTED
+     * (`tests/unit_text.c`) and the one that gets a hybrid disc right: a
+     * hybrid presents its HFS volume, so a rule asking what was
+     * PRESENTED calls a CD-ROM a floppy, and that function asks what the
+     * image was found to HOLD instead.
+     *
+     * Its one guess — that an image too big to be a floppy is a hard
+     * disk — is allowed here for the reason stated where it lives: the
+     * kind reaches an icon and nothing else, so a 650 MB raw HFS image
+     * that was really somebody's CD-ROM is a wrong picture and never a
+     * wrong mount.  A volume in memory asks with the ARCHIVE's info,
+     * which is all there is, and is a floppy on every machine that can
+     * hold one.
      */
     switch (mm_media_kind(&cap->info)) {
     case kMMMediaCD:       spec->mediaKind = MM_MEDIA_DISC;     break;
@@ -3422,23 +3351,7 @@ OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
     default:               spec->mediaKind = MM_MEDIA_DEFAULT;  break;
     }
 
-    return mount_spec(spec, drvrRef, driveNum, driveOut, vRefOut);
-}
-
-/* The Control call and the PBMountVol behind it, which is all the two
-   mounts above have in common and is therefore written once. */
-static OSErr mount_spec(MMMountSpec *spec, short drvrRef, short driveNum,
-                        short *driveOut, short *vRefOut)
-{
-    CntrlParam    cpb;
-    ParamBlockRec vpb;
-    OSErr         err;
-
-    cpb.ioCompletion = 0;
-    cpb.ioNamePtr    = 0;
-    cpb.ioVRefNum    = 0;
-    cpb.ioCRefNum    = drvrRef;
-    cpb.csCode       = 2000;                 /* kMMCtlMount */
+    ctl_pb(&cpb, drvrRef, 0, 2000);              /* kMMCtlMount */
     put_ctl_pointer(cpb.csParam, spec);
     err = PBControlSync((ParmBlkPtr)&cpb);
     if (err != noErr)
@@ -3453,11 +3366,7 @@ static OSErr mount_spec(MMMountSpec *spec, short drvrRef, short driveNum,
     if (err != noErr) {
         /* Take the drive queue entry back out again.  A drive with no
            volume behind it is a disk the Finder will keep asking about. */
-        cpb.ioCompletion = 0;
-        cpb.ioNamePtr    = 0;
-        cpb.ioVRefNum    = driveNum;
-        cpb.ioCRefNum    = drvrRef;
-        cpb.csCode       = 2001;             /* kMMCtlUnmount */
+        ctl_pb(&cpb, drvrRef, driveNum, 2001);   /* kMMCtlUnmount */
         (void)PBControlSync((ParmBlkPtr)&cpb);
         return err;
     }
@@ -3525,11 +3434,7 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum)
     if (err != noErr && err != nsvErr)
         return err;
 
-    cpb.ioCompletion = 0;
-    cpb.ioNamePtr    = 0;
-    cpb.ioVRefNum    = driveNum;
-    cpb.ioCRefNum    = drvrRef;
-    cpb.csCode       = 7;                    /* kEjectCode — decision 18 */
+    ctl_pb(&cpb, drvrRef, driveNum, 7);      /* kEjectCode — decision 18 */
     return PBControlSync((ParmBlkPtr)&cpb);
 }
 
@@ -3543,11 +3448,8 @@ short mm_mac_take_orphan(short drvrRef, void **ptrOut)
     if (drvrRef == 0)
         return 0;
 
-    spb.ioCompletion = 0;
-    spb.ioNamePtr    = 0;
-    spb.ioVRefNum    = 0;               /* no drive: that is the point */
-    spb.ioCRefNum    = drvrRef;
-    spb.csCode       = 1002;            /* kMMOrphanRefCode */
+    /* No drive: that is the point. */
+    ctl_pb(&spb, drvrRef, 0, 1002);         /* kMMOrphanRefCode */
     if (PBStatusSync((ParmBlkPtr)&spb) != noErr)
         return 0;
 
@@ -3607,6 +3509,26 @@ static MMDriver *drvr_block(short drvrRef)
 }
 
 /*
+ * The driver's mount on a drive, or null.  The same search
+ * drvr_mount_for_drive does, from this side of the fence: a word written
+ * in Control context and read here cannot be torn on a 68000, and no
+ * request has to finish first.
+ */
+static const MMMount *mount_on_drive(short drvrRef, short driveNum)
+{
+    const MMDriver *st = drvr_block(drvrRef);
+    short           i;
+
+    if (st == (const MMDriver *)0 || driveNum == 0)
+        return (const MMMount *)0;
+    for (i = 0; i < st->maxMounts; i++) {
+        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum)
+            return &st->mount[i];
+    }
+    return (const MMMount *)0;
+}
+
+/*
  * One line into the driver's log ring, from the panel.
  *
  * The ring is in the system heap and outlives every panel visit, so it is
@@ -3655,24 +3577,15 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index)
 Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
                               short *vRefNum, uint32_t *fileID)
 {
-    const MMDriver *st = drvr_block(drvrRef);
-    short           i;
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
 
-    if (st == (const MMDriver *)0 || driveNum == 0)
+    if (m == (const MMMount *)0 || m->imageFileID == 0)
         return false;
-
-    for (i = 0; i < st->maxMounts; i++) {
-        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum) {
-            if (st->mount[i].imageFileID == 0)
-                return false;
-            if (vRefNum != 0)
-                *vRefNum = st->mount[i].imageVRefNum;
-            if (fileID != 0)
-                *fileID = st->mount[i].imageFileID;
-            return true;
-        }
-    }
-    return false;
+    if (vRefNum != 0)
+        *vRefNum = m->imageVRefNum;
+    if (fileID != 0)
+        *fileID = m->imageFileID;
+    return true;
 }
 
 Boolean mm_mac_mounts_full(short drvrRef)
@@ -3697,22 +3610,9 @@ Boolean mm_mac_mounts_full(short drvrRef)
 
 short mm_mac_mount_file_ref(short drvrRef, short driveNum)
 {
-    const MMDriver *st = drvr_block(drvrRef);
-    short           i;
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
 
-    if (st == (const MMDriver *)0 || driveNum == 0)
-        return 0;
-
-    /*
-     * The same search drvr_mount_for_drive does, from this side of the
-     * fence.  A word written in Control context and read here cannot be
-     * torn on a 68000, and no request has to finish first.
-     */
-    for (i = 0; i < st->maxMounts; i++) {
-        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum)
-            return st->mount[i].imageRefNum;
-    }
-    return 0;
+    return m != (const MMMount *)0 ? m->imageRefNum : 0;
 }
 
 /*
@@ -3765,10 +3665,10 @@ static int driver_busy(DCtlPtr dce)
 long mm_mac_log_read(short drvrRef, char *buf, long len,
                      long *availOut, long *sizeOut, int *directOut)
 {
-    CntrlParam     spb;
-    DCtlPtr        dce;
-    uint8_t       *p;
-    const uint8_t *c;
+    CntrlParam      spb;
+    const MMDriver *st;
+    uint8_t        *p;
+    const uint8_t  *c;
 
     if (availOut != 0)
         *availOut = 0;
@@ -3779,28 +3679,20 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
     if (drvrRef == 0 || buf == 0 || len <= 0)
         return 0;
 
-    dce = mm_mac_dce_for(drvrRef);
-    if (driver_busy(dce) && dce->dCtlStorage != 0) {
-        const MMDriver *st = (const MMDriver *)dce->dCtlStorage;
-
-        if (st->magic == MM_DRVR_MAGIC) {
-            if (availOut != 0)
-                *availOut = (long)(st->log.wrapped ? st->log.size
-                                                   : st->log.head);
-            if (sizeOut != 0)
-                *sizeOut = (long)st->log.size;
-            if (directOut != 0)
-                *directOut = 1;
-            return (long)mm_log_read(&st->log, buf, (uint32_t)len);
-        }
+    if (driver_busy(mm_mac_dce_for(drvrRef))
+        && (st = drvr_block(drvrRef)) != 0) {
+        if (availOut != 0)
+            *availOut = (long)(st->log.wrapped ? st->log.size
+                                               : st->log.head);
+        if (sizeOut != 0)
+            *sizeOut = (long)st->log.size;
+        if (directOut != 0)
+            *directOut = 1;
+        return (long)mm_log_read(&st->log, buf, (uint32_t)len);
     }
 
-    spb.ioCompletion = 0;
-    spb.ioNamePtr    = 0;
-    spb.ioVRefNum    = 0;               /* no drive: the log is the
-                                           driver's, not a volume's */
-    spb.ioCRefNum    = drvrRef;
-    spb.csCode       = 1000;            /* kMMLogReadCode */
+    /* No drive: the log is the driver's, not a volume's. */
+    ctl_pb(&spb, drvrRef, 0, 1000);         /* kMMLogReadCode */
     p = (uint8_t *)&spb.csParam[0];
     put_ctl_pointer(spb.csParam, buf);
     mm_put_be32(p + 4, (uint32_t)len);

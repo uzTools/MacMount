@@ -5436,3 +5436,36 @@ inherited the in-memory block from the panel's mount spec. Minutes to no
 wait, fifteen minutes to sixty-five seconds, and an error that could
 have been another image's bytes, gone. `OPEN_ITEMS.md` §2.44 holds what
 is left: the driver decodes nothing, and that is a ruling, not a fix.
+
+## M129 — a review, and the code it thinned
+
+Four reviews in parallel — panel, platform layer, core, driver — and
+what survived checking. The panel is 75820 bytes from 76792 with a
+margin of 1525 from 973; `.MacMount` is 7820 from 7914 and each mount
+slot in its block 274 bytes from 280.
+
+What went: `say_logged` and `say_path` into one `say_alert`; two row
+lookups into `row_for_file`; four copies of a capture's identity into
+`row_from_capture`; `offer_expand`'s three out-parameters and its
+`checkOnly` flag into "no row means check"; `load_file`'s loop that
+never looped; the two mount functions' common fields into `mount_spec`;
+five Control-call set-ups into `ctl_pb`; three unused Mac-layer
+functions and three wrappers; `capture_denial`, which opened every
+image read/write on every capture for a result the panel never read,
+into `mm_mac_capture_denial`, asked by MMProbe. In the driver, the
+write branch that could not be reached, the `writeProtected` field
+every mount set to one, and the `owner` field only the trace reads.
+
+What was wrong and is not now. A DART expanded into memory tested a
+status nothing had set. A load-time check on a DART allocated 41 KB it
+never used. A compressed row's lock box was never read. The decision 15
+box lost its last sentence to a `\0` escape. The lock re-read missed one
+image unlocked and another locked. Replacing a file with an expansion
+asked for room for both. A folder walk re-read a `.bin` whose sheet was
+already a row. The HFS+ overflow count was five high. `mm_hfs_file_extents`
+let a volume start past 4 GB wrap to the front of the drive, and
+`mm_cue_toc` let track numbers with a gap send the driver past its
+table; both have a test that fails on the old code. And the driver took
+an ejected floppy's date for a volume in memory, which would have put
+that volume offline when the floppy was put away.
+

@@ -355,8 +355,9 @@ for itself (decision 30).
    map cannot describe. **Always display the reason next to the disabled
    control.** Fragmentation is not one of them any more (decision 20), and
    a reason that no longer applies is worse than a missing one. *It is now
-   disabled always, for one reason — decision 35 — but `capture_denial`
-   still computes every one of these for the day writing returns.*
+   disabled always, for one reason — decision 35 — but
+   `mm_mac_capture_denial` still computes every one of these for the day
+   writing returns, for MMProbe, which is the one caller that shows it.*
 4. **Read-only-ness follows the file system being exposed**, never the
    container format or the extension. An `.iso` containing an HFS
    partition exposes a writable HFS volume. ISO 9660 has no allocation

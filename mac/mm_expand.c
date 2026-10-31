@@ -45,20 +45,7 @@ static MMStatus dest_write(void *ctx, uint32_t offset, const void *buf,
 }
 
 /*
- * Reading the destination back is not something the expansion does, and
- * a null here would be a crash rather than a refusal if anything ever
- * did.  So it refuses by name instead: mm_dart_expand never calls it,
- * and something that did is a mistake worth seeing.
- */
-static MMStatus dest_read(void *ctx, uint32_t offset, void *buf,
-                          uint32_t len)
-{
-    (void)ctx; (void)offset; (void)buf; (void)len;
-    return kMMErrParam;
-}
-
-/*
- * And the same over a block of memory, which is the other destination.
+ * The same over a block of memory, which is the other destination.
  * A copy rather than a write: there is nothing to fail but being asked
  * for something outside the block.
  */
@@ -73,33 +60,37 @@ static MMStatus ram_write(void *ctx, uint32_t offset, const void *buf,
     return kMMOk;
 }
 
+/*
+ * Both destinations start the job the same way.  The engine never reads
+ * a destination back, so read is null — as it is for the probe's own
+ * MMBlockIO in mm_mac.c.
+ */
+static void job_begin(MMExpandJob *job, uint32_t volumeBytes,
+                      MMStatus (*write)(void *, uint32_t, const void *,
+                                        uint32_t))
+{
+    job->ram         = 0;
+    job->refNum      = 0;
+    job->open        = false;
+    job->created     = false;
+    job->volumeBytes = volumeBytes;
+    job->io.ctx      = job;
+    job->io.size     = volumeBytes;
+    job->io.read     = 0;
+    job->io.write    = write;
+}
+
 MMStatus mm_mac_expand_to_ram(MMExpandJob *job, uint32_t volumeBytes)
 {
-    Ptr p;
-
     if (!job || volumeBytes == 0)
         return kMMErrParam;
 
-    job->io.ctx   = 0;
-    job->ram      = 0;
-    job->refNum   = 0;
-    job->open     = false;
-    job->created  = false;
-    job->name[0]  = 0;
-    job->vRefNum  = 0;
-    job->dirID    = 0;
-    job->volumeBytes = volumeBytes;
-
-    p = NewPtrSys((Size)volumeBytes);
-    if (p == 0)
-        return kMMErrNoSpace;
-
-    job->ram      = (void *)p;
-    job->io.ctx   = job;
-    job->io.size  = volumeBytes;
-    job->io.read  = dest_read;
-    job->io.write = ram_write;
-    return kMMOk;
+    job_begin(job, volumeBytes, ram_write);
+    job->name[0] = 0;
+    job->vRefNum = 0;
+    job->dirID   = 0;
+    job->ram     = (void *)NewPtrSys((Size)volumeBytes);
+    return job->ram ? kMMOk : kMMErrNoSpace;
 }
 
 void mm_mac_expand_free_ram(void *p)
@@ -143,8 +134,19 @@ static OSErr claim_room(short refNum, uint32_t bytes)
     ParamBlockRec pb;
     OSErr         err;
 
+    /*
+     * PBAllocate ADDS to what the file already holds, so a file the user
+     * said to replace is emptied first: otherwise it asks for the whole
+     * volume on top of the old file's blocks, and a volume with room for
+     * the new file but not for both says it is full.
+     */
     pb.ioParam.ioCompletion = 0;
     pb.ioParam.ioRefNum     = refNum;
+    pb.ioParam.ioMisc       = 0;
+    err = PBSetEOFSync(&pb);
+    if (err != noErr)
+        return err;
+
     pb.ioParam.ioReqCount   = (long)bytes;
     err = PBAllocateSync(&pb);
     if (err != noErr)
@@ -173,13 +175,9 @@ MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
     if (!job || !name || volumeBytes == 0)
         return kMMErrParam;
 
-    job->ram         = 0;
-    job->refNum      = 0;
-    job->vRefNum     = vRefNum;
-    job->dirID       = dirID;
-    job->volumeBytes = volumeBytes;
-    job->open        = false;
-    job->created     = false;
+    job_begin(job, volumeBytes, dest_write);
+    job->vRefNum = vRefNum;
+    job->dirID   = dirID;
     for (i = 0; i <= (short)name[0] && i < (short)sizeof job->name; i++)
         job->name[i] = name[i];
 
@@ -247,11 +245,6 @@ MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
         hpb.fileParam.ioDirID      = dirID;
         (void)PBHSetFInfoSync(&hpb);
     }
-
-    job->io.ctx   = job;
-    job->io.size  = volumeBytes;
-    job->io.read  = dest_read;
-    job->io.write = dest_write;
     return kMMOk;
 }
 

@@ -131,6 +131,25 @@ void test_hfs_extents(void)
     ext[2].startBlock = 200; ext[2].blockCount = 2;
     CHECK_EQ(mm_hfs_file_extents(&g, ext, 3, 100u * 512u, &list),
              kMMErrFragmented);
+
+    /*
+     * A volume that starts so far in that allocation block zero is past
+     * 2 GB.  The sum of the two block counts used to wrap and pass every
+     * check after it, naming blocks near the start of the drive.
+     */
+    {
+        MMHfsGeometry far = g;
+
+        memset(ext, 0, sizeof(ext));
+        ext[0].startBlock = 0; ext[0].blockCount = 1;
+        far.volStartBlock = 0x00800000u;  /* 2^23 blocks: wraps to 0 */
+        CHECK_EQ(mm_hfs_file_extents(&far, ext, 3, 512, &list),
+                 kMMErrRange);
+        /* The last block that still ends inside 2 GB is fine. */
+        far.volStartBlock = 0x00400000u - g.allocBlockStart - 2u;
+        CHECK_EQ(mm_hfs_file_extents(&far, ext, 3, 512, &list), kMMOk);
+        CHECK_EQ(list.extent[0].deviceOffset, 0x7FFFFC00u);
+    }
     CHECK_STR(mm_status_text(kMMErrFragmented),
               "Image file is too fragmented to mount");
 

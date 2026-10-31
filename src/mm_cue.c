@@ -951,8 +951,6 @@ MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
      * base behind it unknown too, and a track that lands in one of those
      * is refused below rather than placed approximately.
      */
-    for (i = 0; i < MM_MAX_CUE_FILES; i++)
-        base[i] = 0u;
     {
         uint32_t run = 0;
         int      known = 1;
@@ -998,6 +996,15 @@ MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
         if (i > 0u && lba <= prev)
             return kMMErrCorrupt;
         prev = lba;
+
+        /*
+         * And NUMBERED one after another.  A drive is asked for a track
+         * by number and answers from the entry that number is past the
+         * first, so a sheet that went TRACK 01, TRACK 05 would have the
+         * driver reading three entries beyond a two-entry table.
+         */
+        if (i > 0u && t->number != (uint8_t)(sheet->track[0].number + i))
+            return kMMErrCorrupt;
 
         if (cue_msf(lba, e) != kMMOk)
             return kMMErrRange;

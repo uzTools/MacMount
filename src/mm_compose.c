@@ -84,7 +84,15 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
     if (fileBytes == 0)
         return kMMErrParam;
 
-    /* Byte offset on the device of allocation block zero. */
+    /*
+     * Byte offset on the device of allocation block zero — bounded
+     * FIRST, because an HFS+ volume inside a wrapper starts as far in as
+     * the wrapper says, and a sum that wrapped would pass every check
+     * below and name blocks near the start of the drive (decision 19).
+     */
+    if (geom->volStartBlock > MM_MAX_IMAGE_BYTES / MM_VBLOCK_BYTES
+                              - geom->allocBlockStart)
+        return kMMErrRange;
     base = (geom->volStartBlock + geom->allocBlockStart) * MM_VBLOCK_BYTES;
     perBlock = geom->allocBlockSize;
 
@@ -101,9 +109,7 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
 
         if (start > (MM_MAX_IMAGE_BYTES / perBlock))
             return kMMErrRange;
-        devOff = base + start * perBlock;
-        if (devOff < base)
-            return kMMErrRange;
+        devOff = base + start * perBlock;   /* both terms are bounded */
 
         if (count > (MM_MAX_IMAGE_BYTES / perBlock))
             return kMMErrRange;

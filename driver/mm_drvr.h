@@ -405,21 +405,22 @@ struct MMDriver;
 
 typedef struct {
     uint8_t     inUse;
-    uint8_t     writeProtected;   /* announced, not merely enforced */
     uint8_t     mediaKind;        /* what a Finder is told is in the drive */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     imageRefNum;      /* carried, never used — see above */
     int16_t     imageVRefNum;     /* and which file it names, which  */
     uint32_t    imageFileID;      /* outlives the reference number   */
 
+#if MM_DRVR_TRACE
     /*
-     * The block Open reserved, so that the MMBlockIO callbacks below can
-     * reach the bounce buffer.  A back-pointer rather than a global,
-     * because a DRVR has no A5 and therefore no globals at all, and it is
-     * safe to hold because the block is non-relocatable and outlives
-     * every mount in it.
+     * The block Open reserved, so that the trace can reach the log from
+     * a completion routine.  A back-pointer rather than a global, because
+     * a DRVR has no A5 and therefore no globals at all, and it is safe to
+     * hold because the block is non-relocatable and outlives every mount
+     * in it.  Bench builds only: nothing in a shipping driver reads it.
      */
     struct MMDriver *owner;
+#endif
 
     /*
      * The host disk, not the image file.  Reads go to this driver at
