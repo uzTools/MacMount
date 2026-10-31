@@ -514,6 +514,7 @@ typedef struct {
        only moved the selection redraws two rows and not five. */
     short       framedFirst;
     short       framedRows;
+    short       framedSel;
     unsigned char framedSig[kRowsVisible];
     /*
      * The last click in the list: which row it landed on, and when.
@@ -2432,7 +2433,59 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     (void)item_handle(dlg, base, kListFrame, &box);
     GetPort(&savePort);
     SetPort((GrafPtr)dlg);              /* the inversion below draws now */
-    if (pan->first != pan->framedFirst || pan->nRows != pan->framedRows) {
+    if (pan->nRows == pan->framedRows && pan->framedFirst >= 0
+        && pan->first != pan->framedFirst
+        && pan->first - pan->framedFirst < kRowsVisible
+        && pan->framedFirst - pan->first < kRowsVisible) {
+        /*
+         * SCROLLED, by fewer rows than show: the rows already on the
+         * screen are moved by ScrollRect and only the ones it uncovers
+         * are drawn.  Invalidating the whole list redrew five icons for
+         * every row the list moved, and on the LC475 the icons flickered
+         * at every arrow past the edge and every click on the bar.  The
+         * lines set_text has just invalidated are already right where
+         * ScrollRect put them, so they are validated again.
+         *
+         * The highlight moves with the pixels.  Where it landed is the
+         * row that WAS selected; where it belongs is the row that is.
+         * If the two differ and both are on rows that were moved rather
+         * than uncovered, each is inverted in place.
+         */
+        RgnHandle gap  = NewRgn();
+        short     d    = (short)(pan->first - pan->framedFirst);
+        short     was  = (short)(pan->framedSel - pan->first);
+        short     now  = (short)(pan->sel - pan->first);
+        Rect      area, top, barBox;
+
+        row_extent(dlg, base, 0, &top);
+        (void)item_handle(dlg, base, kScrollBar, &barBox);
+        /* Inside the frame's lines and left of the scroll bar, which
+           draws itself. */
+        SetRect(&area, (short)(box.left + 1), (short)(top.top - 3),
+                barBox.left,
+                (short)(top.top - 3 + kRowsVisible * kRowHeight));
+        if (area.bottom > (short)(barBox.bottom - 1))
+            area.bottom = (short)(barBox.bottom - 1);
+        if (gap != 0) {
+            ScrollRect(&area, 0, (short)(-d * kRowHeight), gap);
+            ValidRect(&area);
+            InvalRgn(gap);
+            DisposeRgn(gap);
+            for (slot = 0; slot < kRowsVisible; slot++) {
+                Rect hl;
+
+                if ((slot == was) == (slot == now))
+                    continue;
+                if (d > 0 ? slot >= kRowsVisible - d : slot < -d)
+                    continue;               /* uncovered: drawn anew */
+                row_extent(dlg, base, slot, &hl);
+                InvertRect(&hl);
+            }
+        } else {
+            InvalRect(&box);
+        }
+    } else if (pan->first != pan->framedFirst
+               || pan->nRows != pan->framedRows) {
         InvalRect(&box);
     } else {
         for (slot = 0; slot < kRowsVisible; slot++) {
@@ -2461,6 +2514,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
         }
     }
     SetPort(savePort);
+    pan->framedSel   = pan->sel;
     pan->framedFirst = pan->first;
     pan->framedRows  = pan->nRows;
 
