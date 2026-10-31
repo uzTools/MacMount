@@ -1375,7 +1375,11 @@ and what tells you when a new situation is the same shape.
     is what Standard File has to fit beside (`MACOS-NOTES.md`). The
     panel reaches it through a table the module's entry fills, and a
     call that bypasses the table fails to link, because the objects are
-    not in the panel's link at all.
+    not in the panel's link at all. **Detection and the capture went the
+    same way**, as `'MMcp'` (0) (`mac/mm_capmod.h`), held for the length
+    of an action because what a capture hands back calls into it; the
+    panel keeps only what it asks on every refresh, and its link is
+    checked for a capture call that went round the table.
 
     *And the LINE is still DART's*, which is the one thing that does not
     move: whether the volume's bytes are in the file, or are known

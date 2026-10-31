@@ -43,6 +43,7 @@ RETRO68 ?= /opt/Retro68-build/toolchain
 M68K_CC  = $(RETRO68)/bin/m68k-apple-macos-gcc
 M68K_LD  = $(RETRO68)/bin/m68k-apple-macos-ld
 M68K_OC  = $(RETRO68)/bin/m68k-apple-macos-objcopy
+M68K_NM  = $(RETRO68)/bin/m68k-apple-macos-gcc-nm
 M68K_OD  = $(RETRO68)/bin/m68k-apple-macos-objdump
 
 # -mpcrel is not an optimisation here, it is the whole reason this links.
@@ -283,7 +284,8 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	@echo '$(MAC_DEFS)' | cmp -s - $@ 2>/dev/null \
 	    || echo '$(MAC_DEFS)' > $@
 
-$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h $(DRAG_HDR) \
+$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
+                         mac/mm_exmod.h $(DRAG_HDR) \
                          mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \
                          driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
@@ -338,24 +340,54 @@ $(M68K_BUILD)/mm_exmod.o: mac/mm_exmod.c mac/mm_exmod.h mac/mm_expand.h \
                           $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
-$(M68K_BUILD)/MacMount.exmod: $(EXMOD_OBJ) mac/exmod.ld
-	$(M68K_LD) -T mac/exmod.ld --defsym EXMOD_BASE=0 --gc-sections \
-	    $(EXMOD_OBJ) -o $(M68K_BUILD)/exmod_at_0.elf
-	$(M68K_LD) -T mac/exmod.ld --defsym EXMOD_BASE=0x40000 --gc-sections \
-	    $(EXMOD_OBJ) -o $(M68K_BUILD)/exmod_at_40000.elf
-	$(M68K_OC) -O binary $(M68K_BUILD)/exmod_at_0.elf $@
-	$(M68K_OC) -O binary $(M68K_BUILD)/exmod_at_40000.elf \
-	    $(M68K_BUILD)/exmod_moved.bin
-	cmp $@ $(M68K_BUILD)/exmod_moved.bin \
-	    || (echo "FAIL: the expansion module is not position-independent" \
-	        >&2; exit 1)
-	python3 tools/check_driver.py --code-resource \
-	    $(M68K_BUILD)/exmod_at_0.elf
+# THE CAPTURE MODULE, 'MMcp' (0): detection, every container parser, the
+# file system probes, the host volume walks and the capture and mount
+# that drive them (mac/mm_capmod.h).  mm_mac.o is in BOTH links: the
+# panel keeps the small calls it makes on every refresh, the module the
+# capture, and --gc-sections leaves each only what it reaches.  That
+# cannot stop a call from the panel straight to the capture, so the
+# panel's link is checked for the symbols that would mean one did.
+#
+# The runtime's arithmetic goes in the MIDDLE, after mm_mac: every object
+# calls it, and at the module's far end it was 32410 bytes from mm_mac's
+# calls, past a 16-bit displacement's margin, while at the front it is
+# out of reach of mm_text at the back (OPEN_ITEMS.md §2.32).
+CAPMOD_OBJ = $(M68K_BUILD)/mm_capmod.o $(M68K_BUILD)/mm_mac.o \
+             $(M68K_BUILD)/mm_runtime.o \
+             $(filter-out $(M68K_BUILD)/mm_runtime.o \
+                          $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)),\
+                          $(CORE_M68K_OBJ))
 
-CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o \
-                $(filter-out $(M68K_BUILD)/mm_log.o \
-                             $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)),\
-                             $(CORE_M68K_OBJ))
+$(M68K_BUILD)/mm_capmod.o: mac/mm_capmod.c mac/mm_capmod.h mac/mm_mac.h \
+                           driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+# One rule for both modules: linked at 0 and at 0x40000 and compared, a
+# code resource being never relocated, and checked for data.
+MODULE_LINK = \
+	$(M68K_LD) -T mac/module.ld -e $(2) --defsym MODULE_BASE=0 \
+	    --gc-sections $(1) -o $(M68K_BUILD)/$(3)_at_0.elf && \
+	$(M68K_LD) -T mac/module.ld -e $(2) --defsym MODULE_BASE=0x40000 \
+	    --gc-sections $(1) -o $(M68K_BUILD)/$(3)_at_40000.elf && \
+	$(M68K_OC) -O binary $(M68K_BUILD)/$(3)_at_0.elf $@ && \
+	$(M68K_OC) -O binary $(M68K_BUILD)/$(3)_at_40000.elf \
+	    $(M68K_BUILD)/$(3)_moved.bin && \
+	{ cmp $@ $(M68K_BUILD)/$(3)_moved.bin \
+	  || { echo "FAIL: $(3) is not position-independent" >&2; exit 1; }; } && \
+	python3 tools/check_driver.py --code-resource $(M68K_BUILD)/$(3)_at_0.elf && \
+	python3 tools/check_margin.py $(M68K_BUILD)/$(3)_at_0.elf \
+	    --min $(CDEV_MARGIN_FLOOR)
+
+$(M68K_BUILD)/MacMount.exmod: $(EXMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(EXMOD_OBJ),mm_exmod_fill,exmod)
+
+$(M68K_BUILD)/MacMount.capmod: $(CAPMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(CAPMOD_OBJ),mm_capmod_fill,capmod)
+
+# What the panel links of the core is what it shows: the words a row is
+# described in, and the log.
+CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o $(M68K_BUILD)/mm_text.o \
+                $(M68K_BUILD)/mm_runtime.o
 
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
            $(M68K_BUILD)/fdrop.o $(M68K_BUILD)/fdrop_asm.o \
@@ -379,6 +411,10 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 	python3 tools/check_driver.py --code-resource $(M68K_BUILD)/cdev_at_0.elf
 	python3 tools/check_margin.py $(M68K_BUILD)/cdev_at_0.elf \
 	    --min $(CDEV_MARGIN_FLOOR)
+	@if $(M68K_NM) $(M68K_BUILD)/cdev_at_0.elf \
+	    | grep -qE ' (mm_mac_capture|mm_mac_reader|mm_mac_mount|mm_mac_mount_ram|mm_mac_image_scan|mm_mac_image_probe)$$'; then \
+	    echo "FAIL: the panel calls the capture directly, not through" \
+	         "'MMcp' (mac/mm_capmod.h)" >&2; exit 1; fi
 	@size=$$(wc -c < $@); \
 	if [ $$size -gt $(CDEV_CODE_CEILING) ]; then \
 	    echo "FAIL: the panel's code is $$size bytes, over" \
@@ -390,7 +426,8 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
-      $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod
+      $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod \
+      $(M68K_BUILD)/MacMount.capmod
 
 # ------------------------------------------------- on a real Macintosh
 
@@ -431,6 +468,7 @@ macapp: m68k
 $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.drvr \
                             $(M68K_BUILD)/MacMount.exmod \
+                            $(M68K_BUILD)/MacMount.capmod \
                             $(M68K_BUILD)/mm_strings.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
@@ -532,10 +570,12 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount-nodrag.cdev \
                                    $(M68K_BUILD)/MacMount.drvr \
                                    $(M68K_BUILD)/MacMount.exmod \
+                                   $(M68K_BUILD)/MacMount.capmod \
                                    $(M68K_BUILD)/mm_strings.r
 	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
 	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
 	cp $(M68K_BUILD)/MacMount.exmod $(NODRAG)/MacMount.exmod
+	cp $(M68K_BUILD)/MacMount.capmod $(NODRAG)/MacMount.capmod
 	cd $(NODRAG) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
 	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt

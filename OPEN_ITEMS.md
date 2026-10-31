@@ -697,13 +697,28 @@ doing until there is one.
 *Tried again 2026-10-27*, LC475 under 7.6.1, panel `4aff754`, a volume
 mounted and a floppy inserted: it read.
 
-### 2.32 The panel is near the end of its addressing range
+### 2.32 The capture module is near the end of its addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
 68000 addresses everything as a signed 16-bit displacement from the
 program counter, so what is scarce is how far any instruction is from
 what it names.  32767 is the whole of it.  `mac/cdev.ld` carries the
 arithmetic and the reasoning.
+
+**IT IS NO LONGER THE PANEL'S, and that is the first thing to know.**
+Since the capture went into a code resource of its own, 'MMcp' (0)
+(`mac/mm_capmod.h`), the panel's code is **30390** bytes — shorter than
+any span could be — and the module is **36350**, so the limit is the
+MODULE's now, and the same objects make it: `mm_mac` and the parsers.
+Every module link runs `check_margin` against the same floor.
+Measured at the split: **1391 left**, the longest span `mm_mac`
+reaching `mm_media_kind` in `mm_text` at the far end.  The runtime's
+arithmetic sits after `mm_mac`, in the middle: at the end it was 357
+from `mm_mac`'s divisions, and at the front out of reach of `mm_text`.
+What follows was measured in the panel, before the split, and every
+lever in it applies to the module unchanged — and so does the cheapest
+one the split adds: a second module, since 'MMex' showed what one
+costs.
 
 **THE BUILD MEASURES IT NOW, which is the change this entry most
 needed.**  `tools/check_margin.py` reads the displacement back out of

@@ -54,7 +54,7 @@ typedef struct MMExpandModuleTag {
 
 /*
  * The module's entry: fill the table.  At offset 0 of 'MMex' (0), where
- * mac/exmod.ld puts it; called through the locked resource's address.
+ * mac/module.ld puts it; called through the locked resource's address.
  */
 void mm_exmod_fill(MMExpandModule *m);
 

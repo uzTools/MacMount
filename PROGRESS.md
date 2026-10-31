@@ -5600,7 +5600,7 @@ A cdev is loaded whole for a visit, and the panel's was 72 KB of which
 the codecs and both expansion engines — 7 KB — are used only while
 Mount expands an archive. They are 'MMex' (0) in the panel's file now:
 `mac/mm_exmod.c` is the entry at offset 0, filling a table of twelve
-functions the caller owns, and `mac/exmod.ld` lays the module out the
+functions the caller owns, and a link script (now `mac/module.ld`, shared with the capture module) lays the module out the
 way `driver/drvr.ld` lays out the driver. The panel's `load_expansion`
 gets the resource, locks it, pushes and invalidates the caches with
 `_HWPriv` where that exists, and enters it; `offer_expand` unlocks it
@@ -5613,3 +5613,26 @@ Panel code 65912 bytes, 9088 under the ceiling; the plain panel some
 around Load, Mount and the row check — is the next cut, and a larger
 one: thirty-odd calls rather than twelve.
 
+
+## M136 — detection and the capture out of the panel's code
+
+The other half of M135's cut, and it turned out to be seven calls
+rather than thirty: what the panel asks on every refresh — the driver's
+lists, which drive holds which volume, the log, closing a capture — is
+small and stayed, and what crosses is what starts a capture or acts on
+one (`mac/mm_capmod.h`). `mm_mac.o` is linked into both the panel and
+'MMcp' (0), and `--gc-sections` leaves each only what it reaches; the
+panel's link is checked for the capture's symbols, since that is the
+one bypass the link alone cannot catch. `mac/module.ld` now serves both
+modules, and one Makefile macro links, compares and margin-checks them.
+
+What a capture hands back calls into the module — a reader, a gathered
+set's stream — so the module is HELD for the length of an action
+(`hold_capture`, counted, since a Mount holds it around the capture
+and the expansion that follows), not loaded per call.
+
+Panel code **30390** bytes, from 65912; the module 36350; 828 bytes
+of the two are the same code twice, mostly the runtime's arithmetic and
+the text a row's kind is named in. The addressing limit moved with the
+code: the module had 357 bytes of margin with the runtime at its end,
+1391 with it after `mm_mac` (`OPEN_ITEMS.md` §2.32).

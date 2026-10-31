@@ -8132,3 +8132,24 @@ no data.
 Run beside another session's QEMU guest on the box's other core, one
 emulator of ours at a time.
 
+
+### The capture module, 'MMcp' (0), on five machines (2026-10-31)
+
+Detection, the container parsers and the capture and mount out of the
+panel's code and into a code resource of their own (`mac/mm_capmod.h`):
+panel code **30390** bytes, from 65912; the module 36350,
+position-independent, linked twice and compared, no data, 1391 bytes of
+addressing margin.
+
+| tier | run | result |
+|---|---|---|
+| System 6.0.8, 1 MB | `panel.py --system 6 --mem 1M` | Load describes the image ("Raw image, HFS, 800K"), Mount, "Mounted." on a reopened panel, Unmount refused while busy, the Trash, and a second image |
+| System 7.0.1, 4 MB | `panel.py --expand`, `udif_udzo_800k.dmg` | expanded into memory with both modules held, mounted, "Mounted." on a fresh visit |
+| System 6.0.8, 1 MB | `panel.py --expand`, `dart_800k_fast.dart` | to a file, the row repointed at it, mounted, then the System 6 Desktop-file alert |
+| System 4.1, 512 KB | `panel.py --system 4` | `open -32 6`; two images mounted, a raw one and a Disk Copy 4.2 |
+| System 6.0.8 under MultiFinder, 512 KB | `panel.py --multifinder --mem 512K --until load` | Load puts up Standard File |
+| Mac OS 8.1, Basilisk II (a Quadra, 68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | the row "Compressed: Mount expands it": both modules loaded as data and run on a 68040, mounted and put away |
+
+The first row ran the module before its runtime was moved to the
+middle (357 bytes of margin, the same code); every other row is the
+committed build.

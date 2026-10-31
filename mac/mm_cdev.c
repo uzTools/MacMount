@@ -54,6 +54,7 @@
 #include "mm_drvr.h"
 #include "mm_mac.h"
 #include "mm_expand.h"
+#include "mm_capmod.h"
 #include "mm_exmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
@@ -623,8 +624,12 @@ typedef struct {
     MMCapture   cap;
     MMMacWork   work;
     /* The expansion module's table, filled while 'MMex' is loaded and
-       locked (load_expansion), and meaning nothing outside that. */
+       locked (load_module), and meaning nothing outside that. */
     MMExpandModule ex;
+    /* The capture module's, filled while 'MMcp' is held (hold_capture);
+       capHolds counts the actions holding it, which nest. */
+    MMCaptureModule cp;
+    short       capHolds;
     MMMountSpec spec;
 } MMPanel;
 
@@ -2826,8 +2831,32 @@ static void report_lock(MMPanel *pan, const MMRow *r)
 #define MM_STK_PAINT 0
 #endif
 
+static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
+                                 ConstStr255Param name);
+static Boolean  hold_capture(MMPanel *pan);
+static void     release_capture(MMPanel *pan);
+
+/* The capture module held around it (hold_capture); a module that will
+   not load is a capture that failed for want of memory. */
 static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
                             ConstStr255Param name)
+{
+    MMStatus status;
+
+    if (!hold_capture(pan)) {
+        pan->cap.info.refused = kMMFormatUnknown;
+        pan->cap.hostRefusal  = kMMHostOk;
+        pan->cap.fileID       = 0;
+        pan->cap.osErr        = memFullErr;
+        return kMMErrIO;
+    }
+    status = capture_row_held(pan, vRefNum, dirID, name);
+    release_capture(pan);
+    return status;
+}
+
+static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
+                                 ConstStr255Param name)
 {
     MMStatus status;
 
@@ -2848,7 +2877,7 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
 #if MM_STK_PAINT
         for (p = lo; p < hi; p++)
             *p = 0xA5;
-        status = mm_mac_capture(vRefNum, dirID, name,
+        status = pan->cp.capture(vRefNum, dirID, name,
                                 &pan->work, &pan->cap, kMMRouteAsk);
         for (p = lo; p < hi; p++)
             if (*p != 0xA5)
@@ -2860,7 +2889,7 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
     }
 #endif
 
-    status = mm_mac_capture(vRefNum, dirID, name,
+    status = pan->cp.capture(vRefNum, dirID, name,
                             &pan->work, &pan->cap, kMMRouteAsk);
 
     if (status != kMMOk
@@ -2870,7 +2899,7 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
         pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
         if (pan->work.bigNode != 0) {
             pan->work.bigNodeLen = MM_BT_NODE_MAX;
-            status = mm_mac_capture(vRefNum, dirID, name,
+            status = pan->cp.capture(vRefNum, dirID, name,
                                     &pan->work, &pan->cap, kMMRouteAsk);
             DisposePtr((Ptr)pan->work.bigNode);
             pan->work.bigNode    = 0;
@@ -2920,7 +2949,7 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
         mm_mac_capture_close(&pan->cap);
         pan->work.segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
         if (pan->work.segs != 0) {
-            status = mm_mac_capture(vRefNum, dirID, name,
+            status = pan->cp.capture(vRefNum, dirID, name,
                                     &pan->work, &pan->cap, kMMRouteAsk);
             /* Nothing was gathered, so nothing is holding it: a set with
                a hole in it, a folder with the rest of it somewhere else,
@@ -3477,7 +3506,7 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
      */
     pan->expandWhy[0] = 0;
 
-    mm_mac_reader(&pan->cap, &rd);
+    pan->cp.reader(&pan->cap, &rd);
 
     /*
      * HOW BIG THE RESULT WILL BE, asked before anything else and asked
@@ -3504,7 +3533,7 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
                                                 : (uint32_t)sizeof head;
         if (rd.read(rd.ctx, 0, head, take) != kMMOk)
             return false;
-        if (mm_dart_parse(head, take, avail, &hdr) != kMMOk)
+        if (pan->cp.dartParse(head, take, avail, &hdr) != kMMOk)
             return false;
         volumeBytes = hdr.volumeBytes;
         total       = hdr.blocks;
@@ -3551,7 +3580,7 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
      * put the fork in the data fork's bytes already.
      */
     if (!isDart) {
-        st = mm_mac_image_scan(&pan->cap, &pan->work, image);
+        st = pan->cp.imageScan(&pan->cap, &pan->work, image);
         if (st != kMMOk) {
             DisposePtr((Ptr)image);
             /* Said in the refusal's own box, not in one of this one's. */
@@ -3583,7 +3612,7 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
         {
             MMImageInfo inner;
 
-            if (mm_mac_image_probe(image, &pan->ex, &pan->work, &inner) != kMMOk
+            if (pan->cp.imageProbe(image, &pan->ex, &pan->work, &inner) != kMMOk
                 && inner.refused != kMMFormatUnknown) {
                 DisposePtr((Ptr)image);
                 pstr(pan->expandWhy, kSInsideIt);
@@ -3772,7 +3801,7 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
         r = ram_row(pan, row, row->vRefNum, row->dirID, row->fileName,
                     volumeBytes);
 
-        err = mm_mac_mount_ram(job.ram, volumeBytes, &pan->cap,
+        err = pan->cp.mountRam(job.ram, volumeBytes, &pan->cap,
                                pan->drvrRef, &pan->spec, &drive, &vol);
         mm_mac_capture_close(&pan->cap);
         if (err != noErr) {
@@ -3806,14 +3835,14 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
 }
 
 /*
- * The expansion module, loaded for one offer and unlocked after it.
- *
- * 'MMex' (0) in this file holds the codecs and both expansion engines
- * (mac/mm_exmod.h), so none of them is in the code the visit holds
- * whole.  Loaded, LOCKED — the table points into it — and entered at
- * offset 0, which fills the table.  Unlocked afterwards and left
- * purgeable: a load's check followed by a Mount's expansion finds it
- * still there, and the Memory Manager takes it back when it wants room.
+ * A module of this file's, loaded for an action and unlocked after it:
+ * 'MMex' (0), the codecs and both expansion engines (mac/mm_exmod.h),
+ * or 'MMcp' (0), detection and the capture (mac/mm_capmod.h), so that
+ * neither is in the code the visit holds whole.  Loaded, LOCKED — the
+ * table points into it — and entered at offset 0, which fills the
+ * table.  Unlocked afterwards and left purgeable: the next action finds
+ * it still there, and the Memory Manager takes it back when it wants
+ * room.
  *
  * THE CACHES, because the code arrived as DATA: a 68040's copyback data
  * cache may still hold it, and its instruction cache an older one from
@@ -3822,14 +3851,14 @@ static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
  */
 #define kTrapHWPriv  0x98u          /* _HWPriv = $A198, an OS trap      */
 
-static Handle load_expansion(MMPanel *pan)
+static Handle load_module(ResType type, void *table)
 {
-    Handle h = GetResource(kMMExpandModuleType, kMMExpandModuleID);
+    Handle h = GetResource(type, 0);
     /* An address in memory becoming one to call, which ISO C has no
        conversion for: the bytes of one pointer copied into the other. */
     union {
         Ptr  code;
-        void (*fill)(MMExpandModule *);
+        void (*fill)(void *);
     } entry;
 
     if (h == 0 || *h == 0)
@@ -3841,21 +3870,57 @@ static Handle load_expansion(MMPanel *pan)
         HWPriv(1L, 0L);                 /* FlushInstructionCache   */
     }
     entry.code = *h;
-    entry.fill(&pan->ex);
+    entry.fill(table);
     return h;
+}
+
+/*
+ * The capture module (mac/mm_capmod.h), held for the length of an action
+ * that captures: describing a row, loading, mounting, expanding.  Held
+ * rather than loaded per call because what a capture hands back — a
+ * reader, a gathered set's stream — calls into the module, so it must not
+ * move until the action is over.  The holds nest; the last release
+ * unlocks it, and it stays purgeable as 'MMex' does.
+ *
+ * False when it could not be loaded, which the action reports as the
+ * capture failing for want of memory.
+ */
+static Boolean hold_capture(MMPanel *pan)
+{
+    if (pan->capHolds == 0
+        && load_module(kMMCaptureModuleType, &pan->cp) == 0)
+        return false;
+    pan->capHolds++;
+    return true;
+}
+
+static void release_capture(MMPanel *pan)
+{
+    Handle h;
+
+    if (pan->capHolds == 0 || --pan->capHolds != 0)
+        return;
+    h = GetResource(kMMCaptureModuleType, kMMCaptureModuleID);
+    if (h != 0)
+        HUnlock(h);
 }
 
 static Boolean offer_expand(MMPanel *pan, MMRow *row)
 {
-    Handle  h = load_expansion(pan);
+    Handle  h;
     Boolean ok;
 
+    if (!hold_capture(pan))
+        h = 0;
+    else if ((h = load_module(kMMExpandModuleType, &pan->ex)) == 0)
+        release_capture(pan);
     if (h == 0) {
         pstr(pan->expandWhy, kSNoExpansionModule);
         return false;
     }
     ok = offer_expand_loaded(pan, row);
     HUnlock(h);
+    release_capture(pan);
     return ok;
 }
 
@@ -4223,7 +4288,23 @@ static void do_unload(MMPanel *pan, short index)
     save_loaded(pan);
 }
 
+static void do_mount_held(MMPanel *pan, short index);
+
+/* Held for the whole of it, the capture and the mount that uses it. */
 static void do_mount(MMPanel *pan, short index)
+{
+    Str255 s;
+
+    if (!hold_capture(pan)) {
+        pstr(s, kSNoCaptureModule);
+        say(pan, s);
+        return;
+    }
+    do_mount_held(pan, index);
+    release_capture(pan);
+}
+
+static void do_mount_held(MMPanel *pan, short index)
 {
     MMRow   *r;
     MMStatus status;
@@ -4315,7 +4396,7 @@ static void do_mount(MMPanel *pan, short index)
     writable = (Boolean)(r->fileLocked == 0 &&
                          panel_denial(pan) == kMMWriteOk);
 
-    err = mm_mac_mount(&pan->cap, &pan->work.toc, pan->drvrRef, writable,
+    err = pan->cp.mount(&pan->cap, &pan->work.toc, pan->drvrRef, writable,
                        &pan->spec, &drive, &vol);
     if (err != noErr) {
         mm_mac_capture_close(&pan->cap);
