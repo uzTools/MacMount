@@ -2143,6 +2143,18 @@ static pascal void draw_list(WindowPtr wp, short item)
 
         SetRect(&icon, (short)(name.left - 20), (short)(name.top + 5),
                        (short)(name.left - 4),  (short)(name.top + 21));
+        /*
+         * NOT A ROW OUTSIDE THE UPDATE.  The visRgn is the update region
+         * while the Dialog Manager draws, and QuickDraw clips everything
+         * outside it away — but only after every MoveTo and LineTo of five
+         * icons has been made, which on an LC475 was a tenth of a second
+         * for a redraw of one row.
+         */
+        row_extent(dlg, base, slot, &extent);
+        UnionRect(&extent, &icon, &extent);
+        InsetRect(&extent, -2, -2);
+        if (!RectInRgn(&extent, wp->visRgn))
+            continue;
         {
             long nib = (packed >> (kRefKindShift + slot * kRefKindWidth))
                        & kRefKindMask;
@@ -2151,8 +2163,6 @@ static pascal void draw_list(WindowPtr wp, short item)
                             (Boolean)((nib & kRefMounted) != 0));
         }
 
-        row_extent(dlg, base, slot, &extent);
-        UnionRect(&extent, &icon, &extent);
         /*
          * TWO, for a gap of ONE.
          *
@@ -2163,7 +2173,6 @@ static pascal void draw_list(WindowPtr wp, short item)
          * -2 leaves a blank pixel all the way round, which is what a
          * pixel of clearance means when you look at it.
          */
-        InsetRect(&extent, -2, -2);
         FrameRect(&extent);
 
         /*
@@ -2302,7 +2311,8 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     short   most = (short)(pan->nRows - kRowsVisible);
     MMRow  *sel  = 0;
     Boolean mounted = false, stranded = false, full;
-    short   dirty = 0;
+    short   dirty = 0, moved = 0;
+    GrafPtr savePort;
 
     if (most < 0)
         most = 0;
@@ -2393,8 +2403,10 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
                     unsigned char sig = (unsigned char)
                         (kind | (idx == pan->sel ? 0x10 : 0));
 
-                    if (sig != pan->framedSig[vis])
+                    if ((sig ^ pan->framedSig[vis]) & 0x0F)
                         dirty |= (short)(1 << vis);
+                    else if (sig != pan->framedSig[vis])
+                        moved |= (short)(1 << vis);
                     pan->framedSig[vis] = sig;
                 }
             }
@@ -2418,14 +2430,29 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * the downward flicker on the LC475.
      */
     (void)item_handle(dlg, base, kListFrame, &box);
+    GetPort(&savePort);
+    SetPort((GrafPtr)dlg);              /* the inversion below draws now */
     if (pan->first != pan->framedFirst || pan->nRows != pan->framedRows) {
         InvalRect(&box);
     } else {
         for (slot = 0; slot < kRowsVisible; slot++) {
             Rect band;
 
-            if ((dirty & (1 << slot)) == 0)
+            /*
+             * ONLY THE HIGHLIGHT MOVED: invert it where it was and where
+             * it is, now, and draw nothing.  A redraw of the two rows was
+             * the flicker and the tenth of a second the LC475 felt on
+             * every click, arrow and scroll.  What is inverted is what
+             * draw_list inverts — the row's own items — so the next
+             * update, whenever it comes, agrees with it.
+             */
+            if ((dirty & (1 << slot)) == 0) {
+                if ((moved & (1 << slot)) != 0) {
+                    row_extent(dlg, base, slot, &band);
+                    InvertRect(&band);
+                }
                 continue;
+            }
             row_extent(dlg, base, slot, &band);
             band.left  = box.left;
             band.right = box.right;
@@ -2433,6 +2460,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             InvalRect(&band);
         }
     }
+    SetPort(savePort);
     pan->framedFirst = pan->first;
     pan->framedRows  = pan->nRows;
 
