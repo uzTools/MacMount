@@ -8079,3 +8079,29 @@ measurable on an emulator that runs as fast as its host, and waits for
 open. The 56 bytes did not cost the sixth slot. Run alone, on a box the
 other session had handed over.
 
+### §2.42 placed: 6.0.8 under MultiFinder at 512 KB (2026-10-31)
+
+`panel.py --system 6 --multifinder --mem 512K`, Load through Standard
+File, each panel judged by its Standard File shot (the dialog, or "The
+'Finder' file on this startup disk is missing or damaged"):
+
+| panel | bytes | Standard File |
+|---|---|---|
+| `dist/MacMount.bin`, 0.8.1 plain | 78720 | opens |
+| `dist/MacMount-dragging.bin`, 0.8.1 | 85376 | opens |
+| `19271dc`, dragging | 85504 | opens |
+| `ba8b9ed`, dragging | 85888 | opens |
+| `e749c2b`, dragging — the first bad | 86656 | **stops** |
+| `22c91d1`, dragging | 87040 | stops |
+| `2518711` (fix14), dragging | 86400 | stops |
+| the same, 500 bytes taken off its deepest stack frames | 86400 | stops |
+| the same, its MacsBug names discarded | 85248 | **opens** |
+| today's plain panel | 79744 | opens |
+
+Size and not code: the same source opens it at 85248 and stops at
+86400. The DROP path on the same machine, old build and new: the row
+loads, Mount says "The driver would not open: error -108", and the
+machine goes on — the 2026-10-21 one-slot open does not reproduce.
+And the ordinary path on 6.0.8 at 1 MB with M133's panel: two images
+mounted, every row and button updated.
+

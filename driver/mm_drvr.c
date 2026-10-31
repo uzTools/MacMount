@@ -581,9 +581,15 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
              * for the reserve and give it straight back — NewPtrSys rather
              * than FreeMem or MaxBlock, which report a zone rather than an
              * answer.
+             *
+             * AT ONE SLOT TOO.  The last slot used to be taken without
+             * asking, and on 6.0.8's MultiFinder at 512 KB that is what
+             * took the last of the system heap: `open -32 1`, then the
+             * machine stopped, system error 41 (OPEN_ITEMS.md §2.42).  A
+             * driver that leaves the system nothing has not opened, it
+             * has broken the machine, and the panel's own refusal —
+             * "The driver would not open" — is the answer to give.
              */
-            if (slots == 1)
-                break;
             spare = NewPtrSys(MM_DRVR_HEAP_RESERVE);
             if (spare != (Ptr)0) {
                 DisposePtr(spare);

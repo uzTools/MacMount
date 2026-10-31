@@ -3083,9 +3083,6 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
     return noErr;
 }
 
-/* Byte-wise, for the same reason the driver reads it back that way: a
-   long punned out of an array of INTEGERs is both an aliasing violation
-   and, on a 68000, an alignment question. */
 /* Every call this layer makes to the driver starts the same way. */
 static void ctl_pb(CntrlParam *pb, short drvrRef, short drive, short code)
 {
@@ -3096,6 +3093,9 @@ static void ctl_pb(CntrlParam *pb, short drvrRef, short drive, short code)
     pb->csCode       = code;
 }
 
+/* Byte-wise, for the same reason the driver reads it back that way: a
+   long punned out of an array of INTEGERs is both an aliasing violation
+   and, on a 68000, an alignment question. */
 static void put_ctl_pointer(short *csParam, const void *p)
 {
     uint32_t v = (uint32_t)(uintptr_t)p;

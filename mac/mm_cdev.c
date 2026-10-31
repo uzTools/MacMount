@@ -857,8 +857,6 @@ static Boolean item_set(DialogPtr dlg, short base, short which, short field,
     short         kind, i, now;
     Handle        h;
     Rect          box;
-    Str255        was;
-    const unsigned char *cur = was;
     ControlHandle c;
     Boolean       ctl;
 
@@ -878,16 +876,30 @@ static Boolean item_set(DialogPtr dlg, short base, short which, short field,
     ctl = (Boolean)((kind & 0x7C) == ctrlItem);
 
     if (field == kSetText) {
-        /* Compared where it is: nothing between here and the compare
-           can move the control's handle. */
-        if (ctl)
-            cur = (**c).contrlTitle;
-        else
-            GetDialogItemText(h, was);
-        for (i = 0; i <= (short)text[0] && cur[i] == text[i]; i++)
-            ;
-        if (i > (short)text[0])
-            return false;
+        /*
+         * COMPARED WHERE IT IS, and never copied out: a Str255 here was
+         * 256 bytes on a stack that is somebody else's, under refresh's
+         * own 730 (decision 42).  It was suspected of §2.42 and cleared
+         * — that was the panel's size — but the rule stands on its own.
+         * A control's title is a Pascal string in its record; a static
+         * text item's handle holds the characters with no length byte,
+         * and its size is the length.  Nothing between here and the
+         * compare can move either.
+         */
+        if (ctl) {
+            const unsigned char *cur = (**c).contrlTitle;
+
+            for (i = 0; i <= (short)text[0] && cur[i] == text[i]; i++)
+                ;
+            if (i > (short)text[0])
+                return false;
+        } else if (GetHandleSize(h) == (Size)text[0]) {
+            for (i = 0; i < (short)text[0] && (*h)[i] == (char)text[i + 1];
+                 i++)
+                ;
+            if (i == (short)text[0])
+                return false;
+        }
         if (ctl) {
             SetControlTitle(c, text);
         } else {
@@ -1933,14 +1945,17 @@ static short icon_bit(const unsigned char *bits, short row, short col)
  *
  * In colour, `ct` is the caller's colour table, room for the icon's own
  * colours and two more: white for outside the mask and black for the
- * shading.  Null, or an icon with no colours, is the one-bit member,
+ * shading — and `buf` the caller's 256 bytes for the image, out of the
+ * application heap and not this stack, which is somebody else's
+ * (decision 42).  Null, or an icon with no colours, is the one-bit member,
  * which is clean outside its mask and so is copied as it is (shaded,
  * through 32 bytes on the stack).  Either way the source is drawn with
  * the foreground black and the background white, which CopyBits would
  * otherwise colourise it with.
  */
 static void draw_media_icon(const Rect *where, MMMediaKind kind,
-                            Boolean shaded, CTabHandle ct)
+                            Boolean shaded, CTabHandle ct,
+                            unsigned char *buf)
 {
     short                at   = icon_at(kind);
     const unsigned char *mono = &kIconBlob[at];
@@ -1962,9 +1977,8 @@ static void draw_media_icon(const Rect *where, MMMediaKind kind,
     /* An icon with more colours than the table holds is drawn in one
        bit rather than written past the table's end: kIconColoursMax is
        a fact about mm_icons.h, which is generated. */
-    if (ct != 0 && nCol > 0 && nCol <= kIconColoursMax) {
+    if (ct != 0 && buf != 0 && nCol > 0 && nCol <= kIconColoursMax) {
         PixMap         pm;
-        unsigned char  buf[256];
         ColorSpec     *cs;
 
         for (i = 0; i < 256; i++) {
@@ -2068,6 +2082,7 @@ static pascal void draw_list(WindowPtr wp, short item)
     long      packed = 0;        /* the scroll bar's refCon: see above  */
     short     inColour = -1;     /* not asked yet                       */
     CTabHandle ct      = 0;      /* the icons' colour table, in colour  */
+    Ptr        pixels  = 0;      /* and the 256 bytes an icon is built in */
 
     /*
      * The list's rectangle is this item's left and right and the scroll
@@ -2197,12 +2212,15 @@ static pascal void draw_list(WindowPtr wp, short item)
                  * No room is not a failure — the icons are drawn in one
                  * bit, which is what a shallower screen gets anyway.
                  */
-                if (inColour)
+                if (inColour) {
                     ct = (CTabHandle)NewHandle((Size)(sizeof(ColorTable)
                              + (kIconColoursMax + 1) * sizeof(ColorSpec)));
+                    pixels = NewPtr(256);
+                }
             }
             draw_media_icon(&icon, (MMMediaKind)(nib & kRefKindOnly),
-                            (Boolean)((nib & kRefMounted) != 0), ct);
+                            (Boolean)((nib & kRefMounted) != 0), ct,
+                            (unsigned char *)pixels);
         }
 
         /*
@@ -2263,6 +2281,8 @@ static pascal void draw_list(WindowPtr wp, short item)
     }
     if (ct != 0)
         DisposeHandle((Handle)ct);
+    if (pixels != 0)
+        DisposePtr(pixels);
 }
 
 /*

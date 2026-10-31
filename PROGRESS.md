@@ -5555,3 +5555,20 @@ a queued call is gone. Nothing issues immediate reads to `.MacMount`; 56
 bytes of `DRVR` for a corruption that has never happened, because the
 alternative to refusing it is somebody else's read coming back wrong.
 
+## M133 — §2.42 placed, and what it was not
+
+System 6.0.8 under MultiFinder at 512 KB stops when Load puts up
+Standard File. Bisected over the commits since 0.8.1 and settled by one
+more run: it is the dragging panel's SIZE — every build up to 85888
+bytes passes and every one from 86400 stops, and today's code with its
+MacsBug names discarded passes at 85248. The fix is a ruling, and
+`OPEN_ITEMS.md` §2.42 lays out the three.
+
+What came of the way there, kept because each stands on its own: the
+driver's last slot asks for the reserve like every other, which closes
+the one-slot open the original runs stopped after; `item_set` compares a
+dialog item's text where it is instead of copying it into a Str255, and
+the colour icon's 256 bytes come from the application heap — 500 bytes
+off the deepest frames on a stack that is somebody else's (decision 42),
+suspected of this and cleared, and kept anyway.
+
