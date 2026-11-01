@@ -66,6 +66,14 @@ data 'MMtx' (0, "MacMount words", purgeable) {
 };
 
 /*
+ * The host module (mac/mm_hsmod.h): the host half of a capture, held for
+ * it and released before the capture module is held for the other half.
+ */
+data 'MMhs' (0, "MacMount host", purgeable) {
+    $$read("MacMount.hsmod")
+};
+
+/*
  * The row icons' pixels (mac/mm_icons.h), read when the list is drawn.
  */
 data 'MMic' (0, "MacMount icons", purgeable) {

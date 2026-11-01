@@ -185,7 +185,50 @@ typedef struct {
     MMFileExtentList runs;
 } MMMacSegments;
 
+/*
+ * What the capture needs to know about the host volume, whichever file
+ * system it is.
+ *
+ * Both reduce to the same three facts — where allocation blocks are, and
+ * where the volume keeps its catalog and its extents overflow tree — so
+ * everything below this struct is written once.  What differs is only
+ * how the struct gets filled, and which record parser walks the trees
+ * afterwards.
+ */
 typedef struct {
+    int           isPlus;
+    MMHfsGeometry geom;
+
+    MMHfsExtent   catalog[MM_HFSPLUS_EXTENTS_PER_RECORD];
+    uint32_t      catalogCount;
+    uint32_t      catalogBytes;
+
+    MMHfsExtent   extents[MM_HFSPLUS_EXTENTS_PER_RECORD];
+    uint32_t      extentsCount;
+    uint32_t      extentsBytes;
+
+    /* What the File Manager thinks, kept for the report rather than for
+       the arithmetic: on an HFS volume these are required to agree with
+       the disk, and on HFS+ they are printed so that a machine can say
+       whether they could be. */
+    uint32_t      vcbAllocSize;
+    uint32_t      vcbAllocStart;
+} MMHostVol;
+
+struct MMCaptureTag;
+struct MMMacWorkTag;
+
+/*
+ * The host walk, reached from the detection half of a capture (a
+ * segmented image's other files, a disc's other tracks) through the work
+ * rather than by name: the two halves are different code resources in the
+ * panel (mm_mac_capture_ops), and MMProbe points this at the walk itself.
+ * The route is passed as an int because its enum is declared below.
+ */
+typedef MMStatus (*MMHostRunsFn)(void *ctx, struct MMCaptureTag *cap,
+                                 struct MMMacWorkTag *work, int route);
+
+typedef struct MMMacWorkTag {
     uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
     uint8_t     node[MM_BT_NODE_HFS];       /* one HFS B-tree node          */
     /*
@@ -261,6 +304,10 @@ typedef struct {
      * two statements.
      */
     MMDetectWork detect;
+    /* What the host half of a capture found, for the detection half. */
+    MMHostVol   hv;
+    MMHostRunsFn runs;
+    void       *runsCtx;
 } MMMacWork;
 
 /* What a capture allocated into the work, given back: the cue sheet.  The
@@ -288,7 +335,7 @@ typedef struct {
  * open file reference, so a caller may keep it for as long as the mount
  * lasts.
  */
-typedef struct {
+typedef struct MMCaptureTag {
     MMMacFile        file;
     MMMacDisk        disk;
 
@@ -476,6 +523,49 @@ typedef enum {
 MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
                         MMMacWork *work, MMCapture *cap,
                         MMCaptureRoute route);
+
+/*
+ * The same capture, its two halves run by the caller (mac/mm_mac.c,
+ * mm_mac_capture_ops, says why): the panel holds a different code
+ * resource for each, MMProbe passes the functions below.  `open` is the
+ * host half and `runs` its walk for a gather's other files; `sheet`,
+ * `target` and `finish` are the detection half.
+ */
+typedef struct {
+    void *ctx;
+    MMStatus (*open)(void *ctx, short vRefNum, long dirID,
+                     ConstStr255Param name, MMMacWork *work, MMCapture *cap,
+                     int sheetCheck, MMCaptureRoute route, int *isSheet);
+    MMStatus (*sheet)(void *ctx, MMMacWork *work, MMCapture *cap);
+    MMStatus (*target)(void *ctx, MMMacWork *work, MMCapture *cap,
+                       int sibling, uint16_t *fileIndex,
+                       unsigned char *nameOut, int *audio);
+    MMStatus (*finish)(void *ctx, MMMacWork *work, MMCapture *cap,
+                       MMCueSheet *sheet, uint16_t fileIndex,
+                       MMCaptureRoute route);
+    MMHostRunsFn runs;
+} MMCaptureOps;
+
+MMStatus mm_mac_capture_ops(const MMCaptureOps *ops, short vRefNum,
+                            long dirID, ConstStr255Param name,
+                            MMMacWork *work, MMCapture *cap,
+                            MMCaptureRoute route);
+
+/* The halves.  The host half: */
+MMStatus mm_mac_capture_open(short vRefNum, long dirID,
+                             ConstStr255Param name, MMMacWork *work,
+                             MMCapture *cap, int sheetCheck,
+                             MMCaptureRoute route, int *isSheet);
+MMStatus mm_mac_host_runs(void *ctx, MMCapture *cap, MMMacWork *work,
+                          int route);
+/* and the detection half: */
+MMStatus mm_mac_capture_sheet(MMMacWork *work, MMCapture *cap);
+MMStatus mm_mac_sheet_target(MMMacWork *work, MMCapture *cap, int sibling,
+                             uint16_t *fileIndex, unsigned char *nameOut,
+                             int *audio);
+MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
+                               MMCueSheet *sheet, uint16_t fileIndex,
+                               MMCaptureRoute route);
 
 /* Close the image file.  Safe on a capture that never opened one. */
 void mm_mac_capture_close(MMCapture *cap);

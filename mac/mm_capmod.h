@@ -12,7 +12,9 @@
  * is up for Load.  So they are 'MMcp' (0) in the panel's file, loaded
  * for that and released after it.
  *
- * WHAT CROSSES.  The calls that start a capture or act on one.  What the
+ * WHAT CROSSES.  The detection half of a capture — the host half is
+ * 'MMhs' (mac/mm_hsmod.h), and the panel runs the two in turn through
+ * mm_mac_capture_ops — and the calls that act on a capture.  What the
  * panel asks on every refresh — the driver's lists, which drive holds
  * which volume, the log — is small and stays in the panel's own code, so
  * a visit that only looks never loads this.
@@ -29,9 +31,12 @@
 #include "mm_mac.h"
 
 typedef struct MMCaptureModuleTag {
-    MMStatus (*capture)(short vRefNum, long dirID, ConstStr255Param name,
-                        MMMacWork *work, MMCapture *cap,
-                        MMCaptureRoute route);
+    MMStatus (*sheet)(MMMacWork *work, MMCapture *cap);
+    MMStatus (*target)(MMMacWork *work, MMCapture *cap, int sibling,
+                       uint16_t *fileIndex, unsigned char *nameOut,
+                       int *audio);
+    MMStatus (*finish)(MMMacWork *work, MMCapture *cap, MMCueSheet *sheet,
+                       uint16_t fileIndex, MMCaptureRoute route);
     MMStatus (*peekDetect)(MMPeek *pk, MMMacWork *work, MMImageInfo *info);
     OSErr    (*mount)(const MMCapture *cap, const MMDiscTOC *toc,
                       short drvrRef, Boolean writable, MMMountSpec *spec,

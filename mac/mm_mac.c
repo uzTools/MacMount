@@ -519,35 +519,6 @@ static uint32_t whole_blocks(uint32_t bytes, uint32_t blockSize)
    volume header is at the same place in its own volume. */
 #define MM_HFS_MDB_BLOCK  2u
 
-/*
- * What the capture needs to know about the host volume, whichever file
- * system it is.
- *
- * Both reduce to the same three facts — where allocation blocks are, and
- * where the volume keeps its catalog and its extents overflow tree — so
- * everything below this struct is written once.  What differs is only
- * how the struct gets filled, and which record parser walks the trees
- * afterwards.
- */
-typedef struct {
-    int           isPlus;
-    MMHfsGeometry geom;
-
-    MMHfsExtent   catalog[MM_HFSPLUS_EXTENTS_PER_RECORD];
-    uint32_t      catalogCount;
-    uint32_t      catalogBytes;
-
-    MMHfsExtent   extents[MM_HFSPLUS_EXTENTS_PER_RECORD];
-    uint32_t      extentsCount;
-    uint32_t      extentsBytes;
-
-    /* What the File Manager thinks, kept for the report rather than for
-       the arithmetic: on an HFS volume these are required to agree with
-       the disk, and on HFS+ they are printed so that a machine can say
-       whether they could be. */
-    uint32_t      vcbAllocSize;
-    uint32_t      vcbAllocStart;
-} MMHostVol;
 
 /*
  * The HFS+ half: read the volume header and fill the common description.
@@ -1343,8 +1314,7 @@ static int segment_here(short vRefNum, long dirID, ConstStr255Param name,
 #define MM_SEG_SCAN_MAX  512
 
 static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
-                            const MMHostVol *hv, const MMDevice *dev,
-                            const MMHfsGeometry *geom, MMCaptureRoute route);
+                            MMCaptureRoute route);
 
 /*
  * Gather the set that segment 1 belongs to, out of the folder it is in.
@@ -1364,8 +1334,6 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
  * the bytes came out of five files.
  */
 static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
-                                const MMHostVol *hv, const MMDevice *dev,
-                                const MMHfsGeometry *geom,
                                 MMCaptureRoute route)
 {
     MMMacSegments *sg = work->segs;
@@ -1440,7 +1408,7 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
         }
     }
 
-    return gather_rest(cap, work, hv, dev, geom, route);
+    return gather_rest(cap, work, route);
 }
 
 /*
@@ -1457,8 +1425,7 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
  * files, or three.
  */
 static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
-                            const MMHostVol *hv, const MMDevice *dev,
-                            const MMHfsGeometry *geom, MMCaptureRoute route)
+                            MMCaptureRoute route)
 {
     MMMacSegments *sg = work->segs;
     uint16_t       i;
@@ -1561,7 +1528,7 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
             return kMMErrUnsupported;
         }
 
-        st = host_file_runs(cap, work, hv, dev, geom, route);
+        st = work->runs(work->runsCtx, cap, work, (int)route);
         (void)mm_mac_close_file(one->file.refNum);
         one->file.refNum = saveRef;
         one->fileBytes   = saveBytes;
@@ -1639,8 +1606,6 @@ static MMStatus cue_file_gaps(const MMCueSheet *sheet, uint32_t *gap,
 
 static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
                                  const MMCueSheet *sheet,
-                                 const MMHostVol *hv, const MMDevice *dev,
-                                 const MMHfsGeometry *geom,
                                  MMCaptureRoute route, int withGaps);
 
 /*
@@ -1667,18 +1632,16 @@ static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
  */
 static MMStatus spanning_attempt(MMCapture *cap, MMMacWork *work,
                                  const MMCueSheet *sheet,
-                                 const MMHostVol *hv, const MMDevice *dev,
-                                 const MMHfsGeometry *geom,
                                  MMCaptureRoute route, int withGaps)
 {
     MMReader whole;
     MMStatus st;
 
-    st = host_file_runs(cap, work, hv, dev, geom, route);
+    st = work->runs(work->runsCtx, cap, work, (int)route);
     if (st != kMMOk)
         return st;
 
-    st = gather_cue_files(cap, work, sheet, hv, dev, geom, route, withGaps);
+    st = gather_cue_files(cap, work, sheet, route, withGaps);
     if (st != kMMOk)
         return st;
 
@@ -1768,8 +1731,6 @@ static int spanning_possible(const MMCueSheet *sheet, uint16_t fileIndex,
  */
 static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
                                  const MMCueSheet *sheet,
-                                 const MMHostVol *hv, const MMDevice *dev,
-                                 const MMHfsGeometry *geom,
                                  MMCaptureRoute route, int withGaps)
 {
     MMMacSegments *sg = work->segs;
@@ -1843,7 +1804,7 @@ static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
         sg->size[i] = (uint32_t)ci.hFileInfo.ioFlLgLen;
     }
 
-    return gather_rest(cap, work, hv, dev, geom, route);
+    return gather_rest(cap, work, route);
 }
 
 /*
@@ -1975,18 +1936,34 @@ static MMStatus capture_audio_disc(MMCapture *cap, MMCueSheet *sheet,
     return kMMOk;
 }
 
-static MMStatus capture_image(short vRefNum, long dirID,
-                              ConstStr255Param name, MMMacWork *work,
-                              MMCapture *cap, MMCueSheet *sheet,
-                              uint16_t fileIndex, MMCaptureRoute route,
-                              int *wasSheet)
+/*
+ * Whether the open file is a cue sheet, asked the way picked_cue_sheet
+ * asks it — its first chunk, by content — without parsing it: the host
+ * half of a capture only has to know whether to go looking for extents,
+ * and the parser is the other half's.
+ */
+static int looks_sheet(MMCapture *cap, MMMacWork *work)
+{
+    uint32_t want = cap->fileBytes;
+
+    if (want == 0u || want > MM_CUE_TEXT_MAX)
+        return 0;
+    if (want > (uint32_t)sizeof work->scratch)
+        want = (uint32_t)sizeof work->scratch;
+    if (mac_file_read(&cap->file, 0, work->scratch, want) != kMMOk)
+        return 0;
+    return mm_cue_looks_like((const char *)work->scratch, want);
+}
+
+MMStatus mm_mac_capture_open(short vRefNum, long dirID,
+                             ConstStr255Param name, MMMacWork *work,
+                             MMCapture *cap, int sheetCheck,
+                             MMCaptureRoute route, int *isSheet)
 {
     HParamBlockRec hpb;
     FCBPBRec       fcb;
     VCB           *vcb;
-    MMHostVol      hv;
-    MMHfsGeometry  geom;
-    MMReader       reader;
+    MMHostVol     *hv = &work->hv;
     MMDevice       dev;
     MMStatus       st;
 
@@ -2016,7 +1993,6 @@ static MMStatus capture_image(short vRefNum, long dirID,
     cap->hostRefusal   = kMMHostOk;
     cap->extentSource  = kMMExtentsFCB;
     cap->fileID        = 0;
-    *wasSheet          = 0;
     cap->vRefNum       = vRefNum;
     cap->dirID         = dirID;
     pstr_copy(cap->name, name, 63);
@@ -2060,9 +2036,12 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * Only on the first call: the file a sheet names is an image, and a
      * sheet that named a sheet would be a loop.
      */
-    if (sheet == 0 && picked_cue_sheet(cap, work, cap->fileBytes, &st)) {
-        *wasSheet = 1;
-        return st;
+    *isSheet = 0;
+    if (sheetCheck && looks_sheet(cap, work)) {
+        /* A sheet: parsed by the other half (mm_mac_capture_sheet), and
+           there are no extents to go looking for in a text file. */
+        *isSheet = 1;
+        return kMMOk;
     }
 
     /*
@@ -2125,10 +2104,10 @@ static MMStatus capture_image(short vRefNum, long dirID,
         (void)PBFlushVolSync(&flush);
     }
 
-    st = host_volume(cap, &dev, vcb, work->node, sizeof(work->node), &hv);
+    st = host_volume(cap, &dev, vcb, work->node, sizeof(work->node), hv);
     if (st != kMMOk)
         return capture_fail(cap, cap->disk.lastErr, st);
-    cap->hostPlus = (uint8_t)(hv.isPlus ? 1 : 0);
+    cap->hostPlus = (uint8_t)(hv->isPlus ? 1 : 0);
 
     /*
      * The geometry, from the volume's own header rather than from the
@@ -2140,11 +2119,69 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * because Drive Setup embeds it in an HFS wrapper, and that offset
      * is what volStartBlock carries.
      */
-    geom = hv.geom;
 
-    st = host_file_runs(cap, work, &hv, &dev, &geom, route);
-    if (st != kMMOk)
+    return host_file_runs(cap, work, hv, &dev, &hv->geom, route);
+}
+
+/* The open sheet, parsed into work->cue (picked_cue_sheet). */
+MMStatus mm_mac_capture_sheet(MMMacWork *work, MMCapture *cap)
+{
+    MMStatus st = kMMErrIO;
+
+    if (!picked_cue_sheet(cap, work, cap->fileBytes, &st))
+        return kMMErrIO;
+    return st;
+}
+
+/*
+ * Which file the parsed sheet's data track is in, and its name.  Two
+ * callers with two rules, kept in one place: a SIBLING sheet is only a
+ * candidate, so it is quietly not one when it does not name a track
+ * (decision 30a); a sheet the user PICKED is the answer, and its failing
+ * is said by name.  An audio disc's target is its first track's file.
+ */
+MMStatus mm_mac_sheet_target(MMMacWork *work, MMCapture *cap, int sibling,
+                             uint16_t *fileIndex, unsigned char *nameOut,
+                             int *audio)
+{
+    const char *n = (const char *)0;
+    uint8_t     len = 0, i;
+    uint16_t    track = 0;
+    MMStatus    st;
+
+    st = mm_cue_mount_target(work->cue, &track, fileIndex);
+    *audio = (st == kMMErrNotFound && mm_cue_audio_disc(work->cue));
+    if (*audio) {
+        if (!sibling)
+            *fileIndex = work->cue->track[0].fileIndex;
+        st = kMMOk;
+    }
+    if (st != kMMOk) {
+        if (!sibling)
+            cap->info.refused =
+                (st == kMMErrNotFound && work->cue->truncated)
+                    ? kMMFormatCueTooMany : kMMFormatCueUnreadable;
         return st;
+    }
+    /* The sheet keeps names for the files it will be asked about, and
+       not one per FILE; asking is how the name is reached. */
+    if (mm_cue_file_name(work->cue, *fileIndex, &n, &len) != kMMOk) {
+        if (!sibling)
+            cap->info.refused = kMMFormatCueUnreadable;
+        return kMMErrNoSpace;
+    }
+    nameOut[0] = len;
+    for (i = 0; i < len; i++)
+        nameOut[i + 1] = (unsigned char)n[i];
+    return kMMOk;
+}
+
+MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
+                               MMCueSheet *sheet, uint16_t fileIndex,
+                               MMCaptureRoute route)
+{
+    MMReader         reader;
+    MMStatus         st;
 
     /* ---- what the image is, and where the volume inside it lives ---- */
 
@@ -2218,12 +2255,10 @@ static MMStatus capture_image(short vRefNum, long dirID,
              * pregap its files turn out to contain is believed about the
              * bytes rather than about itself.
              */
-            MMStatus gs = spanning_attempt(cap, work, sheet, &hv, &dev,
-                                           &geom, route, 0);
+            MMStatus gs = spanning_attempt(cap, work, sheet, route, 0);
 
             if (gs != kMMOk && gs != kMMErrNoSpace)
-                gs = spanning_attempt(cap, work, sheet, &hv, &dev, &geom,
-                                      route, 1);
+                gs = spanning_attempt(cap, work, sheet, route, 1);
 
             if (gs == kMMOk) {
                 uint16_t f;
@@ -2268,7 +2303,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
                  * A map made of one file's offsets and another's blocks
                  * is the failure every rule here is about.
                  */
-                st = host_file_runs(cap, work, &hv, &dev, &geom, route);
+                st = work->runs(work->runsCtx, cap, work, (int)route);
                 if (st != kMMOk)
                     return st;
             }
@@ -2282,7 +2317,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
         MMReader  rsrcReader;
         int       haveRsrc;
 
-        haveRsrc = mm_mac_rsrc_reader(vRefNum, dirID, name, &rsrcFile,
+        haveRsrc = mm_mac_rsrc_reader(cap->vRefNum, cap->dirID, cap->name, &rsrcFile,
                                   &rsrcReader);
 
         st = mm_detect_forks(&reader,
@@ -2315,8 +2350,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
         if (st == kMMErrUnsupported
             && cap->info.refused == kMMFormatNDIFSegments
             && work->segs != 0) {
-            MMStatus gs = gather_segments(cap, work, &hv, &dev, &geom,
-                                          route);
+            MMStatus gs = gather_segments(cap, work, route);
 
             if (gs == kMMOk) {
                 MMReader whole;
@@ -2394,6 +2428,169 @@ static MMStatus capture_image(short vRefNum, long dirID,
     return kMMOk;
 }
 
+/* The host walk for the file the capture holds open now, on the host
+   volume the capture's first file was on: what a gather asks for each
+   file it adds (MMMacWork.runs). */
+MMStatus mm_mac_host_runs(void *ctx, MMCapture *cap, MMMacWork *work,
+                          int route)
+{
+    MMDevice dev;
+
+    (void)ctx;
+    mm_mac_device(cap, &dev);
+    return host_file_runs(cap, work, &work->hv, &dev, &work->hv.geom,
+                          (MMCaptureRoute)route);
+}
+
+static int sibling_cue_name(ConstStr255Param name, Str63 out);
+
+/*
+ * ONE ORCHESTRATION, TWO WAYS TO RUN ITS HALVES.  A capture is a host
+ * half — open the file, ask whether it is a sheet, walk the host volume
+ * for where its bytes are (mm_mac_capture_open) — and a detection half —
+ * what the bytes are, the container's map, the composition
+ * (mm_mac_capture_finish), with the sheet's parse and target beside it.
+ * In the panel the halves are different code resources, held one at a
+ * time so the two are never resident together; MMProbe links both.  So
+ * the order they run in, which is the whole of decisions 30 and 30a, is
+ * written once, here, and each caller hands it the halves.
+ */
+MMStatus mm_mac_capture_ops(const MMCaptureOps *ops, short vRefNum,
+                            long dirID, ConstStr255Param name,
+                            MMMacWork *work, MMCapture *cap,
+                            MMCaptureRoute route)
+{
+    Str63    sheetName, target;
+    uint16_t fileIndex = 0;
+    int      isSheet = 0, audio = 0, sibling = 0;
+    MMStatus st;
+
+    if (work != 0 && work->segs != 0)
+        mm_zero(work->segs, (uint32_t)sizeof(*work->segs));
+    work->runs    = ops->runs;
+    work->runsCtx = ops->ctx;
+
+    /*
+     * A SHEET BESIDE THE IMAGE, looked for and never believed (decision
+     * 30a): Disc.cue for Disc.bin, which has to open, read as a sheet,
+     * parse, and name the very file picked.  The capture of a sheet stops
+     * as soon as it reads as text — there is no route to take.
+     */
+    if (sibling_cue_name(name, sheetName)) {
+        st = ops->open(ops->ctx, vRefNum, dirID, sheetName, work, cap, 1,
+                       kMMRouteAsk, &isSheet);
+        if (st == kMMOk && isSheet)
+            st = ops->sheet(ops->ctx, work, cap);
+        mm_mac_capture_close(cap);
+        if (st == kMMOk && isSheet
+            && ops->target(ops->ctx, work, cap, 1, &fileIndex, target,
+                           &audio) == kMMOk
+            && name_eq_nocase(&target[1], target[0], &name[1], name[0]))
+            sibling = audio ? 2 : 1;
+    }
+
+    if (sibling == 2) {
+        name = sheetName;              /* an audio disc: the sheet's path */
+    } else if (sibling) {
+        st = ops->open(ops->ctx, vRefNum, dirID, name, work, cap, 0, route,
+                       &isSheet);
+        if (st == kMMOk)
+            st = ops->finish(ops->ctx, work, cap, work->cue, fileIndex,
+                             route);
+        if (cap->cueState == kMMCueUsed) {
+            /* Which sheet, because a capture through one is not
+               reproducible from the image's name alone. */
+            pstr_copy(cap->cueName, sheetName, 63);
+            return st;
+        }
+        /* The sheet did not describe this file after all — the offset it
+           gave disagreed with it — and the capture below is the one
+           without a sheet, which is what a lone image has always got. */
+        mm_mac_capture_close(cap);
+    }
+
+    st = ops->open(ops->ctx, vRefNum, dirID, name, work, cap, 1, route,
+                   &isSheet);
+    if (!isSheet) {
+        if (st == kMMOk)
+            st = ops->finish(ops->ctx, work, cap, (MMCueSheet *)0, 0,
+                             route);
+        return st;
+    }
+
+    /* The file picked IS a sheet: parse it, and let it go before opening
+       the one it names. */
+    if (st == kMMOk)
+        st = ops->sheet(ops->ctx, work, cap);
+    mm_mac_capture_close(cap);
+    if (st != kMMOk)
+        return st;                  /* it did not parse, and says so */
+    st = ops->target(ops->ctx, work, cap, 0, &fileIndex, target, &audio);
+    if (st != kMMOk)
+        return st;
+
+    st = ops->open(ops->ctx, vRefNum, dirID, target, work, cap, 0, route,
+                   &isSheet);
+    if (st == kMMOk)
+        st = ops->finish(ops->ctx, work, cap, work->cue, fileIndex, route);
+    /* The row keeps the SHEET, which is what the user picked and what
+       names the image: the two are the same fact by the time anything
+       looks at it. */
+    pstr_copy(cap->cueName, name, 63);
+    if (st == kMMErrIO && cap->file.refNum == 0)
+        cap->info.refused = kMMFormatCueMissing;
+    return st;
+}
+
+/* The halves themselves, for a caller that links both (MMProbe). */
+static MMStatus direct_open(void *ctx, short vRefNum, long dirID,
+                            ConstStr255Param name, MMMacWork *work,
+                            MMCapture *cap, int sheetCheck,
+                            MMCaptureRoute route, int *isSheet)
+{
+    (void)ctx;
+    return mm_mac_capture_open(vRefNum, dirID, name, work, cap, sheetCheck,
+                               route, isSheet);
+}
+
+static MMStatus direct_sheet(void *ctx, MMMacWork *work, MMCapture *cap)
+{
+    (void)ctx;
+    return mm_mac_capture_sheet(work, cap);
+}
+
+static MMStatus direct_target(void *ctx, MMMacWork *work, MMCapture *cap,
+                              int sibling, uint16_t *fileIndex,
+                              unsigned char *nameOut, int *audio)
+{
+    (void)ctx;
+    return mm_mac_sheet_target(work, cap, sibling, fileIndex, nameOut,
+                               audio);
+}
+
+static MMStatus direct_finish(void *ctx, MMMacWork *work, MMCapture *cap,
+                              MMCueSheet *sheet, uint16_t fileIndex,
+                              MMCaptureRoute route)
+{
+    (void)ctx;
+    return mm_mac_capture_finish(work, cap, sheet, fileIndex, route);
+}
+
+MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
+                        MMMacWork *work, MMCapture *cap,
+                        MMCaptureRoute route)
+{
+    MMCaptureOps ops;
+
+    ops.ctx    = 0;
+    ops.open   = direct_open;
+    ops.sheet  = direct_sheet;
+    ops.target = direct_target;
+    ops.finish = direct_finish;
+    ops.runs   = (MMHostRunsFn)mm_mac_host_runs;
+    return mm_mac_capture_ops(&ops, vRefNum, dirID, name, work, cap, route);
+}
+
 /* ------------------------------------------------------------------ */
 /* The sheet beside the image                                          */
 /* ------------------------------------------------------------------ */
@@ -2435,262 +2632,7 @@ static int sibling_cue_name(ConstStr255Param name, Str63 out)
     return !name_eq_nocase(&name[1], len, &out[1], out[0]);
 }
 
-/*
- * Look for Disc.cue beside the Disc.bin the user picked, and keep it only
- * if it turns out to be about that file.
- *
- * Decision 30 forbade this and decision 30a allows exactly this much. The
- * thing decision 30 is against is *guessing*, and what makes the guess
- * safe here is that it is never believed on its own: the sibling has to
- * open, has to read as cue text by content, has to parse, has to have a
- * data track — and that track's FILE has to name the very file the user
- * picked. A sheet for a different disc, or for the split-track rip of
- * this one, fails that last test and is dropped. Everything it then says
- * about where the track starts and stops still goes through
- * mm_detect_cue, which checks it against the bytes.
- *
- * So the worst a wrong guess can do is nothing: the capture proceeds
- * exactly as it did before this existed, which is the image detected as
- * itself.
- *
- * What it buys is the case that used to be a stated limitation. A
- * mixed-mode disc's .bin picked on its own mounted as its first track
- * with no idea where the track stopped, and the panel said "Tracks:
- * unknown (choose the .cue file)" while the sheet sat in the same folder.
- *
- * Returns 1 with *fileIndex set when work->cue is a sheet to mount this
- * file with, and with sheetOut holding the name it derived. cap is
- * scratch here — the caller captures again afterwards either way — but
- * the file it opens is always closed.
- *
- * The name goes back to the caller because a guess that has been CHECKED
- * is no longer a guess: it is the file the user would have picked, and
- * the caller is what decides whether to derive it again next time or keep
- * it (PROGRESS.md M68).  Deriving it a second time in the caller would
- * be the same arithmetic in two places, which is how the two come to
- * disagree.
- */
-static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
-                         MMMacWork *work, MMCapture *cap,
-                         uint16_t *fileIndex, unsigned char *sheetOut)
-{
-    Str63       sheetName;
-    const char *cueName = (const char *)0;
-    uint8_t     cueLen = 0;
-    uint16_t    track = 0;
-    int         wasSheet = 0;
-    MMStatus    st;
 
-    if (!sibling_cue_name(name, sheetName))
-        return 0;
-
-    /* kMMRouteAsk, and not the caller's route: a sheet is text, and the
-       capture returns as soon as it reads as text — before it goes
-       looking for any extents at all.  There is no route to take. */
-    st = capture_image(vRefNum, dirID, sheetName, work, cap, 0, 0,
-                       kMMRouteAsk, &wasSheet);
-    mm_mac_capture_close(cap);
-    if (!wasSheet || st != kMMOk)
-        return 0;
-
-    /*
-     * An AUDIO disc's sheet has no data track to be the mount target, and
-     * is the same disc a picked sheet mounts (decision 31): its first
-     * track's file is the one to compare.  Answered 2, so the caller
-     * takes the sheet's own path rather than a data track's — on the
-     * LC475 `Audio only.bin` was "not a recognised disk image" with
-     * `Audio only.cue` beside it, where `Mixed 2352.bin` found its sheet.
-     */
-    st = mm_cue_mount_target(work->cue, &track, fileIndex);
-    if (st == kMMErrNotFound && mm_cue_audio_disc(work->cue)) {
-        *fileIndex = work->cue->track[0].fileIndex;
-        wasSheet   = 2;
-    } else if (st != kMMOk) {
-        return 0;
-    }
-    if (mm_cue_file_name(work->cue, *fileIndex, &cueName, &cueLen) != kMMOk)
-        return 0;
-
-    if (!name_eq_nocase((const unsigned char *)cueName, cueLen,
-                        &name[1], name[0]))
-        return 0;
-
-    pstr_copy(sheetOut, sheetName, 63);
-    return wasSheet;
-}
-
-/*
- * The user picked a file.  If it is an image, mount that; if it is a cue
- * sheet, mount the image the SHEET names.
- *
- * One hop from a sheet, and one look the other way.  A sheet names its
- * image and we open that; an image picked on its own gets Disc.cue tried
- * beside it, and the sheet is kept only if it names that same file back.
- * Decision 30 and 30a.  Which of the two happened is not a mode: both end
- * in the same capture, with a sheet or without one.
- *
- * Every way this fails is named.  A sheet that will not parse, a sheet
- * for an audio disc with no data track on it, and a sheet whose image is
- * not in the folder are three different things to be told, and the panel
- * shows which — a refusal that says "not a recognised disk image" about a
- * cue sheet is the failure this whole path exists to stop.
- */
-MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
-                        MMMacWork *work, MMCapture *cap,
-                        MMCaptureRoute route)
-{
-    Str63    imageName;
-    Str63    siblingName;
-    int      sibling;
-    uint16_t track = 0, fileIndex = 0, i;
-    int      wasSheet = 0;
-    MMStatus st;
-
-    /*
-     * THE SEGMENTS WORKSPACE DESCRIBES THIS CAPTURE AND NO OTHER, which
-     * is why it is emptied here rather than where it is allocated.  The
-     * caller keeps the block across captures — the expansion reads the
-     * image through a reader over those files long after the capture
-     * returned — and a set left in it from the image before would be
-     * handed to mm_mac_segments_reader as if it were this one's, which
-     * is another disk's bytes arriving by the route decision 19 names.
-     * Emptying costs a memset of 1.5 KB per capture, in application
-     * context.
-     */
-    if (work != 0 && work->segs != 0)
-        mm_zero(work->segs, (uint32_t)sizeof(*work->segs));
-
-    /*
-     * The sibling is probed BEFORE the picked file is captured, not after
-     * a capture that would have to be thrown away.  The ordinary case is
-     * an image with no sheet beside it, and that must cost one failed
-     * open — not a second extent walk over a file already walked.
-     */
-    sibling = sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex,
-                            siblingName);
-    if (sibling == 2)
-        name = siblingName;            /* an audio disc: the sheet's path */
-    else if (sibling) {
-        st = capture_image(vRefNum, dirID, name, work, cap, work->cue,
-                           fileIndex, route, &wasSheet);
-        if (!wasSheet && cap->cueState == kMMCueUsed) {
-            /* The sheet was used, so it is part of the answer: this
-               capture is not reproducible from the image's name alone. */
-            pstr_copy(cap->cueName, siblingName, 63);
-            return st;
-        }
-        /* The sheet parsed and named this file, and the bytes at the
-           offset it gave disagreed with it.  mm_detect_cue has already
-           declined it and the capture below is the one without a sheet,
-           which is what a lone image has always got. */
-        mm_mac_capture_close(cap);
-    }
-
-    st = capture_image(vRefNum, dirID, name, work, cap, 0, 0, route,
-                       &wasSheet);
-    if (!wasSheet)
-        return st;
-
-    /* A sheet is not a volume, so nothing is holding this file open for
-       a mount; let it go before opening the one it names. */
-    mm_mac_capture_close(cap);
-    if (st != kMMOk)
-        return st;                  /* it did not parse, and says so */
-
-    st = mm_cue_mount_target(work->cue, &track, &fileIndex);
-
-    /*
-     * AN AUDIO DISC IS A DISC, and this is where it stopped being a
-     * refusal.  mm_cue_mount_target answers kMMErrNotFound because
-     * there is no data track to mount a VOLUME from, which is still
-     * true and is no longer the end of it: what is mounted is the
-     * drive, and the file holding track 1 is what it reads.
-     *
-     * The guard the refusal below states is kept whole and is what
-     * mm_cue_audio_disc asks — a sheet that stopped short of the disc
-     * cannot say there is no data track on it, so such a sheet falls
-     * through to the refusal exactly as before.
-     */
-    if (st == kMMErrNotFound && mm_cue_audio_disc(work->cue)) {
-        fileIndex = work->cue->track[0].fileIndex;
-        st = kMMOk;
-    }
-
-    if (st != kMMOk) {
-        /*
-         * Nothing here to mount, and which nothing it is matters.  A
-         * sheet whose files outnumber its tracks kept no name for the
-         * one we want, which makes it a sheet we cannot act on.
-         *
-         * And "no data track" is only a fact about the disc when the
-         * whole sheet fitted.  A sheet longer than MM_MAX_TRACKS stops
-         * short of the disc, so one whose data track comes after that has
-         * one — saying it is an audio CD would be a confident, wrong
-         * answer about somebody's disc.  No legal disc has more than
-         * ninety-nine tracks, so this is now a guard rather than a case.
-         */
-        cap->info.refused =
-            (st == kMMErrNotFound && work->cue->truncated)   ? kMMFormatCueTooMany
-                                                            : kMMFormatCueUnreadable;
-        return st;
-    }
-
-    {
-        const char *sheetName = (const char *)0;
-        uint8_t     sheetNameLen = 0;
-
-        /* mm_cue_mount_target has already established that this one has
-           a name; asking again is how the name is reached, because the
-           kept names are a sparse set and not one per FILE. */
-        if (mm_cue_file_name(work->cue, fileIndex, &sheetName,
-                             &sheetNameLen) != kMMOk) {
-            cap->info.refused = kMMFormatCueUnreadable;
-            return kMMErrNoSpace;
-        }
-        imageName[0] = sheetNameLen;
-        for (i = 0; i < sheetNameLen; i++)
-            imageName[i + 1] = (unsigned char)sheetName[i];
-    }
-
-    st = capture_image(vRefNum, dirID, imageName, work, cap, work->cue,
-                       fileIndex, route, &wasSheet);
-    /* The sheet the USER picked, recorded the same way as one found
-       beside the image: the two are the same fact by the time anything
-       looks at it, which is what keeps the caller free of the
-       distinction. */
-    pstr_copy(cap->cueName, name, 63);
-    if (st == kMMErrIO && cap->file.refNum == 0) {
-        /*
-         * The sheet names a file that would not open — moved, renamed, or
-         * never unpacked beside it.  That is not "this is not a disk
-         * image": the sheet is right and the folder is short of a file,
-         * and the panel says so.
-         *
-         * AND A NAME TOO LONG FOR HFS ARRIVES HERE TOO, which is the case
-         * worth naming because the temptation is to be clever about it.
-         * A rip made on a modern machine may name its track in 53 or 92
-         * characters; HFS stops at 31, and nothing on the way in refuses
-         * such a name — whatever carries the file TRUNCATES it, silently
-         * (measured: `hcopy` of a 53-character name lands 31 of it).  So
-         * the sheet says one thing, the file on the disk is called
-         * another, and the mount cannot happen.
-         *
-         * Comparing the first 31 characters instead was considered and
-         * is NOT done.  Real rips collide there: all three files of the
-         * Fortune Cookie disc in fixtures/real truncate to "Fortune
-         * Cookie (1999)(Pocket Pr", and all thirty of the Amiga Power
-         * one to "Amiga Power - Games Massive Vol" — so a truncated
-         * match is ambiguous exactly where it would be needed, and
-         * picking a file because its first 31 characters agree is what
-         * decision 30 exists to stop.  The refusal already says the
-         * right thing, and what the user does is rename the files and
-         * edit the sheet to match, which is what they would have to do
-         * for any other program as well.
-         */
-        cap->info.refused = kMMFormatCueMissing;
-    }
-    return st;
-}
 
 void mm_mac_work_free(MMMacWork *work)
 {

@@ -11,7 +11,9 @@
 __attribute__((section(".text.modentry")))
 void mm_capmod_fill(MMCaptureModule *m)
 {
-    m->capture    = mm_mac_capture;
+    m->sheet      = mm_mac_capture_sheet;
+    m->target     = mm_mac_sheet_target;
+    m->finish     = mm_mac_capture_finish;
     m->peekDetect = mm_mac_peek_detect;
     m->mount      = mm_mac_mount;
     m->mountRam   = mm_mac_mount_ram;

@@ -5791,3 +5791,33 @@ phase points the image's reader at the module again before reading.
 The worst phase is now about 101 KB for a UDZO and 133 for a real ADC
 image, the window being what is left of it; the detection rounds about
 86.
+
+## M141 — a capture's two halves, one code resource at a time
+
+A capture asks two questions in a row: where the file's bytes are on the
+disk under it (the host volume's catalog and extents trees, HFS or HFS
+Plus), and what those bytes are (every container and file system). Both
+were the capture module, so a Mount held the panel and all 34 KB of it.
+
+The host half is `'MMhs'` (0) now (`mac/mm_hsmod.h`, 7664 bytes):
+`mm_mac_capture_open` opens the file, asks whether it is a cue sheet by
+content without parsing it, and walks the host volume, leaving the
+geometry in the work. The detection half stays `'MMcp'` (27242 bytes):
+`mm_mac_capture_sheet` parses a sheet, `mm_mac_sheet_target` says which
+file it names — one function for the sibling sheet that is only a
+candidate and the picked sheet whose failures are said by name — and
+`mm_mac_capture_finish` detects, maps and composes.
+
+The order they run in is decisions 30 and 30a and is written ONCE,
+`mm_mac_capture_ops`, over a table of the halves: MMProbe passes the
+functions (`mm_mac_capture` does exactly that, unchanged for it), the
+panel passes wrappers that hold each module for its own call and let it
+go. A gather — a segmented image's other segments, a disc's other
+tracks — needs the host walk from inside detection, and reaches it
+through `MMMacWork.runs` instead of by name; that is the one time both
+are held. The host walk's arguments that the gathers had been threading
+through, and no longer use, came out of four signatures.
+
+The orchestrator and the wrappers cost the panel 1490 bytes, which every
+moment pays; a Mount's peak is the panel and the larger half rather than
+the sum — about 60 KB from 66.

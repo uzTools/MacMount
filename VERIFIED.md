@@ -8257,3 +8257,20 @@ round missed between rounds, the two never held together; panel code
 | System 7.0.1, 4 MB | `--expand`, `dart_800k_fast.dart` | into memory, the readers pointed again after the module was let go |
 | System 6.0.8, 1 MB | `--expand`, `dart_800k_fast.dart` | to a file, mounted |
 | Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | "Compressed: Mount expands it" |
+
+### M141: the capture in two halves, through every path (2026-11-01)
+
+The host walk is 'MMhs' (0), 7664 bytes; the capture module 27242; the
+panel 26326 with the orchestrator in it. Each half held for its own call.
+
+| tier | run | path | result |
+|---|---|---|---|
+| System 6.0.8, 1 MB | `panel.py --system 6 --mem 1M` | host half, then detection | Load, Mount, reopen, Trash, a second image |
+| System 7.0.1, 4 MB | `panel.py --segment ×3`, `ndif_seg1of3.bin` | a gather: the host walk called from inside detection, both held | "Disk Copy 6, uncompressed, HFS, 800K, 3 segments, 3 pieces", mounted |
+| System 6.0.8, 1 MB | `cd_mixed_2352.cue` picked, its `.bin` beside it | sheet parsed, its target, the image | "2352-byte CD track, ISO 9660, 46K", "Tracks: 1 data, 2-3 audio, 0:02"; Mount −57 for want of a translator, which is the answer |
+| System 6.0.8, 1 MB | `cd_mixed_2352.bin` picked, its sheet beside it (`--image-name`) | the sibling sheet, a candidate checked | the row names `cd_mixed_2352.cue`, "46K", the tracks line |
+| System 7.0.1, 4 MB | `cd_span.cue` with its three track files | a disc's gather | "3 track files, 3 pieces", the tracks line; Mount −58 for want of a translator |
+| System 4.1, 512 KB | `panel.py --system 4` | the halves swapping at the floor | `open -32 6`, two images mounted |
+| System 6.0.8 under MultiFinder, 512 KB | `panel.py --multifinder --mem 512K` | the same, the dragging panel | mounted, its window opened |
+| System 6.0.8, 4 MB | `probe.py`, `cd_span.cue` and its tracks | MMProbe, the same orchestrator with the functions passed directly | 3 segments, 141120 stream bytes, 60 blocks compared, the map agrees with the disk |
+| Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/hfs_800k.img` | five code resources loaded as data | mounted |

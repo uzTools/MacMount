@@ -55,6 +55,7 @@
 #include "mm_mac.h"
 #include "mm_expand.h"
 #include "mm_capmod.h"
+#include "mm_hsmod.h"
 #include "mm_txmod.h"
 #include "mm_exmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
@@ -637,7 +638,8 @@ typedef struct {
        each, which nest. */
     MMCaptureModule cp;
     MMTextModule tx;
-    short       holds[2];
+    MMHostModule hs;
+    short       holds[3];
     /* An expansion into memory between being made and being mounted
        (offer_expand), and how long it is. */
     void       *ramPending;
@@ -648,7 +650,7 @@ typedef struct {
 typedef MMPanel **MMPanelHandle;
 
 /* The modules the panel holds while it uses them (hold_module). */
-enum { kModCapture, kModText };
+enum { kModCapture, kModText, kModHost };
 static Boolean hold_module(MMPanel *pan, short m);
 static void    release_module(MMPanel *pan, short m);
 
@@ -2897,6 +2899,119 @@ static void report_lock(MMPanel *pan, const MMRow *r)
 static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
                                  ConstStr255Param name);
 
+/* A capture that could not start for want of room, said as one: no
+   refusal, no identity, and the memory error behind the I/O status. */
+static void no_room(MMCapture *cap)
+{
+    cap->info.refused = kMMFormatUnknown;
+    cap->hostRefusal  = kMMHostOk;
+    cap->fileID       = 0;
+    cap->osErr        = memFullErr;
+}
+
+/*
+ * THE TWO HALVES OF A CAPTURE, ONE CODE RESOURCE AT A TIME.  The host
+ * half is 'MMhs' and the detection half 'MMcp'; mm_mac_capture_ops (in
+ * mac/mm_mac.c, which MMProbe runs too) says in what order, and these
+ * hold each module for its own call and let it go, so that a Mount's
+ * peak is the panel and the larger half rather than both.  The one time
+ * both are held is a gather's host walk for another file (via_runs),
+ * from inside the detection half.
+ */
+static MMStatus via_open(void *ctx, short vRefNum, long dirID,
+                         ConstStr255Param name, MMMacWork *work,
+                         MMCapture *cap, int sheetCheck,
+                         MMCaptureRoute route, int *isSheet)
+{
+    MMPanel *pan = (MMPanel *)ctx;
+    MMStatus st;
+
+    *isSheet = 0;
+    if (!hold_module(pan, kModHost)) {
+        no_room(cap);
+        return kMMErrIO;
+    }
+    st = pan->hs.open(vRefNum, dirID, name, work, cap, sheetCheck, route,
+                      isSheet);
+    release_module(pan, kModHost);
+    return st;
+}
+
+static MMStatus via_runs(void *ctx, MMCapture *cap, MMMacWork *work,
+                         int route)
+{
+    MMPanel *pan = (MMPanel *)ctx;
+    MMStatus st;
+
+    if (!hold_module(pan, kModHost))
+        return kMMErrIO;
+    st = pan->hs.runs(0, cap, work, route);
+    release_module(pan, kModHost);
+    return st;
+}
+
+static MMStatus via_sheet(void *ctx, MMMacWork *work, MMCapture *cap)
+{
+    MMPanel *pan = (MMPanel *)ctx;
+    MMStatus st;
+
+    if (!hold_module(pan, kModCapture)) {
+        no_room(cap);
+        return kMMErrIO;
+    }
+    st = pan->cp.sheet(work, cap);
+    release_module(pan, kModCapture);
+    return st;
+}
+
+static MMStatus via_target(void *ctx, MMMacWork *work, MMCapture *cap,
+                           int sibling, uint16_t *fileIndex,
+                           unsigned char *nameOut, int *audio)
+{
+    MMPanel *pan = (MMPanel *)ctx;
+    MMStatus st;
+
+    *audio = 0;
+    if (!hold_module(pan, kModCapture)) {
+        no_room(cap);
+        return kMMErrIO;
+    }
+    st = pan->cp.target(work, cap, sibling, fileIndex, nameOut, audio);
+    release_module(pan, kModCapture);
+    return st;
+}
+
+static MMStatus via_finish(void *ctx, MMMacWork *work, MMCapture *cap,
+                           MMCueSheet *sheet, uint16_t fileIndex,
+                           MMCaptureRoute route)
+{
+    MMPanel *pan = (MMPanel *)ctx;
+    MMStatus st;
+
+    if (!hold_module(pan, kModCapture)) {
+        no_room(cap);
+        return kMMErrIO;
+    }
+    st = pan->cp.finish(work, cap, sheet, fileIndex, route);
+    release_module(pan, kModCapture);
+    return st;
+}
+
+static MMStatus capture_once(MMPanel *pan, short vRefNum, long dirID,
+                             ConstStr255Param name)
+{
+    MMCaptureOps ops;
+
+    ops.ctx    = pan;
+    ops.open   = via_open;
+    ops.sheet  = via_sheet;
+    ops.target = via_target;
+    ops.finish = via_finish;
+    ops.runs   = via_runs;
+    return mm_mac_capture_ops(&ops, vRefNum, dirID, name, pan->work,
+                              &pan->cap, kMMRouteAsk);
+}
+
 /*
  * The capture's scratch, for the length of one message (pan->work).
  * Everything in it is written afresh by each capture but the gathered
@@ -2930,15 +3045,11 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
 {
     MMStatus status;
 
-    if (!need_work(pan) || !hold_module(pan, kModCapture)) {
-        pan->cap.info.refused = kMMFormatUnknown;
-        pan->cap.hostRefusal  = kMMHostOk;
-        pan->cap.fileID       = 0;
-        pan->cap.osErr        = memFullErr;
+    if (!need_work(pan)) {
+        no_room(&pan->cap);
         return kMMErrIO;
     }
     status = capture_row_held(pan, vRefNum, dirID, name);
-    release_module(pan, kModCapture);
     return status;
 }
 
@@ -2964,8 +3075,7 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
 #if MM_STK_PAINT
         for (p = lo; p < hi; p++)
             *p = 0xA5;
-        status = pan->cp.capture(vRefNum, dirID, name,
-                                pan->work, &pan->cap, kMMRouteAsk);
+        status = capture_once(pan, vRefNum, dirID, name);
         for (p = lo; p < hi; p++)
             if (*p != 0xA5)
                 break;
@@ -2976,8 +3086,7 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
     }
 #endif
 
-    status = pan->cp.capture(vRefNum, dirID, name,
-                            pan->work, &pan->cap, kMMRouteAsk);
+    status = capture_once(pan, vRefNum, dirID, name);
 
     if (status != kMMOk
         && pan->cap.hostRefusal == kMMHostHFSPlus
@@ -2986,8 +3095,7 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
         pan->work->bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
         if (pan->work->bigNode != 0) {
             pan->work->bigNodeLen = MM_BT_NODE_MAX;
-            status = pan->cp.capture(vRefNum, dirID, name,
-                                    pan->work, &pan->cap, kMMRouteAsk);
+            status = capture_once(pan, vRefNum, dirID, name);
             DisposePtr((Ptr)pan->work->bigNode);
             pan->work->bigNode    = 0;
             pan->work->bigNodeLen = 0;
@@ -3036,8 +3144,7 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
         mm_mac_capture_close(&pan->cap);
         pan->work->segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
         if (pan->work->segs != 0) {
-            status = pan->cp.capture(vRefNum, dirID, name,
-                                    pan->work, &pan->cap, kMMRouteAsk);
+            status = capture_once(pan, vRefNum, dirID, name);
             /* Nothing was gathered, so nothing is holding it: a set with
                a hole in it, a folder with the rest of it somewhere else,
                or a sheet that named files that are not there. */
@@ -3488,13 +3595,20 @@ static Handle load_module(ResType type, void *table)
  * False when it could not be loaded, which the caller reports or does
  * without.
  */
+static ResType module_type(short m)
+{
+    return m == kModCapture ? (ResType)kMMCaptureModuleType
+         : m == kModText    ? (ResType)kMMTextModuleType
+         :                    (ResType)kMMHostModuleType;
+}
+
 static Boolean hold_module(MMPanel *pan, short m)
 {
-    if (pan->holds[m] == 0
-        && load_module(m == kModCapture ? kMMCaptureModuleType
-                                        : kMMTextModuleType,
-                       m == kModCapture ? (void *)&pan->cp
-                                        : (void *)&pan->tx) == 0)
+    void *table = m == kModCapture ? (void *)&pan->cp
+                : m == kModText    ? (void *)&pan->tx
+                :                    (void *)&pan->hs;
+
+    if (pan->holds[m] == 0 && load_module(module_type(m), table) == 0)
         return false;
     pan->holds[m]++;
     return true;
@@ -3506,8 +3620,7 @@ static void release_module(MMPanel *pan, short m)
 
     if (pan->holds[m] == 0 || --pan->holds[m] != 0)
         return;
-    h = GetResource(m == kModCapture ? kMMCaptureModuleType
-                                     : kMMTextModuleType, 0);
+    h = GetResource(module_type(m), 0);
     if (h != 0)
         HUnlock(h);
 }
