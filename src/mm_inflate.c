@@ -118,22 +118,128 @@ static int32_t inf_decode(MMInfBits *s, const uint16_t *cnt,
 {
     int32_t  code = 0, first = 0, index = 0;
     uint32_t len;
+    uint32_t bb = s->bitBuf, bc = s->bitCnt;
 
+    /* The bits in registers for the length of the walk: a call per bit
+       was most of what a nine-bit literal cost. */
     for (len = 1u; len <= 15u; len++) {
-        int32_t b = inf_bits(s, 1u);
         int32_t count;
 
-        if (b < 0)
-            return -1;
-        code |= b;
+        if (bc == 0u) {
+            uint8_t b;
+
+            if (mm_codec_byte(s->w, &b) != kMMOk) {
+                s->bitBuf = bb;
+                s->bitCnt = bc;
+                return -1;
+            }
+            bb = b;
+            bc = 8u;
+        }
+        code |= (int32_t)(bb & 1u);
+        bb >>= 1;
+        bc--;
         count = (int32_t)cnt[len];
-        if (code - count < first)
+        if (code - count < first) {
+            s->bitBuf = bb;
+            s->bitCnt = bc;
             return (int32_t)sym[index + (code - first)];
+        }
         index += count;
         first  = (first + count) << 1;
         code <<= 1;
     }
+    s->bitBuf = bb;
+    s->bitCnt = bc;
     return -2;
+}
+
+/*
+ * THE FIRST EIGHT BITS OF EVERY CODE, LOOKED UP.  The walk above takes a
+ * bit and a comparison per bit of the code, which is what made a 256 KB
+ * chunk 109 s on a Macintosh Plus; a code of eight bits or fewer — every
+ * literal of the fixed table bar 112 of them, and nearly every symbol a
+ * dynamic block uses often — is one index instead.  Built from the same
+ * canonical counts and symbols the walk reads, so the two cannot
+ * disagree about a code: the table only says what the walk would have
+ * found, sooner.  Longer codes are left 0 and walked.
+ */
+static void inf_fast(uint16_t *fast, const uint16_t *cnt, const uint16_t *sym)
+{
+    uint32_t len, code = 0, index = 0, i;
+
+    for (i = 0; i < 256u; i++)
+        fast[i] = 0;
+    for (len = 1u; len <= 8u; len++) {
+        uint32_t n;
+
+        for (n = cnt[len]; n > 0u; n--) {
+            /* The stream carries a code's first bit lowest, so the index
+               is the code reversed. */
+            uint32_t rev = 0, c = code, b;
+
+            for (b = 0; b < len; b++) {
+                rev = (rev << 1) | (c & 1u);
+                c >>= 1;
+            }
+            for (i = rev; i < 256u; i += 1u << len)
+                fast[i] = (uint16_t)((len << 9) | sym[index]);
+            code++;
+            index++;
+        }
+        code <<= 1;
+    }
+}
+
+/*
+ * One symbol: looked up when eight bits are in hand and the code is that
+ * short, walked otherwise — including at the very end of a stream, where
+ * fewer than eight bits may be left to have.  It may take one whole byte
+ * more than the code needs into the bit buffer; inf_align gives it back.
+ */
+static int32_t inf_sym(MMInfBits *s, const uint16_t *fast,
+                       const uint16_t *cnt, const uint16_t *sym)
+{
+    uint32_t bb = s->bitBuf, bc = s->bitCnt;
+
+    while (bc < 8u) {
+        uint8_t b;
+
+        if (mm_codec_byte(s->w, &b) != kMMOk)
+            break;
+        bb |= (uint32_t)b << bc;
+        bc += 8u;
+    }
+    s->bitBuf = bb;
+    s->bitCnt = bc;
+    if (bc >= 8u) {
+        uint32_t e = fast[bb & 0xFFu];
+
+        if (e != 0u) {
+            uint32_t len = e >> 9;
+
+            s->bitBuf = bb >> len;
+            s->bitCnt = bc - len;
+            return (int32_t)(e & 0x1FFu);
+        }
+    }
+    return inf_decode(s, cnt, sym);
+}
+
+/*
+ * To a byte boundary, as a stored block and the trailer need: the bits
+ * left of the current byte are dropped, and a whole byte the lookup took
+ * ahead goes back to the input it came from — it is still in inBuf, the
+ * last byte taken, so stepping back over it is exact.
+ */
+static void inf_align(MMInfBits *s)
+{
+    while (s->bitCnt >= 8u) {
+        s->w->inPos--;
+        s->bitCnt -= 8u;
+    }
+    s->bitBuf = 0;
+    s->bitCnt = 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -167,6 +273,7 @@ static const uint8_t kDistExtra[30] = {
  * it is in mm_adc.c.
  */
 static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
+                          const MMInflateTables *t,
                           MMExpandSink sink, void *ctx,
                           uint32_t chunkStart, uint32_t outLen)
 {
@@ -175,11 +282,11 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
         uint32_t len, dist, done;
         MMStatus st;
 
-        st = mm_codec_flush_due(w, sink, ctx);
-        if (st != kMMOk)
+        if (w->pos - w->flushed >= w->flushAt
+            && (st = mm_codec_flush(w, sink, ctx)) != kMMOk)
             return st;
 
-        symbol = inf_decode(s, w->lenCnt, w->lenSym);
+        symbol = inf_sym(s, t->lenFast, t->lenCnt, t->lenSym);
         if (symbol == -1)
             return kMMErrTruncated;
         if (symbol < 0)
@@ -190,7 +297,8 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
         if (symbol < 256) {
             if (done >= outLen)
                 return kMMErrCorrupt;
-            mm_codec_put(w, (uint8_t)symbol);
+            w->window[w->pos & w->windowMask] = (uint8_t)symbol;
+            w->pos++;
             continue;
         }
         if (symbol == 256)
@@ -206,7 +314,7 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
             len = (uint32_t)kLenBase[symbol] + (uint32_t)extra;
         }
 
-        symbol = inf_decode(s, w->distCnt, w->distSym);
+        symbol = inf_sym(s, t->distFast, t->distCnt, t->distSym);
         if (symbol == -1)
             return kMMErrTruncated;
         if (symbol < 0 || symbol >= 30)
@@ -222,7 +330,26 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
             return kMMErrCorrupt;
         if (len > outLen - done)
             return kMMErrCorrupt;
-        mm_codec_match(w, dist, len);
+        {
+            /* Copied here when neither end wraps, which is nearly
+               always; mm_codec_match cuts it at the window's end. */
+            uint32_t size = w->windowMask + 1u;
+            uint32_t d    = w->pos & w->windowMask;
+            uint32_t s0   = (w->pos - dist) & w->windowMask;
+
+            if (len <= size - d && len <= size - s0) {
+                uint8_t       *dp = w->window + d;
+                const uint8_t *sp = w->window + s0;
+                short          k  = (short)(len - 1u);
+
+                do
+                    *dp++ = *sp++;
+                while (--k >= 0);
+                w->pos += len;
+            } else {
+                mm_codec_match(w, dist, len);
+            }
+        }
     }
 }
 
@@ -241,8 +368,7 @@ static MMStatus inf_stored(MMInfBits *s, MMCodecWork *w,
 
     /* Whatever is left of the current byte is discarded: a stored block
        starts on a byte boundary. */
-    s->bitBuf = 0;
-    s->bitCnt = 0;
+    inf_align(s);
 
     for (i = 0; i < 4u; i++) {
         st = mm_codec_byte(s->w, &b[i]);
@@ -261,19 +387,13 @@ static MMStatus inf_stored(MMInfBits *s, MMCodecWork *w,
     /* A stored block is up to 65535 bytes and the window may be far
        smaller (mm_codec_set_window), so the copy flushes as it goes, at
        the same half-window mark every code is held to. */
-    while (len-- > 0u) {
-        uint8_t c;
-        st = mm_codec_flush_due(w, sink, ctx);
-        if (st == kMMOk)
-            st = mm_codec_byte(s->w, &c);
-        if (st != kMMOk)
-            return st;
-        mm_codec_put(w, c);
-    }
+    st = mm_codec_take(w, len, sink, ctx);
+    if (st != kMMOk)
+        return st;
     return mm_codec_flush(w, sink, ctx);
 }
 
-static MMStatus inf_fixed_tables(MMCodecWork *w)
+static MMStatus inf_fixed_tables(MMInflateTables *t)
 {
     uint8_t  lengths[288];
     uint32_t i;
@@ -284,13 +404,18 @@ static MMStatus inf_fixed_tables(MMCodecWork *w)
     for (i = 144u; i < 256u; i++) lengths[i] = 9;
     for (i = 256u; i < 280u; i++) lengths[i] = 7;
     for (i = 280u; i < 288u; i++) lengths[i] = 8;
-    st = inf_build(w->lenCnt, w->lenSym, lengths, 288u, &left);
+    st = inf_build(t->lenCnt, t->lenSym, lengths, 288u, &left);
     if (st != kMMOk)
         return st;
 
     for (i = 0; i < 30u; i++)
         lengths[i] = 5;
-    return inf_build(w->distCnt, w->distSym, lengths, 30u, &left);
+    st = inf_build(t->distCnt, t->distSym, lengths, 30u, &left);
+    if (st != kMMOk)
+        return st;
+    inf_fast(t->lenFast, t->lenCnt, t->lenSym);
+    inf_fast(t->distFast, t->distCnt, t->distSym);
+    return kMMOk;
 }
 
 /* The permuted order the code-length code's own lengths arrive in. */
@@ -298,7 +423,7 @@ static const uint8_t kClOrder[19] = {
     16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
 };
 
-static MMStatus inf_dynamic_tables(MMInfBits *s, MMCodecWork *w)
+static MMStatus inf_dynamic_tables(MMInfBits *s, MMInflateTables *t)
 {
     uint8_t  lengths[320];
     uint32_t nlen, ndist, ncode, i;
@@ -325,7 +450,7 @@ static MMStatus inf_dynamic_tables(MMInfBits *s, MMCodecWork *w)
     /* The code-length code is built into the LENGTH tables, which are
        about to be overwritten by what it decodes.  That is deliberate
        and is what keeps MMCodecWork to two tables rather than three. */
-    st = inf_build(w->lenCnt, w->lenSym, lengths, 19u, &left);
+    st = inf_build(t->lenCnt, t->lenSym, lengths, 19u, &left);
     if (st != kMMOk)
         return st;
     if (left != 0)
@@ -333,7 +458,7 @@ static MMStatus inf_dynamic_tables(MMInfBits *s, MMCodecWork *w)
 
     i = 0;
     while (i < nlen + ndist) {
-        int32_t  symbol = inf_decode(s, w->lenCnt, w->lenSym);
+        int32_t  symbol = inf_decode(s, t->lenCnt, t->lenSym);
         uint32_t repeat;
         uint8_t  fill;
 
@@ -368,13 +493,13 @@ static MMStatus inf_dynamic_tables(MMInfBits *s, MMCodecWork *w)
     if (lengths[256] == 0u)
         return kMMErrCorrupt;
 
-    st = inf_build(w->lenCnt, w->lenSym, lengths, nlen, &left);
+    st = inf_build(t->lenCnt, t->lenSym, lengths, nlen, &left);
     if (st != kMMOk)
         return st;
     if (left != 0)
         return kMMErrCorrupt;
 
-    st = inf_build(w->distCnt, w->distSym, lengths + nlen, ndist, &left);
+    st = inf_build(t->distCnt, t->distSym, lengths + nlen, ndist, &left);
     if (st != kMMOk)
         return st;
     /*
@@ -384,8 +509,10 @@ static MMStatus inf_dynamic_tables(MMInfBits *s, MMCodecWork *w)
      * spare is a stream that can decode to a code that was never
      * assigned, which is corrupt.
      */
-    if (left != 0 && ndist - (uint32_t)w->distCnt[0] > 1u)
+    if (left != 0 && ndist - (uint32_t)t->distCnt[0] > 1u)
         return kMMErrCorrupt;
+    inf_fast(t->lenFast, t->lenCnt, t->lenSym);
+    inf_fast(t->distFast, t->distCnt, t->distSym);
     return kMMOk;
 }
 
@@ -469,7 +596,8 @@ static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
 /* The chunk                                                           */
 /* ------------------------------------------------------------------ */
 
-MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
+MMStatus mm_inflate_zlib(MMCodecWork *w, MMInflateTables *t,
+                         uint32_t outLen,
                          MMExpandSink sink, void *ctx)
 {
     MMInfBits   s;
@@ -480,7 +608,7 @@ MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
     uint32_t    i;
     MMStatus    st;
 
-    if (!w || !sink)
+    if (!w || !t || !sink)
         return kMMErrParam;
 
     s.w      = w;
@@ -523,13 +651,13 @@ MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
         if (type == 0) {
             st = inf_stored(&s, w, inf_adler_sink, &a, chunkStart, outLen);
         } else if (type == 1) {
-            st = inf_fixed_tables(w);
+            st = inf_fixed_tables(t);
             if (st == kMMOk)
-                st = inf_codes(&s, w, inf_adler_sink, &a, chunkStart, outLen);
+                st = inf_codes(&s, w, t, inf_adler_sink, &a, chunkStart, outLen);
         } else if (type == 2) {
-            st = inf_dynamic_tables(&s, w);
+            st = inf_dynamic_tables(&s, t);
             if (st == kMMOk)
-                st = inf_codes(&s, w, inf_adler_sink, &a, chunkStart, outLen);
+                st = inf_codes(&s, w, t, inf_adler_sink, &a, chunkStart, outLen);
         } else {
             return kMMErrCorrupt;       /* type 3 is reserved           */
         }
@@ -554,8 +682,7 @@ MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
      * They are deflate's padding and belong to the stream, not to the
      * checksum.
      */
-    s.bitBuf = 0;
-    s.bitCnt = 0;
+    inf_align(&s);
     for (i = 0; i < 4u; i++) {
         st = mm_codec_byte(w, &b[i]);
         if (st != kMMOk)

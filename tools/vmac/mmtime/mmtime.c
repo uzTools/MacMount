@@ -65,6 +65,11 @@ static long adc_fast(const uint8_t *ip, long inLen, uint8_t *out, long outLen)
 }
 #endif
 
+/* A sink that takes the bytes and keeps none: what is left is the
+   decoding, the window and the flushes, without any copy of ours. */
+static MMStatus null_wr(void *c, uint32_t o, const void *b, uint32_t l)
+{ (void)c; (void)o; (void)b; (void)l; return kMMOk; }
+
 static MMImageExpand gx;
 static MMDartExpand  gd;
 static MMDetectWork  gdw;
@@ -189,6 +194,17 @@ int main(void)
 #ifdef FAST
         p = cat(b, "FAST adc ticks "); p = num(p, (long)tfast); p = cat(p, " mismatched chunks "); num(p, (long)bad); out(b);
 #endif
+        {   /* The whole expansion, as the panel runs it, into nothing. */
+            MMBlockIO nio; unsigned long t0;
+            nio.ctx = 0; nio.size = gx.volumeBytes; nio.read = 0; nio.write = null_wr;
+            mm_image_expand_rewind(&gx);
+            t0 = TickCount();
+            st = mm_image_expand_begin(&gx, &nio);
+            while (st == kMMOk && !mm_image_expand_done(&gx))
+                st = mm_image_expand_step(&gx);
+            p = cat(b, "EXPAND to null sink, ticks "); p = num(p, (long)(TickCount() - t0));
+            p = cat(p, " st "); num(p, st); out(b);
+        }
     }
     out("DONE"); wait_forever(); return 0;
 }

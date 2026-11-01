@@ -5874,3 +5874,32 @@ Panel 26326 → 26338 bytes of code; `.MacMount` unchanged, byte for byte.
 question, the line under the list answered it, and the run on the LC475
 is §2.45's. `BENCH.md` Session 7b is tonight's checklist; `fix25` is on
 the share.
+
+## M144 — The decoders rewritten for the 68000
+
+M143's measurement said the four methods spent most of a Macintosh
+Plus's time on plumbing: a call per input byte, a call per output byte,
+and a copy that reloaded the window's base and mask for every byte. The
+methods are unchanged; how they move bytes is not.
+
+- `src/mm_codec.c`: `mm_codec_take` (input straight into the window) and
+  `mm_codec_fill2` (DART's word runs) write in pieces cut at the window's
+  end and at half the window, through one `move.b`/`dbra` loop;
+  `mm_codec_match` copies in pieces that wrap at neither end. The input
+  counter became `srcRead`, so taking a byte moves one field.
+- ADC and inflate copy a literal run or a match inline when it wraps
+  nowhere, which is nearly always, and fall back to the above.
+- Inflate looks up the first eight bits of a code (`inf_fast`, `inf_sym`)
+  and walks only longer ones, with the bits in registers; `inf_align`
+  hands back the byte the lookup read ahead before a stored block and
+  the trailer. Its tables moved out of `MMCodecWork` into
+  `MMInflateTables`, which `mm_inflate_zlib` now takes and only
+  `MMImageExpand` holds.
+- LZH keeps its bits left-aligned, walks the tree in word operations out
+  of line, and scans the counts by pointer against Okumura's sentinel.
+
+On the emulated Plus (`VERIFIED.md`, "The decoders rewritten"): DART RLE
+8.7×, ADC and zlib 2.6×, LZH 1.6× — AppleShare 3.8 11.6 → 4.4 minutes.
+Every expansion in the corpus byte for byte what it was. `'MMex'` 16558
+→ 17690 bytes; a DART expansion's working memory 704 bytes smaller, an
+NDIF or UDIF one 1 KB larger; the driver unchanged.

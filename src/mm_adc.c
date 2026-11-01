@@ -54,45 +54,61 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
 
     while (w->pos - start < outLen) {
         uint32_t remain = outLen - (w->pos - start);
-        uint32_t len, dist;
+        uint32_t len, dist, d, size = w->windowMask + 1u;
         uint8_t  c, hi, lo;
         MMStatus st;
 
         /* At the head of every code, which is what bounds the span
            waiting in the window — mm_codec.h says by how much. */
-        st = mm_codec_flush_due(w, sink, ctx);
-        if (st != kMMOk)
+        if (w->pos - w->flushed >= w->flushAt
+            && (st = mm_codec_flush(w, sink, ctx)) != kMMOk)
             return st;
 
-        st = mm_codec_byte(w, &c);
-        if (st != kMMOk)
+        if (w->inPos < w->inLen)
+            c = w->inBuf[w->inPos++];
+        else if ((st = mm_codec_byte(w, &c)) != kMMOk)
             return st;
 
+        d = w->pos & w->windowMask;
         if ((c & 0x80u) != 0u) {
+            /* A literal run, 1 to 128 bytes, straight from the input:
+               copied here when it is all in the buffer and stops short
+               of the window's end, which is nearly always, and by
+               mm_codec_take, a piece at a time, when it is not. */
             len = (uint32_t)(c & 0x7Fu) + 1u;
             if (len > remain)
                 return kMMErrCorrupt;
-            while (len-- > 0u) {
-                st = mm_codec_byte(w, &c);
-                if (st != kMMOk)
-                    return st;
-                mm_codec_put(w, c);
+            if (len <= w->inLen - w->inPos && len <= size - d) {
+                uint8_t       *dp = w->window + d;
+                const uint8_t *sp = w->inBuf + w->inPos;
+                short          k  = (short)(len - 1u);
+
+                do
+                    *dp++ = *sp++;
+                while (--k >= 0);
+                w->inPos += len;
+                w->pos   += len;
+            } else if ((st = mm_codec_take(w, len, sink, ctx)) != kMMOk) {
+                return st;
             }
             continue;
         }
 
         if ((c & 0x40u) != 0u) {
             len = (uint32_t)(c & 0x3Fu) + 4u;
-            st = mm_codec_byte(w, &hi);
-            if (st == kMMOk)
-                st = mm_codec_byte(w, &lo);
-            if (st != kMMOk)
+            if (w->inLen - w->inPos >= 2u) {
+                hi = w->inBuf[w->inPos++];
+                lo = w->inBuf[w->inPos++];
+            } else if ((st = mm_codec_byte(w, &hi)) != kMMOk
+                       || (st = mm_codec_byte(w, &lo)) != kMMOk) {
                 return st;
+            }
             dist = (((uint32_t)hi << 8) | (uint32_t)lo) + 1u;
         } else {
             len = (uint32_t)((c >> 2) & 0x0Fu) + 3u;
-            st = mm_codec_byte(w, &lo);
-            if (st != kMMOk)
+            if (w->inPos < w->inLen)
+                lo = w->inBuf[w->inPos++];
+            else if ((st = mm_codec_byte(w, &lo)) != kMMOk)
                 return st;
             dist = (((uint32_t)(c & 0x03u) << 8) | (uint32_t)lo) + 1u;
         }
@@ -109,7 +125,23 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
             return kMMErrCorrupt;
         if (len > remain)
             return kMMErrCorrupt;
-        mm_codec_match(w, dist, len);
+        {
+            /* The same shortcut: neither end of the copy wraps. */
+            uint32_t s0 = (w->pos - dist) & w->windowMask;
+
+            if (len <= size - d && len <= size - s0) {
+                uint8_t       *dp = w->window + d;
+                const uint8_t *sp = w->window + s0;
+                short          k  = (short)(len - 1u);
+
+                do
+                    *dp++ = *sp++;
+                while (--k >= 0);
+                w->pos += len;
+            } else {
+                mm_codec_match(w, dist, len);
+            }
+        }
     }
 
     return mm_codec_flush(w, sink, ctx);

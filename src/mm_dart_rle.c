@@ -38,9 +38,10 @@
 /*
  * STREAMED: the block's srcLen compressed bytes through `io` and its
  * dstLen expanded bytes out through `sink`, half the window at a time.
- * A run may be 65534 bytes and the window is a few kilobytes, so every
- * byte checks whether half the window is waiting — the head of each code
- * is not enough here, as it is not for deflate's stored block.  The
+ * A run may be 65534 bytes and the window is a few kilobytes, so a run
+ * is written in pieces that flush as they go (mm_codec_take,
+ * mm_codec_fill2) — the head of each code is not enough here, as it is
+ * not for deflate's stored block.  The
  * counts and the refusals are the buffer form's, unchanged: both ends
  * exact, a short stream truncated, a long one corrupt.
  */
@@ -79,13 +80,9 @@ MMStatus mm_dart_rle_stream(MMCodecWork *io, uint32_t srcLen,
                 return kMMErrTruncated;
             if (dstLen - out < bytes)
                 return kMMErrCorrupt;
-            while (bytes-- > 0u) {
-                if ((st = mm_codec_flush_due(io, sink, ctx)) != kMMOk
-                    || (st = mm_codec_byte(io, &a)) != kMMOk)
-                    return st;
-                mm_codec_put(io, a);
-                out++;
-            }
+            if ((st = mm_codec_take(io, bytes, sink, ctx)) != kMMOk)
+                return st;
+            out += bytes;
         } else if (n < 0) {
             /* -32768 is 32768 repetitions, not a sentinel: there is none,
                and that is a length this codec can legitimately ask for. */
@@ -98,13 +95,10 @@ MMStatus mm_dart_rle_stream(MMCodecWork *io, uint32_t srcLen,
             if ((st = mm_codec_byte(io, &a)) != kMMOk
                 || (st = mm_codec_byte(io, &b)) != kMMOk)
                 return st;
-            while (reps-- > 0u) {
-                if ((st = mm_codec_flush_due(io, sink, ctx)) != kMMOk)
-                    return st;
-                mm_codec_put(io, a);
-                mm_codec_put(io, b);
-                out += 2u;
-            }
+            if ((st = mm_codec_fill2(io, a, b, reps * 2u, sink, ctx))
+                != kMMOk)
+                return st;
+            out += reps * 2u;
         } else {
             return kMMErrCorrupt;
         }

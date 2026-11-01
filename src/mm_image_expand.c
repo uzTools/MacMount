@@ -256,7 +256,7 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
         break;
     case kMMChunkDeflate:
         mm_codec_reset(&x->codec, &x->src, c->fileOffset, c->fileBytes);
-        st = mm_inflate_zlib(&x->codec, c->volBytes, put_run, x);
+        st = mm_inflate_zlib(&x->codec, &x->inflate, c->volBytes, put_run, x);
         break;
     default:
         st = kMMErrUnsupported;

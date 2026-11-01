@@ -485,22 +485,16 @@ expansion it gets today. The driver only calls through it.
   that asked, and at interrupt level if that call was asynchronous —
   Apple's driver has the same exposure, which is no measurement of ours.
 
-**And at the floor's speed, 2026-11-01** (`VERIFIED.md`, "Decoding at
-the floor's speed"), on an emulated Plus calibrated against a known loop:
-the codecs as built decode a 256 KB ADC chunk in **20–23 s** and a 256
-KB zlib chunk in up to **109 s**; a DART floppy's 20 KB block in 2.4 s
-(RLE) to 13.4 s (LZH). On a Plus that is the cost of the FIRST read into
-each chunk of a mount decoded on demand — the Finder's opening reads
-alone touch several — and it is also what today's expansion costs there:
-AppleShare 3.8 takes 12.8 minutes to decode before a byte is written.
-
-**The codecs are the larger lever, and it is not one this ruling
-gates.** Most of that time is per-byte calls and a copy loop that
-reloads its state each byte, not the methods: ADC decoded straight into
-the chunk's own buffer took AppleShare from 12.8 minutes to **2.6**, the
-same bytes in all 38 chunks. Faster codecs shorten the expansion
-whatever is decided here, and they are what would make a decode on
-demand tolerable at all on a 68000.
+**And at the floor's speed** (`VERIFIED.md`, "Decoding at the floor's
+speed" and "The decoders rewritten"), on an emulated Plus calibrated
+against a known loop: since M144 a 256 KB ADC chunk decodes in about
+9.5 s and a 256 KB zlib chunk in up to 35 s; a DART floppy's 20 KB block
+in 0.3 s (RLE) to 8.8 s (LZH). On a Plus that is the cost of the FIRST
+read into each chunk of a mount decoded on demand — the Finder's opening
+reads alone touch several — so a decode on demand suits machines with
+more than a Plus's speed, or small chunks. It is also what an expansion
+costs there today: AppleShare 3.8 decodes in 4.4 minutes, where it took
+11.6 before the rewrite.
 
 **What would close it:** the maintainer's ruling. Either the line stays,
 and this entry is deleted with a sentence added to decision 50 saying the

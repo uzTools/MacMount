@@ -8388,3 +8388,52 @@ And the harness, on the way: `run.py` started its display under
 run longer than fifteen minutes lost Xvfb at 15:00 and Mini vMac with it,
 rc=1. The first AppleShare and RealZoom runs died that way; the display
 now gets the run's limit.
+
+### The decoders rewritten, timed at the floor's speed (2026-11-01)
+
+The same instrument as the section above — MMTime on Mini vMac's 1x
+Plus at 4 MB, the calibration loop still 152 ticks — now also timing the
+whole expansion through `mm_image_expand_step` into a sink that keeps
+nothing, so no copy of ours is in the figure. "Before" is MMTime built
+against `1a844a9`'s decoders, run beside the new ones.
+
+| image | method | before | after | |
+|---|---|---|---|---|
+| `Studio8_Program.dart`, 40 blocks | DART RLE | 5672 ticks, 94.5 s | **650 ticks, 10.8 s** | 8.7× |
+| `AppleShare_Client_3.8.smi.bin`, whole expansion | NDIF ADC | 41580 ticks, 11.6 min | **15749 ticks, 4.4 min** | 2.6× |
+| `RealZoomosx12.dmg`, whole expansion | UDIF zlib | 14187 ticks, 236 s | **5422 ticks, 90 s** | 2.6× |
+| `AUX301_ReadMe_MacSE.dart`, 40 blocks | DART LZH | 21942 ticks, 6.1 min | **14132 ticks, 3.9 min** | 1.6× |
+| `NetBootDriveUnmount1.1.smi.bin`, one 18 KB chunk | NDIF ADC | 64 ticks | **29 ticks** | 2.2× |
+
+The worst single pieces: a 256 KB zlib chunk 109 s → **35 s**, a 256 KB
+ADC chunk 20–23 s → about 9.5 s through the read path, an LZH block
+13.4 s → **8.8 s**. The "before" AppleShare per-chunk total came out
+45953 ticks against the first section's 45944: the instrument repeats.
+
+**Every expansion is byte for byte what it was.** The whole of every
+compressed image in the corpus and the fixtures — fifteen, three of them
+deliberately corrupt — was expanded on the host before the rewrite and
+after each step of it, and the hashes, the statuses and the lengths are
+identical, the corrupt ones included.
+
+**What it cost.** `'MMex'` 16558 → 17690 bytes, loaded only while an
+expansion runs; `.MacMount`, `'MMcp'` and the panel unchanged. Working
+memory: an NDIF or UDIF expansion +1 KB (deflate's eight-bit lookup
+tables); a DART expansion **704 bytes less**, because deflate's tables
+moved out of `MMCodecWork` into `MMInflateTables`, which only the chunked
+expansion holds.
+
+**And through the panel**, the dragging build with this `'MMex'`,
+`panel.py --expand`:
+
+| tier | image | result |
+|---|---|---|
+| System 7.0.1, 4 MB | `dart_800k_fast.dart`, RLE | expanded in memory, mounted, `Test Volume` opened |
+| System 7.0.1, 4 MB | `udif_udzo_800k.dmg`, zlib | the same |
+| System 7.0.1, 4 MB | `ndif_800k_adc.bin`, ADC | "Expanded in memory, 800K", mounted, opened |
+| System 6.0.8, 1 MB | `fixtures/real/AUX301_ReadMe_MacSE.dart`, LZH | no room in memory, saved to a file, the row repointed at it — "Raw image, HFS, 800K" — and **Read Me** on the desktop; exit 1 from the script's later Unmount, which the System 6 Finder refuses while it holds the volume, and its box then stood over every click after |
+
+**What is left in LZH** is the method: an adaptive Huffman tree walked
+down and then up again, about a dozen levels each way, for every symbol —
+some 1700 cycles a byte here. Its loops are now word operations with the
+tree's arrays in registers; the next factor would be assembly.

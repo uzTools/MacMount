@@ -2504,6 +2504,26 @@ typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
  */
 #define MM_CODEC_IN_BYTES  2048u
 
+/*
+ * DEFLATE'S TABLES, which only deflate uses — so they are not in
+ * MMCodecWork, where every DART expansion carried them for nothing.  The
+ * two canonical tables, rebuilt at every dynamic block, and the first
+ * eight bits of each looked up rather than walked: an entry is the
+ * code's length times 512 plus its symbol, or 0 for a code longer than
+ * eight bits, which is walked a bit at a time as every code used to be.
+ * The lookup is a kilobyte, for a decoder that took a Macintosh Plus
+ * 109 s over one 256 KB chunk (`VERIFIED.md`, "Decoding at the floor's
+ * speed").  The caller's, held beside the MMCodecWork it inflates with.
+ */
+typedef struct {
+    uint16_t lenCnt[16];
+    uint16_t lenSym[288];
+    uint16_t distCnt[16];
+    uint16_t distSym[32];
+    uint16_t lenFast[256];
+    uint16_t distFast[256];
+} MMInflateTables;
+
 typedef struct {
     uint32_t pos;            /* bytes produced, ever                   */
     uint32_t flushed;        /* bytes handed to the sink, ever         */
@@ -2512,14 +2532,11 @@ typedef struct {
     const MMReader *src;
     uint32_t srcAt;          /* the chunk's first byte, in the file    */
     uint32_t srcLen;         /* how long the chunk is                  */
-    uint32_t srcUsed;        /* how much of it has been consumed       */
+    uint32_t srcRead;        /* how much of it has been read into inBuf */
     uint32_t inLen;          /* valid bytes in inBuf                   */
-    uint32_t inPos;          /* the next one to take                   */
-    /* Deflate's two canonical tables, rebuilt at every dynamic block. */
-    uint16_t lenCnt[16];
-    uint16_t lenSym[288];
-    uint16_t distCnt[16];
-    uint16_t distSym[32];
+    uint32_t inPos;          /* the next one to take: what has been
+                                consumed is srcRead - inLen + inPos,
+                                so taking a byte moves one field       */
     uint8_t  inBuf[MM_CODEC_IN_BYTES];
     /*
      * THE WINDOW IS THE CALLER'S, and only as big as the chunks need.
@@ -2554,7 +2571,9 @@ void mm_codec_set_window(MMCodecWork *w, uint8_t *buf, uint32_t bytes);
 void mm_codec_reset(MMCodecWork *w, const MMReader *src,
                     uint32_t at, uint32_t len);
 
-/* The next input byte, or kMMErrTruncated at the end of the chunk. */
+/* The next input byte, or kMMErrTruncated at the end of the chunk.  A
+   compare and an index while the buffer has bytes; the call is the cost,
+   and -Os would not inline a copy of it anyway — it made one per file. */
 MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out);
 
 /* How much of the chunk has been read, which a caller holding the block
@@ -2583,8 +2602,8 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
  * where a partial or wrong expansion would otherwise fill a volume that
  * mounts and reads rubbish.
  */
-MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
-                         MMExpandSink sink, void *ctx);
+MMStatus mm_inflate_zlib(MMCodecWork *w, MMInflateTables *t,
+                         uint32_t outLen, MMExpandSink sink, void *ctx);
 
 /* ------------------------------------------------------------------ */
 /* DART expansion — PARKED, and reached by nothing                     */
@@ -2773,6 +2792,7 @@ typedef struct {
        below and out to the sink. */
     uint8_t      buf[2048];
     MMCodecWork  codec;
+    MMInflateTables inflate;     /* a UDZO's; ADC needs none          */
 } MMImageExpand;
 
 /*

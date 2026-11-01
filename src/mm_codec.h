@@ -42,6 +42,22 @@ MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx);
  */
 MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx);
 
+/*
+ * n input bytes straight into the window — a literal run, a stored
+ * block — in pieces as long as the input buffer, the window's end and
+ * half the window allow, flushing as it goes.  Truncated, as a byte at
+ * a time would be, if the chunk ends first.
+ */
+MMStatus mm_codec_take(MMCodecWork *w, uint32_t n, MMExpandSink sink,
+                       void *ctx);
+
+/*
+ * The two bytes a, b repeated until n bytes are written, n even — DART's
+ * run of one word — the same way, flushing as it goes.
+ */
+MMStatus mm_codec_fill2(MMCodecWork *w, uint8_t a, uint8_t b, uint32_t n,
+                        MMExpandSink sink, void *ctx);
+
 /* One produced byte into the window.  The caller has already checked
    that there is room for it in the chunk. */
 void mm_codec_put(MMCodecWork *w, uint8_t b);
@@ -51,8 +67,10 @@ void mm_codec_put(MMCodecWork *w, uint8_t b);
  *
  * Byte at a time, source read before destination written, which is what
  * makes an overlapping match — a run — copy correctly rather than
- * needing a special case.  The caller checks dist and len; this cannot,
- * because what bounds them differs between the two codecs.
+ * needing a special case; in pieces that cross neither end of the
+ * window, so the byte loop holds two pointers and a count.  The caller
+ * checks dist and len; this cannot, because what bounds them differs
+ * between the two codecs.
  */
 void mm_codec_match(MMCodecWork *w, uint32_t dist, uint32_t len);
 

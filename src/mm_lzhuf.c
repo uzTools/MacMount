@@ -50,6 +50,19 @@
 /* The window and the code space.  N is the window, F the longest match,
    and a symbol below 256 is a literal while 256 and above is a match of
    (symbol - 256 + THRESHOLD + 1) bytes. */
+/*
+ * The two walks of the tree are kept out of line.  Inlined into the
+ * stream's loop, as -Os does with a function called once, they shared
+ * its registers with everything else live there, and the tree's base
+ * pointers went to the stack and were reloaded at every level of every
+ * symbol.  GCC's attribute; anything else simply decides for itself.
+ */
+#if defined(__GNUC__)
+#define LZ_OWN_REGISTERS __attribute__((noinline))
+#else
+#define LZ_OWN_REGISTERS
+#endif
+
 #define LZ_N          4096u
 #define LZ_F            60u
 #define LZ_THRESHOLD     2u
@@ -73,36 +86,43 @@ static const uint8_t lz_dist_len[64] = {
 /* The bit stream                                                      */
 /* ------------------------------------------------------------------ */
 
-static int lz_getbit(MMLzhufWork *w)
+/*
+ * The next byte of bits, MSB first, into bitBuf — its remaining bits are
+ * kept LEFT-aligned, so taking one is a test of bit 7 and a shift by
+ * one, where a shift by the count cost a 68000 two cycles a place.
+ */
+static int lz_refill(MMLzhufWork *w)
 {
-    if (w->bitCount == 0u) {
-        uint8_t  b;
-        MMStatus st = mm_codec_byte(w->io, &b);
+    uint8_t  b;
+    MMStatus st = mm_codec_byte(w->io, &b);
 
-        if (st != kMMOk) {
-            /* The original pads with zeroes past the end; here running
-               out is an answer, because a block that needs more bits
-               than its table entry holds is not the block the table
-               describes.  A read that FAILED is kept to be said as
-               itself, not as a short block. */
-            if (st != kMMErrTruncated)
-                w->ioErr = st;
-            w->overrun = 1;
-            return 0;
-        }
-        w->bitBuf   = b;
-        w->bitCount = 8u;
+    if (st != kMMOk) {
+        /* The original pads with zeroes past the end; here running
+           out is an answer, because a block that needs more bits
+           than its table entry holds is not the block the table
+           describes.  A read that FAILED is kept to be said as
+           itself, not as a short block. */
+        if (st != kMMErrTruncated)
+            w->ioErr = st;
+        w->overrun = 1;
+        return 0;
     }
-    w->bitCount--;
-    return (int)(((uint32_t)w->bitBuf >> (uint32_t)w->bitCount) & 1u);
+    w->bitBuf   = b;
+    w->bitCount = 8u;
+    return 1;
 }
 
 static uint32_t lz_getbits(MMLzhufWork *w, uint32_t n)
 {
     uint32_t v = 0u;
 
-    while (n-- > 0u)
-        v = (v << 1) | (uint32_t)lz_getbit(w);
+    while (n-- > 0u) {
+        if (w->bitCount == 0u && !lz_refill(w))
+            return 0u;
+        w->bitCount--;
+        v = (v << 1) | ((uint32_t)w->bitBuf >> 7);
+        w->bitBuf = (uint8_t)(w->bitBuf << 1);
+    }
     return v;
 }
 
@@ -176,58 +196,81 @@ static void lz_reconst(MMLzhufWork *w)
     }
 }
 
+LZ_OWN_REGISTERS
 static void lz_update(MMLzhufWork *w, uint32_t c)
 {
-    uint32_t i, j, k, l;
+    uint16_t *freq = w->freq, *son = w->son, *prnt = w->prnt;
+    uint32_t  i, j, k, l;
 
-    if (w->freq[LZ_R] == LZ_MAX_FREQ)
+    if (freq[LZ_R] == LZ_MAX_FREQ)
         lz_reconst(w);
 
-    c = w->prnt[c + LZ_T];
+    c = prnt[c + LZ_T];
     do {
-        k = ++w->freq[c];
+        k = ++freq[c];
 
         /* The counts have to stay in order along the array; when this
-           one has overtaken its neighbour, swap the two subtrees. */
+           one has overtaken its neighbour, swap the two subtrees.  The
+           scan needs no bound: freq[LZ_T] is 0xFFFF and no count gets
+           past LZ_MAX_FREQ, which is Okumura's own arrangement. */
         l = c + 1u;
-        if (k > w->freq[l]) {
-            while (l + 1u <= LZ_T && k > w->freq[l + 1u])
-                l++;
+        if (k > freq[l]) {
+            /* Along the array by pointer: early in every block all the
+               counts are 1, and this walks past hundreds of them. */
+            const uint16_t *f = freq + l + 1u;
 
-            w->freq[c] = w->freq[l];
-            w->freq[l] = (uint16_t)k;
+            while (k > *f++)
+                ;
+            l = (uint32_t)(f - freq) - 2u;
+            freq[c] = freq[l];
+            freq[l] = (uint16_t)k;
 
-            i = w->son[c];
-            w->prnt[i] = (uint16_t)l;
+            i = son[c];
+            prnt[i] = (uint16_t)l;
             if (i < LZ_T)
-                w->prnt[i + 1u] = (uint16_t)l;
+                prnt[i + 1u] = (uint16_t)l;
 
-            j = w->son[l];
-            w->son[l] = (uint16_t)i;
+            j = son[l];
+            son[l] = (uint16_t)i;
 
-            w->prnt[j] = (uint16_t)c;
+            prnt[j] = (uint16_t)c;
             if (j < LZ_T)
-                w->prnt[j + 1u] = (uint16_t)c;
-            w->son[c] = (uint16_t)j;
+                prnt[j + 1u] = (uint16_t)c;
+            son[c] = (uint16_t)j;
 
             c = l;
         }
-        c = w->prnt[c];
+        c = prnt[c];
     } while (c != 0u);
 }
 
+LZ_OWN_REGISTERS
 static uint32_t lz_decode_char(MMLzhufWork *w)
 {
-    uint32_t c = w->son[LZ_R];
+    const uint16_t *son = w->son;
+    uint16_t        c   = son[LZ_R];
+    uint8_t         bb  = w->bitBuf;
+    uint8_t         bc  = w->bitCount;
 
-    /* Down from the root, one bit per level, until a leaf. */
+    /* Down from the root, one bit per level, until a leaf — the bits in
+       registers for the length of the walk, the node a 16-bit index and
+       the bit a test of bit 7, so the 68000 does it in word operations. */
     while (c < LZ_T) {
-        c = (uint32_t)((int)c + lz_getbit(w));
-        c = w->son[c];
-        if (w->overrun)
-            return 0u;
+        if (bc == 0u) {
+            if (!lz_refill(w))
+                return 0u;
+            bb = w->bitBuf;
+            bc = 8u;
+        }
+        bc--;
+        if ((bb & 0x80u) != 0u)
+            c++;
+        bb = (uint8_t)(bb << 1);
+        c = son[c];
     }
-    c -= LZ_T;
+    w->bitBuf   = bb;
+    w->bitCount = bc;
+    c = (uint16_t)(c - LZ_T);
     lz_update(w, c);
     return c;
 }
@@ -242,8 +285,8 @@ static uint32_t lz_decode_position(MMLzhufWork *w)
 
     /* Eight bits are already in hand; the code was that many of them. */
     j -= 2u;
-    while (j-- > 0u)
-        i = ((i << 1) & 0xFFu) | (uint32_t)lz_getbit(w);
+    if (j > 0u)
+        i = ((i << j) & 0xFFu) | lz_getbits(w, j);
 
     return c | (i & 0x3Fu);
 }
@@ -321,39 +364,46 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
 
         /* At the head of every code, as the codecs do: one code makes at
            most a match of sixty-one, far inside half the window. */
-        st = mm_codec_flush_due(io, sink, ctx);
-        if (st != kMMOk)
+        if (io->pos - io->flushed >= io->flushAt
+            && (st = mm_codec_flush(io, sink, ctx)) != kMMOk)
             return st;
+
         c = lz_decode_char(w);
         if (w->overrun)
             return w->ioErr != kMMOk ? w->ioErr : kMMErrTruncated;
 
         if (c < 256u) {
-            mm_codec_put(io, (uint8_t)c);
+            io->window[io->pos & io->windowMask] = (uint8_t)c;
+            io->pos++;
             out++;
             w->text[r] = (uint8_t)c;
             r = (r + 1u) & (LZ_N - 1u);
         } else {
-            uint32_t pos = lz_decode_position(w);
-            uint32_t at  = (r - pos - 1u) & (LZ_N - 1u);
-            uint32_t n   = c - 255u + LZ_THRESHOLD;
-            uint32_t k;
+            uint32_t pos  = lz_decode_position(w);
+            uint32_t at   = (r - pos - 1u) & (LZ_N - 1u);
+            uint32_t n    = c - 255u + LZ_THRESHOLD;
+            uint8_t *text = w->text;
+            uint8_t *win  = io->window;
+            uint32_t mask = io->windowMask;
+            uint32_t wp   = io->pos;
 
             if (w->overrun)
                 return w->ioErr != kMMOk ? w->ioErr : kMMErrTruncated;
-
-            for (k = 0u; k < n && out < dstLen; k++) {
-                uint8_t b = w->text[(at + k) & (LZ_N - 1u)];
-
-                mm_codec_put(io, b);
-                out++;
-                w->text[r] = b;
-                r = (r + 1u) & (LZ_N - 1u);
-            }
             /* A match that would run past the end is a stream saying
                more than the block holds. */
-            if (k < n)
+            if (n > dstLen - out)
                 return kMMErrCorrupt;
+            out += n;
+            while (n-- > 0u) {
+                uint8_t b = text[at];
+
+                at = (at + 1u) & (LZ_N - 1u);
+                win[wp & mask] = b;
+                wp++;
+                text[r] = b;
+                r = (r + 1u) & (LZ_N - 1u);
+            }
+            io->pos = wp;
         }
     }
 

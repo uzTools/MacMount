@@ -170,17 +170,8 @@ static MMStatus block_sink(void *ctx, const uint8_t *p, uint32_t n)
 /* A block stored as it is, through the same window as an expanded one. */
 static MMStatus copy_stored(MMDartExpand *x)
 {
-    MMStatus st = kMMOk;
-    uint32_t n;
-    uint8_t  b;
+    MMStatus st = mm_codec_take(&x->io, MM_DART_BLOCK_BYTES, block_sink, x);
 
-    for (n = 0u; n < MM_DART_BLOCK_BYTES && st == kMMOk; n++) {
-        st = mm_codec_flush_due(&x->io, block_sink, x);
-        if (st == kMMOk)
-            st = mm_codec_byte(&x->io, &b);
-        if (st == kMMOk)
-            mm_codec_put(&x->io, b);
-    }
     return (st == kMMOk) ? mm_codec_flush(&x->io, block_sink, x) : st;
 }
 

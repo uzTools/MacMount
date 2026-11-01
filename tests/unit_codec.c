@@ -18,6 +18,9 @@
 
 #include "mm_test.h"
 
+/* Deflate's tables, which the caller holds beside its MMCodecWork. */
+static MMInflateTables g_inf;
+
 /* ------------------------------------------------------------------ */
 /* A sink that appends, and one that fails                             */
 /* ------------------------------------------------------------------ */
@@ -171,7 +174,7 @@ static void check_inflate(const char *what, const uint8_t *z, uint32_t zlen,
     img.data = z; img.len = zlen; img.reads = 0;
     mem_reader(&img, &r);
     mm_codec_reset(w, &r, 0, zlen);
-    st = mm_inflate_zlib(w, wantLen, sink_append, &s);
+    st = mm_inflate_zlib(w, &g_inf, wantLen, sink_append, &s);
 
     mm_test_current = what;
     CHECK_EQ(st, kMMOk);
@@ -232,12 +235,12 @@ void test_codec_inflate_refuses(void)
 
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
     mm_codec_reset(&work, &r, 0, sizeof kDynZ);
-    CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN - 1u, sink_append, &s),
+    CHECK_EQ(mm_inflate_zlib(&work, &g_inf, DYN_LEN - 1u, sink_append, &s),
              kMMErrCorrupt);
 
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
     mm_codec_reset(&work, &r, 0, sizeof kDynZ);
-    CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN + 1u, sink_append, &s),
+    CHECK_EQ(mm_inflate_zlib(&work, &g_inf, DYN_LEN + 1u, sink_append, &s),
              kMMErrCorrupt);
 
     /* Truncated at every length: never a short answer, never a read
@@ -246,7 +249,7 @@ void test_codec_inflate_refuses(void)
         MMStatus st;
         s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
         mm_codec_reset(&work, &r, 0, i);
-        st = mm_inflate_zlib(&work, DYN_LEN, sink_append, &s);
+        st = mm_inflate_zlib(&work, &g_inf, DYN_LEN, sink_append, &s);
         if (st != kMMErrTruncated && st != kMMErrCorrupt) {
             mm_test_fail(__FILE__, __LINE__,
                          "inflate truncated to %lu: got %d",
@@ -266,7 +269,7 @@ void test_codec_inflate_refuses(void)
         bimg.data = bad; bimg.len = sizeof bad; bimg.reads = 0;
         mem_reader(&bimg, &br);
         mm_codec_reset(&work, &br, 0, sizeof bad);
-        CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN, sink_append, &s),
+        CHECK_EQ(mm_inflate_zlib(&work, &g_inf, DYN_LEN, sink_append, &s),
                  kMMErrCorrupt);
     }
 
@@ -278,13 +281,13 @@ void test_codec_inflate_refuses(void)
         nimg.data = (const uint8_t *)"\x00\x00"; nimg.len = 2; nimg.reads = 0;
         mem_reader(&nimg, &nr);
         mm_codec_reset(&work, &nr, 0, 2u);
-        CHECK_EQ(mm_inflate_zlib(&work, 4u, sink_append, &s),
+        CHECK_EQ(mm_inflate_zlib(&work, &g_inf, 4u, sink_append, &s),
                  kMMErrUnsupported);
     }
 
     /* The sink's own failure arrives unchanged. */
     mm_codec_reset(&work, &r, 0, sizeof kDynZ);
-    CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN, sink_refuse, (void *)0),
+    CHECK_EQ(mm_inflate_zlib(&work, &g_inf, DYN_LEN, sink_refuse, (void *)0),
              kMMErrIO);
 }
 
@@ -434,7 +437,7 @@ void test_codec_small_window(void)
     img.data = z; img.len = at; img.reads = 0;
     mem_reader(&img, &r);
     mm_codec_reset(&work, &r, 0, at);
-    CHECK_EQ(mm_inflate_zlib(&work, kLen, sink_append, &s), kMMOk);
+    CHECK_EQ(mm_inflate_zlib(&work, &g_inf, kLen, sink_append, &s), kMMOk);
     CHECK_EQ(s.len, (uint32_t)kLen);
     for (i = 0; i < kLen; i++) {
         if (got[i] != (uint8_t)(i * 7u + (i >> 8))) {
