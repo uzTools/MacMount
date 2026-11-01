@@ -1253,7 +1253,7 @@ static void set_names(MMImageInfo *info, const char *name, uint8_t len)
  * there is still a choice — see the partition branch in detect_body.
  */
 static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
-                              uint32_t base, uint8_t *scratch,
+                              uint32_t base, uint8_t *scratch, int hfsPlus,
                               MMImageInfo *info)
 {
     uint32_t volBytes = (map->totalBytes > base) ? map->totalBytes - base : 0;
@@ -1273,6 +1273,31 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
                boot blocks and bitmap in front of them. */
             info->fsBytes = (uint32_t)hfs.allocBlockCount * hfs.allocBlockSize;
             set_names(info, hfs.volName, hfs.volNameLen);
+        } else if (hfs.sigIsHFSPlus && hfsPlus) {
+            /*
+             * Mac OS Extended, on a machine whose File Manager reads it
+             * (MMDetectWork.hfsPlus): presented like HFS, the File Manager
+             * mounting it from the bytes the driver serves.  Sized from the
+             * volume header, as HFS is from its MDB.  No name here: an
+             * HFS+ volume keeps its name in the catalog, and the Finder
+             * shows it once the volume is up.
+             */
+            MMHfsPlusVolume hp;
+
+            if (mm_hfsplus_parse_header(scratch, MM_VBLOCK_BYTES, &hp)
+                == kMMOk) {
+                info->fsFound |= MM_FSBIT_HFSPLUS;
+                info->fs = kMMFSHFSPlus;
+                /* A product past 32 bits is a header that does not fit
+                   any image here, and is said as too big rather than
+                   wrapped into something that would pass. */
+                info->fsBytes = (hp.allocBlockCount
+                                 > 0xFFFFFFFFu / hp.allocBlockSize)
+                              ? 0xFFFFFFFFu
+                              : hp.allocBlockCount * hp.allocBlockSize;
+            } else {
+                info->refused = kMMFormatHFSPlus;
+            }
         } else if (hfs.sigIsHFSPlus) {
             /*
              * Mac OS Extended, which mm_hfs_parse_mdb recognised on its
@@ -1363,6 +1388,7 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
 
     switch (info->fs) {
     case kMMFSHFS:
+    case kMMFSHFSPlus:
     case kMMFSMFS:
         return kMMWriteOk;
     case kMMFSISO9660:
@@ -1564,7 +1590,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
          * being "there is no ISO 9660 here" when there plainly is.
          */
         mm_zero(whole, (uint32_t)sizeof(*whole));
-        probe_filesystems(r, map, 0, buf, whole);
+        probe_filesystems(r, map, 0, buf, work->hfsPlus, whole);
         info->fsFound = whole->fsFound;
 
         info->hasPartitionMap = 1;
@@ -1604,7 +1630,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
              * leave the disc as it is.
              */
             mm_zero(part, (uint32_t)sizeof(*part));
-            probe_filesystems(r, map, startBytes, buf, part);
+            probe_filesystems(r, map, startBytes, buf, work->hfsPlus, part);
             narrow = !(part->fs == kMMFSUnknown
                        && whole->fs != kMMFSUnknown);
 
@@ -1664,7 +1690,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
         }
     }
 
-    probe_filesystems(r, map, 0, buf, info);
+    probe_filesystems(r, map, 0, buf, work->hfsPlus, info);
     info->denial = write_denial(info);
 
     /*

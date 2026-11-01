@@ -421,6 +421,52 @@ void test_detect(void)
         CHECK_STR(info.volName, "MACMOUNT TEST");
     }
 
+    /*
+     * ---- Mac OS Extended, where the File Manager reads it. ----
+     *
+     * MMDetectWork.hfsPlus is the platform's answer to "does this File
+     * Manager read HFS+" (decision 38).  With it, Apple's own Firmware
+     * Restoration CD presents its `Apple_HFS` partition, HFS Plus inside —
+     * what the disc showed in a real drive on Mac OS 8.1 and later — and
+     * without it, the ISO 9660 describing the whole disc, as it always
+     * has.  The hybrid fixture above stays ISO either way: two signature
+     * bytes over an HFS block are not an HFS Plus volume, and the volume
+     * header has to parse before anything is presented.
+     */
+    if (fixture_exists("real/FirmwareRestorationCD.dmg")) {
+        g_dw.hfsPlus = 1;
+        CHECK_EQ(detect_fixture("real/FirmwareRestorationCD.dmg", &info,
+                                NULL), kMMOk);
+        CHECK_EQ(info.fs, kMMFSHFSPlus);
+        CHECK(info.fsFound & MM_FSBIT_HFSPLUS);
+        CHECK_EQ(info.hasPartitionMap, 1);
+        CHECK(info.fsBytes != 0 && info.fsBytes <= info.payloadBytes);
+        g_dw.hfsPlus = 0;
+        CHECK_EQ(detect_fixture("real/FirmwareRestorationCD.dmg", &info,
+                                NULL), kMMOk);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+    }
+    /* A bare one: presented at its header's size where it can be read,
+       and refused by name where it cannot — never "not a disk image". */
+    if (fixture_exists("hfsplus_bare.img")) {
+        g_dw.hfsPlus = 1;
+        CHECK_EQ(detect_fixture("hfsplus_bare.img", &info, NULL), kMMOk);
+        CHECK_EQ(info.fs, kMMFSHFSPlus);
+        CHECK_EQ(info.fsBytes, 819200u);
+        g_dw.hfsPlus = 0;
+        CHECK(detect_fixture("hfsplus_bare.img", &info, NULL) != kMMOk);
+        CHECK_EQ(info.refused, kMMFormatHFSPlus);
+        CHECK_STR(mm_format_text(info.refused),
+                  "Mac OS Extended needs Mac OS 8.1 or later");
+    }
+    if (fixture_exists("hybrid_apm_hfsplus.img")) {
+        g_dw.hfsPlus = 1;
+        CHECK_EQ(detect_fixture("hybrid_apm_hfsplus.img", &info, NULL),
+                 kMMOk);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+        g_dw.hfsPlus = 0;
+    }
+
     /* An APM image with no second file system reports only the one. */
     if (fixture_exists("apm_hfs.img")) {
         CHECK_EQ(detect_fixture("apm_hfs.img", &info, NULL), kMMOk);

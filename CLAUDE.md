@@ -798,11 +798,20 @@ and what tells you when a new situation is the same shape.
     name here, and that guard is what made decision 38 safe to add: without
     it, lifting the FCB guard would read an HFS-shaped VCB the HFS+ File
     Manager fakes and compose a map naming somebody else's blocks.*
-38. **HFS+ is in scope as a HOST volume, and nowhere else.** This reverses
-    "do not add HFS+ support", which stood from the first commit, and the
-    reversal is narrow enough to state in one line: the volume the image
-    FILE sits on may be Mac OS Extended; the volume INSIDE an image may
-    not.
+38. **HFS+ is in scope as a HOST volume, and inside an image only where
+    the File Manager reads it.** This reverses "do not add HFS+ support",
+    which stood from the first commit, in two steps. The volume the image
+    FILE sits on may be Mac OS Extended, everywhere. The volume INSIDE an
+    image is presented as HFS+ only on a machine whose File Manager says
+    it reads one — `gestaltFSSupportsHFSPlusVols`, asked of the machine
+    and never inferred from a version (decision 13), and carried into
+    detection as `MMDetectWork.hfsPlus` — and refused by name everywhere
+    else, "Mac OS Extended needs Mac OS 8.1 or later". The File Manager
+    mounts it; nothing of ours reads its catalog, so the second step cost
+    a volume-header check and no file system. *Asked for at the LC475,
+    with Apple's Firmware Restoration CD: on Mac OS 8.1 and later its
+    `Apple_HFS` partition is what a real drive showed, and decision 31's
+    probe chooses it there.*
 
     *What forced it is where Mac OS 9 keeps things.* Drive Setup
     initialises a disk as Mac OS Extended when nobody stops it, so a real
@@ -1654,9 +1663,10 @@ expensive.
   at the floor, and remembering which image to mount is the first
   persistent state in a program whose panel cannot be wrong because it
   remembers nothing.
-- Do not add HFS+ support **inside an image**. The HOST volume is a
-  different question and is answered by decision 38; `src/mm_hfsplus.c`
-  reads it to find where a file's bytes are, and nothing more.
+- Do not READ an HFS+ volume inside an image. Decision 38 presents one
+  where the File Manager reads it, and the File Manager does the reading;
+  `src/mm_hfsplus.c` parses a volume header to decide that, and walks the
+  HOST volume to find where a file's bytes are, and nothing more.
 - Do not implement compressed image formats.
 - Do not present a disc's audio tracks as anything. Synthesising an AIFF
   in front of a track is a second kind of virtual volume — and Apple's

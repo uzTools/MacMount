@@ -209,7 +209,7 @@ const char *mm_format_text(MMFormatId id)
        be presented, and it is a fact about the volume rather than a
        fault in the file. */
     case kMMFormatHFSPlus:
-        return "Mac OS Extended: HFS+ is not presented";
+        return "Mac OS Extended needs Mac OS 8.1 or later";
     /*
      * A cue sheet is the right file to pick, so none of these is "you
      * picked the wrong thing".  Each says what stopped, and the three are
@@ -480,6 +480,7 @@ const char *mm_filesystem_text(MMFilesystem fs)
 {
     switch (fs) {
     case kMMFSHFS:     return "HFS";
+    case kMMFSHFSPlus: return "HFS+";
     case kMMFSMFS:     return "MFS";
     case kMMFSISO9660: return "ISO 9660";
     /* Its own name and not "ISO 9660": the disc says which it is, the

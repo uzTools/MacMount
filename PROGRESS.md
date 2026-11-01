@@ -5821,3 +5821,33 @@ through, and no longer use, came out of four signatures.
 The orchestrator and the wrappers cost the panel 1490 bytes, which every
 moment pays; a Mount's peak is the panel and the larger half rather than
 the sum — about 60 KB from 66.
+
+## M142 — Mac OS Extended inside an image, where the File Manager reads it
+
+Asked for at the LC475 with Apple's Firmware Restoration CD: on Mac OS
+8.1 and later, its `Apple_HFS` partition — HFS Plus — is what the disc
+showed in a real drive, and MacMount presented the ISO 9660 side on
+every system because HFS+ inside an image had been out of scope since
+the first commit.
+
+`MMDetectWork.hfsPlus` is the platform's answer to whether the File
+Manager reads it, asked as `gestaltFSSupportsHFSPlusVols` (bit 9 of
+'fs  ', checked against Apple's Universal Interfaces 3.4; Retro68's own
+headers name the selector and not its bits), behind the same "Gestalt
+exists from 6.0.4" guard the Process Manager check uses — one
+`ask_gestalt` for both now. With it, `probe_filesystems` presents an
+HFS+ volume whose header parses, at the header's size, and decision
+31's partition probe chooses `Apple_HFS` because it now holds something
+presentable; without it, nothing changes but the refusal's sentence,
+"Mac OS Extended needs Mac OS 8.1 or later". The File Manager mounts the
+volume; nothing of ours reads its catalog.
+
+A volume Drive Setup initialises is an HFS WRAPPER with HFS+ embedded,
+and that was presented already — as the HFS wrapper, whose File Manager
+on 8.1 and later mounts what is inside it. What is new is the BARE
+volume: Mac OS X-era images and the Firmware Restoration CD's partition.
+
+Tested by Apple's real Firmware Restoration image (HFS+ with the flag,
+ISO 9660 without), a bare header-only fixture (`hfsplus_bare.img`, new:
+presented at 819200 bytes, or refused by name), and the hybrid fixture
+whose two signature bytes are not a volume and stay ISO either way.

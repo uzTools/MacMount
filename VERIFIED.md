@@ -8274,3 +8274,21 @@ panel 26326 with the orchestrator in it. Each half held for its own call.
 | System 6.0.8 under MultiFinder, 512 KB | `panel.py --multifinder --mem 512K` | the same, the dragging panel | mounted, its window opened |
 | System 6.0.8, 4 MB | `probe.py`, `cd_span.cue` and its tracks | MMProbe, the same orchestrator with the functions passed directly | 3 segments, 141120 stream bytes, 60 blocks compared, the map agrees with the disk |
 | Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/hfs_800k.img` | five code resources loaded as data | mounted |
+
+### M142: Mac OS Extended inside an image, on the systems that read it (2026-11-01)
+
+`MMDetectWork.hfsPlus` from `gestaltFSSupportsHFSPlusVols`; the panel
+of fix24.
+
+| tier | image | result |
+|---|---|---|
+| Mac OS 8.1, Basilisk II | `fixtures/real/FirmwareRestorationCD.dmg`, Apple's | "Apple .dmg, uncompressed, HFS+, 6.4M, partition 2 of 2"; **Firmware Restoration CD**, the HFS Plus volume, mounted on the desktop with the disc icon |
+| System 7.0.1, 4 MB | the same | "Apple .dmg, uncompressed, ISO 9660, 6.4M, partition 1 of 2", as before — the File Manager reads no HFS+ here |
+| System 6.0.8, 1 MB | `fixtures/hfsplus_bare.img` | "Mac OS Extended needs Mac OS 8.1 or later. Nothing was loaded." |
+| Mac OS 8.1, Basilisk II | `qemu/template-extended.dsk`, Drive Setup's, an HFS wrapper with HFS+ inside | "Raw image, HFS, 33M, partition 7 of 8"; mounted as "untitled", **0 items, 32.3 MB available** — the embedded HFS+ volume, which the File Manager mounted behind the wrapper; the wrapper alone holds its one read-me |
+
+Not run: **Mac OS 9.2.2** under QEMU. The guest never reached Mac OS —
+two boots of 900 seconds each ended at OpenBIOS's `Trying cd:,\\:tbxi`,
+before any code of ours is loaded — on a host whose load average stood
+near 3 with no emulator of anybody's running. That is the harness's
+environment and not this change; `OPEN_ITEMS.md` §2.46 keeps the run.

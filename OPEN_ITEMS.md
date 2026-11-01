@@ -394,30 +394,20 @@ it.*
   QuickDraw calls, five hundred a scroll; it is ONE CopyBits now, out of
   a 16x16 image built in memory (M132). `fix14` has it.
 
-### 2.46 HFS+ inside an image, on the systems that can read it
+### 2.46 HFS+ inside an image: the Mac OS 9.2.2 run and the iMac
 
-*Asked for by the maintainer, 2026-10-26, at the LC475 with Apple's
-Firmware Restoration CD mounted:* on a Mac OS 8.1 or later machine, mounting
-that disc should show the HFS+ partition's files, which is what the disc
-in a real drive would show. Today MacMount presents the ISO 9660 side on
-every system, because HFS+ inside an image has been out of scope since
-the first commit (`CLAUDE.md`, "Do not add HFS+ support inside an
-image", and decision 38's one-line boundary).
+*Built (M142):* an HFS+ volume inside an image is presented where the
+File Manager says it reads one (`gestaltFSSupportsHFSPlusVols`, decision
+38), so Apple's Firmware Restoration CD shows its HFS Plus partition on
+Mac OS 8.1 and its ISO 9660 on System 7, and a bare HFS+ volume is
+refused by name below 8.1 — all run (`VERIFIED.md`).
 
-What it is: on a machine whose File Manager reads HFS+ — asked of the
-machine, never inferred from a version (decision 13) — an HFS+ volume in
-an image is presentable, so decision 31's probe chooses the `Apple_HFS`
-partition when it holds one, and a plain HFS+ image mounts. On System 6
-and 7 nothing changes, and an image holding ONLY HFS+ is refused by name
-— "Mac OS Extended needs Mac OS 8.1 or later" — rather than as
-unrecognised. The File Manager mounts the volume; the driver serves
-bytes as it always has.
-
-What closes it: `CLAUDE.md` changed in the same commit (decision 29) —
-the "What not to do" line and decision 38 — the capability check named,
-the fixtures (`hybrid_apm_hfsplus.img`, the real Firmware Restoration
-`.dmg`) run under emulation on 9.2.2 and 8.1 showing the HFS+ volume and
-on 7.5 showing the ISO, and then the iMac, `BENCH.md` Session 4.
+*What is missing* is the two machines the item named that have not run
+it: **Mac OS 9.2.2** under QEMU, which did not boot past OpenBIOS on the
+day (`VERIFIED.md` says how far it got), and the **iMac**, `BENCH.md`
+Session 4. 9.2.2 is the one that differs: its File Manager has no
+readable control blocks (decision 37), and the capture of the image is
+what that changes, not the presentation.
 
 ### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
 

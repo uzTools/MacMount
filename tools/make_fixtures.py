@@ -429,6 +429,30 @@ def hs_terminator(self_lba):
     return bytes(s)
 
 
+def build_hfsplus_header_only():
+    """800K of zeroes with an HFS+ volume header at 1024: 'H+', version 4,
+    200 blocks of 4096, and an extents and a catalog fork that cover what
+    they claim (fork data: logical size, clump, block count, 8 extents)."""
+    img = bytearray(819200)
+    vh = bytearray(512)
+    vh[0:2] = b"H+"
+    vh[2:4] = struct.pack(">H", 4)
+    vh[40:44] = struct.pack(">I", 4096)          # blockSize
+    vh[44:48] = struct.pack(">I", 200)           # totalBlocks
+
+    def fork(logical, start, count):
+        f = bytearray(80)
+        f[0:8] = struct.pack(">Q", logical)
+        f[12:16] = struct.pack(">I", count)
+        f[16:24] = struct.pack(">II", start, count)
+        return bytes(f)
+
+    vh[192:272] = fork(4096, 12, 1)              # extents overflow file
+    vh[272:352] = fork(8192, 10, 2)              # catalog file
+    img[1024:1024 + 512] = vh
+    return bytes(img)
+
+
 def build_hs(volume_id, files):
     """The same shape as build_iso, in the older format."""
     lpt_lba = 18
@@ -2815,6 +2839,14 @@ def main():
     write(out_dir, "dart_800k_rle_junk.dart", build_dart(kb=800, compression=0))
     write(out_dir, "udif_trailer.dmg", build_udif())
     write(out_dir, "udf_disc.img", build_udf())
+
+    # A BARE Mac OS Extended volume, no wrapper and no partition map: the
+    # volume header detection decides by, and nothing behind it.  Where
+    # the File Manager reads HFS+ (MMDetectWork.hfsPlus) it is presented
+    # at the header's size; where it does not, it is refused by name.
+    # Nothing here mounts it — there is no catalog — and nothing needs
+    # to: what the panel shows is detection's answer.
+    write(out_dir, "hfsplus_bare.img", build_hfsplus_header_only())
 
     # A compressed image whose INSIDE is refused by name: UDZO over that
     # UDF disc.  The panel looks inside before it offers to expand

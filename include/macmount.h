@@ -605,7 +605,8 @@ typedef enum {
     kMMFSHFS,
     kMMFSMFS,
     kMMFSISO9660,
-    kMMFSHighSierra
+    kMMFSHighSierra,
+    kMMFSHFSPlus        /* only where the File Manager reads it: decision 38 */
 } MMFilesystem;
 
 /*
@@ -649,6 +650,7 @@ const char *mm_mounts_full_text(void);
 #define MM_FSBIT_MFS         0x02u
 #define MM_FSBIT_ISO9660     0x04u
 #define MM_FSBIT_HIGHSIERRA  0x08u
+#define MM_FSBIT_HFSPLUS     0x10u
 
 /*
  * Why the write checkbox is disabled.  The core can only determine the
@@ -2944,6 +2946,14 @@ typedef struct {
 /* Detection's working memory — see mm_detect, which says why it is the
    caller's and not three stack locals. */
 struct MMDetectWork {
+    /*
+     * IN, set by the caller: the File Manager this runs under reads Mac OS
+     * Extended.  The platform asks the machine (decision 13), and the
+     * answer decides whether an HFS+ volume is presented or refused by
+     * name — and so which partition decision 31 chooses on a disc that
+     * carries one.  Zero, the default, is every machine of the floor.
+     */
+    uint8_t        hfsPlus;
     MMExtentMap    map;      /* the container's geometry, while probing  */
     MMPartitionMap parts;    /* the partition map, if the image has one  */
     MMImageInfo    whole;    /* what the WHOLE image is, before choosing

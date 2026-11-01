@@ -198,6 +198,8 @@ int mm_mac_rsrc_reader(short vRefNum, long dirID, const unsigned char *name,
  * the first that does not is what the panel would have said about the
  * expanded image, by name, without the image existing.
  */
+static uint8_t reads_hfs_plus(void);
+
 MMStatus mm_mac_peek_detect(MMPeek *pk, MMMacWork *work, MMImageInfo *info)
 {
     MMReader rd;
@@ -205,6 +207,7 @@ MMStatus mm_mac_peek_detect(MMPeek *pk, MMMacWork *work, MMImageInfo *info)
     if (!pk || !work || !info)
         return kMMErrParam;
     mm_peek_reader(pk, &rd);
+    work->detect.hfsPlus = reads_hfs_plus();
     return mm_detect(&rd, work->scratch, (uint32_t)sizeof(work->scratch),
                      &work->detect, info);
 }
@@ -1937,6 +1940,41 @@ static MMStatus capture_audio_disc(MMCapture *cap, MMCueSheet *sheet,
 }
 
 /*
+ * Gestalt, where there is one.  _Gestalt arrived in 6.0.4, so it is not
+ * called below that: the BCD in SysVersion is consulted for that one
+ * thing and decides nothing else — the trap table answered wrongly for
+ * _Gestalt on System 4.1 (dragdrop/fdrop.c, fdrop_have_drag_manager).
+ */
+#define kSysVersionAddr     0x015AL     /* SysVersion, BCD               */
+
+static Boolean ask_gestalt(OSType selector, long *attr)
+{
+    *attr = 0;
+    if ((unsigned short)*(short *)kSysVersionAddr < 0x0604)
+        return false;                   /* no Gestalt to ask */
+    return (Boolean)(Gestalt(selector, attr) == noErr);
+}
+
+/*
+ * WHETHER THIS FILE MANAGER READS MAC OS EXTENDED, which decides whether
+ * an HFS+ volume in an image is presented or refused by name (decision
+ * 38, MMDetectWork.hfsPlus).  Asked of the File Manager, never inferred
+ * from a version (decision 13): gestaltFSSupportsHFSPlusVols, bit 9 of
+ * 'fs  ', from Apple's Universal Interfaces 3.4 Gestalt.h — Retro68's own
+ * headers name the selector and not its bits.
+ */
+#define kGestaltFSAttr          0x66732020L  /* 'fs  '                    */
+#define kFSSupportsHFSPlusVols  9            /* gestaltFSSupportsHFSPlusVols */
+
+static uint8_t reads_hfs_plus(void)
+{
+    long attr;
+
+    return (uint8_t)(ask_gestalt((OSType)kGestaltFSAttr, &attr)
+                     && (attr & (1L << kFSSupportsHFSPlusVols)) != 0);
+}
+
+/*
  * Whether the open file is a cue sheet, asked the way picked_cue_sheet
  * asks it — its first chunk, by content — without parsing it: the host
  * half of a capture only has to know whether to go looking for extents,
@@ -2182,6 +2220,8 @@ MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
 {
     MMReader         reader;
     MMStatus         st;
+
+    work->detect.hfsPlus = reads_hfs_plus();
 
     /* ---- what the image is, and where the volume inside it lives ---- */
 
@@ -3557,19 +3597,15 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  * MMProbe links this file too and is an ordinary application, so it gets
  * false and is right: its own files do die with it.
  */
-#define kSysVersionAddr     0x015AL     /* SysVersion, BCD               */
 #define kGestaltOSAttr      0x6F732020L /* 'os  '                        */
 #define kLaunchControlBit   3           /* gestaltLaunchControl          */
 
 static Boolean process_manager(void)
 {
-    long attr = 0;
+    long attr;
 
-    if ((unsigned short)*(short *)kSysVersionAddr < 0x0604)
-        return false;                   /* no Gestalt to ask */
-    if (Gestalt((OSType)kGestaltOSAttr, &attr) != noErr)
-        return false;
-    return (Boolean)((attr & (1L << kLaunchControlBit)) != 0);
+    return (Boolean)(ask_gestalt((OSType)kGestaltOSAttr, &attr)
+                     && (attr & (1L << kLaunchControlBit)) != 0);
 }
 
 Boolean mm_mac_file_outlives_panel(void)
