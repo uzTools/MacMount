@@ -2567,7 +2567,9 @@ panel read with `GetResource` sits 260172 bytes below
 `.MacMount`, not with the DA Handler. Switching to `ApplicationZone()`
 around the `GetResource` does not help at 512 KB: that zone could not
 take a 36 KB module at all, and Load failed where it had worked.
-`OPEN_ITEMS.md` §2.48 is what this leaves.
+What closed the case it left — the dragging panel mounting on 6.0.8's
+MultiFinder at 512 KB — was making less resident at once rather than
+moving it: `VERIFIED.md`, 2026-11-01.
 
 ### Under 6.0.8's MultiFinder at 512 KB, a cdev's code past about 75 KB leaves Standard File no room, and the machine stops
 
@@ -2591,11 +2593,13 @@ since 0.8.1, `VERIFIED.md` has the table.
 purgeable 'STR#' rather than in the code (`mac/mm_strings.txt`), the
 expansion codecs in a purgeable code resource of their own
 (`mac/mm_exmod.h`), detection and the capture in another
-(`mac/mm_capmod.h`), and MacsBug names are discarded from the panel too
-(`mac/cdev.ld`; `make names-variant` keeps them for a bench build). A
-module is unlocked when the action using it ends, so it is purgeable
-while Standard File is up for Load; the panel's own code is 30390
-bytes.
+(`mac/mm_capmod.h`), the words a row is described in in a third
+(`mac/mm_txmod.h`), the row icons' pixels in a purgeable 'MMic', and
+MacsBug names are discarded from the panel too (`mac/cdev.ld`; `make
+names-variant` keeps them for a bench build). A module is unlocked when
+the action using it ends, so it is purgeable while Standard File is up
+for Load; the panel's own code is 24634 bytes, and the capture's 11 KB
+of scratch is allocated per message rather than kept for the visit.
 
 *And code loaded as data has to have the caches told.* A 68040's data
 cache is copyback, so code just read into memory by the Resource

@@ -130,20 +130,6 @@
    are not reading correctly, and the census would be wrong either way. */
 #define NRG_MAX_TRACKS       99u
 
-/*
- * A 64-bit field, in the only form anything here can use one — and
- * refused past 2 GB rather than truncated, for the reason mm_udif.c gives
- * at the same function: an offset the File Manager cannot ask for is not
- * one to address by its low half.
- */
-static MMStatus be64_32(const uint8_t *p, uint32_t *out)
-{
-    if (mm_be32(p) != 0)
-        return kMMErrRange;
-    *out = mm_be32(p + 4);
-    return kMMOk;
-}
-
 /* ------------------------------------------------------------------ */
 /* One track, from either kind of chunk                                */
 /* ------------------------------------------------------------------ */
@@ -262,10 +248,10 @@ static MMStatus read_dao(Nrg *n, uint32_t at, uint32_t len, int wide)
         if (wide) {
             sectorSize = mm_be16(ent + DAOX_T_SECTORSIZE);
             mode       = mm_be16(ent + DAOX_T_MODE);
-            st = be64_32(ent + DAOX_T_INDEX1, &index1);
+            st = mm_be64_32(ent + DAOX_T_INDEX1, &index1);
             if (st != kMMOk)
                 return st;
-            st = be64_32(ent + DAOX_T_END, &end);
+            st = mm_be64_32(ent + DAOX_T_END, &end);
             if (st != kMMOk)
                 return st;
         } else {
@@ -314,10 +300,10 @@ static MMStatus read_etn(Nrg *n, uint32_t at, uint32_t len, int wide)
             return st;
 
         if (wide) {
-            st = be64_32(ent + ETN2_T_OFFSET, &offset);
+            st = mm_be64_32(ent + ETN2_T_OFFSET, &offset);
             if (st != kMMOk)
                 return st;
-            st = be64_32(ent + ETN2_T_LENGTH, &bytes);
+            st = mm_be64_32(ent + ETN2_T_LENGTH, &bytes);
             if (st != kMMOk)
                 return st;
             mode = mm_be32(ent + ETN2_T_MODE);
@@ -381,7 +367,7 @@ MMStatus mm_nrg_parse(const MMReader *r, uint32_t base, uint32_t avail,
      */
     if (mm_be32(buf) == NRG_ID_NER5) {
         out->version = 2;
-        st = be64_32(buf + 4, &chain);
+        st = mm_be64_32(buf + 4, &chain);
         if (st != kMMOk)
             return st;
         limit = avail - NRG_V2_BYTES;

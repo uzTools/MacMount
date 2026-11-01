@@ -5636,3 +5636,67 @@ of the two are the same code twice, mostly the runtime's arithmetic and
 the text a row's kind is named in. The addressing limit moved with the
 code: the module had 357 bytes of margin with the runtime at its end,
 1391 with it after `mm_mac` (`OPEN_ITEMS.md` §2.32).
+
+## M137 — what is resident at once, made smaller
+
+The measure stopped being any one resource's size and became what a
+moment holds: the panel's code, plus the modules that moment has
+loaded, plus the scratch. Measured with the dragging panel, which is
+the one that ships (the maintainer, 2026-11-01).
+
+- **The words**, `'MMtx'` (0) (`mac/mm_txmod.h`): format, container and
+  file system names, refusals and their hints, sizes, the track
+  sentence, and the driver's log reader. Loaded after the capture module
+  is let go; the two sentences a refresh writes stay in the panel. The
+  capture keeps the disc's track census rather than a 64-byte sentence,
+  so the capture module carries none of the words either
+  (`mm_cue_census`, split out of `mm_cue_summary`).
+- **The expansion reads through `'MMex'` alone.** The reader over the
+  image, the chunk table's scan and DART's header parse moved into the
+  expansion module; the capture module is held only for the inner
+  probe, before the box, and an expansion into memory is mounted after
+  `'MMex'` is unlocked. Mount holds the capture module around the
+  capture and around the mount call, not across the whole of Mount.
+- **The capture's scratch is per message.** `MMMacWork` is 11458 bytes
+  and was part of the panel's storage for the visit; it is allocated
+  when a capture begins and given back as the Control Panel message
+  that ran the action returns. Its cue sheet, 4568 of those bytes, is
+  allocated only when a sheet is actually parsed.
+- **The row icons' pixels** are `'MMic'` (0), purgeable, read when the
+  list is drawn (`tools/icons_blob.py` writes it from `mac/mm_icons.h`).
+- **The offer is the expansion module's own code** (`mac/mm_offer.c`):
+  the box, Standard File for a file, the progress window and the loop,
+  calling the codecs directly. What it needs of the panel — a sentence
+  in a box, a size in words, the inner probe, a format's name — comes
+  through `MMOffer`, and what came of it goes back the same way. It
+  costs the module 1968 bytes, a copy of the string helpers among
+  them, and saves the panel 1548: the panel's bytes count in every
+  peak, the module's in one.
+- **One copy of the byte helpers.** `mm_be32` and `mm_zero` were
+  `static inline` and GCC at `-Os` made a private copy in each object
+  instead of inlining — nine of `mm_be32` in the capture module. They
+  are one function each in `src/mm_bytes.c` now, and the two
+  identical `be64_32` in the UDIF and Nero parsers are `mm_be64_32`.
+  Where a code resource calls `mm_be32` once or twice — the driver and
+  the panel's driver-block readers — `mm_be32_inline` keeps the inline
+  form, so neither pulls the shared copy in. Measured one helper at a
+  time first: `mm_be16` and `mm_copy` out of line cost bytes and stayed
+  inline. 862 bytes over the five code resources; the driver +2, for
+  `mm_zero`.
+- The two overflow-tree walks are one call taking which file system.
+- A file whose data fork is empty is refused as not a disk image.
+
+| | before | after |
+|---|---|---|
+| panel code | 30408 | 24634 |
+| capture module | 36362 | 34012 |
+| expansion module | 7170 | 14522 |
+| text module | — | 4764 |
+| `.MacMount` | 7702 | 7704 |
+| idle visit: code + scratch | 41866 | 24634 |
+| Load / Mount: + capture module + scratch | 78228 | 70104, 65540 without a sheet |
+| an expansion: + its modules + scratch | 85398 | 50614, 46050 without a sheet |
+
+Compiler options were measured first and bought nothing: `-Oz` is
+`-Os` here, the best of ten variants saved 56 bytes, and
+`-fno-inline-functions-called-once` made the capture module 1 KB bigger.

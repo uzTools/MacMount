@@ -8166,7 +8166,7 @@ system zone, `FreeMem` 36850 = `FreeMemSys`, `MaxBlock` 32790, the
 module's handle purged and 260172 bytes below the application zone —
 the module is 36350. Loading into `ApplicationZone()` instead made Load
 fail too. The driver-first order was kept and run on 6.0.8 at 1 MB: two
-images mounted, as before. `OPEN_ITEMS.md` §2.48.
+images mounted, as before. Closed by M137, below.
 
 ### The plain panel mounts on 6.0.8 under MultiFinder at 512 KB (2026-11-01)
 
@@ -8177,7 +8177,7 @@ panel reopened, Unmount refused while busy, the Trash. The step-1 build
 (`32f9f11`, before the capture module) does the same — so this is not
 new, and the "−108" recorded for this machine was the dragging panel's
 and the drop path's. The dragging panel still cannot mount there
-(`OPEN_ITEMS.md` §2.48).
+(closed by M137, below).
 
 The run's SECOND Load is not a second image: Standard File came back on
 the boot disk, where at 1 MB it remembers the test disk, and the
@@ -8190,3 +8190,21 @@ refusal: the last one was the zero-length check. A file with no data
 fork is now refused before the walk, and the same run says "Not a
 recognised disk image. Nothing was loaded." with the first volume
 still read.
+
+### M137: what is resident at once, on seven machines (2026-11-01)
+
+The dragging panel — the one that ships — after the words, the offer,
+the icons' pixels and the capture's scratch came out of what a visit
+holds: panel code 24634 bytes, capture module 34012, expansion module
+14522, text module 4764, `.MacMount` 7704 (+2, for the shared
+`mm_zero`).
+
+| tier | run | result |
+|---|---|---|
+| System 6.0.8, 1 MB | `panel.py --system 6 --mem 1M` | `open -32 8`; Load, Mount, reopened "Mounted.", Unmount refused while busy, the Trash, a Disk Copy 4.2 image second; icons drawn from 'MMic' |
+| System 7.0.1, 4 MB | `panel.py --expand`, `udif_udzo_800k.dmg` | "Compressed: Mount expands it", expanded into memory through 'MMex' alone and mounted after it was let go, "Mounted." on a fresh visit |
+| System 6.0.8, 1 MB | `panel.py --expand`, `dart_800k_fast.dart` | the offer and Standard File from the module's own code, expanded to a file, the row repointed at "A Test.image", mounted, then the Desktop-file alert |
+| System 4.1, 512 KB | `panel.py --system 4` | **`open -32 6`**, unchanged by the driver's two bytes; two images mounted |
+| System 6.0.8 under MultiFinder, 512 KB | `panel.py --multifinder --mem 512K` | **the dragging panel mounts**: Load, Mount, the volume's window with "Read Me" in it. The run's second Load is the Finder's Desktop file (Standard File comes back on the boot disk), refused as "Not a recognised disk image" |
+| System 6.0.8, 1 MB | `cd_mixed_2352.cue` with its `.bin` | the row "2352-byte CD track, ISO 9660, 46K" and "Tracks: 1 data, 2-3 audio, 0:02" from the census through 'MMtx'; Mount refused −57 "No File Access extension for CD-ROM is installed" with the driver's log line — the boot disk has no translator, which is the answer |
+| Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | "Compressed: Mount expands it", the colour icon: four code resources loaded as data on a 68040 |

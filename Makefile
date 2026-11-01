@@ -285,7 +285,7 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	    || echo '$(MAC_DEFS)' > $@
 
 $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
-                         mac/mm_exmod.h $(DRAG_HDR) \
+                         mac/mm_exmod.h mac/mm_txmod.h $(DRAG_HDR) \
                          mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \
                          driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
@@ -333,11 +333,20 @@ $(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
 # than quietly putting seven kilobytes back.
 EXMOD_CORE = mm_dart_expand mm_dart_rle mm_lzhuf mm_image_expand mm_adc \
              mm_inflate mm_codec
-EXMOD_OBJ  = $(M68K_BUILD)/mm_exmod.o $(M68K_BUILD)/mm_expand.o \
-             $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE))
+EXMOD_OBJ  = $(M68K_BUILD)/mm_exmod.o $(M68K_BUILD)/mm_offer.o \
+             $(M68K_BUILD)/mm_expand.o \
+             $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)) \
+             $(M68K_BUILD)/mm_mac.o \
+             $(filter-out $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)),\
+                          $(CORE_M68K_OBJ))
+
+$(M68K_BUILD)/mm_offer.o: mac/mm_offer.c mac/mm_exmod.h mac/mm_expand.h \
+                          mac/mm_mac.h $(M68K_BUILD)/mm_strings.h \
+                          $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_exmod.o: mac/mm_exmod.c mac/mm_exmod.h mac/mm_expand.h \
-                          $(CORE_HDR) | $(M68K_BUILD)
+                          mac/mm_mac.h $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
 # THE CAPTURE MODULE, 'MMcp' (0): detection, every container parser, the
@@ -384,10 +393,31 @@ $(M68K_BUILD)/MacMount.exmod: $(EXMOD_OBJ) mac/module.ld
 $(M68K_BUILD)/MacMount.capmod: $(CAPMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(CAPMOD_OBJ),mm_capmod_fill,capmod)
 
-# What the panel links of the core is what it shows: the words a row is
-# described in, and the log.
+# THE TEXT MODULE, 'MMtx' (0): the words a row is described in after a
+# capture, and the driver's log, read when a mount has failed
+# (mac/mm_txmod.h).  mm_text.o is in the panel's link too, for the two
+# sentences a refresh writes; --gc-sections keeps only those there.
+TXMOD_OBJ = $(M68K_BUILD)/mm_txmod.o $(M68K_BUILD)/mm_text.o \
+            $(M68K_BUILD)/mm_log.o $(M68K_BUILD)/mm_mac.o \
+            $(M68K_BUILD)/mm_runtime.o $(M68K_BUILD)/mm_bytes.o
+
+$(M68K_BUILD)/mm_txmod.o: mac/mm_txmod.c mac/mm_txmod.h mac/mm_mac.h \
+                          driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.txmod: $(TXMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(TXMOD_OBJ),mm_txmod_fill,txmod)
+
+# The row icons' pixels, as the panel's 'MMic' (0) resource rather than
+# its code (mac/mm_icons.h).
+$(M68K_BUILD)/MacMount.icons: mac/mm_icons.h tools/icons_blob.py \
+                              | $(M68K_BUILD)
+	python3 tools/icons_blob.py mac/mm_icons.h $@
+
+# What the panel links of the core: two sentences a refresh writes, and
+# the note a Load leaves in the driver's log.
 CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o $(M68K_BUILD)/mm_text.o \
-                $(M68K_BUILD)/mm_runtime.o
+                $(M68K_BUILD)/mm_runtime.o $(M68K_BUILD)/mm_bytes.o
 
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
            $(M68K_BUILD)/fdrop.o $(M68K_BUILD)/fdrop_asm.o \
@@ -412,9 +442,10 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 	python3 tools/check_margin.py $(M68K_BUILD)/cdev_at_0.elf \
 	    --min $(CDEV_MARGIN_FLOOR)
 	@if $(M68K_NM) $(M68K_BUILD)/cdev_at_0.elf \
-	    | grep -qE ' (mm_mac_capture|mm_mac_reader|mm_mac_mount|mm_mac_mount_ram|mm_mac_image_scan|mm_mac_image_probe)$$'; then \
-	    echo "FAIL: the panel calls the capture directly, not through" \
-	         "'MMcp' (mac/mm_capmod.h)" >&2; exit 1; fi
+	    | grep -qE ' (mm_mac_capture|mm_mac_reader|mm_mac_mount|mm_mac_mount_ram|mm_mac_image_scan|mm_mac_image_probe|mm_status_text|mm_format_text|mm_size_text|mm_media_kind|mm_mac_log_read|mm_log_tail)$$'; then \
+	    echo "FAIL: the panel calls a module's code directly, not" \
+	         "through its table (mac/mm_capmod.h, mac/mm_txmod.h)" >&2; \
+	    exit 1; fi
 	@size=$$(wc -c < $@); \
 	if [ $$size -gt $(CDEV_CODE_CEILING) ]; then \
 	    echo "FAIL: the panel's code is $$size bytes, over" \
@@ -427,7 +458,7 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
       $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod \
-      $(M68K_BUILD)/MacMount.capmod
+      $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.txmod
 
 # ------------------------------------------------- on a real Macintosh
 
@@ -469,6 +500,8 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.drvr \
                             $(M68K_BUILD)/MacMount.exmod \
                             $(M68K_BUILD)/MacMount.capmod \
+                            $(M68K_BUILD)/MacMount.txmod \
+                            $(M68K_BUILD)/MacMount.icons \
                             $(M68K_BUILD)/mm_strings.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
@@ -571,11 +604,15 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount.drvr \
                                    $(M68K_BUILD)/MacMount.exmod \
                                    $(M68K_BUILD)/MacMount.capmod \
+                                   $(M68K_BUILD)/MacMount.txmod \
+                                   $(M68K_BUILD)/MacMount.icons \
                                    $(M68K_BUILD)/mm_strings.r
 	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
 	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
 	cp $(M68K_BUILD)/MacMount.exmod $(NODRAG)/MacMount.exmod
 	cp $(M68K_BUILD)/MacMount.capmod $(NODRAG)/MacMount.capmod
+	cp $(M68K_BUILD)/MacMount.txmod $(NODRAG)/MacMount.txmod
+	cp $(M68K_BUILD)/MacMount.icons $(NODRAG)/MacMount.icons
 	cd $(NODRAG) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
 	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt

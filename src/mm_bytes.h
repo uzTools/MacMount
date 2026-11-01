@@ -29,11 +29,30 @@ static inline uint16_t mm_be16(const uint8_t *p)
     return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
 }
 
-static inline uint32_t mm_be32(const uint8_t *p)
+/*
+ * ONE COPY, in mm_bytes.c, rather than an inline in every object.  At
+ * -Os GCC would not inline it at most call sites and gave each object a
+ * private copy instead — nine in the capture module alone.  The inline
+ * form is kept for a code resource that calls it once or twice and would
+ * otherwise pull the shared copy in for that (the driver, the panel).
+ */
+uint32_t mm_be32(const uint8_t *p);
+
+static inline uint32_t mm_be32_inline(const uint8_t *p)
 {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
          | ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
 }
+
+/*
+ * A 64-bit big-endian field that must fit 32 bits: the high half has to
+ * be zero.  Not a parser limitation being apologised for — an offset
+ * past 2 GB is one the File Manager cannot ask for and mm_map_validate
+ * would refuse, so a file needing one is refused here by range rather
+ * than silently addressed by its low half, which is the same wrong
+ * answer that truncating a capture would give.  UDIF and Nero both.
+ */
+MMStatus mm_be64_32(const uint8_t *p, uint32_t *out);
 
 /* The only writer here.  The driver reports its counters as big-endian
    bytes for the same reason everything else is read that way: nothing
@@ -93,13 +112,7 @@ static inline int mm_eq(const uint8_t *p, const char *lit, uint32_t n)
     return 1;
 }
 
-static inline void mm_zero(void *p, uint32_t n)
-{
-    uint8_t *b = (uint8_t *)p;
-    uint32_t i;
-    for (i = 0; i < n; i++)
-        b[i] = 0;
-}
+void mm_zero(void *p, uint32_t n);         /* one copy, mm_bytes.c */
 
 /* Forward, byte at a time — which also makes it safe for an overlap that
    moves DOWN, as shifting the tail of a buffer to its front does.  An

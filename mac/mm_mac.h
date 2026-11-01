@@ -228,7 +228,9 @@ typedef struct {
      * no translator can present an audio CD from.  The map is still the
      * only thing it READS.
      */
-    MMCueSheet  cue;
+    MMCueSheet *cue;                        /* a sheet, once one is met:
+                                               NewPtr'd by the capture and
+                                               freed by mm_mac_work_free */
     /*
      * The disc's table of contents, for the one kind of disc that has
      * nothing else: an audio CD.  Filled by the capture, handed to the
@@ -260,6 +262,10 @@ typedef struct {
      */
     MMDetectWork detect;
 } MMMacWork;
+
+/* What a capture allocated into the work, given back: the cue sheet.  The
+   work itself is the caller's. */
+void mm_mac_work_free(MMMacWork *work);
 
 /* The open image file, as an MMReader context. */
 typedef struct {
@@ -325,8 +331,11 @@ typedef struct {
      * What else is on the disc, from the cue sheet the user picked, and
      * what became of it.
      *
-     * One sentence rather than the sheet it came from, for the reason in
+     * The counts rather than the sheet they came from, for the reason in
      * MMMacWork: nothing after the capture needs the tracks themselves.
+     * The sentence is mm_tracks_text's, written by whoever displays it —
+     * the panel through its text module (mac/mm_txmod.h), so the capture
+     * module carries none of the words.
      * It is also decided once, here, because the panel redraws far more
      * often than it captures.
      *
@@ -336,7 +345,8 @@ typedef struct {
      * own, because nothing goes looking for a sheet (decision 30).
      */
     MMCueState       cueState;
-    char             tracks[MM_TRACKS_TEXT_MIN];
+    MMTrackCensus    trackCensus;
+    uint8_t          hasTracks;
 
     /*
      * WHICH SHEET this capture went through, or empty.

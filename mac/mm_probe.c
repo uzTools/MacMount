@@ -2720,8 +2720,12 @@ static void probe_report_capture(MMCapture *cap, MMMacWork *work)
      * 0 is "no sheet", 1 is "used".
      */
             say2("cue state       ", (long)cap->cueState);
-    if (cap->cueState == kMMCueUsed)
-        say(cap->tracks);
+    if (cap->cueState == kMMCueUsed && cap->hasTracks) {
+        char text[MM_TRACKS_TEXT_MIN];
+
+        mm_tracks_text(&cap->trackCensus, text, (uint32_t)sizeof text);
+        say(text);
+    }
 
 }
 

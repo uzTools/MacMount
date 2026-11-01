@@ -1041,15 +1041,10 @@ static MMStatus overflow_extents(const MMHostVol *hv,
        fails still says what shape of tree it failed in. */
     *depth = (uint16_t)hdr.depth;
 
-    st = hv->isPlus
-         ? mm_hfsplus_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
-                                       covered, node, nodeLen,
-                                       work->ext + *extCount,
-                                       MM_MAX_EXTENTS - *extCount, &n)
-         : mm_hfs_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
-                                   covered, node, nodeLen,
-                                   work->ext + *extCount,
-                                   MM_MAX_EXTENTS - *extCount, &n);
+    st = mm_overflow_extents(hv->isPlus, &src, &hdr, fileID,
+                             MM_HFS_FORK_DATA, covered, node, nodeLen,
+                             work->ext + *extCount,
+                             MM_MAX_EXTENTS - *extCount, &n);
     if (st != kMMOk)
         return st;
 
@@ -1151,8 +1146,6 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
     if (fileBytes == 0u || fileBytes > MM_CUE_TEXT_MAX)
         return 0;
 
-    mm_cue_parse_begin(&work->cue, &parse);
-
     for (;;) {
         uint32_t want = (uint32_t)sizeof work->scratch - have;
         uint32_t used = 0;
@@ -1180,13 +1173,24 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
             if (!mm_cue_looks_like((const char *)work->scratch, have))
                 return 0;
             /* From here on this file is a sheet, and every way out of it
-               is an answer about the sheet rather than about an image. */
+               is an answer about the sheet rather than about an image.
+               The sheet's 4.5 KB are asked for now and not before: most
+               captures never meet one (MMMacWork). */
             first = 0;
+            if (work->cue == 0)
+                work->cue = (MMCueSheet *)NewPtr((Size)sizeof(MMCueSheet));
+            if (work->cue == 0) {
+                cap->osErr        = memFullErr;
+                cap->info.refused = kMMFormatCueUnreadable;
+                *st = kMMErrIO;
+                return 1;
+            }
+            mm_cue_parse_begin(work->cue, &parse);
         }
 
         pst = mm_cue_parse_chunk((const char *)work->scratch, have,
                                  (uint32_t)sizeof work->scratch,
-                                 offset >= fileBytes, &work->cue, &parse,
+                                 offset >= fileBytes, work->cue, &parse,
                                  &used);
         if (pst != kMMOk) {
             cap->info.refused = kMMFormatCueUnreadable;
@@ -1205,7 +1209,7 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
         have -= used;
     }
 
-    if (mm_cue_parse_end(&work->cue, &parse) != kMMOk) {
+    if (mm_cue_parse_end(work->cue, &parse) != kMMOk) {
         cap->info.refused = kMMFormatCueUnreadable;
         *st = kMMErrCorrupt;
         return 1;
@@ -2092,8 +2096,8 @@ static MMStatus capture_audio_disc(MMCapture *cap, MMCueSheet *sheet,
      * is which FILE counts as "here", and track 0 is in the file we
      * opened.
      */
-    mm_cue_summary(sheet, 0, 0, cap->tracks, (uint32_t)sizeof cap->tracks);
-    cap->cueState = kMMCueUsed;
+    cap->hasTracks = (uint8_t)mm_cue_census(sheet, 0, 0, &cap->trackCensus);
+    cap->cueState  = kMMCueUsed;
     return kMMOk;
 }
 
@@ -2130,7 +2134,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
        would be a wrong answer rather than a missing one. */
     cap->cueState      = kMMCueAbsent;
     cap->spanned       = 0;
-    cap->tracks[0]     = '\0';
+    cap->hasTracks     = 0;
     /* Cleared here and written by mm_mac_capture, which is the only thing
        that knows whether a sheet was used: this function is called two and
        three times for one capture, and the last call is the image. */
@@ -2317,8 +2321,8 @@ static MMStatus capture_image(short vRefNum, long dirID,
                for a MODE1/2048 track and not the sheet's for a 2448 one. */
             (void)mm_cue_close_file(sheet, fileIndex, cap->fileBytes,
                                     sectorSize);
-            mm_cue_summary(sheet, track, 0, cap->tracks,
-                           (uint32_t)sizeof cap->tracks);
+            cap->hasTracks = (uint8_t)mm_cue_census(sheet, track, 0,
+                                                    &cap->trackCensus);
             cap->cueState = kMMCueUsed;
         } else if (spanning_possible(sheet, fileIndex, &track)) {
             /*
@@ -2362,8 +2366,8 @@ static MMStatus capture_image(short vRefNum, long dirID,
                 for (f = 0; f < sheet->fileCount; f++)
                     (void)mm_cue_close_file(sheet, f, work->segs->size[f],
                                             cap->info.sectorSize);
-                mm_cue_summary(sheet, track, 1, cap->tracks,
-                               (uint32_t)sizeof cap->tracks);
+                cap->hasTracks = (uint8_t)mm_cue_census(sheet, track, 1,
+                                                        &cap->trackCensus);
                 cap->cueState = kMMCueUsed;
                 cap->spanned  = (uint8_t)sheet->fileCount;
             } else if (gs == kMMErrNoSpace) {
@@ -2479,15 +2483,17 @@ static MMStatus capture_image(short vRefNum, long dirID,
          * the file rather than in a sheet beside it.  A Nero image's
          * chunk chain fills the same MMTrackCensus a cue sheet does, so
          * the same sentence comes out of mm_tracks_text and the panel
-         * has one thing to display rather than two.
+         * has one thing to display rather than two — written by the
+         * panel's text module from the census kept here.
          *
          * Without this a mixed-mode .nrg would say "choose the .cue
          * file", which is false twice over: there is no sheet to choose,
          * and the file has already said.
          */
-        if (cap->info.tracks.dataCount != 0)
-            mm_tracks_text(&cap->info.tracks, cap->tracks,
-                           (uint32_t)sizeof cap->tracks);
+        if (cap->info.tracks.dataCount != 0) {
+            cap->trackCensus = cap->info.tracks;
+            cap->hasTracks   = 1;
+        }
     }
 
     /*
@@ -2621,14 +2627,14 @@ static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
      * LC475 `Audio only.bin` was "not a recognised disk image" with
      * `Audio only.cue` beside it, where `Mixed 2352.bin` found its sheet.
      */
-    st = mm_cue_mount_target(&work->cue, &track, fileIndex);
-    if (st == kMMErrNotFound && mm_cue_audio_disc(&work->cue)) {
-        *fileIndex = work->cue.track[0].fileIndex;
+    st = mm_cue_mount_target(work->cue, &track, fileIndex);
+    if (st == kMMErrNotFound && mm_cue_audio_disc(work->cue)) {
+        *fileIndex = work->cue->track[0].fileIndex;
         wasSheet   = 2;
     } else if (st != kMMOk) {
         return 0;
     }
-    if (mm_cue_file_name(&work->cue, *fileIndex, &cueName, &cueLen) != kMMOk)
+    if (mm_cue_file_name(work->cue, *fileIndex, &cueName, &cueLen) != kMMOk)
         return 0;
 
     if (!name_eq_nocase((const unsigned char *)cueName, cueLen,
@@ -2691,7 +2697,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     if (sibling == 2)
         name = siblingName;            /* an audio disc: the sheet's path */
     else if (sibling) {
-        st = capture_image(vRefNum, dirID, name, work, cap, &work->cue,
+        st = capture_image(vRefNum, dirID, name, work, cap, work->cue,
                            fileIndex, route, &wasSheet);
         if (!wasSheet && cap->cueState == kMMCueUsed) {
             /* The sheet was used, so it is part of the answer: this
@@ -2717,7 +2723,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     if (st != kMMOk)
         return st;                  /* it did not parse, and says so */
 
-    st = mm_cue_mount_target(&work->cue, &track, &fileIndex);
+    st = mm_cue_mount_target(work->cue, &track, &fileIndex);
 
     /*
      * AN AUDIO DISC IS A DISC, and this is where it stopped being a
@@ -2731,8 +2737,8 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
      * cannot say there is no data track on it, so such a sheet falls
      * through to the refusal exactly as before.
      */
-    if (st == kMMErrNotFound && mm_cue_audio_disc(&work->cue)) {
-        fileIndex = work->cue.track[0].fileIndex;
+    if (st == kMMErrNotFound && mm_cue_audio_disc(work->cue)) {
+        fileIndex = work->cue->track[0].fileIndex;
         st = kMMOk;
     }
 
@@ -2750,7 +2756,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
          * ninety-nine tracks, so this is now a guard rather than a case.
          */
         cap->info.refused =
-            (st == kMMErrNotFound && work->cue.truncated)   ? kMMFormatCueTooMany
+            (st == kMMErrNotFound && work->cue->truncated)   ? kMMFormatCueTooMany
                                                             : kMMFormatCueUnreadable;
         return st;
     }
@@ -2762,7 +2768,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
         /* mm_cue_mount_target has already established that this one has
            a name; asking again is how the name is reached, because the
            kept names are a sparse set and not one per FILE. */
-        if (mm_cue_file_name(&work->cue, fileIndex, &sheetName,
+        if (mm_cue_file_name(work->cue, fileIndex, &sheetName,
                              &sheetNameLen) != kMMOk) {
             cap->info.refused = kMMFormatCueUnreadable;
             return kMMErrNoSpace;
@@ -2772,7 +2778,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
             imageName[i + 1] = (unsigned char)sheetName[i];
     }
 
-    st = capture_image(vRefNum, dirID, imageName, work, cap, &work->cue,
+    st = capture_image(vRefNum, dirID, imageName, work, cap, work->cue,
                        fileIndex, route, &wasSheet);
     /* The sheet the USER picked, recorded the same way as one found
        beside the image: the two are the same fact by the time anything
@@ -2810,6 +2816,14 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
         cap->info.refused = kMMFormatCueMissing;
     }
     return st;
+}
+
+void mm_mac_work_free(MMMacWork *work)
+{
+    if (work != 0 && work->cue != 0) {
+        DisposePtr((Ptr)work->cue);
+        work->cue = 0;
+    }
 }
 
 void mm_mac_capture_close(MMCapture *cap)
@@ -3407,8 +3421,8 @@ short mm_mac_take_orphan(short drvrRef, void **ptrOut)
      */
     c = (const uint8_t *)&spb.csParam[0];
     if (ptrOut)
-        *ptrOut = (void *)mm_be32(c + 4);
-    return (short)(int32_t)mm_be32(c);
+        *ptrOut = (void *)mm_be32_inline(c + 4);
+    return (short)(int32_t)mm_be32_inline(c);
 }
 
 
@@ -3646,10 +3660,10 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
 
     c = (const uint8_t *)&spb.csParam[0];
     if (availOut != 0)
-        *availOut = (long)mm_be32(c + 12);
+        *availOut = (long)mm_be32_inline(c + 12);
     if (sizeOut != 0)
-        *sizeOut = (long)mm_be32(c + 16);
-    return (long)mm_be32(c + 8);
+        *sizeOut = (long)mm_be32_inline(c + 16);
+    return (long)mm_be32_inline(c + 8);
 }
 
 /* ------------------------------------------------------------------ */

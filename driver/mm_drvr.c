@@ -1985,7 +1985,7 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
     if (csCode == kMMLogReadCode) {
         uint8_t *p   = (uint8_t *)&pb->cntrlParam.csParam[0];
         char    *out = (char *)ctl_pointer(pb->cntrlParam.csParam);
-        uint32_t len = mm_be32(p + 4);
+        uint32_t len = mm_be32_inline(p + 4);
         uint32_t n;
 
         if (out == (char *)0 || len == 0)

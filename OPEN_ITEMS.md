@@ -394,33 +394,6 @@ it.*
   QuickDraw calls, five hundred a scroll; it is ONE CopyBits now, out of
   a 16x16 image built in memory (M132). `fix14` has it.
 
-### 2.48 The dragging panel cannot mount on 6.0.8 under MultiFinder at 512 KB
-
-**The plain panel can** — `MacMount.bin`, the one published under the
-plain name: Load, Mount, the volume's window read, on 6.0.8 under its
-MultiFinder at 512 KB, and so could the build before the capture
-module existed (`VERIFIED.md`). What is missing is the same with the
-DRAG SENDER in the panel, which is some 6 KB more code. Load works
-there; Mount says "The capture code would not load: there may not be
-room."
-
-*Why.* Under MultiFinder the panel's resources are read into the
-SYSTEM heap (`MACOS-NOTES.md`), so the panel's code, the capture module
-and `.MacMount` all come out of one pool, and at Mount the driver is
-already in it: Load opened it to keep the list (decision 41). Measured
-at Mount with the dragging panel and the module purged: the largest
-block **32790**, against a module of **36350**. Loading the module into
-the application zone instead is worse — Load fails too.
-
-*What would close it* is some 4 KB less needed at once, contiguous.
-The code a 512 KB System 6 machine can never reach is the obvious
-lever — the HFS+ host walk (decision 38) and the segmented and spanning
-gathers (decisions 47 and 48), as a third module loaded only on meeting
-one — but the call graph says cutting them frees **3910** bytes before
-the glue a module needs, which is about what is short and not more.
-Measure it before building it; a lever that leaves the block a hundred
-bytes too small is not a fix.
-
 ### 2.46 HFS+ inside an image, on the systems that can read it
 
 *Asked for by the maintainer, 2026-10-26, at the LC475 with Apple's
@@ -734,14 +707,15 @@ arithmetic and the reasoning.
 
 **IT IS NO LONGER THE PANEL'S, and that is the first thing to know.**
 Since the capture went into a code resource of its own, 'MMcp' (0)
-(`mac/mm_capmod.h`), the panel's code is **30390** bytes — shorter than
-any span could be — and the module is **36350**, so the limit is the
-MODULE's now, and the same objects make it: `mm_mac` and the parsers.
-Every module link runs `check_margin` against the same floor.
-Measured at the split: **1391 left**, the longest span `mm_mac`
-reaching `mm_media_kind` in `mm_text` at the far end.  The runtime's
-arithmetic sits after `mm_mac`, in the middle: at the end it was 357
-from `mm_mac`'s divisions, and at the front out of reach of `mm_text`.
+(`mac/mm_capmod.h`), the panel's code is shorter than any span could
+be, and the limit is the MODULE's now, and the same objects make it:
+`mm_mac` and the parsers.  Every module link runs `check_margin`
+against the same floor.  Measured at the split: **1391 left**, the
+longest span `mm_mac` reaching `mm_media_kind` in `mm_text` at the far
+end.  The runtime's arithmetic sits after `mm_mac`, in the middle: at
+the end it was 357 from `mm_mac`'s divisions, and at the front out of
+reach of `mm_text`.  **3427 left** at M137 (module 34012 bytes), the
+same span, after the words and the shared byte helpers came out.
 What follows was measured in the panel, before the split, and every
 lever in it applies to the module unchanged — and so does the cheapest
 one the split adds: a second module, since 'MMex' showed what one

@@ -2036,6 +2036,17 @@ MMStatus mm_hfsplus_overflow_extents(const MMBTreeSource *src,
                                      MMHfsExtent *out, uint32_t outMax,
                                      uint32_t *outCount);
 
+/* Either walk, chosen by `plus` — for a caller that has already asked
+   which file system the host is, so that it holds one call rather than
+   two. */
+MMStatus mm_overflow_extents(int plus, const MMBTreeSource *src,
+                             const MMBTreeHeader *hdr,
+                             uint32_t fileID, uint8_t forkType,
+                             uint32_t firstBlock,
+                             uint8_t *nodeBuf, uint32_t nodeBufLen,
+                             MMHfsExtent *out, uint32_t outMax,
+                             uint32_t *outCount);
+
 /*
  * A node source over the host disk: where the extents overflow file's own
  * runs are, and the device to read them from.  Its own extents always fit
@@ -3254,6 +3265,15 @@ int mm_cue_audio_disc(const MMCueSheet *sheet);
  */
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
                     int wholeDisc, char *buf, uint32_t len);
+
+/*
+ * The counting half of mm_cue_summary, for a caller that writes the
+ * sentence later or elsewhere — the Macintosh capture keeps the census
+ * and the panel's text module words it.  0, with *out untouched, when
+ * there is no such data track.
+ */
+int mm_cue_census(const MMCueSheet *sheet, uint16_t dataTrack,
+                  int wholeDisc, MMTrackCensus *out);
 
 /*
  * Whether the mount came from a cue sheet, and what came of it.

@@ -55,6 +55,7 @@
 #include "mm_mac.h"
 #include "mm_expand.h"
 #include "mm_capmod.h"
+#include "mm_txmod.h"
 #include "mm_exmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
@@ -622,18 +623,34 @@ typedef struct {
      * running and to nothing afterwards.
      */
     MMCapture   cap;
-    MMMacWork   work;
+    /* The capture's scratch, 11 KB: allocated when a capture begins
+       (need_work) and given back as the message that ran the action
+       returns (drop_work), so an idle visit does not carry it.  What a
+       gathered set leaves behind outlives it, in segs. */
+    MMMacWork  *work;
+    MMMacSegments *segs;
     /* The expansion module's table, filled while 'MMex' is loaded and
        locked (load_module), and meaning nothing outside that. */
     MMExpandModule ex;
-    /* The capture module's, filled while 'MMcp' is held (hold_capture);
-       capHolds counts the actions holding it, which nest. */
+    /* The capture and text modules' tables, filled while 'MMcp' and
+       'MMtx' are held (hold_module); holds counts the callers holding
+       each, which nest. */
     MMCaptureModule cp;
-    short       capHolds;
+    MMTextModule tx;
+    short       holds[2];
+    /* An expansion into memory between being made and being mounted
+       (offer_expand), and how long it is. */
+    void       *ramPending;
+    uint32_t    ramBytes;
     MMMountSpec spec;
 } MMPanel;
 
 typedef MMPanel **MMPanelHandle;
+
+/* The modules the panel holds while it uses them (hold_module). */
+enum { kModCapture, kModText };
+static Boolean hold_module(MMPanel *pan, short m);
+static void    release_module(MMPanel *pan, short m);
 
 /* ------------------------------------------------------------------ */
 /* Screen marks                                                        */
@@ -846,11 +863,14 @@ static void pcatnum(unsigned char *p, short pre, long v, short post)
  * caught was a photograph of exactly that image, and there had never
  * been one.
  */
-static void pcatsize(unsigned char *p, uint32_t bytes)
+static void pcatsize(MMPanel *pan, unsigned char *p, uint32_t bytes)
 {
     char text[MM_SIZE_TEXT_MIN];
 
-    mm_size_text(bytes, text, (uint32_t)sizeof text);
+    if (!hold_module(pan, kModText))
+        return;
+    pan->tx.size(bytes, text, (uint32_t)sizeof text);
+    release_module(pan, kModText);
     pcat(p, text);
 }
 
@@ -1133,10 +1153,15 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
      * below says "choose the .cue file", which is false about a file
      * that has already said what is on it.
      */
-    if (pan->cap.tracks[0] != '\0') {
-        pcat_str(out, kSTracks);
-        pcat(out, pan->cap.tracks);
-        return;
+    if (pan->cap.hasTracks) {
+        char text[MM_TRACKS_TEXT_MIN];
+
+        pan->tx.tracks(&pan->cap.trackCensus, text, (uint32_t)sizeof text);
+        if (text[0] != '\0') {
+            pcat_str(out, kSTracks);
+            pcat(out, text);
+            return;
+        }
     }
 
     /* A floppy image has no tracks to describe, and a line about them
@@ -1147,7 +1172,7 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
         return;
 
     pcat_str(out, kSTracks);
-    pcat(out, mm_cue_state_text(pan->cap.cueState));
+    pcat(out, pan->tx.cueState(pan->cap.cueState));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1170,7 +1195,22 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
  * clause left out to make the line fit would be one nothing could put
  * back; a clause cut off the end is on the line below.
  */
+static void describe_image_held(MMPanel *pan, MMStatus status,
+                               unsigned char *out);
+
+/* The text module held around it (mac/mm_txmod.h); a row that cannot
+   have its words says nothing rather than something wrong. */
 static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
+{
+    out[0] = 0;
+    if (!hold_module(pan, kModText))
+        return;
+    describe_image_held(pan, status, out);
+    release_module(pan, kModText);
+}
+
+static void describe_image_held(MMPanel *pan, MMStatus status,
+                               unsigned char *out)
 {
     const MMImageInfo *info = &pan->cap.info;
 
@@ -1199,14 +1239,14 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
         else if (pan->cap.hostRefusal == kMMHostNoDriver)
             pcat_str(out, kSThatVolumeHasNo);
         else if (info->refused != kMMFormatUnknown)
-            pcat(out, mm_format_text(info->refused));
+            pcat(out, pan->tx.format(info->refused));
         else
-            pcat(out, mm_status_text(status));
+            pcat(out, pan->tx.status(status));
         return;
     }
 
     if (info->wrapper != kMMWrapperNone) {
-        pcat(out, mm_wrapper_text(info->wrapper));
+        pcat(out, pan->tx.wrapper(info->wrapper));
         pcat(out, ", ");
     }
     /*
@@ -1223,15 +1263,15 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
      */
     if (info->audioDisc) {
         pcat_str(out, kSAudioCd);
-        pcatsize(out, pan->cap.composed.totalBytes);
+        pcatsize(pan, out, pan->cap.composed.totalBytes);
         return;
     }
 
-    pcat(out, mm_container_text(info->container));
+    pcat(out, pan->tx.container(info->container));
     pcat(out, ", ");
-    pcat(out, mm_filesystem_text(info->fs));
+    pcat(out, pan->tx.filesystem(info->fs));
     pcat(out, ", ");
-    pcatsize(out, pan->cap.composed.totalBytes);
+    pcatsize(pan, out, pan->cap.composed.totalBytes);
 
     /*
      * HOW MANY FILES THE IMAGE IS IN, which is a different fact from the
@@ -1315,7 +1355,11 @@ static void describe_row_text(MMPanel *pan, MMStatus status, MMRow *r)
     r->infoText[0][0] = 0;
     r->infoText[1][0] = 0;
 
-    describe_tracks(pan, full);
+    full[0] = 0;
+    if (hold_module(pan, kModText)) {
+        describe_tracks(pan, full);
+        release_module(pan, kModText);
+    }
     if (full[0] != 0) {
         fit_line(full, pan->infoWidth);
         pcopy(r->infoText[at++], full,
@@ -1572,14 +1616,15 @@ static Boolean driver_log(MMPanel *pan, unsigned char *out)
     if (pan->drvrRef == 0)
         return false;
 
-    got = mm_mac_log_read(pan->drvrRef, buf, (long)sizeof buf, &avail,
-                          (long *)0, (int *)0);
-    if (got <= 0)
+    if (!hold_module(pan, kModText))
         return false;
-
-    from = mm_log_tail(buf, (uint32_t)got, (got < avail),
-                       (uint32_t)MM_PANEL_LOG_EVENTS, &lines);
-    if (lines == 0)
+    got = pan->tx.logRead(pan->drvrRef, buf, (long)sizeof buf, &avail,
+                          (long *)0, (int *)0);
+    from = got <= 0 ? 0
+         : pan->tx.logTail(buf, (uint32_t)got, (got < avail),
+                           (uint32_t)MM_PANEL_LOG_EVENTS, &lines);
+    release_module(pan, kModText);
+    if (got <= 0 || lines == 0)
         return false;
 
     pstr(out, kSDriver);
@@ -1857,7 +1902,15 @@ static MMRow *row_add(MMPanel *pan)
  * all, so whatever is behind the row shows through and the corners stay
  * the shape Apple drew rather than becoming a white square.
  */
+/*
+ * The drawings are a purgeable resource, 'MMic' (0), rather than a
+ * kilobyte of the code the visit holds: read when the list is drawn, and
+ * given back when memory is wanted.  The index into them stays here.
+ */
+#define MM_ICONS_NO_BLOB 1
 #include "mm_icons.h"
+#define kMMIconsType  'MMic'
+#define kMMIconsID    0
 
 /*
  * WILL THE COLOURS REACH THE SCREEN?  Three questions, asked at draw
@@ -1994,15 +2047,15 @@ static short icon_bit(const unsigned char *bits, short row, short col)
  * the foreground black and the background white, which CopyBits would
  * otherwise colourise it with.
  */
-static void draw_media_icon(const Rect *where, MMMediaKind kind,
-                            Boolean shaded, CTabHandle ct,
+static void draw_media_icon(const unsigned char *blob, const Rect *where,
+                            MMMediaKind kind, Boolean shaded, CTabHandle ct,
                             unsigned char *buf)
 {
     short                at   = icon_at(kind);
-    const unsigned char *mono = &kIconBlob[at];
+    const unsigned char *mono = &blob[at];
     const unsigned char *mask = mono + 32;
-    short                nCol = kIconBlob[at + kIconMonoBytes];
-    const unsigned char *pal  = &kIconBlob[at + kIconMonoBytes + 1];
+    short                nCol = blob[at + kIconMonoBytes];
+    const unsigned char *pal  = &blob[at + kIconMonoBytes + 1];
     const unsigned char *pix  = pal + nCol * 3;
     GrafPtr              port;
     Rect                 src, dst;
@@ -2124,6 +2177,7 @@ static pascal void draw_list(WindowPtr wp, short item)
     short     inColour = -1;     /* not asked yet                       */
     CTabHandle ct      = 0;      /* the icons' colour table, in colour  */
     Ptr        pixels  = 0;      /* and the 256 bytes an icon is built in */
+    Handle     icons   = 0;      /* 'MMic' (0), locked while it is read  */
 
     /*
      * The list's rectangle is this item's left and right and the scroll
@@ -2259,9 +2313,16 @@ static pascal void draw_list(WindowPtr wp, short item)
                     pixels = NewPtr(256);
                 }
             }
-            draw_media_icon(&icon, (MMMediaKind)(nib & kRefKindOnly),
-                            (Boolean)((nib & kRefMounted) != 0), ct,
-                            (unsigned char *)pixels);
+            if (icons == 0) {
+                icons = GetResource(kMMIconsType, kMMIconsID);
+                if (icons != 0 && *icons != 0)
+                    HLock(icons);
+            }
+            if (icons != 0 && *icons != 0)
+                draw_media_icon((const unsigned char *)*icons, &icon,
+                                (MMMediaKind)(nib & kRefKindOnly),
+                                (Boolean)((nib & kRefMounted) != 0), ct,
+                                (unsigned char *)pixels);
         }
 
         /*
@@ -2324,6 +2385,8 @@ static pascal void draw_list(WindowPtr wp, short item)
         DisposeHandle((Handle)ct);
     if (pixels != 0)
         DisposePtr(pixels);
+    if (icons != 0 && *icons != 0)
+        HUnlock(icons);
 }
 
 /*
@@ -2833,17 +2896,41 @@ static void report_lock(MMPanel *pan, const MMRow *r)
 
 static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
                                  ConstStr255Param name);
-static Boolean  hold_capture(MMPanel *pan);
-static void     release_capture(MMPanel *pan);
 
-/* The capture module held around it (hold_capture); a module that will
+/*
+ * The capture's scratch, for the length of one message (pan->work).
+ * Everything in it is written afresh by each capture but the gathered
+ * set, which is carried across in pan->segs.
+ */
+static Boolean need_work(MMPanel *pan)
+{
+    if (pan->work == 0) {
+        pan->work = (MMMacWork *)NewPtrClear((Size)sizeof(MMMacWork));
+        if (pan->work == 0)
+            return false;
+        pan->work->segs = pan->segs;
+    }
+    return true;
+}
+
+static void drop_work(MMPanel *pan)
+{
+    if (pan->work != 0) {
+        pan->segs = pan->work->segs;
+        mm_mac_work_free(pan->work);
+        DisposePtr((Ptr)pan->work);
+        pan->work = 0;
+    }
+}
+
+/* The capture module held around it (hold_module); a module that will
    not load is a capture that failed for want of memory. */
 static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
                             ConstStr255Param name)
 {
     MMStatus status;
 
-    if (!hold_capture(pan)) {
+    if (!need_work(pan) || !hold_module(pan, kModCapture)) {
         pan->cap.info.refused = kMMFormatUnknown;
         pan->cap.hostRefusal  = kMMHostOk;
         pan->cap.fileID       = 0;
@@ -2851,7 +2938,7 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
         return kMMErrIO;
     }
     status = capture_row_held(pan, vRefNum, dirID, name);
-    release_capture(pan);
+    release_module(pan, kModCapture);
     return status;
 }
 
@@ -2878,7 +2965,7 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
         for (p = lo; p < hi; p++)
             *p = 0xA5;
         status = pan->cp.capture(vRefNum, dirID, name,
-                                &pan->work, &pan->cap, kMMRouteAsk);
+                                pan->work, &pan->cap, kMMRouteAsk);
         for (p = lo; p < hi; p++)
             if (*p != 0xA5)
                 break;
@@ -2890,20 +2977,20 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
 #endif
 
     status = pan->cp.capture(vRefNum, dirID, name,
-                            &pan->work, &pan->cap, kMMRouteAsk);
+                            pan->work, &pan->cap, kMMRouteAsk);
 
     if (status != kMMOk
         && pan->cap.hostRefusal == kMMHostHFSPlus
-        && pan->work.bigNode == 0) {
+        && pan->work->bigNode == 0) {
         mm_mac_capture_close(&pan->cap);
-        pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
-        if (pan->work.bigNode != 0) {
-            pan->work.bigNodeLen = MM_BT_NODE_MAX;
+        pan->work->bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
+        if (pan->work->bigNode != 0) {
+            pan->work->bigNodeLen = MM_BT_NODE_MAX;
             status = pan->cp.capture(vRefNum, dirID, name,
-                                    &pan->work, &pan->cap, kMMRouteAsk);
-            DisposePtr((Ptr)pan->work.bigNode);
-            pan->work.bigNode    = 0;
-            pan->work.bigNodeLen = 0;
+                                    pan->work, &pan->cap, kMMRouteAsk);
+            DisposePtr((Ptr)pan->work->bigNode);
+            pan->work->bigNode    = 0;
+            pan->work->bigNodeLen = 0;
         }
     }
 
@@ -2945,18 +3032,18 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
     if (status != kMMOk
         && (pan->cap.info.refused == kMMFormatNDIFSegments
             || pan->cap.info.refused == kMMFormatTrackSpans)
-        && pan->work.segs == 0) {
+        && pan->work->segs == 0) {
         mm_mac_capture_close(&pan->cap);
-        pan->work.segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
-        if (pan->work.segs != 0) {
+        pan->work->segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
+        if (pan->work->segs != 0) {
             status = pan->cp.capture(vRefNum, dirID, name,
-                                    &pan->work, &pan->cap, kMMRouteAsk);
+                                    pan->work, &pan->cap, kMMRouteAsk);
             /* Nothing was gathered, so nothing is holding it: a set with
                a hole in it, a folder with the rest of it somewhere else,
                or a sheet that named files that are not there. */
-            if (pan->work.segs->stream.total == 0) {
-                DisposePtr((Ptr)pan->work.segs);
-                pan->work.segs = 0;
+            if (pan->work->segs->stream.total == 0) {
+                DisposePtr((Ptr)pan->work->segs);
+                pan->work->segs = 0;
             }
         }
     }
@@ -3000,7 +3087,11 @@ static void row_from_capture(MMPanel *pan, MMRow *r)
           (unsigned char)(sizeof r->imageName - 1));
     r->hostVRefNum = pan->cap.hostVRefNum;
     r->fileID      = pan->cap.fileID;
-    r->kind        = (unsigned char)mm_media_kind(&pan->cap.info);
+    r->kind        = kMMMediaUnknown;
+    if (hold_module(pan, kModText)) {
+        r->kind = (unsigned char)pan->tx.mediaKind(&pan->cap.info);
+        release_module(pan, kModText);
+    }
 }
 
 static Boolean describe_row(MMPanel *pan, MMRow *r)
@@ -3280,105 +3371,6 @@ static Boolean expandable(MMFormatId id)
 }
 
 /*
- * What to call the file that comes out.
- *
- * The archive's name with its last extension taken off and `.image` put
- * on, which is what the sibling unarchiver calls the same product and is
- * the useful default rather than a rule: Standard File puts it in front
- * of the user, who may type anything they like over it.  Clamped so that
- * the suffix still fits inside an HFS name.
- */
-static void suggest_name(unsigned char *dst, const unsigned char *src)
-{
-    short n = (short)src[0];
-    short cut = n, i;
-
-    for (i = n; i > 1; i--) {
-        if (src[i] == '.') {
-            cut = (short)(i - 1);
-            break;
-        }
-    }
-    if (cut > 25)                     /* 25 + ".image" is 31             */
-        cut = 25;
-    if (cut < 0)
-        cut = 0;
-
-    dst[0] = (unsigned char)cut;
-    for (i = 1; i <= cut; i++)
-        dst[i] = src[i];
-    dst[cut + 1] = '\0';
-    pcat(dst, ".image");
-}
-
-/*
- * The bar, drawn straight into the userItem's own rectangle.
- *
- * The rectangle is read off the item rather than repeated here, which is
- * the same rule the row width follows: the number lives in
- * `mac/mm_cdev.r` and moving the box moves the bar.
- */
-static void draw_thermo(DialogPtr dlg, uint16_t done, uint16_t total)
-{
-    Rect     box, fill;
-    uint32_t width;
-
-    (void)item_handle(dlg, 0, 3, &box);
-    FrameRect(&box);
-
-    fill = box;
-    InsetRect(&fill, 1, 1);
-    EraseRect(&fill);
-    if (total == 0 || fill.right <= fill.left)
-        return;
-    if (done > total)
-        done = total;
-
-    /*
-     * UNSIGNED, and that is not a style choice: the core provides
-     * __udivsi3 and nothing else (src/mm_runtime.c), because a cdev
-     * links against no library, so a signed division here is a link that
-     * fails on __divsi3.  Every value in it is a count or a width.
-     */
-    width = (uint32_t)(fill.right - fill.left) * (uint32_t)done
-          / (uint32_t)total;
-    fill.right = (short)(fill.left + (short)width);
-    if (fill.right > fill.left)
-        PaintRect(&fill);
-}
-
-/*
- * Did the user ask for it to stop?
- *
- * Polled between blocks rather than waited on, because the panel keeps
- * the machine for the length of the expansion and hands it back one
- * block at a time.  A box that called ModalDialog would not return until
- * something was clicked, and what has to happen in between is the work.
- *
- * Command-period as well as the button, which is what a Macintosh of
- * this period means by "stop" and costs two lines.
- */
-static Boolean expand_stop(DialogPtr dlg)
-{
-    EventRecord ev;
-    DialogPtr   hit;
-    short       item;
-
-    if (!GetNextEvent(mDownMask | keyDownMask | autoKeyMask, &ev))
-        return false;
-
-    if (ev.what == keyDown || ev.what == autoKey) {
-        char c = (char)(ev.message & charCodeMask);
-        if (c == 0x1B)                                   /* Escape      */
-            return true;
-        return (Boolean)((ev.modifiers & cmdKey) != 0 && c == '.');
-    }
-    if (IsDialogEvent(&ev) && DialogSelect(&ev, &hit, &item))
-        return (Boolean)(hit == dlg && item == 1);
-    return false;
-}
-
-/*
  * A ROW FOR A VOLUME THAT IS IN MEMORY, which is the one row in this
  * panel whose capture was REFUSED.
  *
@@ -3432,7 +3424,7 @@ static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
             pstr(full, kSCompressedMountExpandsIt);
         } else {
             pstr(full, kSExpandedInMemory);
-            pcatsize(full, volumeBytes);
+            pcatsize(pan, full, volumeBytes);
         }
         split_line(full, pan->rowWidth, r->typeText, tail);
         r->infoText[0][0] = 0;
@@ -3442,396 +3434,6 @@ static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
        row's box is read like every other row's (decision 35). */
     r->fileLocked = row_locked(r);
     return r;
-}
-
-/*
- * A compressed archive, and the way out TAKEN rather than described.
- *
- * The panel used to say "Expand it first: an uncompressed DART mounts",
- * which is true, names no product, and leaves the user holding a file
- * and a sentence.  This does it: ask, let them say where, write the
- * volume out, and hand the caller the file that came out so that the
- * image they asked for is the one that ends up in the list.  One drag,
- * and the row that appears is the expanded image — which is what makes
- * it a row that can be captured again, mounted again and unloaded like
- * any other.
- *
- * WHERE THE MEMORY COMES FROM.  MMDartExpand is about forty-one
- * kilobytes and is asked for with NewPtr only when a user has said yes
- * to this box, and given straight back — decision 38's shape, so a
- * machine that never meets a compressed archive never pays for one, and
- * decision 42's, because it is far too big to be anybody's local.  It is
- * the application heap and not the system heap, so the driver's room is
- * untouched.
- *
- * With no ROW it only CHECKS, which is what a load does: true when the
- * image can be expanded, and nothing is offered, written or mounted.
- *
- * With a row, which is Mount, true means it worked one of two ways.
- * Into memory, the row's volume is up when this returns.  Into a file,
- * the row now NAMES that file and the CAPTURE HAS BEEN CLOSED: the
- * caller captures and mounts it like any other row.
- */
-static Boolean offer_expand_loaded(MMPanel *pan, MMRow *row)
-{
-    MMDartHeader   hdr;
-    MMReader       rd;
-    MMReaderWindow win;
-    MMExpandJob    job;
-    MMDartExpand  *dart  = 0;
-    MMImageExpand *image = 0;
-    Ptr            mem;
-    DialogPtr      dlg;
-    SFReply        reply;
-    GrafPtr        save;
-    Str255         msg;
-    Str63          suggested;
-    Point          where;
-    uint8_t        head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
-    uint32_t       at, avail, take, volumeBytes = 0;
-    uint16_t       total = 0;
-    MMFormatId     why = pan->cap.info.refused;
-    Boolean        toRam = false;
-    MMStatus       st;
-    Boolean        isDart = (Boolean)(why == kMMFormatDARTFast
-                                      || why == kMMFormatDARTBest);
-    Boolean        kept = false;
-    Boolean        checkOnly = (Boolean)(row == 0);
-
-    /*
-     * No "is the list full" here any more: this works on a row that is
-     * already in the list.  It used to add one, and the check it kept
-     * made Mount do nothing at all on a full list — a 24-image folder on
-     * the LC475, and a compressed row that would not expand.
-     */
-    pan->expandWhy[0] = 0;
-
-    pan->cp.reader(&pan->cap, &rd);
-
-    /*
-     * HOW BIG THE RESULT WILL BE, asked before anything else and asked
-     * CHEAPLY, because the user has to be told before a byte is written
-     * (decision 32) and may well say no.  Every one of these is a number
-     * detection already read on its way to the refusal — MMImageInfo
-     * carries it — except DART's, whose header is four bytes and a table
-     * and is parsed here rather than kept.
-     */
-    if (isDart) {
-        /*
-         * THE ARCHIVE ALONE, which in a MacBinary wrapper starts 128
-         * bytes in and stops before the resource fork: the expander reads
-         * its table at a fixed offset and runs to the end of its reader,
-         * so it is given a reader that begins and ends where the archive
-         * does, which detection recorded.
-         */
-        at    = pan->cap.info.compressedAt;
-        avail = pan->cap.info.compressedBytes;
-        if (avail == 0 || at > rd.size || avail > rd.size - at)
-            return false;
-        pan->ex.readerWindow(&win, &rd, at, avail, &rd);
-        take  = (avail < (uint32_t)sizeof head) ? avail
-                                                : (uint32_t)sizeof head;
-        if (rd.read(rd.ctx, 0, head, take) != kMMOk)
-            return false;
-        if (pan->cp.dartParse(head, take, avail, &hdr) != kMMOk)
-            return false;
-        volumeBytes = hdr.volumeBytes;
-        total       = hdr.blocks;
-    } else {
-        volumeBytes = (why == kMMFormatNDIFCompressed)
-                    ? pan->cap.info.ndifVolumeBytes
-                    : pan->cap.info.udifVolumeBytes;
-        if (volumeBytes == 0)
-            return false;
-    }
-
-    /*
-     * THE WORKING MEMORY, asked for only now.  Both of these are tens of
-     * kilobytes — decision 42 says they can be neither a local nor the
-     * driver's — and decision 38's shape says when: on meeting one, and
-     * given straight back, so a machine that never expands anything
-     * never pays for it.  The application heap, so the driver's room is
-     * untouched.
-     */
-    /* A DART's header is all a check at load needs, so it is answered
-       before forty kilobytes are asked for. */
-    if (checkOnly && isDart)
-        return true;
-    mem = NewPtr(isDart ? (Size)sizeof(MMDartExpand)
-                        : (Size)sizeof(MMImageExpand));
-    if (isDart)
-        dart = (MMDartExpand *)mem;
-    else
-        image = (MMImageExpand *)mem;
-    if (mem == 0) {
-        say_s(pan, kSNotEnoughMemoryTo);
-        return false;
-    }
-
-    /*
-     * A CHUNKED IMAGE IS WALKED FIRST, which a DART does not need: its
-     * header states the size and the block count, where NDIF and UDIF
-     * have to be walked to know how many chunks there are and what kind
-     * each one is.  The walk is the same one a mount goes through, with
-     * a chunk sink in place of an extent map.
-     *
-     * The resource fork is opened only when the block map is IN it,
-     * which for every MacBinary-wrapped image it is not — the wrapper
-     * put the fork in the data fork's bytes already.
-     */
-    if (!isDart) {
-        st = pan->cp.imageScan(&pan->cap, &pan->work, image);
-        if (st != kMMOk) {
-            DisposePtr((Ptr)image);
-            /* Said in the refusal's own box, not in one of this one's. */
-            pstr(pan->expandWhy,
-                 st == kMMErrFragmented
-                   ? kSThatImageIsIn
-                 : st == kMMErrUnsupported
-                   ? kSItIsCompressedWith
-                   : kSItsBlockMapCould);
-            return false;
-        }
-        volumeBytes = image->volumeBytes;
-        total       = image->count;
-
-        /*
-         * AND WHAT IS INSIDE IT, asked BEFORE the user is offered
-         * anything.  A `.dmg` of the Mac OS X years holds an HFS Plus
-         * volume, which is out of scope inside an image and is not
-         * becoming in scope (decision 38) — and expanding one costs
-         * minutes and a floppy's worth of disk or memory to arrive at
-         * no.  Decision 3's rule: the reason belongs next to the thing
-         * that cannot happen, and it belongs there BEFORE the work.
-         *
-         * It is the real detector over a reader that expands on demand,
-         * so what is said here is what the panel would have said about
-         * the expanded image.  A verdict it cannot name is not a
-         * refusal: only a positive identification stops this.
-         */
-        {
-            MMImageInfo inner;
-
-            if (pan->cp.imageProbe(image, &pan->ex, &pan->work, &inner) != kMMOk
-                && inner.refused != kMMFormatUnknown) {
-                DisposePtr((Ptr)image);
-                pstr(pan->expandWhy, kSInsideIt);
-                pcat(pan->expandWhy, mm_format_text(inner.refused));
-                pstop(pan->expandWhy);
-                return false;
-            }
-        }
-    }
-
-    /*
-     * At LOAD, only this far: whether the image CAN be expanded, so that
-     * a row saying "Mount expands it" is never a row Mount cannot
-     * expand — a Disk Copy 6 image in a codec this program has not got
-     * was one, on the LC475.  The chunk table and the volume inside are
-     * read; nothing is offered, written or mounted.
-     */
-    if (checkOnly) {
-        DisposePtr(mem);
-        return true;
-    }
-
-    /*
-     * Standard File hands back a working directory reference number
-     * under System 6, used with a directory of zero — the same pair
-     * do_load passes to load_file, and for the same reason.
-     */
-    pstr(msg, isDart ? kSThisDartArchiveIs
-                     : kSThisDiskImageIs);
-    pcat_str(msg, kSSoTheVolumeS);
-    pcatsize(msg, volumeBytes);
-    pcat_str(msg, kSItIsHeldIn);
-
-    GetPort(&save);
-    ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
-              (ConstStr255Param)"\p");
-    if (Alert(kMMExpandAlert, (ModalFilterUPP)0) != 1) {
-        SetPort(save);
-        return false;
-    }
-
-    SetPort(save);
-
-    /*
-     * MEMORY FIRST, and asked for rather than worked out (decision 13):
-     * the heap either gives up the block or it does not, and no sum over
-     * FreeMem predicts that as well as trying.  At the 1 MB floor it
-     * never does, which is the right answer and not a failure — the
-     * System 6 system heap is fixed at boot.
-     */
-    st = pan->ex.expandToRam(&job, volumeBytes);
-    if (st == kMMOk) {
-        toRam = true;
-    } else {
-        /*
-         * And the way it always worked, which is now the fallback: say
-         * WHY the user is being asked for somewhere to put it, because
-         * "save this" out of nowhere reads as a choice they were meant
-         * to have made.
-         */
-        say_s(pan, kSThereIsNotEnough);
-        suggest_name(suggested, pan->cap.name);
-        where.h = 60;
-        where.v = 80;
-        /* SHORT, because System 6's put-file box cuts the prompt off
-           rather than wrapping it: "Save the expanded image as:" drew as
-           "Save the expanded image" on a Macintosh Plus, losing the two
-           words that said it was a prompt.  This is shorter than the
-           part that fitted.  MACOS-NOTES.md has the same failure in a
-           StaticText. */
-        GetPort(&save);
-        SFPutFile(where, (ConstStr255Param)"\pSave the image as:",
-                  suggested, (DlgHookUPP)0, &reply);
-        SetPort(save);
-        if (!reply.good) {
-            DisposePtr(mem);
-            return false;
-        }
-        st = pan->ex.expandCreate(&job, volumeBytes, reply.vRefNum, 0L,
-                                  reply.fName);
-    }
-    if (st == kMMOk) {
-        st = isDart ? pan->ex.dartBegin(dart, &rd, &hdr, &job.io)
-                    : pan->ex.imageBegin(image, &job.io);
-    }
-    if (st != kMMOk) {
-        (void)pan->ex.expandEnd(&job, 0);
-        DisposePtr(mem);
-        say_s(pan, st == kMMErrNoSpace
-                   ? kSNoRoomOnThatDisk
-                   : kSTheExpandedImageCould);
-        return false;
-    }
-
-    dlg = GetNewDialog(kMMExpandDialog, (Ptr)0, (WindowPtr)-1L);
-    if (dlg != 0) {
-        GetPort(&save);
-        SetPort((GrafPtr)dlg);
-        pstr(msg, kSExpanding);
-        pcatp(msg, pan->cap.name);
-        pcat(msg, "\xC9");                        /* an ellipsis        */
-        ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
-                  (ConstStr255Param)"\p");
-        ShowWindow((WindowPtr)dlg);
-        DrawDialog(dlg);
-    }
-
-    /*
-     * ONE LOOP FOR BOTH ENGINES, which is decision 23's rule rather than
-     * a convenience: the two differ in what a step IS — a DART block or
-     * an image chunk — and in nothing else the caller can see, so this
-     * asks one question about its input and does not fork.
-     */
-    for (;;) {
-        uint16_t done;
-
-        if (isDart ? pan->ex.dartDone(dart)
-                   : pan->ex.imageDone(image))
-            break;
-        st = isDart ? pan->ex.dartStep(dart)
-                    : pan->ex.imageStep(image);
-        if (st != kMMOk)
-            break;
-        if (dlg != 0) {
-            done = isDart ? (uint16_t)dart->blocksDone : image->next;
-            draw_thermo(dlg, done, total);
-            if (expand_stop(dlg)) {
-                st = kMMErrParam;                 /* the user's answer  */
-                break;
-            }
-        }
-    }
-
-    if (dlg != 0) {
-        DisposeDialog(dlg);
-        SetPort(save);
-    }
-
-    kept = (Boolean)(st == kMMOk && (isDart ? pan->ex.dartDone(dart)
-                                            : pan->ex.imageDone(image)));
-    (void)pan->ex.expandEnd(&job, kept ? 1 : 0);
-    DisposePtr(mem);
-
-    if (!kept) {
-        /*
-         * Whatever went wrong, the half-written file has gone with it —
-         * mm_mac_expand_end deleted it — so this says so rather than
-         * leaving the user to wonder what is on their disk now.  A
-         * cancellation is not an error and does not get a box.
-         */
-        if (st != kMMErrParam)
-            say_s(pan, kSTheImageCouldNot);
-        return false;
-    }
-
-    /*
-     * A VOLUME IN MEMORY IS MOUNTED HERE, because there is nothing for
-     * the caller to go and capture: the bytes are in the system heap and
-     * in no file at all.  A file goes back the other way, as a location
-     * the caller loads in the ordinary manner.
-     */
-    if (toRam) {
-        MMRow *r;
-        short  drive = 0, vol = 0;
-        OSErr  err;
-
-        /*
-         * THE DRIVER, OPENED HERE, because nothing else on this path
-         * does: an ordinary load opens it on its way past (decision 41)
-         * and do_mount opens it again before every mount, and a volume
-         * in memory reaches neither — offer_expand mounts it itself.
-         * The first run of this found the panel holding a reference
-         * number of zero and the Control call refusing, which reads as
-         * "the expanded image could not be mounted" and is really "there
-         * is no driver".
-         */
-        err = mm_mac_open_driver(&pan->drvrRef);
-        if (err != noErr) {
-            DisposePtr((Ptr)job.ram);
-            msg[0] = 0;
-            pcatnum(msg, kSTheDriverWouldNot, (long)err, kSNone);
-            say(pan, msg);
-            return false;
-        }
-
-        r = ram_row(pan, row, row->vRefNum, row->dirID, row->fileName,
-                    volumeBytes);
-
-        err = pan->cp.mountRam(job.ram, volumeBytes, &pan->cap,
-                               pan->drvrRef, &pan->spec, &drive, &vol);
-        mm_mac_capture_close(&pan->cap);
-        if (err != noErr) {
-            /*
-             * Nothing took the block, so it is still ours to give back —
-             * the mount is what would have owned it from here on.
-             */
-            DisposePtr((Ptr)job.ram);
-            say_s(pan, kSExpandedNotMounted);
-            return false;
-        }
-        r->driveNum = drive;
-        r->volRef   = vol;
-        pan->sel    = (short)(r - pan->row);
-        save_loaded(pan);
-        return true;
-    }
-
-    /*
-     * The archive is finished with, and the caller's next act is to
-     * capture the file that came out — with the same MMCapture.  The row
-     * REPOINTS (decision 50): what it names from now on is the image.
-     */
-    mm_mac_capture_close(&pan->cap);
-
-    row->vRefNum = reply.vRefNum;
-    row->dirID   = 0L;
-    pcopy(row->fileName, reply.fName,
-          (unsigned char)(sizeof row->fileName - 1));
-    return true;
 }
 
 /*
@@ -3875,53 +3477,159 @@ static Handle load_module(ResType type, void *table)
 }
 
 /*
- * The capture module (mac/mm_capmod.h), held for the length of an action
- * that captures: describing a row, loading, mounting, expanding.  Held
- * rather than loaded per call because what a capture hands back — a
- * reader, a gathered set's stream — calls into the module, so it must not
- * move until the action is over.  The holds nest; the last release
- * unlocks it, and it stays purgeable as 'MMex' does.
+ * A module held for as long as something it handed back is in use: the
+ * capture module (mac/mm_capmod.h) for the length of an action that
+ * captures — describing a row, loading, mounting, expanding — because a
+ * capture's reader and a gathered set's stream call into it; the text
+ * module (mac/mm_txmod.h) while a string it returned is being copied.
+ * The holds nest; the last release unlocks it, and it stays purgeable as
+ * 'MMex' does.
  *
- * False when it could not be loaded, which the action reports as the
- * capture failing for want of memory.
+ * False when it could not be loaded, which the caller reports or does
+ * without.
  */
-static Boolean hold_capture(MMPanel *pan)
+static Boolean hold_module(MMPanel *pan, short m)
 {
-    if (pan->capHolds == 0
-        && load_module(kMMCaptureModuleType, &pan->cp) == 0)
+    if (pan->holds[m] == 0
+        && load_module(m == kModCapture ? kMMCaptureModuleType
+                                        : kMMTextModuleType,
+                       m == kModCapture ? (void *)&pan->cp
+                                        : (void *)&pan->tx) == 0)
         return false;
-    pan->capHolds++;
+    pan->holds[m]++;
     return true;
 }
 
-static void release_capture(MMPanel *pan)
+static void release_module(MMPanel *pan, short m)
 {
     Handle h;
 
-    if (pan->capHolds == 0 || --pan->capHolds != 0)
+    if (pan->holds[m] == 0 || --pan->holds[m] != 0)
         return;
-    h = GetResource(kMMCaptureModuleType, kMMCaptureModuleID);
+    h = GetResource(m == kModCapture ? kMMCaptureModuleType
+                                     : kMMTextModuleType, 0);
     if (h != 0)
         HUnlock(h);
 }
 
+/*
+ * What the offer (mac/mm_offer.c, in 'MMex') asks of the panel.  The
+ * probe is the capture module's detection, held for it alone; the
+ * format's name is the text module's.
+ */
+static void offer_say(void *p, short message)
+{
+    say_s((MMPanel *)p, message);
+}
+
+static void offer_size(void *p, unsigned char *s, uint32_t bytes)
+{
+    pcatsize((MMPanel *)p, s, bytes);
+}
+
+static MMStatus offer_probe(void *p, MMImageExpand *x, MMImageInfo *inner)
+{
+    MMPanel *pan = (MMPanel *)p;
+    MMStatus st  = kMMOk;
+
+    if (hold_module(pan, kModCapture)) {
+        st = pan->cp.imageProbe(x, &pan->ex, pan->work, inner);
+        release_module(pan, kModCapture);
+    }
+    return st;
+}
+
+static void offer_format(void *p, unsigned char *s, MMFormatId id)
+{
+    MMPanel *pan = (MMPanel *)p;
+
+    if (hold_module(pan, kModText)) {
+        pcat(s, pan->tx.format(id));
+        release_module(pan, kModText);
+    }
+}
+
+/*
+ * An expansion into memory, mounted: the block the offer left
+ * in pan->ramPending, with the capture module held for the mount alone.
+ */
+static Boolean mount_expanded(MMPanel *pan, MMRow *row)
+{
+    MMRow  *r;
+    short   drive = 0, vol = 0;
+    OSErr   err;
+    Str255  msg;
+    void   *ram = pan->ramPending;
+
+    pan->ramPending = 0;
+    err = mm_mac_open_driver(&pan->drvrRef);
+    if (err != noErr) {
+        DisposePtr((Ptr)ram);
+        mm_mac_capture_close(&pan->cap);
+        msg[0] = 0;
+        pcatnum(msg, kSTheDriverWouldNot, (long)err, kSNone);
+        say(pan, msg);
+        return false;
+    }
+
+    r = ram_row(pan, row, row->vRefNum, row->dirID, row->fileName,
+                pan->ramBytes);
+
+    err = memFullErr;
+    if (hold_module(pan, kModCapture)) {
+        err = pan->cp.mountRam(ram, pan->ramBytes, &pan->cap,
+                               pan->drvrRef, &pan->spec, &drive, &vol);
+        release_module(pan, kModCapture);
+    }
+    mm_mac_capture_close(&pan->cap);
+    if (err != noErr) {
+        DisposePtr((Ptr)ram);
+        say_s(pan, kSExpandedNotMounted);
+        return false;
+    }
+    r->driveNum = drive;
+    r->volRef   = vol;
+    pan->sel    = (short)(r - pan->row);
+    save_loaded(pan);
+    return true;
+}
+
 static Boolean offer_expand(MMPanel *pan, MMRow *row)
 {
-    Handle  h;
+    Handle  h = load_module(kMMExpandModuleType, &pan->ex);
+    MMOffer o;
     Boolean ok;
 
-    if (!hold_capture(pan))
-        h = 0;
-    else if ((h = load_module(kMMExpandModuleType, &pan->ex)) == 0)
-        release_capture(pan);
     if (h == 0) {
         pstr(pan->expandWhy, kSNoExpansionModule);
         return false;
     }
-    ok = offer_expand_loaded(pan, row);
+    pan->expandWhy[0] = 0;
+    o.cap       = &pan->cap;
+    o.work      = pan->work;
+    o.checkOnly = (row == 0);
+    o.panel     = pan;
+    o.say       = offer_say;
+    o.catSize   = offer_size;
+    o.probe     = offer_probe;
+    o.catFormat = offer_format;
+    o.why       = pan->expandWhy;
+    o.ram       = 0;
+    ok = (Boolean)(pan->ex.offer(&o) != 0);
     HUnlock(h);
-    release_capture(pan);
-    return ok;
+    if (!ok || row == 0)
+        return ok;
+    if (o.ram != 0) {
+        pan->ramPending = o.ram;
+        pan->ramBytes   = o.ramBytes;
+        return mount_expanded(pan, row);
+    }
+    /* Into a file: the row NAMES that file now, and the capture has been
+       closed, so the caller captures and mounts it like any other row. */
+    row->vRefNum = o.vRefNum;
+    row->dirID   = 0L;
+    pcopy(row->fileName, o.name, (unsigned char)(sizeof row->fileName - 1));
+    return true;
 }
 
 /*
@@ -4044,14 +3752,17 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * refusal.  mm_format_hint_text is empty for everything else, so
          * nothing else grows a second sentence.
          */
-        hint = mm_format_hint_text(pan->cap.info.refused);
         if (pan->expandWhy[0] != 0) {
             pcat(image, " ");
             pcatp(image, pan->expandWhy);
             pan->expandWhy[0] = 0;
-        } else if (hint[0] != '\0') {
-            pcat(image, " ");
-            pcat(image, hint);
+        } else if (hold_module(pan, kModText)) {
+            hint = pan->tx.formatHint(pan->cap.info.refused);
+            if (hint[0] != '\0') {
+                pcat(image, " ");
+                pcat(image, hint);
+            }
+            release_module(pan, kModText);
         }
         if (pan->gather) {
             if (pan->gatherBad == 0)
@@ -4310,13 +4021,7 @@ static void do_mount(MMPanel *pan, short index)
         say(pan, s);
         return;
     }
-    if (!hold_capture(pan)) {
-        pstr(s, kSNoCaptureModule);
-        say(pan, s);
-        return;
-    }
     do_mount_held(pan, index);
-    release_capture(pan);
 }
 
 static void do_mount_held(MMPanel *pan, short index)
@@ -4403,8 +4108,14 @@ static void do_mount_held(MMPanel *pan, short index)
     writable = (Boolean)(r->fileLocked == 0 &&
                          panel_denial(pan) == kMMWriteOk);
 
-    err = pan->cp.mount(&pan->cap, &pan->work.toc, pan->drvrRef, writable,
+    if (!hold_module(pan, kModCapture)) {
+        mm_mac_capture_close(&pan->cap);
+        say_s(pan, kSNoCaptureModule);
+        return;
+    }
+    err = pan->cp.mount(&pan->cap, &pan->work->toc, pan->drvrRef, writable,
                        &pan->spec, &drive, &vol);
+    release_module(pan, kModCapture);
     if (err != noErr) {
         mm_mac_capture_close(&pan->cap);
         /*
@@ -4457,15 +4168,17 @@ static void do_mount_held(MMPanel *pan, short index)
              */
             pstr(s, kSCannotMountAnyMore);
         } else {
-            const char *hint =
-                (err == noMacDskErr || err == extFSErr)
-                ? mm_mount_hint_text(pan->cap.info.fs) : "";
-
             s[0] = 0;
             pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
-            if (hint[0] != '\0') {
-                pcat(s, ". ");
-                pcat(s, hint);
+            if ((err == noMacDskErr || err == extFSErr)
+                && hold_module(pan, kModText)) {
+                const char *hint = pan->tx.mountHint(pan->cap.info.fs);
+
+                if (hint[0] != '\0') {
+                    pcat(s, ". ");
+                    pcat(s, hint);
+                }
+                release_module(pan, kModText);
             }
         }
         /*
@@ -5511,8 +5224,10 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * have to be removed at closeDev, and a failed initDev never gets
          * one.
          */
-        if (!init_failed(made))
+        if (!init_failed(made)) {
             fdrop_install((WindowPtr)dlg);
+            drop_work(*(MMPanelHandle)made);
+        }
         return made;
     }
 
@@ -5604,9 +5319,10 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * this costs the driver's room nothing either way, and a visit
          * that met no such image never allocated it.
          */
-        if (pan->work.segs != 0) {
-            DisposePtr((Ptr)pan->work.segs);
-            pan->work.segs = 0;
+        drop_work(pan);
+        if (pan->segs != 0) {
+            DisposePtr((Ptr)pan->segs);
+            pan->segs = 0;
         }
         HUnlock((Handle)h);
         DisposeHandle((Handle)h);
@@ -5616,5 +5332,6 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         break;
     }
 
+    drop_work(pan);
     return cdevValue;
 }

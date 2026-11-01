@@ -482,6 +482,19 @@ done:
  * another file's extents, and there is one copy of each to get right and
  * one set of tests to get it wrong in.
  */
+MMStatus mm_overflow_extents(int plus, const MMBTreeSource *src,
+                             const MMBTreeHeader *hdr,
+                             uint32_t fileID, uint8_t forkType,
+                             uint32_t firstBlock,
+                             uint8_t *nodeBuf, uint32_t nodeBufLen,
+                             MMHfsExtent *out, uint32_t outMax,
+                             uint32_t *outCount)
+{
+    return overflow_walk(src, hdr, plus ? &kPlusExtents : &kHfsExtents,
+                         fileID, forkType, firstBlock, nodeBuf, nodeBufLen,
+                         out, outMax, outCount);
+}
+
 MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
                                  const MMBTreeHeader *hdr,
                                  uint32_t fileID, uint8_t forkType,
@@ -490,9 +503,8 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
                                  MMHfsExtent *out, uint32_t outMax,
                                  uint32_t *outCount)
 {
-    return overflow_walk(src, hdr, &kHfsExtents, fileID, forkType,
-                         firstBlock, nodeBuf, nodeBufLen, out, outMax,
-                         outCount);
+    return mm_overflow_extents(0, src, hdr, fileID, forkType, firstBlock,
+                               nodeBuf, nodeBufLen, out, outMax, outCount);
 }
 
 MMStatus mm_hfsplus_overflow_extents(const MMBTreeSource *src,
@@ -503,9 +515,8 @@ MMStatus mm_hfsplus_overflow_extents(const MMBTreeSource *src,
                                      MMHfsExtent *out, uint32_t outMax,
                                      uint32_t *outCount)
 {
-    return overflow_walk(src, hdr, &kPlusExtents, fileID, forkType,
-                         firstBlock, nodeBuf, nodeBufLen, out, outMax,
-                         outCount);
+    return mm_overflow_extents(1, src, hdr, fileID, forkType, firstBlock,
+                               nodeBuf, nodeBufLen, out, outMax, outCount);
 }
 
 /* ------------------------------------------------------------------ */

@@ -57,6 +57,21 @@ data 'MMcp' (0, "MacMount capture", purgeable) {
     $$read("MacMount.capmod")
 };
 
+/*
+ * The text module (mac/mm_txmod.h): the words a row is described in, and
+ * the driver's log, loaded after a capture and released after.
+ */
+data 'MMtx' (0, "MacMount words", purgeable) {
+    $$read("MacMount.txmod")
+};
+
+/*
+ * The row icons' pixels (mac/mm_icons.h), read when the list is drawn.
+ */
+data 'MMic' (0, "MacMount icons", purgeable) {
+    $$read("MacMount.icons")
+};
+
 /* ------------------------------------------------------------------ */
 /* The panel                                                           */
 /* ------------------------------------------------------------------ */

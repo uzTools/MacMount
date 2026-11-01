@@ -824,20 +824,14 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
  * counted twice — once for the disc and once for this file — and a
  * running time is only ever computed from the second.
  */
-void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
-                    int wholeDisc, char *buf, uint32_t len)
+int mm_cue_census(const MMCueSheet *sheet, uint16_t dataTrack,
+                  int wholeDisc, MMTrackCensus *out)
 {
     MMTrackCensus census;
     uint16_t      i, file;
 
-    if (buf == NULL || len < MM_TRACKS_TEXT_MIN) {
-        if (buf != NULL && len > 0u)
-            buf[0] = '\0';
-        return;
-    }
-    buf[0] = '\0';
-    if (sheet == NULL || dataTrack >= sheet->trackCount)
-        return;
+    if (out == NULL || sheet == NULL || dataTrack >= sheet->trackCount)
+        return 0;
 
     mm_zero(&census, (uint32_t)sizeof census);
     census.consecutive = 1;
@@ -877,7 +871,23 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
         }
     }
 
-    mm_tracks_text(&census, buf, len);
+    *out = census;
+    return 1;
+}
+
+void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
+                    int wholeDisc, char *buf, uint32_t len)
+{
+    MMTrackCensus census;
+
+    if (buf == NULL || len < MM_TRACKS_TEXT_MIN) {
+        if (buf != NULL && len > 0u)
+            buf[0] = '\0';
+        return;
+    }
+    buf[0] = '\0';
+    if (mm_cue_census(sheet, dataTrack, wholeDisc, &census))
+        mm_tracks_text(&census, buf, len);
 }
 
 /* ------------------------------------------------------------------ */

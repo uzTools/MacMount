@@ -356,20 +356,20 @@ HEADER = '''/*
 #define MM_ICONS_H
 
 /*
- * A SECTION OF ITS OWN, because of where a kilobyte of constants may
- * sit.  The cdev is addressed 16 bits at a time (`mac/cdev.ld`), and
- * the longest displacement in it runs from the core's tail back to the
- * leaf parsers with the shared constants in the middle of that span.
- * Anything added there spends that margin.  This blob is named by one
- * function, so the linker script puts it in front of the span instead,
- * where it costs nothing — which it can only do if the blob is a
- * section the script can name.
+ * THE PANEL DOES NOT COMPILE THE DRAWINGS, it compiles the index.  It
+ * defines MM_ICONS_NO_BLOB and reads kIconBlob's bytes out of 'MMic'
+ * (0), a purgeable resource that tools/icons_blob.py writes from this
+ * file, so that a kilobyte of pixels is not part of the code a visit
+ * holds.  A section of its own all the same, so that the linker script
+ * can place whatever of it a build does compile.
  */
 #ifndef MM_ICONS_SECTION
 #define MM_ICONS_SECTION  __attribute__((section(".rodata.mmicons")))
 #endif
 
+#ifndef MM_ICONS_NO_BLOB
 %s
+#endif
 
 /* Where each icon starts, in MMMediaKind order, with ours last. */
 static const unsigned short kIconAt[] MM_ICONS_SECTION = {

@@ -100,23 +100,6 @@
 #define CHUNK_COMMENT   0x7FFFFFFEuL
 #define CHUNK_END       0xFFFFFFFFuL
 
-/*
- * A 64-bit field, in the only form anything here can use one.
- *
- * The high half has to be zero.  That is not a parser limitation being
- * apologised for: an offset past 2 GB is one the File Manager cannot ask
- * for and mm_map_validate would refuse, so a file needing one is refused
- * here by range rather than silently addressed by its low half — which
- * is the same wrong answer that truncating a capture would give.
- */
-static MMStatus be64_32(const uint8_t *p, uint32_t *out)
-{
-    if (mm_be32(p) != 0)
-        return kMMErrRange;
-    *out = mm_be32(p + 4);
-    return kMMOk;
-}
-
 MMStatus mm_udif_parse_koly(const uint8_t *buf, uint32_t len,
                             MMUdifTrailer *out)
 {
@@ -143,13 +126,13 @@ MMStatus mm_udif_parse_koly(const uint8_t *buf, uint32_t len,
     if (mm_be32(buf + KOLY_OFF_HDRSIZE) != KOLY_BYTES)
         return kMMErrCorrupt;
 
-    st = be64_32(buf + KOLY_OFF_XML, &out->xmlOffset);
+    st = mm_be64_32(buf + KOLY_OFF_XML, &out->xmlOffset);
     if (st != kMMOk)
         return st;
-    st = be64_32(buf + KOLY_OFF_XML + 8u, &out->xmlBytes);
+    st = mm_be64_32(buf + KOLY_OFF_XML + 8u, &out->xmlBytes);
     if (st != kMMOk)
         return st;
-    st = be64_32(buf + KOLY_OFF_SECTORS, &sectors);
+    st = mm_be64_32(buf + KOLY_OFF_SECTORS, &sectors);
     if (st != kMMOk)
         return st;
 
@@ -225,14 +208,14 @@ static MMStatus region_begin(Udif *u)
 {
     MMStatus st;
 
-    st = be64_32(u->hdr + (MISH_OFF_SECTOR - MISH_HDR_FROM),
+    st = mm_be64_32(u->hdr + (MISH_OFF_SECTOR - MISH_HDR_FROM),
                  &u->regionSector);
     if (st != kMMOk)
         return st;
-    st = be64_32(u->hdr + (MISH_OFF_COUNT - MISH_HDR_FROM), &u->regionCount);
+    st = mm_be64_32(u->hdr + (MISH_OFF_COUNT - MISH_HDR_FROM), &u->regionCount);
     if (st != kMMOk)
         return st;
-    st = be64_32(u->hdr + (MISH_OFF_DATAOFF - MISH_HDR_FROM),
+    st = mm_be64_32(u->hdr + (MISH_OFF_DATAOFF - MISH_HDR_FROM),
                  &u->regionDataOff);
     if (st != kMMOk)
         return st;
@@ -271,10 +254,10 @@ static MMStatus region_chunk(Udif *u)
         return kMMErrCorrupt;
     u->chunkSeen++;
 
-    st = be64_32(u->entry + MISH_E_SECTOR, &sector);
+    st = mm_be64_32(u->entry + MISH_E_SECTOR, &sector);
     if (st != kMMOk)
         return st;
-    st = be64_32(u->entry + MISH_E_COUNT, &count);
+    st = mm_be64_32(u->entry + MISH_E_COUNT, &count);
     if (st != kMMOk)
         return st;
 
@@ -303,10 +286,10 @@ static MMStatus region_chunk(Udif *u)
         return kMMErrCorrupt;
     bytes = count * UDIF_SECTOR_BYTES;
 
-    st = be64_32(u->entry + MISH_E_OFFSET, &at);
+    st = mm_be64_32(u->entry + MISH_E_OFFSET, &at);
     if (st != kMMOk)
         return st;
-    st = be64_32(u->entry + MISH_E_LENGTH, &len);
+    st = mm_be64_32(u->entry + MISH_E_LENGTH, &len);
     if (st != kMMOk)
         return st;
 
