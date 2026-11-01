@@ -2529,6 +2529,11 @@ there has not been painted.
 
 ### 6.0.8's MultiFinder at 512 KB leaves the system heap 9 KB free, and the driver needs 18
 
+*Measured with the DRAGGING panel open, and the panel is in that same
+heap* (the next note). With the plain panel, and since the panel
+lost its capture code, the driver opens there and an image mounts
+(`VERIFIED.md`, 2026-11-01).
+
 *Found on:* System 6.0.8 under its own MultiFinder, Macintosh Plus
 emulated at 512 KB, `panel.py --system 6 --multifinder --mem 512K --drop
 --ring-log` with `MM_RAMAT=front,drop`.

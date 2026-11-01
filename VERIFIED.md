@@ -8167,3 +8167,26 @@ module's handle purged and 260172 bytes below the application zone —
 the module is 36350. Loading into `ApplicationZone()` instead made Load
 fail too. The driver-first order was kept and run on 6.0.8 at 1 MB: two
 images mounted, as before. `OPEN_ITEMS.md` §2.48.
+
+### The plain panel mounts on 6.0.8 under MultiFinder at 512 KB (2026-11-01)
+
+`panel.py --system 6 --multifinder --mem 512K` with the PLAIN panel
+(`MacMount-nodrag.bin`, panel code 24038 bytes): Load, Mount, the
+volume on the desktop and its window open with "Read Me" in it, the
+panel reopened, Unmount refused while busy, the Trash. The step-1 build
+(`32f9f11`, before the capture module) does the same — so this is not
+new, and the "−108" recorded for this machine was the dragging panel's
+and the drop path's. The dragging panel still cannot mount there
+(`OPEN_ITEMS.md` §2.48).
+
+The run's SECOND Load is not a second image: Standard File came back on
+the boot disk, where at 1 MB it remembers the test disk, and the
+harness's click took the Finder's Desktop file. Its data fork is empty,
+and the capture reached the extent walk with a length of zero, which
+said "Bad argument" — the step-1 build stopped the machine at the same
+Load ("The 'Finder' file on this startup disk is missing or damaged").
+Found with markers written into the capture's OS error and shown in the
+refusal: the last one was the zero-length check. A file with no data
+fork is now refused before the walk, and the same run says "Not a
+recognised disk image. Nothing was loaded." with the first volume
+still read.

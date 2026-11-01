@@ -2169,6 +2169,12 @@ static MMStatus capture_image(short vRefNum, long dirID,
     cap->fileBytes   = (uint32_t)fcb.ioFCBEOF;
     cap->fileID      = (uint32_t)fcb.ioFCBFlNm;
 
+    /* An empty data fork holds no image: a Finder's Desktop file, an
+       application, a document that is all resource fork.  Said as what it
+       is, rather than reaching the extent walk as a "bad argument". */
+    if (cap->fileBytes == 0)
+        return kMMErrNotFound;
+
     /*
      * Is this a cue sheet rather than an image?  Asked of the file the
      * user picked, by reading it — before the extent walk, which is a
