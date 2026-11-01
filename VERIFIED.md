@@ -8223,3 +8223,22 @@ dragging panel, expansion module 14946 bytes.
 | System 6.0.8, 1 MB | `--expand`, `ndif_800k_adc.bin` | the Load check, then ADC to a file, the row repointed at "A Test.image", mounted |
 | System 6.0.8, 1 MB | `--expand`, `udif_udzo_800k.dmg` | the Load check, then deflate to a file, mounted, the Desktop-file alert |
 | Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | "Compressed: Mount expands it" |
+
+### M139: DART streamed through a 2 KB ring, on two Systems (2026-11-01)
+
+`MMDartExpand` 14076 bytes (from 51140); expansion module 15474.
+
+| tier | run | result |
+|---|---|---|
+| System 6.0.8, 1 MB | `--expand`, `dart_800k_fast.dart` | RLE to a file, mounted |
+| System 7.0.1, 4 MB | `--expand`, `dart_800k_fast.dart` | RLE into memory, mounted |
+| System 7.0.1, 4 MB | `--expand`, `real/AUX301_ReadMe_MacSE.dart` | Apple's LZH, into memory, mounted |
+| System 6.0.8, 1 MB | `--expand`, `real/AUX301_ReadMe_MacSE.dart` | LZH to a file, the volume "Read Me" mounted and its window open — System Folder, Autologin 4.2 |
+| System 6.0.8, 1 MB | `--expand`, `real/Studio8_Program.dart` | RLE with ten stored blocks, to a file, "Studio/S" mounted |
+| System 7.0.1, 4 MB | `--expand`, `udif_udzo_800k.dmg` | the shared codec path, deflate into memory, mounted |
+
+The two real-archive runs on System 6 exit 1 in the harness's next step
+and not in the panel: it presses Return for the Desktop-file alert a
+test volume raises, these volumes have a Desktop file and raise none,
+and the Return reaches the panel as Unmount — which says "A file on the
+volume is still open", the Finder's window being open on it.

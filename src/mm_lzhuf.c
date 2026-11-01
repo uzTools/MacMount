@@ -45,6 +45,7 @@
 
 #include "macmount.h"
 #include "mm_bytes.h"
+#include "mm_codec.h"
 
 /* The window and the code space.  N is the window, F the longest match,
    and a symbol below 256 is a literal while 256 and above is a match of
@@ -75,15 +76,21 @@ static const uint8_t lz_dist_len[64] = {
 static int lz_getbit(MMLzhufWork *w)
 {
     if (w->bitCount == 0u) {
-        if (w->inPos >= w->inLen) {
+        uint8_t  b;
+        MMStatus st = mm_codec_byte(w->io, &b);
+
+        if (st != kMMOk) {
             /* The original pads with zeroes past the end; here running
                out is an answer, because a block that needs more bits
                than its table entry holds is not the block the table
-               describes. */
+               describes.  A read that FAILED is kept to be said as
+               itself, not as a short block. */
+            if (st != kMMErrTruncated)
+                w->ioErr = st;
             w->overrun = 1;
             return 0;
         }
-        w->bitBuf   = w->in[w->inPos++];
+        w->bitBuf   = b;
         w->bitCount = 8u;
     }
     w->bitCount--;
@@ -280,19 +287,18 @@ static MMStatus lz_build_dist(MMLzhufWork *w)
     return (filled == 256u) ? kMMOk : kMMErrCorrupt;
 }
 
-MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
-                         uint8_t *dst, uint32_t dstLen,
-                         MMLzhufWork *w)
+MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
+                         uint32_t dstLen, MMExpandSink sink, void *ctx)
 {
     uint32_t out = 0u, r, i;
     MMStatus st;
 
-    if (!src || !dst || !w || dstLen == 0u)
+    if (!w || !io || !sink || dstLen == 0u)
         return kMMErrParam;
 
     mm_zero(w, (uint32_t)sizeof(*w));
-    w->in     = src;
-    w->inLen  = srcLen;
+    w->io     = io;
+    w->srcLen = srcLen;
 
     st = lz_build_dist(w);
     if (st != kMMOk)
@@ -311,13 +317,20 @@ MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
     /* DART's second change: no length word in front of the stream.  The
        block's expanded size is the format's, and it is dstLen. */
     while (out < dstLen) {
-        uint32_t c = lz_decode_char(w);
+        uint32_t c;
 
+        /* At the head of every code, as the codecs do: one code makes at
+           most a match of sixty-one, far inside half the window. */
+        st = mm_codec_flush_due(io, sink, ctx);
+        if (st != kMMOk)
+            return st;
+        c = lz_decode_char(w);
         if (w->overrun)
-            return kMMErrTruncated;
+            return w->ioErr != kMMOk ? w->ioErr : kMMErrTruncated;
 
         if (c < 256u) {
-            dst[out++] = (uint8_t)c;
+            mm_codec_put(io, (uint8_t)c);
+            out++;
             w->text[r] = (uint8_t)c;
             r = (r + 1u) & (LZ_N - 1u);
         } else {
@@ -327,12 +340,13 @@ MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
             uint32_t k;
 
             if (w->overrun)
-                return kMMErrTruncated;
+                return w->ioErr != kMMOk ? w->ioErr : kMMErrTruncated;
 
             for (k = 0u; k < n && out < dstLen; k++) {
                 uint8_t b = w->text[(at + k) & (LZ_N - 1u)];
 
-                dst[out++] = b;
+                mm_codec_put(io, b);
+                out++;
                 w->text[r] = b;
                 r = (r + 1u) & (LZ_N - 1u);
             }
@@ -345,8 +359,28 @@ MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
 
     /* The other end.  A stream with whole bytes left over did not code
        this block: at most the final byte's unused bits may remain. */
-    if (w->inPos < w->inLen)
+    if (mm_codec_used(io) < srcLen)
         return kMMErrCorrupt;
 
-    return kMMOk;
+    return mm_codec_flush(io, sink, ctx);
+}
+
+/* The same over two buffers, which is what the tests hold. */
+MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
+                         uint8_t *dst, uint32_t dstLen,
+                         MMLzhufWork *w)
+{
+    MMCodecWork io;
+    uint8_t     window[MM_CODEC_WINDOW_MIN];
+    MMMemSource in;
+    MMMemSink   out;
+    MMReader    r;
+
+    if (!src || !dst || !w || dstLen == 0u)
+        return kMMErrParam;
+    mm_mem_reader(&in, src, srcLen, &r);
+    out.p = dst; out.cap = dstLen; out.len = 0;
+    mm_codec_set_window(&io, window, (uint32_t)sizeof window);
+    mm_codec_reset(&io, &r, 0, srcLen);
+    return mm_lzhuf_stream(w, &io, srcLen, dstLen, mm_mem_sink, &out);
 }

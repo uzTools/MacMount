@@ -2446,114 +2446,6 @@ MMStatus mm_dart_parse(const uint8_t *buf, uint32_t len, uint32_t avail,
 MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
                             uint8_t *dst, uint32_t dstLen);
 
-/* ------------------------------------------------------------------ */
-/* DART expansion — PARKED, and reached by nothing                     */
-/* ------------------------------------------------------------------ */
-
-/*
- * A compressed DART turned into the raw volume it stands for, one block
- * per call, so that it can be mounted out of a shadow file.
- *
- * THE PANEL CALLS THIS when a user takes the offer to expand a
- * compressed archive (decision 50).  The bytes go into a file the user
- * named — not the parked shadow, which is what this waited on for
- * eighty milestones and never actually needed.  `mm_detect` goes on
- * refusing a compressed DART by method, because a compressed one still
- * cannot be mounted; what mounts is what comes out.
- *
- * WHERE IT MAY RUN is `mm_dart_rle_expand`'s rule and is not relaxed by
- * being wrapped: at mount, in application context, into memory the
- * caller allocated.  MMDartExpand is forty-one kilobytes and is
- * therefore never a stack local (decision 42) and never the driver's.
- *
- * What it writes is the volume and not the block: the forty 12-byte tags
- * at the end of each block are dropped, so the shadow holds a raw image
- * whatever the archive was — decision 32, and the reason the expansion
- * of a real archive equals the raw image beside it byte for byte.
- */
-
-/*
- * DART's "best" method: LZSS over a 4 KB window with an adaptive Huffman
- * tree over its literals and match lengths.  Written from the published
- * LZHUF algorithm rather than from any implementation on this machine —
- * `src/mm_lzhuf.c` says why that mattered.  Parked with the rest.
- *
- * The tree, the window and the derived distance tables are one
- * caller-owned block of about nine kilobytes: no globals and no
- * allocation, which is the same rule everything here obeys.
- */
-typedef struct {
-    const uint8_t *in;
-    uint32_t       inLen;
-    uint32_t       inPos;
-    uint8_t        bitBuf;
-    uint8_t        bitCount;
-    uint8_t        overrun;        /* the stream ran out mid-symbol     */
-    uint16_t       freq[628];
-    uint16_t       son[627];
-    uint16_t       prnt[941];
-    uint8_t        distHigh[256];  /* derived, not copied               */
-    uint8_t        distBits[256];
-    uint8_t        text[4096];
-} MMLzhufWork;
-
-MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
-                         uint8_t *dst, uint32_t dstLen,
-                         MMLzhufWork *w);
-
-#define MM_DART_TABLE_OFFSET  4u     /* three fields, then the table     */
-#define MM_DART_TABLE_MAX     144u   /* 72 entries, the 1.4 MB table     */
-#define MM_DART_MAX_BLOCKS    72u
-
-typedef enum {
-    kMMDartExpandIdle = 0,
-    kMMDartExpandRun,
-    kMMDartExpandDone,
-    kMMDartExpandFailed
-} MMDartExpandState;
-
-typedef struct {
-    MMDartExpandState state;
-    MMDartHeader      hdr;
-    MMReader          src;
-    MMBlockIO         dst;
-    uint32_t          fileOffset;    /* the next block's bytes           */
-    uint32_t          volOffset;     /* where they land in the volume    */
-    uint32_t          blocksDone;    /* for a thermometer                */
-    uint16_t          next;
-    uint8_t           table[MM_DART_TABLE_MAX];
-    uint8_t           in[MM_DART_BLOCK_BYTES];
-    uint8_t           out[MM_DART_BLOCK_BYTES];
-    MMLzhufWork       lzh;         /* the "best" method's tree         */
-} MMDartExpand;
-
-/* dst is the shadow, preallocated to the volume's size: this refuses
-   with kMMErrNoSpace rather than discovering it half way through. */
-MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
-                              const MMDartHeader *hdr, const MMBlockIO *dst);
-
-/*
- * A reader over len bytes of another, starting at base: offset 0 of
- * `out` is offset `base` of `whole`.  The DART expander reads its table
- * at a fixed offset and expects the archive to end where the reader
- * does, so an archive inside a MacBinary wrapper is handed to it through
- * one of these — compressedAt and compressedBytes, which detection
- * recorded.  `w` holds what `out` points at and must outlive it.
- */
-typedef struct {
-    MMReader whole;
-    uint32_t base;
-} MMReaderWindow;
-
-void mm_reader_window(MMReaderWindow *w, const MMReader *whole,
-                      uint32_t base, uint32_t len, MMReader *out);
-
-/* One block per call, so the caller keeps the machine — mm_merge_step's
-   shape.  kMMErrUnsupported is the "best" method, which has no decoder
-   here. */
-MMStatus mm_dart_expand_step(MMDartExpand *x);
-
-int      mm_dart_expand_done(const MMDartExpand *x);
 
 /* ------------------------------------------------------------------ */
 /* The chunk codecs: ADC and deflate                                   */
@@ -2691,6 +2583,143 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
  */
 MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
                          MMExpandSink sink, void *ctx);
+
+/* ------------------------------------------------------------------ */
+/* DART expansion — PARKED, and reached by nothing                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A compressed DART turned into the raw volume it stands for, one block
+ * per call, so that it can be mounted out of a shadow file.
+ *
+ * THE PANEL CALLS THIS when a user takes the offer to expand a
+ * compressed archive (decision 50).  The bytes go into a file the user
+ * named — not the parked shadow, which is what this waited on for
+ * eighty milestones and never actually needed.  `mm_detect` goes on
+ * refusing a compressed DART by method, because a compressed one still
+ * cannot be mounted; what mounts is what comes out.
+ *
+ * WHERE IT MAY RUN is `mm_dart_rle_expand`'s rule and is not relaxed by
+ * being wrapped: at mount, in application context, into memory the
+ * caller allocated.  MMDartExpand is forty-one kilobytes and is
+ * therefore never a stack local (decision 42) and never the driver's.
+ *
+ * What it writes is the volume and not the block: the forty 12-byte tags
+ * at the end of each block are dropped, so the shadow holds a raw image
+ * whatever the archive was — decision 32, and the reason the expansion
+ * of a real archive equals the raw image beside it byte for byte.
+ */
+
+/*
+ * DART's "best" method: LZSS over a 4 KB window with an adaptive Huffman
+ * tree over its literals and match lengths.  Written from the published
+ * LZHUF algorithm rather than from any implementation on this machine —
+ * `src/mm_lzhuf.c` says why that mattered.  Parked with the rest.
+ *
+ * The tree, the window and the derived distance tables are one
+ * caller-owned block of about nine kilobytes: no globals and no
+ * allocation, which is the same rule everything here obeys.
+ */
+typedef struct {
+    MMCodecWork   *io;             /* where the bits come from          */
+    uint32_t       srcLen;         /* the block's compressed length     */
+    MMStatus       ioErr;          /* what stopped the input, if not EOF */
+    uint8_t        bitBuf;
+    uint8_t        bitCount;
+    uint8_t        overrun;        /* the stream ran out mid-symbol     */
+    uint16_t       freq[628];
+    uint16_t       son[627];
+    uint16_t       prnt[941];
+    uint8_t        distHigh[256];  /* derived, not copied               */
+    uint8_t        distBits[256];
+    uint8_t        text[4096];
+} MMLzhufWork;
+
+MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
+                         uint8_t *dst, uint32_t dstLen,
+                         MMLzhufWork *w);
+
+/*
+ * The same, STREAMED, which is what the expansion uses: the block's
+ * srcLen compressed bytes come through `io` (mm_codec_reset over the
+ * archive, a refill at a time) and its dstLen expanded bytes leave
+ * through `sink`, half of io's window at a time.  mm_lzhuf_expand is this
+ * over two buffers, so the tests and the Macintosh run one decoder.
+ */
+MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
+                         uint32_t dstLen, MMExpandSink sink, void *ctx);
+
+/* And DART's "fast" RLE, the same way (mm_dart_rle_expand over two
+   buffers is this). */
+MMStatus mm_dart_rle_stream(MMCodecWork *io, uint32_t srcLen,
+                            uint32_t dstLen, MMExpandSink sink, void *ctx);
+
+#define MM_DART_TABLE_OFFSET  4u     /* three fields, then the table     */
+#define MM_DART_TABLE_MAX     144u   /* 72 entries, the 1.4 MB table     */
+#define MM_DART_MAX_BLOCKS    72u
+#define MM_DART_WINDOW_BYTES  2048u  /* the output ring: neither method
+                                        reaches back through it, so it
+                                        only buffers the writes          */
+
+typedef enum {
+    kMMDartExpandIdle = 0,
+    kMMDartExpandRun,
+    kMMDartExpandDone,
+    kMMDartExpandFailed
+} MMDartExpandState;
+
+typedef struct {
+    MMDartExpandState state;
+    MMDartHeader      hdr;
+    MMReader          src;
+    MMBlockIO         dst;
+    uint32_t          fileOffset;    /* the next block's bytes           */
+    uint32_t          volOffset;     /* where they land in the volume    */
+    uint32_t          blocksDone;    /* for a thermometer                */
+    uint16_t          next;
+    uint8_t           table[MM_DART_TABLE_MAX];
+    /*
+     * A BLOCK IS STREAMED THROUGH, not held.  It used to be read whole
+     * into one 20960-byte buffer and expanded whole into another; its
+     * compressed bytes come through `io` a refill at a time now, and its
+     * expanded bytes leave through `window` a half at a time, the first
+     * `keep` of them to the volume and the forty tags after them nowhere.
+     * 41 KB of the expansion's working memory, on the machine with least.
+     */
+    MMCodecWork       io;
+    uint32_t          keep;          /* this block's bytes of volume     */
+    uint32_t          blockOut;      /* how many it has produced so far  */
+    uint8_t           window[MM_DART_WINDOW_BYTES];
+    MMLzhufWork       lzh;         /* the "best" method's tree         */
+} MMDartExpand;
+
+/* dst is the shadow, preallocated to the volume's size: this refuses
+   with kMMErrNoSpace rather than discovering it half way through. */
+MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
+                              const MMDartHeader *hdr, const MMBlockIO *dst);
+
+/*
+ * A reader over len bytes of another, starting at base: offset 0 of
+ * `out` is offset `base` of `whole`.  The DART expander reads its table
+ * at a fixed offset and expects the archive to end where the reader
+ * does, so an archive inside a MacBinary wrapper is handed to it through
+ * one of these — compressedAt and compressedBytes, which detection
+ * recorded.  `w` holds what `out` points at and must outlive it.
+ */
+typedef struct {
+    MMReader whole;
+    uint32_t base;
+} MMReaderWindow;
+
+void mm_reader_window(MMReaderWindow *w, const MMReader *whole,
+                      uint32_t base, uint32_t len, MMReader *out);
+
+/* One block per call, so the caller keeps the machine — mm_merge_step's
+   shape.  kMMErrUnsupported is the "best" method, which has no decoder
+   here. */
+MMStatus mm_dart_expand_step(MMDartExpand *x);
+
+int      mm_dart_expand_done(const MMDartExpand *x);
 
 /* ------------------------------------------------------------------ */
 /* Expanding a chunked image                                           */

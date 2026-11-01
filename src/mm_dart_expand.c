@@ -56,6 +56,7 @@
 
 #include "macmount.h"
 #include "mm_bytes.h"
+#include "mm_codec.h"
 
 static MMStatus expand_read(const MMReader *src, uint32_t off,
                             uint8_t *buf, uint32_t len)
@@ -99,6 +100,7 @@ MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
         return kMMErrParam;
 
     mm_zero(x, (uint32_t)sizeof(*x));
+    mm_codec_set_window(&x->io, x->window, (uint32_t)sizeof x->window);
 
     if (hdr->blocks == 0u || hdr->blocks > MM_DART_MAX_BLOCKS)
         return kMMErrCorrupt;
@@ -145,6 +147,43 @@ MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
     return kMMOk;
 }
 
+/*
+ * Where a block's expanded bytes go: the first `keep` of them to the
+ * volume, at the block's place in it, and the forty tags after them
+ * nowhere — they are the bytes a raw image does not have.  Handed over a
+ * run at a time by the codec's flush, in order.
+ */
+static MMStatus block_sink(void *ctx, const uint8_t *p, uint32_t n)
+{
+    MMDartExpand *x    = (MMDartExpand *)ctx;
+    uint32_t      part = 0u;
+    MMStatus      st   = kMMOk;
+
+    if (x->blockOut < x->keep)
+        part = (n < x->keep - x->blockOut) ? n : x->keep - x->blockOut;
+    if (part != 0u)
+        st = x->dst.write(x->dst.ctx, x->volOffset + x->blockOut, p, part);
+    x->blockOut += n;
+    return st;
+}
+
+/* A block stored as it is, through the same window as an expanded one. */
+static MMStatus copy_stored(MMDartExpand *x)
+{
+    MMStatus st = kMMOk;
+    uint32_t n;
+    uint8_t  b;
+
+    for (n = 0u; n < MM_DART_BLOCK_BYTES && st == kMMOk; n++) {
+        st = mm_codec_flush_due(&x->io, block_sink, x);
+        if (st == kMMOk)
+            st = mm_codec_byte(&x->io, &b);
+        if (st == kMMOk)
+            mm_codec_put(&x->io, b);
+    }
+    return (st == kMMOk) ? mm_codec_flush(&x->io, block_sink, x) : st;
+}
+
 MMStatus mm_dart_expand_step(MMDartExpand *x)
 {
     uint32_t entry, srcBytes = 0u, volBytes;
@@ -157,12 +196,32 @@ MMStatus mm_dart_expand_step(MMDartExpand *x)
 
     entry = mm_be16(x->table + 2u * (uint32_t)x->next);
 
-    if (entry == MM_DART_STORED || entry == MM_DART_BLOCK_BYTES) {
+    /* Only the data half goes to the volume.  The tags are the bytes a
+       raw image does not have; block_sink drops them. */
+    volBytes = MM_DART_BLOCK_DATA;
+    if (volBytes > x->hdr.volumeBytes - x->volOffset)
+        volBytes = x->hdr.volumeBytes - x->volOffset;
+    x->keep     = volBytes;
+    x->blockOut = 0u;
+
+    if (entry == MM_DART_STORED || entry == MM_DART_BLOCK_BYTES)
+        srcBytes = MM_DART_BLOCK_BYTES;
+    else if (x->hdr.compression == (uint8_t)kMMDartFast)
+        srcBytes = entry * 2u;      /* words, not bytes — ARCHAEOLOGY.md */
+    else
+        srcBytes = entry;           /* bytes, not words, for "best"      */
+
+    /* The whole of the block's bytes must be in the archive before any
+       of them is used: a table entry running past the end of the file is
+       a short archive, said as one. */
+    if (x->fileOffset > x->src.size || srcBytes > x->src.size - x->fileOffset) {
+        st = kMMErrTruncated;
+    } else if (mm_codec_reset(&x->io, &x->src, x->fileOffset, srcBytes),
+               entry == MM_DART_STORED || entry == MM_DART_BLOCK_BYTES) {
         /* Stored inside a compressed archive, which is the ordinary case
            rather than an oddity: a block that did not shrink is written
            whole, and the real sample has ten of them among forty. */
-        srcBytes = MM_DART_BLOCK_BYTES;
-        st = expand_read(&x->src, x->fileOffset, x->out, srcBytes);
+        st = copy_stored(x);
     } else if (entry == 0u) {
         /* A zero entry inside the disk is a table that stops early, and
            a volume with a hole in it is what this whole file is against. */
@@ -170,37 +229,24 @@ MMStatus mm_dart_expand_step(MMDartExpand *x)
     } else if (x->hdr.compression == (uint8_t)kMMDartFast) {
         /* Words, not bytes — ARCHAEOLOGY.md, and the unit that does not
            generalise to the other method. */
-        srcBytes = entry * 2u;
-        st = expand_read(&x->src, x->fileOffset, x->in, srcBytes);
-        if (st == kMMOk)
-            st = mm_dart_rle_expand(x->in, srcBytes, x->out,
-                                    MM_DART_BLOCK_BYTES);
+        st = mm_dart_rle_stream(&x->io, srcBytes, MM_DART_BLOCK_BYTES,
+                                block_sink, x);
     } else if (x->hdr.compression == (uint8_t)kMMDartBest) {
         /* Bytes, not words — the unit that does not generalise from the
            method above (ARCHAEOLOGY.md). */
-        srcBytes = entry;
-        st = expand_read(&x->src, x->fileOffset, x->in, srcBytes);
-        if (st == kMMOk)
-            st = mm_lzhuf_expand(x->in, srcBytes, x->out,
-                                 MM_DART_BLOCK_BYTES, &x->lzh);
+        st = mm_lzhuf_stream(&x->lzh, &x->io, srcBytes, MM_DART_BLOCK_BYTES,
+                             block_sink, x);
     } else {
         /* Compression "not", and an entry that is not a stored block:
            the header and the table contradict each other. */
         st = kMMErrCorrupt;
     }
 
-    if (st != kMMOk) {
-        x->state = kMMDartExpandFailed;
-        return st;
-    }
-
-    /* Only the data half goes to the shadow.  The tags are the bytes a
-       raw image does not have. */
-    volBytes = MM_DART_BLOCK_DATA;
-    if (volBytes > x->hdr.volumeBytes - x->volOffset)
-        volBytes = x->hdr.volumeBytes - x->volOffset;
-
-    st = x->dst.write(x->dst.ctx, x->volOffset, x->out, volBytes);
+    /* Every block is the format's whole 20960 bytes out, whatever came
+       in; the decoders hold themselves to that, and this holds the
+       stored copy to it too. */
+    if (st == kMMOk && x->blockOut != MM_DART_BLOCK_BYTES)
+        st = kMMErrCorrupt;
     if (st != kMMOk) {
         x->state = kMMDartExpandFailed;
         return st;

@@ -33,34 +33,41 @@
 
 #include "macmount.h"
 #include "mm_bytes.h"
+#include "mm_codec.h"
 
-MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
-                            uint8_t *dst, uint32_t dstLen)
+/*
+ * STREAMED: the block's srcLen compressed bytes through `io` and its
+ * dstLen expanded bytes out through `sink`, half the window at a time.
+ * A run may be 65534 bytes and the window is a few kilobytes, so every
+ * byte checks whether half the window is waiting — the head of each code
+ * is not enough here, as it is not for deflate's stored block.  The
+ * counts and the refusals are the buffer form's, unchanged: both ends
+ * exact, a short stream truncated, a long one corrupt.
+ */
+MMStatus mm_dart_rle_stream(MMCodecWork *io, uint32_t srcLen,
+                            uint32_t dstLen, MMExpandSink sink, void *ctx)
 {
-    uint32_t in = 0, out = 0;
+    uint32_t out = 0;
+    MMStatus st;
 
-    if (!src || !dst)
+    if (!io || !sink)
         return kMMErrParam;
-
-    /*
-     * A word-oriented codec cannot describe an odd number of bytes at
-     * either end, and an odd source length is the first sign a table
-     * entry was read in the wrong unit — which is the mistake this format
-     * invites.
-     */
     if ((srcLen & 1u) != 0u || (dstLen & 1u) != 0u)
         return kMMErrParam;
 
     while (out < dstLen) {
+        uint8_t  a, b;
         uint16_t raw;
         int32_t  n;
 
-        if (srcLen - in < 2u)
+        if (srcLen - mm_codec_used(io) < 2u)
             return kMMErrTruncated;
-        raw = mm_be16(src + in);
-        in += 2u;
+        if ((st = mm_codec_byte(io, &a)) != kMMOk
+            || (st = mm_codec_byte(io, &b)) != kMMOk)
+            return st;
+        raw = (uint16_t)(((uint16_t)a << 8) | b);
 
-        /* Sign-extended by hand: converting a uint16_t to int16_t is
+        /* Signed by arithmetic rather than by cast: a cast is
            implementation-defined above 32767, and this file is compiled
            by two compilers for two architectures. */
         n = ((raw & 0x8000u) != 0u) ? ((int32_t)raw - 65536) : (int32_t)raw;
@@ -68,46 +75,64 @@ MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
         if (n > 0) {
             uint32_t bytes = (uint32_t)n * 2u;
 
-            if (srcLen - in < bytes)
+            if (srcLen - mm_codec_used(io) < bytes)
                 return kMMErrTruncated;
             if (dstLen - out < bytes)
                 return kMMErrCorrupt;
-            mm_copy(dst + out, src + in, bytes);
-            in  += bytes;
-            out += bytes;
+            while (bytes-- > 0u) {
+                if ((st = mm_codec_flush_due(io, sink, ctx)) != kMMOk
+                    || (st = mm_codec_byte(io, &a)) != kMMOk)
+                    return st;
+                mm_codec_put(io, a);
+                out++;
+            }
         } else if (n < 0) {
-            /* -n rather than a cast, because n is -32768 for 0x8000 and
-               that is a length this codec can legitimately ask for. */
+            /* -32768 is 32768 repetitions, not a sentinel: there is none,
+               and that is a length this codec can legitimately ask for. */
             uint32_t reps  = (uint32_t)(-n);
-            uint32_t bytes = reps * 2u;
-            uint8_t  hi, lo;
 
-            if (srcLen - in < 2u)
+            if (srcLen - mm_codec_used(io) < 2u)
                 return kMMErrTruncated;
-            if (dstLen - out < bytes)
+            if (dstLen - out < reps * 2u)
                 return kMMErrCorrupt;
-            hi = src[in];
-            lo = src[in + 1u];
-            in += 2u;
+            if ((st = mm_codec_byte(io, &a)) != kMMOk
+                || (st = mm_codec_byte(io, &b)) != kMMOk)
+                return st;
             while (reps-- > 0u) {
-                dst[out++] = hi;
-                dst[out++] = lo;
+                if ((st = mm_codec_flush_due(io, sink, ctx)) != kMMOk)
+                    return st;
+                mm_codec_put(io, a);
+                mm_codec_put(io, b);
+                out += 2u;
             }
         } else {
-            /*
-             * A zero count consumes two bytes and produces nothing, so a
-             * stream of them would spin instead of failing.  Nothing DART
-             * writes is zero, and refusing it is what makes the loop's
-             * termination a property of the code rather than of the data.
-             */
             return kMMErrCorrupt;
         }
     }
 
-    /* Long, as well as short: bytes left over mean the entry that said
-       how many there were disagrees with the stream, and neither is
-       trustworthy after that. */
-    if (in != srcLen)
+    /* Every byte of the table entry was used: a stream that leaves some
+       over disagrees with the table about how many there were, and
+       neither is trustworthy after that. */
+    if (mm_codec_used(io) != srcLen)
         return kMMErrCorrupt;
-    return kMMOk;
+    return mm_codec_flush(io, sink, ctx);
+}
+
+/* The same over two buffers, which is what the tests hold. */
+MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
+                            uint8_t *dst, uint32_t dstLen)
+{
+    MMCodecWork io;
+    uint8_t     window[MM_CODEC_WINDOW_MIN];
+    MMMemSource in;
+    MMMemSink   out;
+    MMReader    r;
+
+    if (!src || !dst)
+        return kMMErrParam;
+    mm_mem_reader(&in, src, srcLen, &r);
+    out.p = dst; out.cap = dstLen; out.len = 0;
+    mm_codec_set_window(&io, window, (uint32_t)sizeof window);
+    mm_codec_reset(&io, &r, 0, srcLen);
+    return mm_dart_rle_stream(&io, srcLen, dstLen, mm_mem_sink, &out);
 }

@@ -7,6 +7,7 @@
 
 #include "macmount.h"
 #include "mm_codec.h"
+#include "mm_bytes.h"
 
 void mm_codec_reset(MMCodecWork *w, const MMReader *src,
                     uint32_t at, uint32_t len)
@@ -113,4 +114,35 @@ void mm_codec_match(MMCodecWork *w, uint32_t dist, uint32_t len)
             w->window[(w->pos - dist) & w->windowMask];
         w->pos++;
     }
+}
+
+static MMStatus mem_read(void *ctx, uint32_t off, void *buf, uint32_t len)
+{
+    const MMMemSource *m = (const MMMemSource *)ctx;
+
+    if (off > m->len || len > m->len - off)
+        return kMMErrTruncated;
+    mm_copy(buf, m->p + off, len);
+    return kMMOk;
+}
+
+void mm_mem_reader(MMMemSource *m, const uint8_t *p, uint32_t len,
+                   MMReader *out)
+{
+    m->p      = p;
+    m->len    = len;
+    out->ctx  = m;
+    out->size = len;
+    out->read = mem_read;
+}
+
+MMStatus mm_mem_sink(void *ctx, const uint8_t *p, uint32_t n)
+{
+    MMMemSink *m = (MMMemSink *)ctx;
+
+    if (n > m->cap - m->len)
+        return kMMErrCorrupt;
+    mm_copy(m->p + m->len, p, n);
+    m->len += n;
+    return kMMOk;
 }

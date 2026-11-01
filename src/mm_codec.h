@@ -56,4 +56,26 @@ void mm_codec_put(MMCodecWork *w, uint8_t b);
  */
 void mm_codec_match(MMCodecWork *w, uint32_t dist, uint32_t len);
 
+/*
+ * A buffer as a reader and a buffer as a sink — what the two DART
+ * decoders' buffer-to-buffer forms are made of, so that those forms are
+ * their streamed forms and not a second decoder.  The sink refuses past
+ * `cap` with kMMErrCorrupt: more output than the block holds is a stream
+ * that says something impossible.
+ */
+typedef struct {
+    const uint8_t *p;
+    uint32_t       len;
+} MMMemSource;
+
+typedef struct {
+    uint8_t  *p;
+    uint32_t  cap;
+    uint32_t  len;
+} MMMemSink;
+
+void     mm_mem_reader(MMMemSource *m, const uint8_t *p, uint32_t len,
+                       MMReader *out);
+MMStatus mm_mem_sink(void *ctx, const uint8_t *p, uint32_t n);
+
 #endif /* MM_CODEC_H */

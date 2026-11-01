@@ -5734,3 +5734,28 @@ expandable fixture.
 And a leak the reading turned up: cancelling the box that offers an
 expansion returned without freeing the expansion's working memory — 51 KB
 for a DART, then 74 for an image — every time. Every exit frees it now.
+
+## M139 — a DART block streams through instead of being held
+
+`MMDartExpand` was 51140 bytes, 41920 of them two whole blocks: the
+compressed one read into `in` and the expanded one built in `out`, then
+written. Both DART decoders read strictly forward and write strictly in
+order, so neither needs either: they take their bytes through the same
+`MMCodecWork` refill the deflate and ADC decoders use and give them up
+through the same ring and sink, a half-ring at a time
+(`mm_dart_rle_stream`, `mm_lzhuf_stream`). The sink writes a block's
+first 20480 bytes to the volume and lets its forty tags fall away; a
+stored block is copied through the same ring. `MMDartExpand` is 14076
+bytes, of which the LZH tree and its 4 KB history are 9016.
+
+One decoder each, not two: `mm_dart_rle_expand` and `mm_lzhuf_expand`,
+which the tests call, are the streamed forms over a buffer reader and a
+buffer sink (`MMMemSource`, `MMMemSink` in `src/mm_codec.h`), so the
+tests run the code the Macintosh runs. The refusals are the same ones at
+the same counts — a short stream truncated, a long one corrupt, a stream
+leaving bytes over corrupt — and a read that fails mid-block is now said
+as itself rather than as a short block.
+
+The real archives are what say it is right: Studio8's RLE with its ten
+stored blocks byte for byte against the data it stands for, and the two
+A/UX 3.0.1 LZH archives against Apple's own Disk Copy checksum.
