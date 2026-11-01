@@ -16,7 +16,7 @@
  * is the right answer in a program that already carries zlib for Zip and
  * gzip and the wrong one here twice over: the panel is a -mpcrel code
  * resource with about two kilobytes of addressing range left
- * (`OPEN_ITEMS.md` §2.32), where a full zlib is an order of magnitude
+ * (`ARCHAEOLOGY.md`, mac/cdev.ld), where a full zlib is an order of magnitude
  * too big to place, and CLAUDE.md does not vendor anybody's bytes into
  * this repository.  What a UDZO chunk needs is inflate and nothing else.
  *

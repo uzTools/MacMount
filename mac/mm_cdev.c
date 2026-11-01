@@ -1408,7 +1408,7 @@ static void say_alert(const unsigned char *message,
     /*
      * The empty string on the stack, not a literal: two references from
      * here to the string constants after the core's last function were
-     * the longest span in this code resource (OPEN_ITEMS.md §2.32).
+     * the longest span in this code resource (ARCHAEOLOGY.md, mac/cdev.ld).
      */
     unsigned char none = 0;
 

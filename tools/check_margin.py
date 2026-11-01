@@ -8,7 +8,7 @@ resource's size but how far any instruction is from what it refers to.
 "relocation truncated to fit" -- or, worse, one that still succeeds
 while the next trivial edit does not.
 
-WHY THIS IS A TOOL AND NOT A RECIPE.  OPEN_ITEMS.md Sec 2.32 records two
+WHY THIS IS A TOOL AND NOT A RECIPE.  ARCHAEOLOGY.md (mac/cdev.ld) records two
 ways this has gone wrong, and both of them are the measurement rather
 than the code:
 
@@ -107,7 +107,7 @@ def main(argv):
 
     if floor and worst < floor:
         print("check_margin: FAIL -- %d bytes of margin, floor is %d.\n"
-              "              Read OPEN_ITEMS.md Sec 2.32 before raising "
+              "              Read ARCHAEOLOGY.md, mac/cdev.ld, before raising "
               "the floor:\n"
               "              the levers are making the code not need the "
               "far reference,\n"

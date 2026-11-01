@@ -157,7 +157,7 @@ SECTIONS
      * — within seventy bytes of each other, which is what a balanced
      * layout looks like and is the sign that shuffling is spent.  The
      * next 1827 bytes are all this arrangement has; after them the
-     * lever is the one below, or `OPEN_ITEMS.md` §2.32, and not a
+     * lever is the one below, or `ARCHAEOLOGY.md` (mac/cdev.ld), and not a
      * fourth look at the order.
      *
      * IT WAS MET AGAIN, and the fix was not a layout.  The spanning
@@ -220,7 +220,7 @@ SECTIONS
      * to take bytes from.
      *
      * So the next change here needs the other lever, and it is the one
-     * `OPEN_ITEMS.md` §2.32 has been holding in reserve: a trampoline
+     * `ARCHAEOLOGY.md` (mac/cdev.ld) keeps in reserve: a trampoline
      * island, six bytes of `bra.w` per far call placed midway, which
      * turns one 32 KB hop into two and takes the ceiling from about
      * 64 KB to about 96 KB.  It is UNTRIED and wants its own run on the

@@ -361,7 +361,7 @@ $(M68K_BUILD)/mm_exmod.o: mac/mm_exmod.c mac/mm_exmod.h mac/mm_expand.h \
 # The runtime's arithmetic goes in the MIDDLE, after mm_mac: every object
 # calls it, and at the module's far end it was 32410 bytes from mm_mac's
 # calls, past a 16-bit displacement's margin, while at the front it is
-# out of reach of mm_text at the back (OPEN_ITEMS.md §2.32).
+# out of reach of mm_text at the back (ARCHAEOLOGY.md, mac/cdev.ld).
 CAPMOD_OBJ = $(M68K_BUILD)/mm_capmod.o $(M68K_BUILD)/mm_mac.o \
              $(M68K_BUILD)/mm_runtime.o \
              $(filter-out $(M68K_BUILD)/mm_runtime.o \
@@ -550,11 +550,11 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 # HOW CLOSE THE PANEL MAY COME to the end of its PC-relative addressing
 # range before the build stops.  Not a budget -- a tripwire.  A cdev
 # addresses everything as a signed 16-bit displacement, 32767 is the
-# whole of it, and OPEN_ITEMS.md Sec 2.32 records a six-line helper that
+# whole of it, and ARCHAEOLOGY.md (mac/cdev.ld) records a six-line helper that
 # took the margin from 1187 to 51: a link that SUCCEEDED and was one
 # edit from "relocation truncated to fit".  Nobody re-measures after a
 # change that small, so the build does it.  Raising this number is not
-# the fix; Sec 2.32 says what is.
+# the fix; that section says what is.
 CDEV_MARGIN_FLOOR = 512
 
 # THE PANEL'S CODE HAS A CEILING, and it is a measurement rather than a

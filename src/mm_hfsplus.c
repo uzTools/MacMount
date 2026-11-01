@@ -178,7 +178,7 @@ MMStatus mm_hfsplus_catalog_find(const MMBTreeSource *src,
 /*
  * Last in the file on purpose: mm_mac calls the two above from far back
  * in the panel, and this object is at the tail of mac/cdev.ld, so what
- * sits in front of them here is margin spent (OPEN_ITEMS.md §2.32).
+ * sits in front of them here is margin spent (ARCHAEOLOGY.md, mac/cdev.ld).
  */
 MMStatus mm_hfsplus_parse_header(const uint8_t *buf, uint32_t len,
                                  MMHfsPlusVolume *out)

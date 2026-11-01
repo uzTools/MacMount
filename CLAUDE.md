@@ -1363,9 +1363,8 @@ and what tells you when a new situation is the same shape.
     driver reaches any of it — and the working memory is asked for with
     `NewPtr` only when a user says yes to the box, in the application
     heap, given straight back (decision 38's shape, decision 42's rule).
-    The panel grew from 61850 bytes, and what it spends is addressing
-    margin rather than heap — `OPEN_ITEMS.md` §2.32 carries both figures,
-    because both move and this file does not track state.
+    The panel grew from 61850 bytes; `PROGRESS.md` carries the figures,
+    because they move and this file does not track state.
 
     *And the code is not the panel's to hold.* The codecs and both
     engines are a code resource of their own, `'MMex'` (0) in the
