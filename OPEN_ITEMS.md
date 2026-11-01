@@ -428,8 +428,9 @@ the file. Every file copied back byte for byte both ways. Before
 `4aff754` it took over fifteen minutes.
 
 **Where the difference is.** Apple's driver decodes a chunk when the
-volume asks for a block in it, so the 23 seconds is its checksum pass and
-nothing more. MacMount's driver decodes nothing — decision 50, **"Do not
+volume asks for a block in it, so the 23 seconds is its verify pass and
+the mount — *inferred from the format and not timed in parts*: whether
+the verify decodes every chunk is not known here. MacMount's driver decodes nothing — decision 50, **"Do not
 make the driver decode anything."** — so the whole disk has to exist
 before the mount, in memory where there is room (decision 51) and in a
 file the user names where there is not. On this machine that is 9.4 MB
@@ -453,6 +454,36 @@ decision to reopen rather than an item to do:
 - *The map would gain a decode step*, which is the contract this design
   exists to keep at "the driver knows nothing else" — the line DART's
   section draws: whether the volume's bytes are in the file.
+
+**What was measured, 2026-11-01, toward doing it without moving the
+floor.** The shape that keeps the floor is decision 51's: the decoder and
+its buffer are ONE system-heap block the panel allocates at Mount, in
+application context, only for a compressed image and only where the heap
+gives it up — the fixed System 6 heap at the floor does not, and gets the
+expansion it gets today. The driver only calls through it.
+
+- *The driver's cost is 24 bytes.* A block whose `ramBytes` is 0 starts
+  with its own read function, which `drvr_setup_device` installs as
+  `dev.readBlocks` with the block as its context — no new field, and the
+  orphan list already frees such a block after unmount. `.MacMount` 7704
+  → 7728, and System 4.1 at 512 KB still answers **`open -32 6`**: no
+  slot lost. The patch was a prototype and is not in the tree.
+- *The memory is set by the chunks, and real chunks are big.* Apple's
+  AppleShare 3.8: 42 chunks, 38 ADC, the largest **256 KB** decoded;
+  `RealZoomosx12.dmg`: zlib chunks of **256 KB**; NetBoot's SMI: 18 KB.
+  A decoder holding only the codec's window (64 KB for ADC, 32 KB for
+  zlib) must decode from the chunk's start on every read — half a chunk
+  on average, about a second a File Manager read on the LC475 at the
+  rate its 65-second expansion implies. Holding the decoded chunk
+  instead makes a read inside it a copy: about **270 KB** a mount for
+  these images (the chunk, a 2 KB input buffer, the table and the code),
+  against the 9.4 MB an expansion into memory needs. DART's 20 KB blocks
+  would need about 25 KB, which may fit even the 1 MB System 6 heap —
+  measured nowhere yet, and it would compete with decision 40's reserve.
+- *Not settled by any of this*: a read that misses the held chunk
+  decodes for as long as the chunk takes, inside the File Manager call
+  that asked, and at interrupt level if that call was asynchronous —
+  Apple's driver has the same exposure, which is no measurement of ours.
 
 **What would close it:** the maintainer's ruling. Either the line stays,
 and this entry is deleted with a sentence added to decision 50 saying the
