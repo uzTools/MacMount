@@ -2575,12 +2575,14 @@ int      mm_dart_expand_done(const MMDartExpand *x);
  */
 typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
 /*
- * The window, shared by both codecs, and sized by the FURTHER-REACHING
- * of the two: ADC's match distance runs to 65536 where deflate's stops
- * at 32768.  One buffer for both is decision 23's shape — a property of
- * the data branching one function, rather than two engines — and it also
- * means a UDIF carrying chunks of both kinds, which is legal, needs one
- * allocation rather than a choice.
+ * The LARGEST window, shared by both codecs, and set by the
+ * further-reaching of the two: ADC's match distance runs to 65536 where
+ * deflate's stops at 32768.  One buffer for both is decision 23's shape
+ * — a property of the data branching one function, rather than two
+ * engines — and it also means a UDIF carrying chunks of both kinds,
+ * which is legal, needs one allocation rather than a choice.  What an
+ * image actually gets is what its chunks need, which is usually less
+ * (mm_image_expand_window).
  *
  * A power of two, so the wrap is a mask.  It is far too big for a stack
  * local and far too big for the driver's block: decision 42 says whose
@@ -2590,7 +2592,6 @@ typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
  * until a user expands something.
  */
 #define MM_CODEC_WINDOW_BYTES  65536u
-#define MM_CODEC_WINDOW_MASK   (MM_CODEC_WINDOW_BYTES - 1u)
 
 /*
  * THE INPUT IS STREAMED TOO, which is the other half of the sink and
@@ -2626,8 +2627,27 @@ typedef struct {
     uint16_t distCnt[16];
     uint16_t distSym[32];
     uint8_t  inBuf[MM_CODEC_IN_BYTES];
-    uint8_t  window[MM_CODEC_WINDOW_BYTES];
+    /*
+     * THE WINDOW IS THE CALLER'S, and only as big as the chunks need.
+     * Each NDIF or UDIF chunk is compressed on its own, and both codecs
+     * refuse a match reaching behind the chunk's first byte, so no
+     * history is wanted past the largest chunk — capped at the codec's
+     * own reach.  Sized after the scan (mm_image_expand_window) and set
+     * with mm_codec_set_window: a UDZO needs 32 KB at most where this
+     * struct used to carry 64 KB for every image.
+     */
+    uint8_t *window;
+    uint32_t windowMask;     /* its size less one; a power of two       */
+    uint32_t flushAt;        /* half of it: what may wait unflushed     */
 } MMCodecWork;
+
+/*
+ * The window, `bytes` long: a power of two from MM_CODEC_WINDOW_MIN to
+ * MM_CODEC_WINDOW_BYTES.  Half of it may wait unflushed, which is what
+ * keeps the longest run one code makes (258 bytes) clear of the wrap.
+ */
+#define MM_CODEC_WINDOW_MIN  1024u
+void mm_codec_set_window(MMCodecWork *w, uint8_t *buf, uint32_t bytes);
 
 /*
  * Before each chunk: say where its bytes are and forget the last one's.
@@ -2764,6 +2784,18 @@ MMStatus mm_image_expand_step(MMImageExpand *x);
 MMStatus mm_image_expand_seek(MMImageExpand *x, uint32_t offset);
 
 int      mm_image_expand_done(const MMImageExpand *x);
+
+/*
+ * The codec window the scanned chunks need, in bytes — 0 when none is
+ * compressed — and setting the buffer the caller allocated for it, which
+ * must be done before the first step reaches a compressed chunk.  Each
+ * chunk is compressed on its own, so the largest chunk, capped at its
+ * codec's reach, is all the history there can be: a UDZO needs 32 KB at
+ * most, and a Disk Copy 6 image of small chunks less.
+ */
+uint32_t mm_image_expand_window(const MMImageExpand *x);
+void     mm_image_expand_set_window(MMImageExpand *x, uint8_t *buf,
+                                    uint32_t bytes);
 
 /* ------------------------------------------------------------------ */
 /* MacBinary                                                           */

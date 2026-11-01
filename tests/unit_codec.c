@@ -192,7 +192,9 @@ static void check_inflate(const char *what, const uint8_t *z, uint32_t zlen,
 void test_codec_inflate(void)
 {
     static MMCodecWork work;
+    static uint8_t     window[MM_CODEC_WINDOW_BYTES];
     static uint8_t want[DYN_LEN];
+    mm_codec_set_window(&work, window, (uint32_t)sizeof window);
 
     expect_stored(want);
     check_inflate("inflate/stored", kStoredZ, sizeof kStoredZ,
@@ -214,12 +216,14 @@ void test_codec_inflate(void)
 void test_codec_inflate_refuses(void)
 {
     static MMCodecWork work;
+    static uint8_t     window[MM_CODEC_WINDOW_BYTES];
     static uint8_t     got[2048];
     static uint8_t     bad[sizeof kDynZ];
     SinkBuf  s;
     MemImage img;
     MMReader r;
     uint32_t i;
+    mm_codec_set_window(&work, window, (uint32_t)sizeof window);
 
     /* A chunk whose declared length is not what the stream holds is the
        failure decision 19 is about: it would mount and read rubbish. */
@@ -312,6 +316,7 @@ static const uint8_t kAdcRun[2] = { 0x1C, 0x00 };
 void test_codec_adc(void)
 {
     static MMCodecWork work;
+    static uint8_t     window[MM_CODEC_WINDOW_BYTES];
     static const char  word[9] = "MacMount";
     uint8_t  stream[sizeof kAdc + sizeof kAdcRun];
     uint8_t  got[64];
@@ -320,6 +325,7 @@ void test_codec_adc(void)
     MemImage img;
     MMReader r;
     uint32_t i;
+    mm_codec_set_window(&work, window, (uint32_t)sizeof window);
 
     for (i = 0; i < sizeof kAdc; i++)
         stream[i] = kAdc[i];
@@ -389,4 +395,52 @@ void test_codec_adc(void)
     /* And the sink's refusal, unchanged. */
     mm_codec_reset(&work, &r, 0, sizeof stream);
     CHECK_EQ(mm_adc_expand(&work, ADC_LEN, sink_refuse, (void *)0), kMMErrIO);
+}
+
+/*
+ * THE WINDOW IS ONLY AS BIG AS THE CHUNKS NEED (mm_codec_set_window), and
+ * a deflate stored block may be 65535 bytes — far past a small window —
+ * so the copy has to flush as it goes or the wrap overwrites bytes not
+ * yet handed to the sink.  5000 bytes stored, through a 1 KB window.
+ */
+void test_codec_small_window(void)
+{
+    enum { kLen = 5000 };
+    static uint8_t     z[2 + 5 + kLen + 4];
+    static uint8_t     got[kLen];
+    static uint8_t     window[MM_CODEC_WINDOW_MIN];
+    static MMCodecWork work;
+    SinkBuf  s;
+    MemImage img;
+    MMReader r;
+    uint32_t i, a = 1, b = 0, at = 0;
+
+    z[at++] = 0x78; z[at++] = 0x01;           /* zlib, 32 KB, no dict */
+    z[at++] = 0x01;                           /* final, stored        */
+    z[at++] = (uint8_t)(kLen & 0xFF);  z[at++] = (uint8_t)(kLen >> 8);
+    z[at++] = (uint8_t)(~kLen & 0xFF); z[at++] = (uint8_t)((~kLen >> 8) & 0xFF);
+    for (i = 0; i < kLen; i++) {
+        uint8_t c = (uint8_t)(i * 7u + (i >> 8));
+        z[at++] = c;
+        a = (a + c) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    z[at++] = (uint8_t)(b >> 8); z[at++] = (uint8_t)b;
+    z[at++] = (uint8_t)(a >> 8); z[at++] = (uint8_t)a;
+
+    mm_test_current = "inflate/stored-through-small-window";
+    mm_codec_set_window(&work, window, (uint32_t)sizeof window);
+    s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
+    img.data = z; img.len = at; img.reads = 0;
+    mem_reader(&img, &r);
+    mm_codec_reset(&work, &r, 0, at);
+    CHECK_EQ(mm_inflate_zlib(&work, kLen, sink_append, &s), kMMOk);
+    CHECK_EQ(s.len, (uint32_t)kLen);
+    for (i = 0; i < kLen; i++) {
+        if (got[i] != (uint8_t)(i * 7u + (i >> 8))) {
+            mm_test_fail(__FILE__, __LINE__, "byte %lu got %02X",
+                         (unsigned long)i, got[i]);
+            break;
+        }
+    }
 }

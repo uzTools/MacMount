@@ -26,12 +26,13 @@
 MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx);
 
 /*
- * The same, but only once MM_CODEC_FLUSH_AT bytes are waiting.
+ * The same, but only once half the window is waiting (w->flushAt).
  *
  * Called at the HEAD of every code, which is what bounds the unflushed
- * span: it is under MM_CODEC_FLUSH_AT before a code and the longest run
+ * span: it is under half the window before a code and the longest run
  * either codec makes in one code is 258 bytes (deflate's longest match),
- * so what is waiting never reaches the 65536-byte window's wrap.
+ * so what is waiting never reaches the window's wrap — which is why the
+ * window is at least MM_CODEC_WINDOW_MIN.
  *
  * It used to flush at every code, and that was the whole of a 15-minute
  * expansion: the sink on a Macintosh is a File Manager write, and a
@@ -39,7 +40,6 @@ MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx);
  * LC475 that Apple's own code expands the same image on in 30 seconds
  * (`VERIFIED.md`). Half the window makes them a few hundred.
  */
-#define MM_CODEC_FLUSH_AT  32768u
 MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx);
 
 /* One produced byte into the window.  The caller has already checked

@@ -5432,7 +5432,7 @@ Three faults the LC475 found in one image, none visible under an
 emulator that runs as fast as its host. The check before an expansion
 decoded from the first chunk for every read (`mm_image_expand_seek`);
 both codecs flushed at every code, a File Manager write of a few bytes
-each (`MM_CODEC_FLUSH_AT`); and a file mount after an in-memory one
+each (now flushed at half the window, `MMCodecWork.flushAt`); and a file mount after an in-memory one
 inherited the in-memory block from the panel's mount spec. Minutes to no
 wait, fifteen minutes to sixty-five seconds, and an error that could
 have been another image's bytes, gone. `OPEN_ITEMS.md` §2.44 holds what
@@ -5700,3 +5700,37 @@ the one that ships (the maintainer, 2026-11-01).
 Compiler options were measured first and bought nothing: `-Oz` is
 `-Os` here, the best of ten variants saved 56 bytes, and
 `-fno-inline-functions-called-once` made the capture module 1 KB bigger.
+
+## M138 — the codec window is as big as the chunks need
+
+`MMImageExpand` was 73872 bytes, allocated for the Load-time check of
+a compressed NDIF or UDIF and for the expansion, and 65536 of them were
+the codecs' history window, sized for the further-reaching of the two
+(ADC's 64 KB against deflate's 32). Both containers compress each chunk
+on its own and both codecs already refuse a match reaching behind the
+chunk's first byte, so the history an image can need is its largest
+chunk, capped at that chunk's codec's reach. The scan knows every chunk
+before anything is decoded: `mm_image_expand_window` says how much, the
+offer allocates exactly that once the scan has said, and
+`mm_codec_set_window` hands it to the codec. `MMImageExpand` is 8348
+bytes now.
+
+What it buys depends on the image, and the corpus says which: a UDZO's
+ordinary 256 KB chunks need 32 KB, half of before; the fixtures need 4
+to 16 KB; Apple's own ADC NDIF (AppleShare Client 3.8) has chunks big
+enough to need all 64, so a real Disk Copy 6 image is no better off —
+and no worse.
+
+Two things had been true only because the window was 64 KB. Half the
+window may wait unflushed now (`MMCodecWork.flushAt`) rather than a fixed
+32 KB; and a deflate STORED block, up to 65535 bytes, used to be copied
+after a single flush on the strength of fitting in the window, so the
+copy flushes as it goes — `test_codec_small_window` decodes 5000 stored
+bytes through 1 KB and fails without the change. A window smaller than a
+chunk needs is refused by the step rather than wrapped, which is the
+silent wrong answer, and `unit_ndif` checks the refusal on every
+expandable fixture.
+
+And a leak the reading turned up: cancelling the box that offers an
+expansion returned without freeing the expansion's working memory — 51 KB
+for a DART, then 74 for an image — every time. Every exit frees it now.

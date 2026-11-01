@@ -8208,3 +8208,18 @@ holds: panel code 24634 bytes, capture module 34012, expansion module
 | System 6.0.8 under MultiFinder, 512 KB | `panel.py --multifinder --mem 512K` | **the dragging panel mounts**: Load, Mount, the volume's window with "Read Me" in it. The run's second Load is the Finder's Desktop file (Standard File comes back on the boot disk), refused as "Not a recognised disk image" |
 | System 6.0.8, 1 MB | `cd_mixed_2352.cue` with its `.bin` | the row "2352-byte CD track, ISO 9660, 46K" and "Tracks: 1 data, 2-3 audio, 0:02" from the census through 'MMtx'; Mount refused −57 "No File Access extension for CD-ROM is installed" with the driver's log line — the boot disk has no translator, which is the answer |
 | Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | "Compressed: Mount expands it", the colour icon: four code resources loaded as data on a 68040 |
+
+### M138: the codec window sized by the chunks, on five machines (2026-11-01)
+
+`MMImageExpand` 8348 bytes and the window allocated after the scan
+(4 KB for these fixtures, where every image used to carry 64); the
+dragging panel, expansion module 14946 bytes.
+
+| tier | run | result |
+|---|---|---|
+| System 6.0.8, 1 MB | `panel.py --system 6 --mem 1M` | the ordinary flow, two images |
+| System 7.0.1, 4 MB | `--expand`, `udif_udzo_800k.dmg` | deflate into memory, mounted, "Mounted." on a fresh visit |
+| System 6.0.8, 1 MB | `--expand`, `dart_800k_fast.dart` | to a file, mounted |
+| System 6.0.8, 1 MB | `--expand`, `ndif_800k_adc.bin` | the Load check, then ADC to a file, the row repointed at "A Test.image", mounted |
+| System 6.0.8, 1 MB | `--expand`, `udif_udzo_800k.dmg` | the Load check, then deflate to a file, mounted, the Desktop-file alert |
+| Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | "Compressed: Mount expands it" |

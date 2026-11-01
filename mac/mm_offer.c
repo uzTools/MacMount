@@ -78,6 +78,15 @@ static void pstr(unsigned char *p, short which)
     pcat_str(p, which);
 }
 
+/* The expansion's working memory, both blocks, on every way out. */
+static void drop(Ptr mem, Ptr hist)
+{
+    if (hist != 0)
+        DisposePtr(hist);
+    if (mem != 0)
+        DisposePtr(mem);
+}
+
 static void pstop(unsigned char *p)
 {
     if (p[0] != 0 && p[p[0]] != '.')
@@ -226,6 +235,7 @@ int mm_offer(MMOffer *o)
     MMDartExpand  *dart  = 0;
     MMImageExpand *image = 0;
     Ptr            mem;
+    Ptr            hist = 0;     /* the codec window, sized by the scan */
     DialogPtr      dlg;
     SFReply        reply;
     GrafPtr        save;
@@ -327,7 +337,7 @@ int mm_offer(MMOffer *o)
     if (!isDart) {
         st = mm_mac_image_scan(o->cap, o->work, image);
         if (st != kMMOk) {
-            DisposePtr((Ptr)image);
+            drop(mem, hist);
             /* Said in the refusal's own box, not in one of this one's. */
             pstr(o->why,
                  st == kMMErrFragmented
@@ -339,6 +349,26 @@ int mm_offer(MMOffer *o)
         }
         volumeBytes = image->volumeBytes;
         total       = image->count;
+
+        /*
+         * The codec's window, as big as these chunks need and no bigger
+         * (mm_image_expand_window): each is compressed on its own, so the
+         * largest of them, capped at its codec's reach, is all the
+         * history there is.  Asked for now, when the scan has said.
+         */
+        {
+            uint32_t need = mm_image_expand_window(image);
+
+            if (need != 0) {
+                hist = NewPtr((Size)need);
+                if (hist == 0) {
+                    drop(mem, hist);
+                    o->say(o->panel, kSNotEnoughMemoryTo);
+                    return 0;
+                }
+                mm_image_expand_set_window(image, (uint8_t *)hist, need);
+            }
+        }
 
         /*
          * AND WHAT IS INSIDE IT, asked BEFORE the user is offered
@@ -363,7 +393,7 @@ int mm_offer(MMOffer *o)
             inner.refused = kMMFormatUnknown;
             ps = o->probe(o->panel, image, &inner);
             if (ps != kMMOk && inner.refused != kMMFormatUnknown) {
-                DisposePtr((Ptr)image);
+                drop(mem, hist);
                 pstr(o->why, kSInsideIt);
                 o->catFormat(o->panel, o->why, inner.refused);
                 pstop(o->why);
@@ -380,7 +410,7 @@ int mm_offer(MMOffer *o)
      * read; nothing is offered, written or mounted.
      */
     if (checkOnly) {
-        DisposePtr(mem);
+        drop(mem, hist);
         return 1;
     }
 
@@ -400,6 +430,7 @@ int mm_offer(MMOffer *o)
               (ConstStr255Param)"\p");
     if (Alert(kMMExpandAlert, (ModalFilterUPP)0) != 1) {
         SetPort(save);
+        drop(mem, hist);
         return 0;
     }
 
@@ -437,7 +468,7 @@ int mm_offer(MMOffer *o)
                   suggested, (DlgHookUPP)0, &reply);
         SetPort(save);
         if (!reply.good) {
-            DisposePtr(mem);
+            drop(mem, hist);
             return 0;
         }
         st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
@@ -449,7 +480,7 @@ int mm_offer(MMOffer *o)
     }
     if (st != kMMOk) {
         (void)mm_mac_expand_end(&job, 0);
-        DisposePtr(mem);
+        drop(mem, hist);
         o->say(o->panel, st == kMMErrNoSpace
                    ? kSNoRoomOnThatDisk
                    : kSTheExpandedImageCould);
@@ -503,7 +534,7 @@ int mm_offer(MMOffer *o)
     kept = (Boolean)(st == kMMOk && (isDart ? mm_dart_expand_done(dart)
                                             : mm_image_expand_done(image)));
     (void)mm_mac_expand_end(&job, kept ? 1 : 0);
-    DisposePtr(mem);
+    drop(mem, hist);
 
     if (!kept) {
         /*

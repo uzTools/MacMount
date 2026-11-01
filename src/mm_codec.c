@@ -63,9 +63,18 @@ MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out)
     return kMMOk;
 }
 
+void mm_codec_set_window(MMCodecWork *w, uint8_t *buf, uint32_t bytes)
+{
+    if (!w)
+        return;
+    w->window     = buf;
+    w->windowMask = bytes - 1u;
+    w->flushAt    = bytes / 2u;
+}
+
 MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx)
 {
-    if (w->pos - w->flushed < MM_CODEC_FLUSH_AT)
+    if (w->pos - w->flushed < w->flushAt)
         return kMMOk;
     return mm_codec_flush(w, sink, ctx);
 }
@@ -73,15 +82,15 @@ MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx)
 MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx)
 {
     while (w->flushed < w->pos) {
-        uint32_t at = w->flushed & MM_CODEC_WINDOW_MASK;
+        uint32_t at = w->flushed & w->windowMask;
         uint32_t n  = w->pos - w->flushed;
         MMStatus st;
 
         /* Never across the wrap: the run the sink is handed has to be
            contiguous in the window, so a span that straddles the end
            leaves in two calls. */
-        if (n > MM_CODEC_WINDOW_BYTES - at)
-            n = MM_CODEC_WINDOW_BYTES - at;
+        if (n > w->windowMask + 1u - at)
+            n = w->windowMask + 1u - at;
 
         st = sink(ctx, w->window + at, n);
         if (st != kMMOk)
@@ -93,15 +102,15 @@ MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx)
 
 void mm_codec_put(MMCodecWork *w, uint8_t b)
 {
-    w->window[w->pos & MM_CODEC_WINDOW_MASK] = b;
+    w->window[w->pos & w->windowMask] = b;
     w->pos++;
 }
 
 void mm_codec_match(MMCodecWork *w, uint32_t dist, uint32_t len)
 {
     while (len-- > 0u) {
-        w->window[w->pos & MM_CODEC_WINDOW_MASK] =
-            w->window[(w->pos - dist) & MM_CODEC_WINDOW_MASK];
+        w->window[w->pos & w->windowMask] =
+            w->window[(w->pos - dist) & w->windowMask];
         w->pos++;
     }
 }

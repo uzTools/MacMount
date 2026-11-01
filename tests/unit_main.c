@@ -306,6 +306,7 @@ static const struct TestCase kTests[] = {
     { "ndifsegzip", test_ndif_segments_compressed },
     { "ndifsegreal", test_ndif_segments_real },
     { "adc",        test_codec_adc },
+    { "codecwin",   test_codec_small_window },
     { "inflate",    test_codec_inflate },
     { "inflatebad", test_codec_inflate_refuses }
 };

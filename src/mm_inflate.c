@@ -258,18 +258,14 @@ static MMStatus inf_stored(MMInfBits *s, MMCodecWork *w,
     if (len > outLen - done)
         return kMMErrCorrupt;
 
-    /* Flushed a byte at a time would be a call per byte; the window is
-       65536 and a stored block is at most 65535, so one flush in front
-       of the copy is enough to keep the two from meeting -- and it has
-       to be a WHOLE flush, because the codes before this block now leave
-       up to MM_CODEC_FLUSH_AT bytes waiting. */
-    st = mm_codec_flush(w, sink, ctx);
-    if (st != kMMOk)
-        return st;
-
+    /* A stored block is up to 65535 bytes and the window may be far
+       smaller (mm_codec_set_window), so the copy flushes as it goes, at
+       the same half-window mark every code is held to. */
     while (len-- > 0u) {
         uint8_t c;
-        st = mm_codec_byte(s->w, &c);
+        st = mm_codec_flush_due(w, sink, ctx);
+        if (st == kMMOk)
+            st = mm_codec_byte(s->w, &c);
         if (st != kMMOk)
             return st;
         mm_codec_put(w, c);

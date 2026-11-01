@@ -18,6 +18,29 @@
 
 #include "mm_test.h"
 
+
+/*
+ * The scan, and then the codec window it says the chunks need, out of a
+ * buffer as big as any can be — which is what the panel allocates once
+ * the scan has said how much (mm_image_expand_window).
+ */
+static uint8_t g_window[MM_CODEC_WINDOW_BYTES];
+
+static MMStatus scan_w(MMImageExpand *x, const MMImageInfo *info,
+                       const MMReader *data, const MMReader *rsrc,
+                       uint8_t *scratch, uint32_t scratchLen)
+{
+    MMStatus st = mm_image_expand_scan(x, info, data, rsrc, scratch,
+                                       scratchLen);
+
+    if (st == kMMOk)
+        mm_image_expand_set_window(x, g_window,
+                                   mm_image_expand_window(x) != 0u
+                                   ? mm_image_expand_window(x)
+                                   : MM_CODEC_WINDOW_MIN);
+    return st;
+}
+
 static MMDetectWork g_dw;
 
 /* ------------------------------------------------------------------ */
@@ -1452,7 +1475,7 @@ static void expand_case(const char *name, MMFormatId want)
      * fixtures are MacBinary, where the resource fork is bytes of the
      * file the data fork is in, and ndifMapInDataFork is what says so.
      */
-    st = mm_image_expand_scan(x, &info, &rd, &rd, scratch, MM_SCRATCH_MIN);
+    st = scan_w(x, &info, &rd, &rd, scratch, MM_SCRATCH_MIN);
     CHECK_EQ(st, kMMOk);
     if (st != kMMOk) {
         free(arc); free(golden); free(x); free(volume); free(scratch);
@@ -1475,6 +1498,31 @@ static void expand_case(const char *name, MMFormatId want)
 
     /* Byte for byte the volume both fixtures were built from. */
     CHECK(memcmp(volume, golden, glen) == 0);
+
+    /*
+     * A WINDOW SMALLER THAN THE CHUNKS NEED IS REFUSED, not used: it would
+     * wrap and hand back history from the wrong place, which decodes to
+     * plausible wrong bytes.  Half of what the scan asked for.
+     */
+    {
+        uint32_t need = mm_image_expand_window(x);
+        MMStatus last = kMMOk;
+
+        CHECK(need >= MM_CODEC_WINDOW_MIN && need <= MM_CODEC_WINDOW_BYTES);
+        if (need > MM_CODEC_WINDOW_MIN) {
+            mm_image_expand_rewind(x);
+            mm_image_expand_set_window(x, g_window, need / 2u);
+            CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+            for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS && last == kMMOk;
+                 steps++) {
+                if (mm_image_expand_done(x))
+                    break;
+                last = mm_image_expand_step(x);
+            }
+            CHECK_EQ(last, kMMErrParam);
+            CHECK(!mm_image_expand_done(x));
+        }
+    }
 
     /* And what came out is a thing this program mounts — detected rather
        than asserted, which is the point of expanding into a raw image. */
@@ -1614,7 +1662,7 @@ static void expand_segments(void)
         MMStatus st = kMMOk;
 
         mem_reader(&rimg, &rr);
-        CHECK_EQ(mm_image_expand_scan(x, &info, &dr[0], &rr, scratch,
+        CHECK_EQ(scan_w(x, &info, &dr[0], &rr, scratch,
                                       MM_SCRATCH_MIN), kMMOk);
         memfile_blockio(&out, &io);
         CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
@@ -1632,7 +1680,7 @@ static void expand_segments(void)
     memset(volume, 0xEE, glen);
 
     mem_reader(&rimg, &rr);
-    CHECK_EQ(mm_image_expand_scan(x, &info, &one, &rr, scratch,
+    CHECK_EQ(scan_w(x, &info, &one, &rr, scratch,
                                   MM_SCRATCH_MIN), kMMOk);
     CHECK_EQ(x->volumeBytes, glen);
 
@@ -1802,7 +1850,7 @@ void test_ndif_segments_real(void)
     CHECK_EQ(info.ndifSeg.count, 5);
 
     mem_reader(&rimg, &rr);
-    CHECK_EQ(mm_image_expand_scan(x, &info, &one, &rr, scratch,
+    CHECK_EQ(scan_w(x, &info, &one, &rr, scratch,
                                   MM_SCRATCH_MIN), kMMOk);
     bytes = x->volumeBytes;
     CHECK_EQ(bytes, 9901056u);
@@ -1847,7 +1895,7 @@ void test_ndif_segments_real(void)
         CHECK_EQ(info.ndifSeg.count, 0);
 
         mem_reader(&twinRsrc, &trr);
-        CHECK_EQ(mm_image_expand_scan(x, &info, &tdr, &trr, scratch,
+        CHECK_EQ(scan_w(x, &info, &tdr, &trr, scratch,
                                       MM_SCRATCH_MIN), kMMOk);
         CHECK_EQ(x->volumeBytes, bytes);
 
@@ -1968,7 +2016,7 @@ void test_image_expand(void)
                 CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
                 img.data = arc; img.len = len; img.reads = 0;
                 mem_reader(&img, &rd);
-                CHECK_EQ(mm_image_expand_scan(x, &info, &rd, &rd, scratch,
+                CHECK_EQ(scan_w(x, &info, &rd, &rd, scratch,
                                               MM_SCRATCH_MIN),
                          kMMErrUnsupported);
                 free(arc);
@@ -1984,7 +2032,7 @@ void test_image_expand(void)
                                         (uint32_t *)0), kMMErrUnsupported);
                 img.data = arc; img.len = len; img.reads = 0;
                 mem_reader(&img, &rd);
-                if (mm_image_expand_scan(x, &info, &rd, &rd, scratch,
+                if (scan_w(x, &info, &rd, &rd, scratch,
                                          MM_SCRATCH_MIN) == kMMOk) {
                     static uint8_t vol[819200];
                     MemFile   out;

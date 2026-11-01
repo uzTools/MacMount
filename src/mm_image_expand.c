@@ -172,6 +172,47 @@ MMStatus mm_image_expand_seek(MMImageExpand *x, uint32_t offset)
     return kMMErrRange;
 }
 
+/*
+ * The window one chunk needs: as much history as the chunk can have
+ * produced, and no more than its codec can reach back — 0 for a chunk
+ * that is not compressed.  A power of two, so the codec's wrap is a mask.
+ */
+static uint32_t chunk_window(const MMChunk *c)
+{
+    uint32_t reach, need = MM_CODEC_WINDOW_MIN;
+
+    if (c->kind == kMMChunkADC)
+        reach = MM_CODEC_WINDOW_BYTES;           /* 65536 */
+    else if (c->kind == kMMChunkDeflate)
+        reach = MM_CODEC_WINDOW_BYTES / 2u;      /* 32768 */
+    else
+        return 0u;
+    while (need < c->volBytes && need < reach)
+        need <<= 1;
+    return need;
+}
+
+uint32_t mm_image_expand_window(const MMImageExpand *x)
+{
+    uint32_t most = 0, i;
+
+    if (!x)
+        return 0;
+    for (i = 0; i < x->count; i++) {
+        uint32_t w = chunk_window(&x->chunk[i]);
+        if (w > most)
+            most = w;
+    }
+    return most;
+}
+
+void mm_image_expand_set_window(MMImageExpand *x, uint8_t *buf,
+                                uint32_t bytes)
+{
+    if (x)
+        mm_codec_set_window(&x->codec, buf, bytes);
+}
+
 MMStatus mm_image_expand_step(MMImageExpand *x)
 {
     const MMChunk *c;
@@ -191,6 +232,15 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
     if (c->volOffset != x->written) {
         x->state = kMMImageExpandFailed;
         return kMMErrCorrupt;
+    }
+
+    /* A window smaller than this chunk can reach back would wrap and
+       hand back the wrong bytes without a word, so it is checked. */
+    if (chunk_window(c) != 0
+        && (x->codec.window == 0
+            || x->codec.windowMask + 1u < chunk_window(c))) {
+        x->state = kMMImageExpandFailed;
+        return kMMErrParam;
     }
 
     switch ((MMChunkKind)c->kind) {
