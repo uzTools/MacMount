@@ -8292,3 +8292,16 @@ two boots of 900 seconds each ended at OpenBIOS's `Trying cd:,\\:tbxi`,
 before any code of ours is loaded — on a host whose load average stood
 near 3 with no emulator of anybody's running. That is the harness's
 environment and not this change; `OPEN_ITEMS.md` §2.46 keeps the run.
+
+### 2.39 under emulation: a floppy inserted after an EJECT (2026-11-01)
+
+Mini vMac, System 7.5 at 4 MB unless said: `panel.py --until desktop
+--eject-then-insert FLOPPY` (new; `--insert-only` skips the eject), the
+floppy an 800K HFS volume named "Floppy". The ejectable variants are
+September's own builds off the share. **No reproduction**: every floppy
+inserted while running mounted — after mode 1's eject left the volume
+offline (ring: `eject 7 0`, `unmount 7 0`), after mode 2's, and with
+today's build and no eject on 7.5 and on 6.0.8 at 1 MB. Today's build
+could not be given the eject: the Finder ejected the boot disk instead,
+and its ring has no `eject`. `OPEN_ITEMS.md` §2.39 has the table and the
+limit — Mini vMac's floppy is not the LC's SWIM.

@@ -687,6 +687,29 @@ doing until there is one.
 *Tried again 2026-10-27*, LC475 under 7.6.1, panel `4aff754`, a volume
 mounted and a floppy inserted: it read.
 
+*And under emulation, 2026-11-01*, aimed at the one state the failing
+evening was in and the elimination never was: a volume EJECTED. That
+evening was spent on the ejectable variants, and mode 1 leaves the
+volume offline. Mini vMac, System 7.5 at 4 MB, the September builds
+themselves off the share, `panel.py --until desktop --eject-then-insert
+FLOPPY` (and `--insert-only`, which skips the eject): mount, Special >
+Eject Disk, then a floppy put into the running machine.
+
+| build | after Eject Disk | the floppy inserted while running |
+|---|---|---|
+| `MacMount-eject.bin`, mode 1 | the volume dimmed, offline; the ring says `eject`, `unmount` | **mounted**, "Floppy" on the desktop |
+| `MacMount-eject2.bin`, mode 2 | the volume stays up | **mounted** |
+| today's, no eject (7.5 and 6.0.8 at 1 MB) | — | **mounted** |
+
+Today's build could not be made to take the eject: with the volume
+selected, the Finder ejected the BOOT disk ("Please insert the disk:
+System 7.5") and the ring holds no `eject` at all, so nothing of ours
+was called. The limit, stated so it is not mistaken for coverage: Mini
+vMac's floppies are its own drive emulation, not the LC's SWIM and its
+driver, so the run that would settle a real drive's path is still the
+LC — the eject variant mounted, Eject Disk, then a floppy.
+
+
 ### 2.29 There is no real rip that declares a PREGAP to check against
 
 A disc whose one volume spans its tracks mounts from its cue sheet

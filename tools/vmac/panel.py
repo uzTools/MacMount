@@ -977,8 +977,8 @@ def dump_ram(pid, path, size):
     return False
 
 
-def dump_ring(tag, _pid):
-    spans = ring_spans(_pid)
+def dump_ring(tag, _pid, least=256):
+    spans = ring_spans(_pid, least)
     if not spans:
         print("panel: ring dump (%s): nothing found" % tag)
         return
@@ -4507,6 +4507,59 @@ def check_panel_fresh(args):
             % (where, os.path.relpath(newest_src, REPO)))
 
 
+# Eject Disk in the Special menu, on System 7 and 7.5 — read off
+# panel-sys7-cdspancue-span-28-special-menu.png.
+EJECT_DISK_Y = {"7": 75, "7.5": 75}
+# The Control Panels folder window's close box, read off
+# panel-sys7.5-13-eject-selected.png.
+FOLDER_CLOSE_BOX = {"7": (15, 37), "7.5": (15, 37)}
+
+
+def eject_then_insert(mac, dpy, system, work, floppy, ring=None,
+                      eject=True):
+    """OPEN_ITEMS.md 2.39's untried state: eject the mounted volume, then
+    insert a floppy while the machine runs (tools/vmac/insert.py)."""
+    import shutil
+    from insert import drop_file
+
+    if not eject:
+        return insert_floppy(mac, dpy, work, floppy, ring)
+    # The Control Panels folder's window is in front, on the BOOT disk, and
+    # with it open Eject Disk ejected the boot disk (the first run of this
+    # did exactly that).  Closed first, so the volume is the selection.
+    mac.click(*FOLDER_CLOSE_BOX[system])
+    mac.shot("folder-closed", settle=2.0)
+    mac.click(*MOUNTED_DISK[system])
+    mac.shot("eject-selected", settle=1.5)
+    mac.press(*SPECIAL_MENU[system])
+    mac.move(SPECIAL_MENU[system][0], SPECIAL_MENU[system][1] + 30)
+    mac.shot("eject-menu", settle=1.0, park=False)
+    mac.release(SPECIAL_MENU[system][0], EJECT_DISK_Y[system])
+    mac.shot("ejected", settle=5.0)
+    if ring:
+        ring("after Eject Disk")
+
+    insert_floppy(mac, dpy, work, floppy, ring)
+
+
+def insert_floppy(mac, dpy, work, floppy, ring=None):
+    """A floppy into the running machine, and what the Finder made of it."""
+    import shutil
+    from insert import drop_file
+
+    # A copy, because Mini vMac writes to what it is given and a disk
+    # image it has marked dirty answers -60 for ever after.
+    copy = os.path.join(work, "inserted-floppy.img")
+    shutil.copyfile(floppy, copy)
+    took = drop_file(dpy.env(), dpy.window(), copy)
+    print("panel: floppy %s %s" % (os.path.basename(floppy),
+                                    "taken" if took else "NOT taken"))
+    mac.shot("floppy-inserted", settle=8.0)
+    mac.shot("floppy-settled", settle=8.0)
+    if ring:
+        ring("after the floppy")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
@@ -4854,6 +4907,18 @@ def main():
                          "dart_800k_rle_junk.dart (the other method).")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
+    ap.add_argument("--insert-only", action="store_true",
+                    help="with --eject-then-insert: insert the floppy "
+                         "without ejecting anything first")
+    ap.add_argument("--eject-then-insert", default=None, metavar="FLOPPY",
+                    help="OPEN_ITEMS.md 2.39: after the step --until names "
+                         "(use desktop), select the mounted volume, choose "
+                         "Special > Eject Disk, then insert this floppy "
+                         "image into the running machine and photograph "
+                         "what the Finder makes of it.  The state the "
+                         "LC475's failing evening was in and its "
+                         "elimination never was: a volume EJECTED, which "
+                         "the ejectable variants leave offline")
     ap.add_argument("--work", default=None)
     ap.add_argument("--no-prime", dest="prime", action="store_false",
                     help="skip giving the image a Desktop file first, which "
@@ -5509,6 +5574,12 @@ def main():
                          * 1024)
             if args.until == name:
                 break
+
+        if args.eject_then_insert:
+            eject_then_insert(mac, dpy, args.system, work,
+                              args.eject_then_insert,
+                              lambda tag: dump_ring(tag, emu, 64),
+                              eject=not args.insert_only)
 
         # Wait for the machine to actually finish shutting down, because
         # that is what flushes and unmounts its volumes — and anything
