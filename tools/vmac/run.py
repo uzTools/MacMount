@@ -253,7 +253,10 @@ def main():
         if not os.path.exists(d):
             raise SystemExit("run: no such disk %s" % d)
 
-    dpy = Display()
+    # The display outlives the emulator, so it gets the emulator's limit
+    # and more -- with guard's default of 900 s it died under every run
+    # longer than fifteen minutes and took Mini vMac with it, rc=1.
+    dpy = Display(limit=args.seconds + 90)
     proc = None
     try:
         # start_new_session: a stray signal to our process group must not

@@ -105,6 +105,14 @@ def main():
                          "there under the name the sheet uses")
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS),
                     help="which stock system image to boot (default 6)")
+    ap.add_argument("--speed", default="", choices=["", "1x"],
+                    help="1x: the emulator paced to a real Macintosh Plus "
+                         "rather than run flat out, for a run whose answer "
+                         "is a time (TickCount) rather than a screen")
+    ap.add_argument("--shots", type=int, default=1,
+                    help="photograph the screen this many times, evenly "
+                         "spaced, rather than once at the end -- so a long "
+                         "run that dies part way still has its last frame")
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMProbe.bin"))
     ap.add_argument("--unwrap", action="store_true",
@@ -349,6 +357,7 @@ def main():
     try:
         r = guard.spawn([sys.executable, os.path.join(HERE, "run.py"), boot,
                          "--disk", imgvol, "--mem", args.mem,
+                         "--speed", args.speed, "--shots", str(args.shots),
                          "--seconds", str(args.seconds), "-o", args.out],
                         limit=int(args.seconds) + 150)
         r.wait()

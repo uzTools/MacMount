@@ -8341,3 +8341,50 @@ off, and closed nothing at the end of the second run.
 
 Not measurable here: the delay before the icons are drawn when the list
 moves — the emulator runs as fast as its host.
+
+### Decoding at the floor's speed (2026-11-01)
+
+How long the codecs MacMount ships take on a 68000, for `OPEN_ITEMS.md`
+§2.44. `tools/vmac/mmtime/` (MMTime, a boot shell with the core compiled
+`-Os` as the panel's modules are) on Mini vMac's **1x** Plus at 4 MB under
+System 6.0.8 — `probe.py --app ... --speed 1x`. Ticks are the emulated
+machine's own TickCount.
+
+**The instrument, calibrated first.** 16 × 65536 `nop; dbra` — 14.7 M
+cycles, 112 ticks on a 7.8336 MHz 68000 with no wait states — took
+**152**: 74 %, about 5.8 MHz effective, which is the Plus's video and
+sound DMA taking its share of the memory cycles. The same 18 KB chunk
+measured 64 ticks in two separate boots.
+
+| image | method | decoded | as built | per chunk or block |
+|---|---|---|---|---|
+| `NetBootDriveUnmount1.1.smi.bin` | NDIF, ADC | 18 KB | 64 ticks, 1.1 s | 18 KB: 1.1 s |
+| `AppleShare_Client_3.8.smi.bin` | NDIF, ADC | 9543 KB, 38 chunks | **45944 ticks, 12.8 min**, 12.5 KB/s | 256 KB: **20–23 s** |
+| `RealZoomosx12.dmg` | UDIF, zlib | 1216 KB, 8 chunks | **14741 ticks, 4.1 min**, 4.9 KB/s | 256 KB: 23 s to **109 s** |
+| `Studio8_Program.dart` | DART, RLE | 800 KB, 40 blocks | 5672 ticks, 94.5 s | 20 KB: 2.4 s, worst 2.5 s |
+| `AUX301_ReadMe_MacSE.dart` | DART, LZH | 800 KB, 40 blocks | 21942 ticks, 6.1 min | 20 KB: 9.1 s, worst 13.4 s |
+
+Reading a chunk's compressed bytes was 0–1 tick each, 15 ticks for all
+of AppleShare: the emulated disk has no seek, so this is decode time and
+says nothing about a real SCSI disk's.
+
+**Most of it is the plumbing, not the method.** Run-length decoding at
+2.4 s per 20 KB is about 900 cycles a byte. The shared primitives cost
+it: a call per input byte (`mm_codec_byte`), a call per output byte
+(`mm_codec_put`), and a copy loop that reloads the window's base and
+mask from memory each byte (`mm_codec_match`). The `-DFAST` build of
+MMTime decodes every ADC chunk a second way — into the whole chunk's
+buffer, back-references indexing the output, `move.b (a0)+,(a1)+` and
+`dbra` — and compares:
+
+| AppleShare, 38 ADC chunks | as built | whole-chunk ADC |
+|---|---|---|
+| total | 45944 ticks, 12.8 min | **9511 ticks, 2.6 min** — 4.8× |
+| a 256 KB chunk | 20–23 s | **4.4–4.6 s** |
+| bytes | — | **identical, all 38** |
+
+And the harness, on the way: `run.py` started its display under
+`tools/guard.py`'s default limit of 900 s rather than the run's, so every
+run longer than fifteen minutes lost Xvfb at 15:00 and Mini vMac with it,
+rc=1. The first AppleShare and RealZoom runs died that way; the display
+now gets the run's limit.
