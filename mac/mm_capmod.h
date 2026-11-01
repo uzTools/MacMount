@@ -32,9 +32,7 @@ typedef struct MMCaptureModuleTag {
     MMStatus (*capture)(short vRefNum, long dirID, ConstStr255Param name,
                         MMMacWork *work, MMCapture *cap,
                         MMCaptureRoute route);
-    MMStatus (*imageProbe)(MMImageExpand *x,
-                           const struct MMExpandModuleTag *ex,
-                           MMMacWork *work, MMImageInfo *info);
+    MMStatus (*peekDetect)(MMPeek *pk, MMMacWork *work, MMImageInfo *info);
     OSErr    (*mount)(const MMCapture *cap, const MMDiscTOC *toc,
                       short drvrRef, Boolean writable, MMMountSpec *spec,
                       short *driveOut, short *vRefOut);

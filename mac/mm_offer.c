@@ -87,12 +87,6 @@ static void drop(Ptr mem, Ptr hist)
         DisposePtr(mem);
 }
 
-static void pstop(unsigned char *p)
-{
-    if (p[0] != 0 && p[p[0]] != '.')
-        pcat(p, ".");
-}
-
 /*
  * What to call the file that comes out.
  *
@@ -226,31 +220,22 @@ static Boolean expand_stop(DialogPtr dlg)
  * the row now NAMES that file and the CAPTURE HAS BEEN CLOSED: the
  * caller captures and mounts it like any other row.
  */
-int mm_offer(MMOffer *o)
+int mm_offer_prepare(MMOffer *o)
 {
     MMDartHeader   hdr;
     MMReader       rd;
     MMReaderWindow win;
-    MMExpandJob    job;
     MMDartExpand  *dart  = 0;
     MMImageExpand *image = 0;
     Ptr            mem;
     Ptr            hist = 0;     /* the codec window, sized by the scan */
-    DialogPtr      dlg;
-    SFReply        reply;
-    GrafPtr        save;
-    Str255         msg;
-    Str63          suggested;
-    Point          where;
     uint8_t        head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
-    uint32_t       at, avail, take, volumeBytes = 0;
+    uint32_t       at = 0, avail = 0, take, volumeBytes = 0;
     uint16_t       total = 0;
     MMFormatId     why = o->cap->info.refused;
-    Boolean        toRam = false;
     MMStatus       st;
     Boolean        isDart = (Boolean)(why == kMMFormatDARTFast
                                       || why == kMMFormatDARTBest);
-    Boolean        kept = false;
     Boolean        checkOnly = (Boolean)(o->checkOnly != 0);
 
     /*
@@ -260,6 +245,12 @@ int mm_offer(MMOffer *o)
      * the LC475, and a compressed row that would not expand.
      */
     o->why[0] = 0;
+    o->mem    = 0;
+    o->hist   = 0;
+    o->image  = 0;
+    o->dart   = 0;
+    o->peek   = 0;
+    o->isDart = isDart;
 
     mm_mac_reader(o->cap, &rd);
 
@@ -349,66 +340,149 @@ int mm_offer(MMOffer *o)
         }
         volumeBytes = image->volumeBytes;
         total       = image->count;
-
-        /*
-         * The codec's window, as big as these chunks need and no bigger
-         * (mm_image_expand_window): each is compressed on its own, so the
-         * largest of them, capped at its codec's reach, is all the
-         * history there is.  Asked for now, when the scan has said.
-         */
-        {
-            uint32_t need = mm_image_expand_window(image);
-
-            if (need != 0) {
-                hist = NewPtr((Size)need);
-                if (hist == 0) {
-                    drop(mem, hist);
-                    o->say(o->panel, kSNotEnoughMemoryTo);
-                    return 0;
-                }
-                mm_image_expand_set_window(image, (uint8_t *)hist, need);
-            }
-        }
-
-        /*
-         * AND WHAT IS INSIDE IT, asked BEFORE the user is offered
-         * anything.  A `.dmg` of the Mac OS X years holds an HFS Plus
-         * volume, which is out of scope inside an image and is not
-         * becoming in scope (decision 38) — and expanding one costs
-         * minutes and a floppy's worth of disk or memory to arrive at
-         * no.  Decision 3's rule: the reason belongs next to the thing
-         * that cannot happen, and it belongs there BEFORE the work.
-         *
-         * It is the real detector over a reader that expands on demand,
-         * so what is said here is what the panel would have said about
-         * the expanded image.  A verdict it cannot name is not a
-         * refusal: only a positive identification stops this.
-         */
-        {
-            MMImageInfo inner;
-            MMStatus    ps = kMMOk;
-
-            /* Detection is the capture module's, held for this alone:
-               the expansion that follows reads through 'MMex' only. */
-            inner.refused = kMMFormatUnknown;
-            ps = o->probe(o->panel, image, &inner);
-            if (ps != kMMOk && inner.refused != kMMFormatUnknown) {
-                drop(mem, hist);
-                pstr(o->why, kSInsideIt);
-                o->catFormat(o->panel, o->why, inner.refused);
-                pstop(o->why);
-                return 0;
-            }
-        }
     }
 
     /*
-     * At LOAD, only this far: whether the image CAN be expanded, so that
-     * a row saying "Mount expands it" is never a row Mount cannot
-     * expand — a Disk Copy 6 image in a codec this program has not got
-     * was one, on the LC475.  The chunk table and the volume inside are
-     * read; nothing is offered, written or mounted.
+     * THE PEEK CACHE, for the panel's look inside (src/mm_peek.c): one
+     * block, the cache and its buffer, off the stack because the stack is
+     * somebody else's (decision 42).  A machine without the room gets no
+     * verdict, which is the safe answer — only a positive identification
+     * refuses an image.
      */
+    if (!isDart) {
+        Ptr pm = NewPtr((Size)(sizeof(MMPeek) + MM_PEEK_BYTES));
+
+        if (pm != 0) {
+            o->peek = (MMPeek *)pm;
+            mm_peek_init(o->peek, (uint8_t *)pm + sizeof(MMPeek),
+                         MM_PEEK_BYTES, volumeBytes);
+        }
+    }
+    if (isDart)
+        o->hdr = hdr;
+    o->at          = at;
+    o->avail       = avail;
+    o->volumeBytes = volumeBytes;
+    o->total       = total;
+    o->mem         = mem;
+    o->image       = image;
+    o->dart        = dart;
+    return 1;
+}
+
+
+/*
+ * Re-pointing the image at its file.  The reader the scan left in it
+ * calls into THIS module, which the panel lets go between the offer's
+ * phases so that detection has the room (mac/mm_cdev.c, offer_expand);
+ * when it comes back it may be somewhere else, so every phase that reads
+ * the image points it again.
+ */
+static void rebind(MMOffer *o)
+{
+    MMReader r;
+
+    if (!mm_mac_segments_reader(o->work, &r))
+        mm_mac_reader(o->cap, &r);
+    o->image->src.ctx  = r.ctx;
+    o->image->src.size = r.size;
+    o->image->src.read = r.read;
+}
+
+/*
+ * One fill of the panel's look inside: every range the last detection
+ * round asked for and the cache had not got, decoded in.  The codec's
+ * window is asked for here and given back here, so it is never resident
+ * beside the detector.
+ */
+MMStatus mm_offer_fill(MMOffer *o)
+{
+    uint32_t need;
+    Ptr      hist = 0;
+    MMStatus st;
+
+    if (!o->image || !o->peek)
+        return kMMErrParam;
+    rebind(o);
+    need = mm_image_expand_window(o->image);
+    if (need != 0) {
+        hist = NewPtr((Size)need);
+        if (hist == 0)
+            return kMMErrNoSpace;
+        mm_image_expand_set_window(o->image, (uint8_t *)hist, need);
+    }
+    st = mm_peek_fill(o->peek, mm_image_expand_peek, o->image);
+    if (hist != 0)
+        DisposePtr(hist);
+    mm_image_expand_set_window(o->image, (uint8_t *)0, 0);
+    return st;
+}
+
+/*
+ * The offer itself, after the look inside: the box, where to put it, and
+ * the expansion.  With checkOnly, only the answer that it could.
+ */
+int mm_offer_run(MMOffer *o)
+{
+    MMReader       rd;
+    MMReaderWindow win;
+    MMExpandJob    job;
+    MMDartHeader   hdr         = o->hdr;
+    MMDartExpand  *dart        = o->dart;
+    MMImageExpand *image       = o->image;
+    Ptr            mem         = o->mem;
+    Ptr            hist        = 0;
+    DialogPtr      dlg;
+    SFReply        reply;
+    GrafPtr        save;
+    Str255         msg;
+    Str63          suggested;
+    Point          where;
+    uint32_t       volumeBytes = o->volumeBytes;
+    uint16_t       total       = o->total;
+    Boolean        toRam       = false;
+    MMStatus       st;
+    Boolean        isDart      = o->isDart;
+    Boolean        kept        = false;
+    Boolean        checkOnly   = (Boolean)(o->checkOnly != 0);
+
+    /* The look inside is over; its cache is the first thing back. */
+    if (o->peek != 0) {
+        DisposePtr((Ptr)o->peek);
+        o->peek = 0;
+    }
+    o->mem = 0;          /* this function owns it from here, as `mem`   */
+
+    /* The readers, pointed again at this module's code (rebind). */
+    mm_mac_reader(o->cap, &rd);
+    if (isDart && !checkOnly)
+        mm_reader_window(&win, &rd, o->at, o->avail, &rd);
+    if (image != 0 && !checkOnly) {
+        rebind(o);
+            /*
+             * The codec's window, as big as these chunks need and no bigger
+             * (mm_image_expand_window): each is compressed on its own, so the
+             * largest of them, capped at its codec's reach, is all the
+             * history there is.  Asked for now, when the scan has said.
+             */
+            {
+                uint32_t need = mm_image_expand_window(image);
+
+                if (need != 0) {
+                    hist = NewPtr((Size)need);
+                    if (hist == 0) {
+                        drop(mem, hist);
+                        o->mem = 0;
+                        o->say(o->panel, kSNotEnoughMemoryTo);
+                        return 0;
+                    }
+                    mm_image_expand_set_window(image, (uint8_t *)hist, need);
+                }
+            }
+
+
+    }
+
     if (checkOnly) {
         drop(mem, hist);
         return 1;

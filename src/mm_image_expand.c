@@ -295,3 +295,90 @@ int mm_image_expand_done(const MMImageExpand *x)
 {
     return x && x->state == kMMImageExpandDone;
 }
+
+/*
+ * A read of the expanded volume before the volume exists: the walk run
+ * again with everything outside the wanted range thrown away.  The
+ * expander writes in order and says where each run lands, so the walk is
+ * abandoned at the first run past the range — a chunk or two, from the
+ * one holding the first byte (mm_image_expand_seek), not from the
+ * volume's first: `VERIFIED.md`, "Expanding on the LC475".
+ */
+typedef struct {
+    uint32_t at;
+    uint32_t want;
+    uint32_t got;
+    uint8_t *dst;
+} ReadCap;
+
+/* The sentinel that stops the walk: not a failure, and never returned to
+   anybody who would read it as one. */
+#define READ_ENOUGH  kMMErrNoSpace
+
+static MMStatus read_write(void *ctx, uint32_t off, const void *buf,
+                           uint32_t len)
+{
+    ReadCap       *c = (ReadCap *)ctx;
+    const uint8_t *p = (const uint8_t *)buf;
+    uint32_t       lo, hi;
+
+    lo = (off > c->at) ? off : c->at;
+    hi = (off + len < c->at + c->want) ? off + len : c->at + c->want;
+    if (hi > lo) {
+        mm_copy(c->dst + (lo - c->at), p + (lo - off), hi - lo);
+        c->got += hi - lo;
+    }
+    return (off + len >= c->at + c->want) ? READ_ENOUGH : kMMOk;
+}
+
+MMStatus mm_image_expand_read(MMImageExpand *x, uint32_t offset, void *buf,
+                              uint32_t len)
+{
+    ReadCap   c;
+    MMBlockIO io;
+    MMStatus  st;
+
+    if (!x || !buf)
+        return kMMErrParam;
+    if (len == 0)
+        return kMMOk;
+    if (offset > x->volumeBytes || len > x->volumeBytes - offset)
+        return kMMErrTruncated;
+
+    c.at   = offset;
+    c.want = len;
+    c.got  = 0;
+    c.dst  = (uint8_t *)buf;
+
+    io.ctx   = &c;
+    io.size  = x->volumeBytes;
+    io.read  = (MMStatus (*)(void *, uint32_t, void *, uint32_t))0;
+    io.write = read_write;
+
+    /* The last read stopped the walk on purpose, which leaves it looking
+       exactly like one that failed; rewinding is what says which. */
+    mm_image_expand_rewind(x);
+    st = mm_image_expand_begin(x, &io);
+    if (st == kMMOk)
+        st = mm_image_expand_seek(x, offset);
+    while (st == kMMOk && !mm_image_expand_done(x)) {
+        st = mm_image_expand_step(x);
+        if (st == READ_ENOUGH)
+            st = kMMOk;
+        if (c.got == len)
+            break;
+    }
+    /* And left ready, for this again or for a real expansion. */
+    mm_image_expand_rewind(x);
+    if (st != kMMOk)
+        return st;
+    return (c.got == len) ? kMMOk : kMMErrTruncated;
+}
+
+/* mm_image_expand_read with the image as an untyped context: the fill a
+   peek cache is given (MMPeekFill). */
+MMStatus mm_image_expand_peek(void *x, uint32_t offset, void *buf,
+                              uint32_t len)
+{
+    return mm_image_expand_read((MMImageExpand *)x, offset, buf, len);
+}

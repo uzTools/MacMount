@@ -3527,28 +3527,68 @@ static void offer_size(void *p, unsigned char *s, uint32_t bytes)
     pcatsize((MMPanel *)p, s, bytes);
 }
 
-static MMStatus offer_probe(void *p, MMImageExpand *x, MMImageInfo *inner)
+/* What the offer holds, given back by the panel itself: the blocks are
+   plain NewPtrs, so a module that will not come back cannot strand them. */
+static void offer_free(MMOffer *o)
 {
-    MMPanel *pan = (MMPanel *)p;
-    MMStatus st  = kMMOk;
-
-    if (hold_module(pan, kModCapture)) {
-        st = pan->cp.imageProbe(x, &pan->ex, pan->work, inner);
-        release_module(pan, kModCapture);
-    }
-    return st;
+    if (o->peek != 0)
+        DisposePtr((Ptr)o->peek);
+    if (o->hist != 0)
+        DisposePtr(o->hist);
+    if (o->mem != 0)
+        DisposePtr(o->mem);
+    o->peek = 0;
+    o->hist = 0;
+    o->mem  = 0;
 }
 
-static void offer_format(void *p, unsigned char *s, MMFormatId id)
+/*
+ * WHAT IS INSIDE, with the detector and the codecs taking turns.  The
+ * capture module runs a detection round over the peek cache; if it read
+ * nothing the cache had not got, that round is the verdict; if it did,
+ * the expansion module decodes what it missed and the round is run again
+ * (src/mm_peek.c).  Each is held only for its own half, so the two are
+ * never resident together, and the codec's window only during a fill —
+ * the Load-time check of a compressed image was the largest moment a
+ * visit had.
+ *
+ * True when the image may be offered: no verdict is not a refusal, and
+ * only a positive identification of something unpresentable is.
+ */
+static Boolean look_inside(MMPanel *pan, MMOffer *o)
 {
-    MMPanel *pan = (MMPanel *)p;
+    MMImageInfo inner;
+    MMStatus    ps = kMMOk;
+    short       round;
+    Handle      h;
 
+    for (round = 0; round < 8; round++) {
+        if (!hold_module(pan, kModCapture))
+            return true;
+        inner.refused = kMMFormatUnknown;
+        ps = pan->cp.peekDetect(o->peek, pan->work, &inner);
+        release_module(pan, kModCapture);
+        if (o->peek->wantCount == 0)
+            break;
+        h = load_module(kMMExpandModuleType, &pan->ex);
+        if (h == 0)
+            return true;
+        ps = pan->ex.offerFill(o);
+        HUnlock(h);
+        if (ps != kMMOk)
+            return true;
+    }
+    if (round == 8 || ps == kMMOk || inner.refused == kMMFormatUnknown)
+        return true;
+
+    pstr(pan->expandWhy, kSInsideIt);
     if (hold_module(pan, kModText)) {
-        pcat(s, pan->tx.format(id));
+        pcat(pan->expandWhy, pan->tx.format(inner.refused));
         release_module(pan, kModText);
     }
+    pstop(pan->expandWhy);
+    return false;
 }
-
 /*
  * An expansion into memory, mounted: the block the offer left
  * in pan->ramPending, with the capture module held for the mount alone.
@@ -3611,11 +3651,26 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     o.panel     = pan;
     o.say       = offer_say;
     o.catSize   = offer_size;
-    o.probe     = offer_probe;
-    o.catFormat = offer_format;
     o.why       = pan->expandWhy;
     o.ram       = 0;
-    ok = (Boolean)(pan->ex.offer(&o) != 0);
+    ok = (Boolean)(pan->ex.offerPrepare(&o) != 0);
+    HUnlock(h);
+    if (!ok)
+        return false;
+
+    /* The look inside, between the module's phases (look_inside). */
+    if (o.peek != 0 && !look_inside(pan, &o)) {
+        offer_free(&o);
+        return false;
+    }
+
+    h = load_module(kMMExpandModuleType, &pan->ex);
+    if (h == 0) {
+        offer_free(&o);
+        pstr(pan->expandWhy, kSNoExpansionModule);
+        return false;
+    }
+    ok = (Boolean)(pan->ex.offerRun(&o) != 0);
     HUnlock(h);
     if (!ok || row == 0)
         return ok;

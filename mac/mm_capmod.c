@@ -12,7 +12,7 @@ __attribute__((section(".text.modentry")))
 void mm_capmod_fill(MMCaptureModule *m)
 {
     m->capture    = mm_mac_capture;
-    m->imageProbe = mm_mac_image_probe;
+    m->peekDetect = mm_mac_peek_detect;
     m->mount      = mm_mac_mount;
     m->mountRam   = mm_mac_mount_ram;
 }

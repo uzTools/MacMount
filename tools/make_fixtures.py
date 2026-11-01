@@ -2815,6 +2815,14 @@ def main():
     write(out_dir, "dart_800k_rle_junk.dart", build_dart(kb=800, compression=0))
     write(out_dir, "udif_trailer.dmg", build_udif())
     write(out_dir, "udf_disc.img", build_udf())
+
+    # A compressed image whose INSIDE is refused by name: UDZO over that
+    # UDF disc.  The panel looks inside before it offers to expand
+    # (mac/mm_cdev.c, look_inside), detection over a peek cache taking
+    # turns with the codecs, and this is the case the look exists for —
+    # minutes of expansion to arrive at a disc nothing here can read.
+    write(out_dir, "udif_udzo_udf.dmg",
+          build_udif_image(build_udf(), deflate=True))
     write(out_dir, "stuffit.sit",
           b"SIT!rLau" + bytes((i * 17 + 5) & 0xFF for i in range(2048)))
     write(out_dir, "binhex.hqx",

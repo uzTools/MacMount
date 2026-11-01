@@ -28,5 +28,7 @@ void mm_exmod_fill(MMExpandModule *m)
     m->reader       = mm_mac_reader;
     m->imageScan    = mm_mac_image_scan;
     m->dartParse    = mm_dart_parse;
-    m->offer        = mm_offer;
+    m->offerPrepare = mm_offer_prepare;
+    m->offerFill    = mm_offer_fill;
+    m->offerRun     = mm_offer_run;
 }

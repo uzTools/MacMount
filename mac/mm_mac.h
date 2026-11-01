@@ -569,14 +569,11 @@ MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
    that is where the block map is.  See the definition for why this is
    the platform layer's and not the panel's. */
 /*
- * What a compressed image would expand TO, found before expanding it.
- * The real detector, over a reader that expands on demand — see the
- * definition for why it has no buffer of its own.
+ * What a compressed image would expand TO, found before expanding it:
+ * the real detector over the ranges a peek cache holds, one round of the
+ * panel's loop (the definition, and src/mm_peek.c).
  */
-struct MMExpandModuleTag;
-MMStatus mm_mac_image_probe(MMImageExpand *x,
-                            const struct MMExpandModuleTag *ex,
-                            MMMacWork *work, MMImageInfo *info);
+MMStatus mm_mac_peek_detect(MMPeek *pk, MMMacWork *work, MMImageInfo *info);
 
 MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,
                            MMImageExpand *x);

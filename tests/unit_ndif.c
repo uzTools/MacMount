@@ -17,6 +17,7 @@
  */
 
 #include "mm_test.h"
+#include "mm_codec.h"
 
 
 /*
@@ -1500,6 +1501,53 @@ static void expand_case(const char *name, MMFormatId want)
     CHECK(memcmp(volume, golden, glen) == 0);
 
     /*
+     * THE PROBE'S TWO HALVES, taking turns.  A range read straight out of
+     * the compressed image is the volume's bytes; and detection run over
+     * a peek cache — a round that misses is void, the misses are decoded
+     * in, and it runs again — gives exactly the verdict detection gives
+     * over the whole expanded volume, in a handful of rounds and inside
+     * MM_PEEK_BYTES.  The panel runs this loop with the detector and the
+     * codecs in different code resources, never resident together.
+     */
+    {
+        static const uint32_t at[] = { 0u, 1024u, 32768u, 400000u,
+                                       819200u - 512u };
+        static uint8_t peekBuf[MM_PEEK_BYTES];
+        static MMDetectWork wa, wb;
+        uint8_t      got[2048];
+        MMImageInfo  whole, peeked;
+        MMMemSource  gs;
+        MMReader     gr, pr;
+        MMPeek       pk;
+        MMStatus     a, b = kMMOk;
+        unsigned     k, rounds;
+
+        for (k = 0; k < sizeof at / sizeof at[0]; k++) {
+            CHECK_EQ(mm_image_expand_read(x, at[k], got, 512u), kMMOk);
+            CHECK(memcmp(got, golden + at[k], 512u) == 0);
+        }
+
+        mm_mem_reader(&gs, golden, glen, &gr);
+        a = mm_detect(&gr, scratch, MM_SCRATCH_MIN, &wa, &whole);
+
+        mm_peek_init(&pk, peekBuf, (uint32_t)sizeof peekBuf, x->volumeBytes);
+        mm_peek_reader(&pk, &pr);
+        for (rounds = 1; rounds <= 8u; rounds++) {
+            b = mm_detect(&pr, scratch, MM_SCRATCH_MIN, &wb, &peeked);
+            if (!mm_peek_missed(&pk))
+                break;
+            CHECK_EQ(mm_peek_fill(&pk, mm_image_expand_peek, x),
+                     kMMOk);
+        }
+        CHECK(rounds <= 8u);
+        CHECK_EQ(b, a);
+        CHECK_EQ(peeked.fs, whole.fs);
+        CHECK_EQ(peeked.container, whole.container);
+        CHECK_STR(peeked.volName, whole.volName);
+        CHECK(pk.used <= MM_PEEK_BYTES);
+    }
+
+    /*
      * A WINDOW SMALLER THAN THE CHUNKS NEED IS REFUSED, not used: it would
      * wrap and hand back history from the wrong place, which decodes to
      * plausible wrong bytes.  Half of what the scan asked for.
@@ -2058,4 +2106,63 @@ void test_image_expand(void)
         }
         free(x); free(scratch);
     }
+}
+
+/*
+ * THE LOOK INSIDE REFUSES BY NAME, which is what it exists for: a UDZO
+ * whose disc is UDF, expanded nowhere, refused with detection's own
+ * verdict about the disc inside — the same verdict, status and format,
+ * that detection gives over the bare disc — through the peek cache and
+ * in a handful of rounds.
+ */
+void test_image_peek_refuses(void)
+{
+    static uint8_t      peekBuf[MM_PEEK_BYTES];
+    static MMDetectWork wa, wb;
+    MMImageExpand *x;
+    MMImageInfo    info, bare, inside;
+    uint8_t       *arc, *disc, *scratch;
+    uint32_t       len, dlen;
+    MemImage       img;
+    MMMemSource    ds;
+    MMReader       rd, dr, pr;
+    MMPeek         pk;
+    MMStatus       a, b = kMMOk;
+    unsigned       rounds;
+
+    mm_test_current = "udif_udzo_udf.dmg";
+    arc     = fixture_load("udif_udzo_udf.dmg", &len);
+    disc    = fixture_load("udf_disc.img", &dlen);
+    x       = (MMImageExpand *)malloc(sizeof(*x));
+    scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+    if (!arc || !disc || !x || !scratch) {
+        free(arc); free(disc); free(x); free(scratch);
+        return;
+    }
+    CHECK_EQ(detect_fixture("udif_udzo_udf.dmg", &info, (uint32_t *)0),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatUDIFCompressed);
+
+    img.data = arc; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+    CHECK_EQ(scan_w(x, &info, &rd, &rd, scratch, MM_SCRATCH_MIN), kMMOk);
+
+    mm_mem_reader(&ds, disc, dlen, &dr);
+    a = mm_detect(&dr, scratch, MM_SCRATCH_MIN, &wa, &bare);
+    CHECK(a != kMMOk);
+    CHECK(bare.refused != kMMFormatUnknown);
+
+    mm_peek_init(&pk, peekBuf, (uint32_t)sizeof peekBuf, x->volumeBytes);
+    mm_peek_reader(&pk, &pr);
+    for (rounds = 1; rounds <= 8u; rounds++) {
+        b = mm_detect(&pr, scratch, MM_SCRATCH_MIN, &wb, &inside);
+        if (!mm_peek_missed(&pk))
+            break;
+        CHECK_EQ(mm_peek_fill(&pk, mm_image_expand_peek, x), kMMOk);
+    }
+    CHECK(rounds <= 8u);
+    CHECK_EQ(b, a);
+    CHECK_EQ(inside.refused, bare.refused);
+
+    free(arc); free(disc); free(x); free(scratch);
 }

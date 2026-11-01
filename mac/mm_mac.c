@@ -182,101 +182,6 @@ int mm_mac_rsrc_reader(short vRefNum, long dirID, const unsigned char *name,
 /* ------------------------------------------------------------------ */
 
 /*
- * WHAT A READ OF THE EXPANDED VOLUME COSTS, before the volume exists.
- *
- * The expander writes the volume in order and says which offset each run
- * lands at, so a reader over it is the walk run again with everything
- * outside the wanted window thrown away.  That is O(the whole image) per
- * read and it does not matter: detection asks about the first few
- * kilobytes of a volume and stops, so each pass decodes a chunk or two
- * before the window is filled and the walk is abandoned.
- *
- * NO BUFFER OF ITS OWN, which is the point.  The alternative was a
- * thirty-odd kilobyte window inside MMImageExpand — a structure already
- * 74 KB and already the largest thing the panel asks the application
- * heap for.
- */
-typedef struct {
-    MMImageExpand        *x;
-    const MMExpandModule *ex;   /* the engine, out of 'MMex' (0)      */
-    uint32_t       at;          /* the window wanted, in the volume   */
-    uint32_t       want;
-    uint32_t       got;
-    uint8_t       *dst;
-} MMProbeCap;
-
-/* The sentinel that stops the walk: not a failure, and never returned to
-   anybody who would read it as one. */
-#define MM_PROBE_ENOUGH  kMMErrNoSpace
-
-static MMStatus probe_write(void *ctx, uint32_t off, const void *buf,
-                            uint32_t len)
-{
-    MMProbeCap    *c = (MMProbeCap *)ctx;
-    const uint8_t *p = (const uint8_t *)buf;
-    uint32_t       lo, hi, i;
-
-    /* The overlap of this run with the window, if any. */
-    lo = (off > c->at) ? off : c->at;
-    hi = (off + len < c->at + c->want) ? off + len : c->at + c->want;
-    for (i = lo; i < hi; i++)
-        c->dst[i - c->at] = p[i - off];
-    if (hi > lo)
-        c->got += hi - lo;
-
-    /* Past the window: nothing after this can be wanted, because the
-       expander writes in order. */
-    if (off + len >= c->at + c->want)
-        return MM_PROBE_ENOUGH;
-    return kMMOk;
-}
-
-static MMStatus probe_read(void *ctx, uint32_t offset, void *buf,
-                           uint32_t len)
-{
-    MMProbeCap *c = (MMProbeCap *)ctx;
-    MMBlockIO   io;
-    MMStatus    st;
-
-    if (len == 0)
-        return kMMOk;
-    if (offset > c->x->volumeBytes || len > c->x->volumeBytes - offset)
-        return kMMErrTruncated;
-
-    c->at   = offset;
-    c->want = len;
-    c->got  = 0;
-    c->dst  = (uint8_t *)buf;
-
-    io.ctx   = c;
-    io.size  = c->x->volumeBytes;
-    io.read  = (MMStatus (*)(void *, uint32_t, void *, uint32_t))0;
-    io.write = probe_write;
-
-    /* The last read stopped the walk on purpose, which leaves it looking
-       exactly like one that failed.  This is what says which it was. */
-    c->ex->imageRewind(c->x);
-    st = c->ex->imageBegin(c->x, &io);
-    if (st != kMMOk)
-        return st;
-    /* From the chunk that holds the first byte wanted, and not from the
-       volume's first: `VERIFIED.md`, "Expanding on the LC475". */
-    st = c->ex->imageSeek(c->x, offset);
-    if (st != kMMOk)
-        return st;
-    for (;;) {
-        if (c->ex->imageDone(c->x))
-            break;
-        st = c->ex->imageStep(c->x);
-        if (st == MM_PROBE_ENOUGH)
-            break;
-        if (st != kMMOk)
-            return st;
-    }
-    return (c->got == len) ? kMMOk : kMMErrTruncated;
-}
-
-/*
  * WHAT IS INSIDE, asked before the user is offered anything.
  *
  * A compressed image can hold a volume this program cannot present — a
@@ -286,53 +191,22 @@ static MMStatus probe_read(void *ctx, uint32_t offset, void *buf,
  * answer at the end of it is no.  So the answer is found first.
  *
  * IT IS THE REAL DETECTOR and not a second opinion about file systems:
- * mm_detect over a reader that expands on demand, so whatever the panel
- * would have said about the expanded image is what it says now, by name,
- * without the image existing.  A second implementation here would be two
- * things to keep in step and the seam is exactly where a wrong refusal
- * would live.
- *
- * kMMOk means go ahead — including where detection found nothing it
- * could name, because a refusal has to be a positive identification of
- * something unpresentable.  Anything else is a refusal and *info carries
- * the name.
+ * mm_detect, over the decoded ranges a peek cache holds (src/mm_peek.c).
+ * The panel runs it in rounds, the expansion module decoding what a
+ * round missed between them, so the detector and the codecs are never
+ * resident together; a round that missed is void (mm_peek_missed), and
+ * the first that does not is what the panel would have said about the
+ * expanded image, by name, without the image existing.
  */
-MMStatus mm_mac_image_probe(MMImageExpand *x, const MMExpandModule *ex,
-                            MMMacWork *work, MMImageInfo *info)
+MMStatus mm_mac_peek_detect(MMPeek *pk, MMMacWork *work, MMImageInfo *info)
 {
-    MMProbeCap cap;
-    MMReader   rd;
+    MMReader rd;
 
-    if (!x || !ex || !work || !info)
+    if (!pk || !work || !info)
         return kMMErrParam;
-
-    cap.x    = x;
-    cap.ex   = ex;
-    cap.at   = 0;
-    cap.want = 0;
-    cap.got  = 0;
-    cap.dst  = (uint8_t *)0;
-
-    rd.ctx  = &cap;
-    rd.size = x->volumeBytes;
-    rd.read = probe_read;
-
-    {
-        MMStatus st = mm_detect(&rd, work->scratch,
-                                (uint32_t)sizeof(work->scratch),
-                                &work->detect, info);
-
-        /*
-         * AND THE WALK IS LEFT READY, which is this function's job and
-         * not its caller's.  Every read above stopped it early, so it
-         * ends in kMMImageExpandFailed however well the probe went, and
-         * a caller that went on to expand for real would be refused by
-         * mm_image_expand_begin with no idea why.  That is exactly what
-         * happened the first time this ran.
-         */
-        ex->imageRewind(x);
-        return st;
-    }
+    mm_peek_reader(pk, &rd);
+    return mm_detect(&rd, work->scratch, (uint32_t)sizeof(work->scratch),
+                     &work->detect, info);
 }
 
 MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,

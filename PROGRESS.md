@@ -5759,3 +5759,35 @@ as itself rather than as a short block.
 The real archives are what say it is right: Studio8's RLE with its ten
 stored blocks byte for byte against the data it stands for, and the two
 A/UX 3.0.1 LZH archives against Apple's own Disk Copy checksum.
+
+## M140 — the look inside takes turns
+
+The Load-time check of a compressed NDIF or UDIF was the largest moment
+a visit had: detection (the capture module) ran over a reader that
+decoded on demand (the expansion module and its window), so the panel,
+both modules, the window and the chunk table were resident at once —
+about 121 KB for a UDZO and 153 for a real ADC image.
+
+Detection reads a few kilobytes and stops — 5772 bytes for an 800K HFS
+floppy or an ISO, 11916 for a partitioned disk, logged — so the two now
+take turns over a 12 KB cache of decoded ranges (`MMPeek`,
+`src/mm_peek.c`). The capture module runs a detection round over it; a
+read of anything not held fails and is noted, and such a round is void;
+the expansion module decodes exactly the noted ranges in
+(`mm_image_expand_read`, which was the Mac layer's on-demand reader and
+is the core's now) with the window allocated for the fill alone; and
+the round runs again. Detection is deterministic and the cache only
+grows, so the first round that misses nothing is the verdict detection
+gives over the whole expanded volume — `unit_ndif` checks exactly that
+on every compressed fixture, and that a UDZO holding a UDF disc
+(`fixtures/udif_udzo_udf.dmg`, new) is refused with the bare disc's own
+verdict. No verdict, which is what a full cache or an eighth round
+gives, is not a refusal.
+
+The offer became three phases in the expansion module — prepare (the
+chunk walk and the cache), fill, run (the box, Standard File, the
+expansion) — and the panel lets the module go between them, so every
+phase points the image's reader at the module again before reading.
+The worst phase is now about 101 KB for a UDZO and 133 for a real ADC
+image, the window being what is left of it; the detection rounds about
+86.

@@ -303,6 +303,7 @@ static const struct TestCase kTests[] = {
     { "dartwalk",   test_dart_expand_fixture },
     { "dartwrap",   test_dart_expand_wrapped },
     { "imgexpand",  test_image_expand },
+    { "peekudf",   test_image_peek_refuses },
     { "ndifsegzip", test_ndif_segments_compressed },
     { "ndifsegreal", test_ndif_segments_real },
     { "adc",        test_codec_adc },

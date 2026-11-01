@@ -2822,6 +2822,63 @@ int      mm_image_expand_done(const MMImageExpand *x);
  * codec's reach, is all the history there can be: a UDZO needs 32 KB at
  * most, and a Disk Copy 6 image of small chunks less.
  */
+/*
+ * The volume's bytes [offset, offset + len) into buf, decoded from the
+ * chunk that holds the first of them and abandoned once they are in
+ * hand — O(a chunk or two), because detection asks about a few
+ * kilobytes and stops.  Needs the window (mm_image_expand_set_window)
+ * and leaves the walk rewound, ready for this again or for a real
+ * expansion.  What the probe reads the image through (MMPeek).
+ */
+MMStatus mm_image_expand_read(MMImageExpand *x, uint32_t offset, void *buf,
+                              uint32_t len);
+
+/* ------------------------------------------------------------------ */
+/* Peeking: detection over a volume decoded a range at a time          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * src/mm_peek.c says what it is for: detection and the codecs taking
+ * turns instead of being resident together.  The cache holds what has
+ * been decoded; a read of anything else fails with kMMErrIO and is noted
+ * as wanted, so a detection round with mm_peek_missed true is void.
+ * mm_peek_fill decodes every wanted range through `fill`, and the round
+ * is run again.  kMMErrNoSpace from it means the buffer or the slots ran
+ * out, and there is no verdict.
+ */
+#define MM_PEEK_SLOTS  16u
+#define MM_PEEK_BYTES  12288u          /* 11916 measured, partitioned  */
+
+typedef struct {
+    uint32_t at;
+    uint32_t len;
+    uint32_t off;                      /* where it is in the buffer     */
+} MMPeekRange;
+
+typedef struct {
+    uint8_t     *buf;
+    uint32_t     cap;
+    uint32_t     used;
+    uint32_t     size;                 /* the volume's                  */
+    MMPeekRange  have[MM_PEEK_SLOTS];
+    MMPeekRange  want[MM_PEEK_SLOTS];
+    uint16_t     haveCount;
+    uint16_t     wantCount;
+    uint8_t      full;
+} MMPeek;
+
+typedef MMStatus (*MMPeekFill)(void *ctx, uint32_t at, void *buf,
+                               uint32_t len);
+
+void     mm_peek_init(MMPeek *p, uint8_t *buf, uint32_t cap, uint32_t size);
+void     mm_peek_reader(MMPeek *p, MMReader *out);
+int      mm_peek_missed(const MMPeek *p);
+MMStatus mm_peek_fill(MMPeek *p, MMPeekFill fill, void *ctx);
+
+/* The fill for a compressed image: mm_image_expand_read, ctx the image. */
+MMStatus mm_image_expand_peek(void *x, uint32_t offset, void *buf,
+                              uint32_t len);
+
 uint32_t mm_image_expand_window(const MMImageExpand *x);
 void     mm_image_expand_set_window(MMImageExpand *x, uint8_t *buf,
                                     uint32_t bytes);

@@ -44,18 +44,40 @@ typedef struct MMOfferTag {
     void          *panel;        /* handed back to each of these         */
     void         (*say)(void *panel, short message);
     void         (*catSize)(void *panel, unsigned char *p, uint32_t bytes);
-    MMStatus     (*probe)(void *panel, MMImageExpand *x, MMImageInfo *inner);
-    void         (*catFormat)(void *panel, unsigned char *p, MMFormatId id);
 
     unsigned char *why;          /* the panel's Str255: why it could not */
     void          *ram;          /* out: an expansion into memory, or 0  */
     uint32_t       ramBytes;
     short          vRefNum;      /* out: or the file it was written to   */
     Str63          name;
+
+    /* Between the phases, held by the offer and freed by its last one —
+       or by the panel, with DisposePtr, if it stops before that. */
+    Ptr            mem;          /* the MMDartExpand or MMImageExpand    */
+    Ptr            hist;
+    MMImageExpand *image;
+    MMDartExpand  *dart;
+    MMPeek        *peek;         /* the look inside's cache, or 0        */
+    MMDartHeader   hdr;
+    uint32_t       at;           /* a DART's archive, in the file        */
+    uint32_t       avail;
+    uint32_t       volumeBytes;
+    uint16_t       total;
+    Boolean        isDart;
 } MMOffer;
 
-/* 1 when it worked (or, checking, would), 0 when it did not. */
-int mm_offer(MMOffer *o);
+/*
+ * THREE PHASES, so that the panel can let this module go between them and
+ * hold the capture module for detection instead — the two are never
+ * resident together (mac/mm_cdev.c, offer_expand).  Prepare: how big,
+ * the chunk walk, the peek cache; 1 to go on, 0 refused (why says so,
+ * everything freed).  Fill: decode what a detection round missed.  Run:
+ * the box, where to put it, the expansion — 1 when it worked or, with
+ * checkOnly, would.
+ */
+int      mm_offer_prepare(MMOffer *o);
+MMStatus mm_offer_fill(MMOffer *o);
+int      mm_offer_run(MMOffer *o);
 
 typedef struct MMExpandModuleTag {
     /* mm_expand.c — the destination: a file, or a block of memory */
@@ -90,7 +112,9 @@ typedef struct MMExpandModuleTag {
     MMStatus (*dartParse)(const uint8_t *buf, uint32_t len, uint32_t avail,
                           MMDartHeader *out);
 
-    int      (*offer)(MMOffer *o);
+    int      (*offerPrepare)(MMOffer *o);
+    MMStatus (*offerFill)(MMOffer *o);
+    int      (*offerRun)(MMOffer *o);
 } MMExpandModule;
 
 /*

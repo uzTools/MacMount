@@ -8242,3 +8242,18 @@ and not in the panel: it presses Return for the Desktop-file alert a
 test volume raises, these volumes have a Desktop file and raise none,
 and the Return reaches the panel as Unmount — which says "A file on the
 volume is still open", the Finder's window being open on it.
+
+### M140: the look inside in rounds, on three machines (2026-11-01)
+
+Detection over a 12 KB peek cache, the expansion module decoding what a
+round missed between rounds, the two never held together; panel code
+24836 bytes, capture module 33940, expansion module 16558.
+
+| tier | run | result |
+|---|---|---|
+| System 6.0.8, 1 MB | `--expand`, `ndif_800k_adc.bin` | the Load check in rounds, then ADC to a file, mounted |
+| System 7.0.1, 4 MB | `--expand`, `udif_udzo_800k.dmg` | the check, then deflate into memory, mounted |
+| System 6.0.8, 1 MB | `fixtures/udif_udzo_udf.dmg` | refused at Load, by the disc inside: "Apple .dmg: compressed, not supported. Nothing was loaded. Inside it: UDF disc: no Mac OS here can read it." |
+| System 7.0.1, 4 MB | `--expand`, `dart_800k_fast.dart` | into memory, the readers pointed again after the module was let go |
+| System 6.0.8, 1 MB | `--expand`, `dart_800k_fast.dart` | to a file, mounted |
+| Mac OS 8.1, Basilisk II (68040) | `tools/bii/panel.py --image fixtures/udif_udzo_800k.dmg` | "Compressed: Mount expands it" |
