@@ -8232,9 +8232,9 @@ dragging panel, expansion module 14946 bytes.
 |---|---|---|
 | System 6.0.8, 1 MB | `--expand`, `dart_800k_fast.dart` | RLE to a file, mounted |
 | System 7.0.1, 4 MB | `--expand`, `dart_800k_fast.dart` | RLE into memory, mounted |
-| System 7.0.1, 4 MB | `--expand`, `real/AUX301_ReadMe_MacSE.dart` | Apple's LZH, into memory, mounted |
-| System 6.0.8, 1 MB | `--expand`, `real/AUX301_ReadMe_MacSE.dart` | LZH to a file, the volume "Read Me" mounted and its window open — System Folder, Autologin 4.2 |
-| System 6.0.8, 1 MB | `--expand`, `real/Studio8_Program.dart` | RLE with ten stored blocks, to a file, "Studio/S" mounted |
+| System 7.0.1, 4 MB | `--expand`, `fixtures/real/AUX301_ReadMe_MacSE.dart` | Apple's LZH, into memory, mounted |
+| System 6.0.8, 1 MB | `--expand`, `fixtures/real/AUX301_ReadMe_MacSE.dart` | LZH to a file, the volume "Read Me" mounted and its window open — System Folder, Autologin 4.2 |
+| System 6.0.8, 1 MB | `--expand`, `fixtures/real/Studio8_Program.dart` | RLE with ten stored blocks, to a file, "Studio/S" mounted |
 | System 7.0.1, 4 MB | `--expand`, `udif_udzo_800k.dmg` | the shared codec path, deflate into memory, mounted |
 
 The two real-archive runs on System 6 exit 1 in the harness's next step
