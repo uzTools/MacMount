@@ -461,7 +461,7 @@ const char *mm_mount_hint_text(MMFilesystem fs)
  * narrower than everything else here and is checked separately.
  */
 /*
- * Beside a greyed Mount (OPEN_ITEMS.md 2.19, decision 3): every slot the
+ * Beside a greyed Mount (decision 3): every slot the
  * driver took at Open is in use.  No number in it — the capacity varies
  * with the machine and with what has been asked of it (decision 40).
  */

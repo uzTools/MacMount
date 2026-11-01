@@ -2723,7 +2723,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
                       (unsigned char)(sizeof line - 1));
             /* And why Mount is grey, beside it (decision 3), on the last
                line — which is where a greyed button's reason had nowhere
-               to go: OPEN_ITEMS.md 2.19, met at the LC475 with eight up. */
+               to go when the LC475 met it with eight up, 2026-10-27. */
             if (full && n == (short)(kInfoLines - 1))
                 pset(line, mm_mounts_full_text());
             item_set(dlg, base, kInfoItem(n), kSetText, 0, line);
@@ -3882,6 +3882,38 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
 
     status = capture_row(pan, vRefNum, dirID, nm);
     describe_image(pan, status, image);
+    /*
+     * Already in the list, which is the one thing a second load of the
+     * same file can be.  Refused, and the row it is already on is
+     * SELECTED — the user asked for that image to be available and it is,
+     * so this is a non-event rather than an error.
+     *
+     * What it prevents is not untidiness.  Two rows carrying one identity
+     * break the matching everything downstream does by number: row_for_file
+     * returns the first, so the second row's volume would be attributed to
+     * the first — a row shown mounted on a drive it did not mount, and the
+     * other still offering Mount.  Decision 41's restore has it worse,
+     * since the driver's list would hold two identical entries and
+     * PBGetFCBInfo cannot tell them apart either.  "By number rather than
+     * by name" stops being safe the moment the number is not unique.
+     *
+     * Asked BEFORE the refusal, because a compressed image is refused and
+     * still becomes a row: asked after it, an archive loaded twice made
+     * two — and once one of them was mounted in memory, the second
+     * offered Mount on the same file (emulated 7.0.1, 2026-11-01).  The
+     * capture has the file's number even when it refuses the contents.
+     */
+    picked = pan->cap.cueName[0] != 0 ? pan->cap.cueName
+                                      : (const unsigned char *)nm;
+    r = row_for_file(pan, pan->cap.hostVRefNum, pan->cap.fileID, picked);
+    if (r != 0) {
+        mm_mac_capture_close(&pan->cap);
+        pan->sel = (short)(r - pan->row);
+        if (!quiet && !pan->gather)
+            say_s(pan, kSThatImageIsAlready);
+        return true;
+    }
+
     if (status != kMMOk) {
         /*
          * A COMPRESSED IMAGE IS LOADED, and nothing more: a row that says
@@ -3940,32 +3972,6 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
         }
         say(pan, image);
         return false;
-    }
-
-    /*
-     * Already in the list, which is the one thing a second load of the
-     * same file can be.  Refused, and the row it is already on is
-     * SELECTED — the user asked for that image to be available and it is,
-     * so this is a non-event rather than an error.
-     *
-     * What it prevents is not untidiness.  Two rows carrying one identity
-     * break the matching everything downstream does by number: row_for_file
-     * returns the first, so the second row's volume would be attributed to
-     * the first — a row shown mounted on a drive it did not mount, and the
-     * other still offering Mount.  Decision 41's restore has it worse,
-     * since the driver's list would hold two identical entries and
-     * PBGetFCBInfo cannot tell them apart either.  "By number rather than
-     * by name" stops being safe the moment the number is not unique.
-     */
-    picked = pan->cap.cueName[0] != 0 ? pan->cap.cueName
-                                      : (const unsigned char *)nm;
-    r = row_for_file(pan, pan->cap.hostVRefNum, pan->cap.fileID, picked);
-    if (r != 0) {
-        mm_mac_capture_close(&pan->cap);
-        pan->sel = (short)(r - pan->row);
-        if (!quiet && !pan->gather)
-            say_s(pan, kSThatImageIsAlready);
-        return true;
     }
 
     /* Cannot fail: a full list was turned away before the capture. */
@@ -4943,6 +4949,13 @@ static Boolean cdev_key(MMPanel *pan, const EventRecord *ev)
 
     if ((ev->modifiers & cmdKey) != 0 || pan->nRows == 0)
         return false;
+    /*
+     * Any key the list answers brings the selection back into sight,
+     * whether or not it MOVES it: the scroll bar may have left it, and a
+     * typed letter naming the row already selected, or Return, would
+     * otherwise act on a row nobody can see (decision 40).
+     */
+    pan->selShown = -2;
     if (c == 0x1E) {                        /* up arrow   */
         if (pan->sel > 0)
             pan->sel--;

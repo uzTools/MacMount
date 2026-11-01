@@ -8305,3 +8305,39 @@ today's build and no eject on 7.5 and on 6.0.8 at 1 MB. Today's build
 could not be given the eject: the Finder ejected the boot disk instead,
 and its ring has no `eject`. `OPEN_ITEMS.md` §2.39 has the table and the
 limit — Mini vMac's floppy is not the LC's SWIM.
+
+### §2.45 on the emulators (2026-11-01)
+
+The fix list, every line but the speed, on today's panel — the
+dragging build, `fix25` on the bench share, `.MacMount` 7704 bytes.
+Mini vMac; one of the other session's emulators ran beside each run.
+
+| tier | run | result |
+|---|---|---|
+| System 4.1, 512 KB | `panel.py --system 4 --fixlist`, seven images | Up ×3 moves the selection from G to D, Down to E, `a` to A; two clicks on the scroll bar's down arrow show C–G with A out of sight, and **six seconds idle leave it there**; `a` again, A already selected, brings it back. Then a letter and **Return** for each row: A–F mount, each row's icon shaded; on G Mount is **grey** and the line under the list reads **"All mount slots in use: unmount one first."** — six slots at the floor, as `open -32 6` has said since M130 |
+| System 7.0.1, 4 MB | `panel.py --expand --path-box`, `dart_800k_fast.dart` | expanded in memory and mounted; the same archive loaded again: **"That image is already loaded. Its row is selected."**, and **"Path: extents + Device Manager, 2K buffer, async"** |
+| System 7.5.3, 4 MB | `panel.py --system 7.5`, `cd_audio_only.cue` and its `.bin` | the row draws a **disc**, "Audio CD, 459K", "Tracks: 1-5 audio, 0:02"; mounted, **Audio CD 1** on the desktop with the disc icon |
+
+**Two faults found on the way, both fixed in this build:**
+
+- *The second load of an archive made a second row.* The run above,
+  first on `fix24`: after the in-memory mount the reload added "A
+  Test.img — Compressed: Mount expands it" under the mounted row, which
+  offered Mount on the same file. A compressed image became a row
+  before the "already loaded" check was reached.
+- *A key could act on a row out of sight.* The panel scrolls to the
+  selection only when it moves, so a typed letter naming the row
+  already selected, or Return, acted on a row the scroll bar had left
+  out of view. Any key the list answers now brings it back — the `a`
+  above.
+
+**And the harness was ten pixels out on System 4.1**: its panel origin
+was 6.0.8's, (96, 52), where the 4.1 window is at (106, 50) — the scroll
+bar's frame at x 408 and bottom 250 in three runs, against 398 and 252.
+Every button is wide enough to have hidden it. The scroll arrow is not:
+the first run's two clicks on it landed in the row beside it as a
+double-click and mounted that row. The close box was the same ten pixels
+off, and closed nothing at the end of the second run.
+
+Not measurable here: the delay before the icons are drawn when the list
+moves — the emulator runs as fast as its host.

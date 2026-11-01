@@ -365,8 +365,9 @@ is in `dragdrop/PARKED.md`, with what is still open about dragging in
 "The rest of Session 7". Each line goes when it is fixed and has run on
 the machine that found it; the section goes with the last of them. What
 fix3 to fix9 closed is in `VERIFIED.md`, "The §2.45 fixes on the LC475".
-Every line below is BUILT and waits for the LC475; `fix14` has all of
-it.*
+Every line below is BUILT and waits for the LC475; `fix25` has all of
+it, and every one but the speed has run on an emulator (`VERIFIED.md`,
+"§2.45 on the emulators"). `BENCH.md` Session 7b is the checklist.*
 
 - **The "Path:" line reports the last mount's path.** After an in-memory
   mount it says `sync` on every later box, because it reads the panel's
@@ -384,9 +385,16 @@ it.*
 - **No keyboard.** Up and down arrows move the selection; Return and
   Enter mount or unmount it, as a double-click does; a typed letter
   selects the first row that begins with it. Not Delete for Unload — one
-  stray key would empty a row.
-- **The reason beside a greyed Mount**, which is §2.19 and was met on the
-  bench: eight mounted, a grey button, and nothing saying why.
+  stray key would empty a row. Any of them brings the selection back into
+  sight, so a letter naming the row already selected, or Return, cannot
+  act on a row the scroll bar has left out of view.
+- **The reason beside a greyed Mount** (decision 3), met on the bench:
+  eight mounted, a grey button, and nothing saying why. It is the line
+  under the list now, "All mount slots in use: unmount one first."
+- **An archive loaded twice made two rows**, and with one of them mounted
+  in memory the other offered Mount on the same file — found by the
+  emulator run for the Path line, not on the bench. The "already loaded"
+  check now runs before a compressed image becomes a row.
 
 - **Moving the list had a visible delay before the icons were drawn** —
   put here at the maintainer's word, 2026-10-31, as a speed rather than
@@ -790,56 +798,6 @@ whole-device image rather than a big one: an NDIF whose first sector is
 NDIF's data fork begins with sector 0 of the disk — `tools/find_smi.py`
 records how to ask a server for it without downloading the file, and the
 two transports differ in a way that decides whether the search is cheap.
-
-### 2.19 The reason beside a greyed Mount
-
-**The greying itself is decided and built.** `refresh` in `mac/mm_cdev.c`
-greys Mount when `mm_mac_mounts_full` says every slot the driver took at
-Open is in use, which is the panel's own idiom — Unload is already grey
-while the selected row's volume is up. The count comes from the driver's
-block and never from the panel's rows: a volume put up by MMProbe, or
-inherited from a visit before this one, holds a slot the panel has no row
-for. The box at `do_mount` stays and is now the backstop, for a slot taken
-between the last null event and the click.
-
-What the greying claims is only ever negative, and that is the contract
-`mm_mac_mounts_full` is written to: with no free slot `mm_drvr_mount`
-returns `fBsyErr` unconditionally, so the refusal is a fact. Anything it
-cannot establish — no driver, no storage — answers "not full", because an
-enabled button claims nothing beyond "you may try" and a mount that then
-fails for want of File Manager heap breaks no promise. For the same
-reason there is no count anywhere: any value above zero would be a
-promise about a mount the File Manager has not been asked about yet, and
-the capacity varies with the machine and with what has been asked of it
-(decision 40).
-
-**What is left is where the reason goes.** Decision 3 wants it beside the
-disabled control, and a greyed button is silent — clicking one gives no
-beep, no box and no explanation, so a user who has not read a line
-somewhere is left with a dead control and no answer.
-
-Two places, and neither is free in the same currency:
-
-- **The shared `say` line** (`mac/mm_cdev.c:1108`) costs no pixels, and
-  everything else writes into it — load results, lock failures, mount
-  errors. So the sentence is there when the greying happens and gone by
-  the time the user looks.
-- **A line of its own beside the button**, the way the locked tick box
-  has one (decision 35), is persistent and costs layout in the one
-  rectangle sized for System 6 and carried forward to four other systems.
-
-The sentence itself is settled either way: *"Unmount one first"*, no
-number. When it lands in a second place it moves into `src/mm_text.c`
-beside `mm_write_denial_text`, which is the same thing — a reason beside a
-disabled control — rather than staying a literal at the `fBsyErr` branch.
-
-And one thing the greying already bought the harness: `--fill` was built
-never to provoke the refusal, because `dismiss` may only be called by a
-step that knows a box is up. A click on a greyed Mount does nothing, so a
-capacity run can now be given more images than the machine has slots and
-photograph where it stopped. The cost, said so it is not discovered: the
-`fBsyErr` branch becomes hard to reach deliberately, so what used to
-exercise that sentence no longer does.
 
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 

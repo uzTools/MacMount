@@ -178,6 +178,30 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
 deferred-read fault on BIGDISK and three faults in expanding, all fixed
 and run again here; what it left is the fix list there.*
 
+### Session 7b — the fix list, on `MacMount-fix25.bin`
+
+`OPEN_ITEMS.md` §2.45, each line closed by what you see here. Delete the
+decoded fix24 first. Load **seven or more** images so the list scrolls.
+
+- [ ] **Keys.** Up and Down move the selection; a letter selects the
+      first row starting with it; Return mounts or unmounts the selected
+      row.
+- [ ] **Scroll away.** Scroll the list so the selected row is out of
+      sight and leave it ten seconds: the list must stay where you put
+      it. Then type that row's letter: the list comes back to it.
+- [ ] **Shaded.** Every mounted row's icon is drawn grey (checkered), and
+      only those.
+- [ ] **Grey Mount says why.** Fill the slots (eight here), select an
+      unmounted row: Mount grey, and the line under the list says
+      "All mount slots in use: unmount one first."
+- [ ] **Path line.** Mount `DART fast.dart` (it expands into memory),
+      then load the same file again: one box, "already loaded", ending
+      **async** — and no second row.
+- [ ] **Audio disc.** `Audio only.cue`: a disc on its row and on the
+      desktop, not a floppy.
+- [ ] **Speed.** Scroll the full list up and down: are the icons drawn
+      with the rows, or after them?
+
 ## Session 2 — the Plus at 1 MB
 
 The primary target, and the only 68000: the first mount on metal, the

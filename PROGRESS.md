@@ -5851,3 +5851,26 @@ Tested by Apple's real Firmware Restoration image (HFS+ with the flag,
 ISO 9660 without), a bare header-only fixture (`hfsplus_bare.img`, new:
 presented at 819200 bytes, or refused by name), and the hybrid fixture
 whose two signature bytes are not a volume and stay ISO either way.
+
+## M143 — §2.45 run on the emulators, and two faults it found
+
+The fix list from Session 7 was built across fix10 to fix14 and has
+moved under four refactors since (M137–M141). Every line but the speed
+now has a run on today's build (`VERIFIED.md`, "§2.45 on the
+emulators"), through two new harness modes: `panel.py --fixlist` loads
+every image given and drives the list from the keyboard alone, mounting
+until Mount greys; `--path-box`, with `--expand`, loads the archive
+again after an in-memory mount and photographs the box.
+
+What they found, in `mac/mm_cdev.c`:
+
+- `load_file` asks `row_for_file` **before** the refusal branch, so an
+  archive loaded twice is "already loaded" and not a second row.
+- `cdev_key` resets `selShown`, so any key the list answers scrolls the
+  selection back into view even when it does not move it.
+
+Panel 26326 → 26338 bytes of code; `.MacMount` unchanged, byte for byte.
+`OPEN_ITEMS.md` §2.19 is deleted: where the reason goes was its open
+question, the line under the list answered it, and the run on the LC475
+is §2.45's. `BENCH.md` Session 7b is tonight's checklist; `fix25` is on
+the share.

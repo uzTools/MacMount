@@ -1009,7 +1009,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              dblclick_only=False, finder_drag_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
              other_volume=False, refuse_with=None, select_all=False,
-             folder_images=False, refuse_also=None, folder_fill=None):
+             folder_images=False, refuse_also=None, folder_fill=None,
+             fixlist_only=False, path_box=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2928,7 +2929,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 # itself on System 6, and it lands on top of the panel —
                 # so the row has to be brought back to be read.
                 ("reactivate", panel_front_by_strip),
-                ("expanded", expand_done),
+                ("expanded", expand_done)] + ([
+                # 2.45's Path line: the same archive loaded again, after
+                # an IN-MEMORY mount in this visit, puts up the "already
+                # loaded" box, and every box carries the path a file's
+                # mount takes -- which used to read "sync" here.
+                ("again", load), ("again-pick", pick_file),
+                ("path-box", lambda: mac.shot("path-box", settle=2.0)),
+                ("path-ok", dismiss)] if path_box else []) + [
                 ("freshvisit", expand_fresh_visit),
                 ("desktop", desktop), ("open", open_volume),
                 ("log", log_app)]
@@ -3262,6 +3270,55 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         steps += [("load%d" % (n + 1), load_nth(n))
                   for n in range(1, len(rows))]
         return steps + [("gallery", lambda: mac.shot("gallery", settle=3.0))]
+
+    if fixlist_only:
+        # OPEN_ITEMS.md 2.45, the panel's fix list, in one run: the
+        # keyboard, the scroll bar letting go of the selection, a mounted
+        # row drawn shaded, and the reason beside a greyed Mount.
+        #
+        # Every mount is made by the KEYBOARD -- a letter selects the row
+        # whose name begins with it, Return mounts it -- so the run cannot
+        # pass on clicks the keyboard path never saw.  And it mounts one
+        # image more than the machine has slots for, never knowing how
+        # many that is: once the slots are gone Mount greys and the line
+        # under the list says why (decision 3), so the extra Returns beep rather
+        # than put a box up, and no step here ever has to dismiss one.
+        def keys(tag, *names):
+            def step():
+                for k in names:
+                    mac.key(k)
+                mac.shot(tag, settle=2.0)
+            return step
+
+        def scroll_away():
+            # Two clicks on the bar's down arrow put row 0, which a typed
+            # "a" has just selected, out of sight; the idle that follows
+            # is what used to drag it back.
+            down = item_centre(system, 185, 302, 201, 318)
+            mac.click(*down)
+            mac.click(*down)
+            mac.shot("scrolled", settle=1.0)
+            time.sleep(6.0)
+            mac.shot("scrolled-after-idle", settle=1.0)
+
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file)]
+        steps += [("load%d" % (n + 1), load_nth(n))
+                  for n in range(1, len(rows))]
+        steps += [("up", keys("key-up-x3", "Up", "Up", "Up")),
+                  ("down", keys("key-down", "Down")),
+                  ("letter", keys("key-letter-a", "a")),
+                  ("scroll", scroll_away),
+                  # The letter of the row ALREADY selected, out of sight:
+                  # a key brings it back even when it moves nothing.
+                  ("reveal", keys("key-reveal-a", "a"))]
+        for n in range(len(rows)):
+            letter = IMAGE_NAMES[n][0].lower()
+            steps.append(("mount%d" % (n + 1),
+                          keys("key-mount-%s" % letter, letter, "Return")))
+        return steps + [("shaded", keys("key-shaded-a", "a")),
+                        ("desktop", all_on_desktop)]
 
     if fill_only:
         # EVERY image loaded and then EVERY one mounted, which is the
@@ -3598,10 +3655,14 @@ MULTIFINDER = False
 # panel a window of its own the size of the nrct rectangle and translates
 # the items by that rectangle's top left, so the same 87 becomes the
 # window's left edge and nothing is wasted.  Measured on both.
-# 4.1 draws the Control Panel exactly where 6.0.8 does — same window,
-# same list down the side, same origin — so the one rectangle serves a
-# third system.  Photographed, not assumed.
-CP_ORIGIN = {"4": (96, 52), "6": (96, 52), "7": (16, 56),
+# 4.1 draws the same window with the same list down the side, so the one
+# rectangle serves a third system -- but NOT at 6.0.8's place on the
+# screen: ten pixels right and two up, off the scroll bar's frame in three
+# 4.1 runs at 512 KB (x 408, bottom 250, against 6.0.8's 398 and 252).
+# Every button is wide enough to have hidden that; the scroll bar's
+# 16-pixel arrow is not, and a click meant for it double-clicked the row
+# beside it and mounted that row's image (2.45's run, 2026-11-01).
+CP_ORIGIN = {"4": (106, 50), "6": (96, 52), "7": (16, 56),
              # 7.5.3 opens the same window four pixels left and five
              # lower than 7.0.1 does.  Measured off
              # panel-sys7.5-drop-08-control-panel.png against the
@@ -3879,7 +3940,10 @@ def image_rows(volume, names=IMAGE_NAMES, invisible=(), typed=False):
 # as there has been a System 7 run: (110, 44) is in the title bar three
 # pixels *above* the box, which activates the window and closes nothing.
 # Measured off panel-sys7-10: the box is x 109..119, y 47..57.
-CLOSE_BOX = {"4": (113, 38), "6": (104, 43), "7": (114, 52),
+# 4.1's is x 114..124, y 35..45 at 512 KB (2.45's run, 2026-11-01): the
+# (113, 38) this said was the title bar beside it, with CP_ORIGIN's same
+# ten pixels behind it.
+CLOSE_BOX = {"4": (119, 40), "6": (104, 43), "7": (114, 52),
              "7.5": (114, 52)}
 
 # The volume the IMAGES are on — MMTest, the second disk down the
@@ -4598,6 +4662,18 @@ def main():
                          "fourth.  It never attempts more mounts than "
                          "there are images, so it never provokes the "
                          "panel's refusal")
+    ap.add_argument("--fixlist", action="store_true",
+                    help="OPEN_ITEMS.md 2.45 in one run: load every image "
+                         "given, move the selection with the arrows and a "
+                         "letter, scroll the list away from it and idle, "
+                         "then mount every row by letter and Return -- one "
+                         "more than the machine has slots for is what "
+                         "greys Mount and puts the reason under the list")
+    ap.add_argument("--path-box", action="store_true",
+                    help="with --expand on a machine that expands into "
+                         "memory: load the archive again, and photograph "
+                         "the box that says it is already loaded -- its "
+                         "Path line is 2.45's")
     ap.add_argument("--log-wrap", action="store_true",
                     help="mount and unmount one image until the driver's "
                          "log ring has WRAPPED, and then read it back with "
@@ -5539,6 +5615,8 @@ def main():
                                    spike_only=args.heap_spike,
                                    many_only=args.drop_many,
                                    fill_only=args.fill,
+                                   fixlist_only=args.fixlist,
+                                   path_box=args.path_box,
                                    minrep_only=args.minrep,
                                    sheet_only=args.delete_sheet,
                                    placed_only=args.placed,
