@@ -8683,6 +8683,6 @@ second and the work volume third, and open the archive from the Finder:
 DART takes it as its source. It only takes a destination inserted while
 it runs, into the drive selected, and Mini vMac puts a dropped disk in
 the lowest free drive. So keep its default, drive 1 (emptied by its own
-eject), and drop a blank in at once (PhotoCD Viewer's
-`tools/vmac/insert.py`). It warns that tags are not supported, which is
+eject), and drop a blank in at once, an XDND drop onto the emulator's
+window being the only way to insert a disk into a running Mini vMac. It warns that tags are not supported, which is
 right for an image; MacMount drops them too.
