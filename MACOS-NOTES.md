@@ -2734,3 +2734,9 @@ the floor's speed" and after).*
 - **A sentinel is cheaper than a bound.** A scan that relies on a value
   no real element can exceed compiles to `cmp.w (An)+,Dn` / `bhi`, about
   18 cycles a step, where the bounded scan cost about 30.
+- **Write the branch size in assembly.** In a top-level `__asm__` block
+  the assembler emitted every `Bcc` as `.W`, even to a label ten bytes
+  on. Taken, the two cost the same 10 cycles; NOT taken, `.W` is 12
+  against `.S`'s 8. LZH's walks test once per tree level and go on
+  through, so writing `.s` on the branches in range took 4.6 % off the
+  whole expansion. Check the listing for `w` after a branch mnemonic.

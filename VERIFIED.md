@@ -8609,3 +8609,45 @@ why the top-up's move now goes through `mm_copy_fwd`.
 Through the panel: `ndif_800k_adc.bin` expanded in memory on System 7.0.1
 at 4 MB, mounted, `Test Volume` opened. `'MMex'` 19184 → 19828 bytes, of
 which the two unrolled runs are 390.
+
+### LZH in assembly (2026-11-02)
+
+DART's "best" method on the instrument used for ADC: MMTime, Mini vMac's
+1x Plus at 4 MB (calibration loop 152 ticks), `AUX301_ReadMe_MacSE.dart`'s
+40 blocks into a sink that keeps nothing. Before writing anything, the
+decoder was counted under `qemu-m68k` over four blocks: about 515
+instructions a symbol, 42 % of them the walk up the tree, 26 % the walk
+down, 14 % reading bits. Per symbol it walks down about 7 levels and up
+about 8, and swaps 1.24 times with a scan of 11 counts a swap. 75 % of
+the scan steps are in scans of 32 or more, early in each block, when
+every leaf counts 1.
+
+| step | ticks | time |
+|---|---|---|
+| M145 | 13387 | 3.7 min |
+| the fast loop in 68000 assembly, the bits a word with a 1 below them, the scan skipping sixteen counts at a time after eight | 5933 | 98.9 s |
+| short branches where the assembler had written word ones | 5663 | 94.4 s |
+| **as committed, parents stored as byte offsets** | **5497** | **91.6 s** |
+
+The worst block went from 8.8 s to **3.5 s**. That is 2.4× in all, and
+6.6× since before M144's rewrite (21942 ticks, 6.1 min). Instructions
+under `qemu-m68k`: 16.2 M → 9.1 M for the first four blocks.
+
+**Every expansion is byte for byte what it was.** Both real LZH DARTs
+(`AUX301_ReadMe_MacSE.dart` and `AUX301_BootDisk_Quadra.dart`) hash the
+same on the host and on the 68000 build. Every compressed image in the
+corpus and the fixtures hashes the same with both input-buffer sizes, the
+corrupt ones keeping their status. `make test` and the `qemu-m68k` lane
+both pass, 951960 checks.
+
+Through the panel, the dragging build:
+
+| tier | image | result |
+|---|---|---|
+| System 7.0.1, 4 MB | `AUX301_ReadMe_MacSE.dart`, LZH | expanded in memory, mounted, **Read Me** opened: 5 items |
+| System 6.0.8, 1 MB | the same | saved to a file, mounted, **Read Me** opened: 5 items; exit 1 from the script's later Unmount, as before |
+
+**What is left** is the method: about 1800 cycles a symbol, almost all
+of it the two walks, at about 50 and 70 cycles a level. Unrolling a walk
+would save about 2 cycles a level. `'MMex'` 19828 → 20530 bytes; the
+driver unchanged at 7704.

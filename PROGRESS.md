@@ -5964,3 +5964,19 @@ emulated Plus: 80.6 → 67.3 s, about 155 KB/s decoding against Apple's
 own driver's 143. Counted batches in place of the loop's two tests were
 measured to gain nothing and not kept (`VERIFIED.md`, "ADC past Apple's
 speed"). `'MMex'` 19184 → 19828 bytes; the driver unchanged.
+
+## M148 — LZH in assembly
+
+`src/mm_lzhuf.c`'s fast loop is 68000 assembly: the walk down the
+adaptive tree, the walk back up that keeps its counts in order, and the
+literal or match. It runs while 16 input bytes are in hand and 60 bytes
+of room are left before the next flush, so nothing inside it checks for
+either. The C below it is the same algorithm a symbol at a time, run on
+the host and at the end of each block. Three changes to the layout both
+use: the bits are a word with a 1 below them, so one `add.w` gives the
+bit in its carry and the refill in its zero flag; a parent is stored as
+its byte offset; and sixteen 0xFFFF counts after the last let the scan
+for a count's new place skip sixteen at a time. `AUX301_ReadMe_MacSE.dart`
+on the emulated Plus: 13387 → 5497 ticks, 3.7 min → 91.6 s
+(`VERIFIED.md`, "LZH in assembly"). `'MMex'` 19828 → 20530 bytes; the
+driver unchanged.

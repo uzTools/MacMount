@@ -43,6 +43,8 @@
  * volume that mounts and reads rubbish past the first bad block.
  */
 
+#include <stddef.h>
+
 #include "macmount.h"
 #include "mm_bytes.h"
 #include "mm_codec.h"
@@ -70,6 +72,7 @@
 #define LZ_T           (LZ_N_CHAR * 2u - 1u)          /* 627 */
 #define LZ_R           (LZ_T - 1u)                    /* 626 */
 #define LZ_MAX_FREQ  0x8000u
+#define LZ_GALLOP       16u    /* freq[] past LZ_T: lz_run's scan */
 
 /*
  * Distance-code lengths: the 4096-byte window's top six bits are coded
@@ -87,9 +90,11 @@ static const uint8_t lz_dist_len[64] = {
 /* ------------------------------------------------------------------ */
 
 /*
- * The next byte of bits, MSB first, into bitBuf — its remaining bits are
- * kept LEFT-aligned, so taking one is a test of bit 7 and a shift by
- * one, where a shift by the count cost a 68000 two cycles a place.
+ * The next byte of bits, MSB first, into bitWord: the bits not yet taken
+ * are kept LEFT-aligned with a single 1 below them, so taking one is a
+ * shift and the word being 0x8000 is "none left".  On a 68000 that is one
+ * `add.w`, whose carry is the bit and whose zero flag is the refill — no
+ * count to keep beside it (lz_run).
  */
 static int lz_refill(MMLzhufWork *w)
 {
@@ -107,8 +112,7 @@ static int lz_refill(MMLzhufWork *w)
         w->overrun = 1;
         return 0;
     }
-    w->bitBuf   = b;
-    w->bitCount = 8u;
+    w->bitWord = (uint16_t)(((uint32_t)b << 8) | 0x80u);
     return 1;
 }
 
@@ -117,11 +121,10 @@ static uint32_t lz_getbits(MMLzhufWork *w, uint32_t n)
     uint32_t v = 0u;
 
     while (n-- > 0u) {
-        if (w->bitCount == 0u && !lz_refill(w))
+        if (w->bitWord == 0x8000u && !lz_refill(w))
             return 0u;
-        w->bitCount--;
-        v = (v << 1) | ((uint32_t)w->bitBuf >> 7);
-        w->bitBuf = (uint8_t)(w->bitBuf << 1);
+        v = (v << 1) | ((uint32_t)w->bitWord >> 15);
+        w->bitWord = (uint16_t)(w->bitWord << 1);
     }
     return v;
 }
@@ -137,18 +140,19 @@ static void lz_start_huff(MMLzhufWork *w)
     for (i = 0u; i < LZ_N_CHAR; i++) {
         w->freq[i] = 1u;
         w->son[i]  = (uint16_t)(i + LZ_T);
-        w->prnt[i + LZ_T] = (uint16_t)i;
+        w->prnt[i + LZ_T] = (uint16_t)(i * 2u);
     }
     i = 0u;
     j = LZ_N_CHAR;
     while (j <= LZ_R) {
         w->freq[j] = (uint16_t)(w->freq[i] + w->freq[i + 1u]);
         w->son[j]  = (uint16_t)i;
-        w->prnt[i] = w->prnt[i + 1u] = (uint16_t)j;
+        w->prnt[i] = w->prnt[i + 1u] = (uint16_t)(j * 2u);
         i += 2u;
         j++;
     }
-    w->freq[LZ_T] = 0xFFFFu;
+    for (i = LZ_T; i < LZ_T + 1u + LZ_GALLOP; i++)
+        w->freq[i] = 0xFFFFu;
     w->prnt[LZ_R] = 0u;
 }
 
@@ -189,9 +193,9 @@ static void lz_reconst(MMLzhufWork *w)
     for (i = 0u; i < LZ_T; i++) {
         k = w->son[i];
         if (k >= LZ_T) {
-            w->prnt[k] = (uint16_t)i;
+            w->prnt[k] = (uint16_t)(i * 2u);
         } else {
-            w->prnt[k] = w->prnt[k + 1u] = (uint16_t)i;
+            w->prnt[k] = w->prnt[k + 1u] = (uint16_t)(i * 2u);
         }
     }
 }
@@ -205,7 +209,7 @@ static void lz_update(MMLzhufWork *w, uint32_t c)
     if (freq[LZ_R] == LZ_MAX_FREQ)
         lz_reconst(w);
 
-    c = prnt[c + LZ_T];
+    c = prnt[c + LZ_T] / 2u;
     do {
         k = ++freq[c];
 
@@ -226,21 +230,21 @@ static void lz_update(MMLzhufWork *w, uint32_t c)
             freq[l] = (uint16_t)k;
 
             i = son[c];
-            prnt[i] = (uint16_t)l;
+            prnt[i] = (uint16_t)(l * 2u);
             if (i < LZ_T)
-                prnt[i + 1u] = (uint16_t)l;
+                prnt[i + 1u] = (uint16_t)(l * 2u);
 
             j = son[l];
             son[l] = (uint16_t)i;
 
-            prnt[j] = (uint16_t)c;
+            prnt[j] = (uint16_t)(c * 2u);
             if (j < LZ_T)
-                prnt[j + 1u] = (uint16_t)c;
+                prnt[j + 1u] = (uint16_t)(c * 2u);
             son[c] = (uint16_t)j;
 
             c = l;
         }
-        c = prnt[c];
+        c = prnt[c] / 2u;
     } while (c != 0u);
 }
 
@@ -249,27 +253,21 @@ static uint32_t lz_decode_char(MMLzhufWork *w)
 {
     const uint16_t *son = w->son;
     uint16_t        c   = son[LZ_R];
-    uint8_t         bb  = w->bitBuf;
-    uint8_t         bc  = w->bitCount;
+    uint16_t        bw  = w->bitWord;
 
     /* Down from the root, one bit per level, until a leaf — the bits in
-       registers for the length of the walk, the node a 16-bit index and
-       the bit a test of bit 7, so the 68000 does it in word operations. */
+       a register for the length of the walk and the node a 16-bit index,
+       so the 68000 does it in word operations. */
     while (c < LZ_T) {
-        if (bc == 0u) {
+        if (bw == 0x8000u) {
             if (!lz_refill(w))
                 return 0u;
-            bb = w->bitBuf;
-            bc = 8u;
+            bw = w->bitWord;
         }
-        bc--;
-        if ((bb & 0x80u) != 0u)
-            c++;
-        bb = (uint8_t)(bb << 1);
-        c = son[c];
+        c = son[c + (uint16_t)(bw >> 15)];
+        bw = (uint16_t)(bw << 1);
     }
-    w->bitBuf   = bb;
-    w->bitCount = bc;
+    w->bitWord = bw;
     c = (uint16_t)(c - LZ_T);
     lz_update(w, c);
     return c;
@@ -358,6 +356,287 @@ static MMStatus lz_flush(const uint8_t *text, uint32_t *flushed,
     return kMMOk;
 }
 
+/* The history, zeroed at the start of every block, a long at a time. */
+static void lz_clear(uint8_t *text)
+{
+#if defined(__GNUC__) && defined(__m68k__)
+    short k = (short)(LZ_N / 4u - 1u);
+
+    __asm__ volatile("1: clr.l (%0)+\n\tdbf %1,1b"
+                     : "+a"(text), "+d"(k) : : "memory");
+#else
+    mm_zero(text, LZ_N);
+#endif
+}
+
+#if defined(__GNUC__) && defined(__m68k__)
+#define LZ_ASM 1
+
+/*
+ * THE FAST LOOP, in 68000 assembly: a symbol's walk down the tree, the
+ * walk back up it that keeps the counts in order, and a literal or a
+ * match into the history — for as long as at least LZ_IN_SLACK input
+ * bytes are in hand and LZ_F of room is left before the next flush, so
+ * that nothing inside it checks for either.  A symbol takes at most 35
+ * bits: no leaf is deeper than 21 (a Huffman tree with a leaf at depth d
+ * weighs at least the (d+2)th Fibonacci number, and this one's root never
+ * reaches 0x8000 here), and a position is 8 + 6 more.  The C below is
+ * the same algorithm a symbol at a time, and is what runs everywhere
+ * else and at the end of every block.
+ *
+ * What it is worth is the 68000 cost of the same steps written in C —
+ * every index doubled and masked, the bits a count beside a byte, and
+ * the tree's three arrays reloaded at every level (`VERIFIED.md`, "LZH
+ * in assembly").  Registers: d0 the bit word, d1 the node or symbol, d5
+ * the history's write index, d6 the room, d7 the input's stop; a1 freq,
+ * a2 text, a3 son, a4 the input.  prnt is son + 1254 and freq son - 1288,
+ * which the arrays' order in MMLzhufWork is (checked below).
+ */
+#define LZ_IN_SLACK 16u
+
+typedef struct {
+    const uint8_t *ip;       /*  0 */
+    const uint8_t *istop;    /*  4: the last place a symbol may start */
+    uint16_t      *son;      /*  8 */
+    uint8_t       *text;     /* 12 */
+    uint32_t       r;        /* 16 */
+    uint32_t       room;     /* 20 */
+    uint32_t       bits;     /* 24 */
+} LzRun;
+
+typedef char lz_layout_freq[(offsetof(MMLzhufWork, son)
+                             - offsetof(MMLzhufWork, freq) == 1288u) ? 1 : -1];
+typedef char lz_layout_prnt[(offsetof(MMLzhufWork, prnt)
+                             - offsetof(MMLzhufWork, son) == 1254u) ? 1 : -1];
+typedef char lz_layout_dist[(offsetof(MMLzhufWork, text)
+                             - offsetof(MMLzhufWork, distHigh) == 512u
+                             && offsetof(MMLzhufWork, text)
+                             - offsetof(MMLzhufWork, distBits) == 256u) ? 1 : -1];
+
+void mm_lzhuf_run68k(LzRun *s);
+
+__asm__(
+"\t.section .text.mm_lzhuf_run68k,\"ax\",@progbits\n"
+"\t.even\n"
+"mm_lzhuf_run68k:\n"
+"\tmovem.l %d2-%d7/%a2-%a4,-(%sp)\n"
+"\tmove.l 40(%sp),%a0\n"
+"\tmove.l (%a0),%a4\n"
+"\tmove.l 4(%a0),%d7\n"
+"\tmove.l 8(%a0),%a3\n"
+"\tmove.l 12(%a0),%a2\n"
+"\tmove.l 16(%a0),%d5\n"
+"\tmove.l 20(%a0),%d6\n"
+"\tmove.l 24(%a0),%d0\n"
+"\tlea -1288(%a3),%a1\n"
+"\tmove.w #627,%d4\n"
+"\tbra.s .Llz_loop\n"
+".Llz_exit:\n"
+"\tmove.l 40(%sp),%a0\n"
+"\tmove.l %a4,(%a0)\n"
+"\tmove.l %d5,16(%a0)\n"
+"\tmove.l %d6,20(%a0)\n"
+"\tmove.l %d0,24(%a0)\n"
+"\tmovem.l (%sp)+,%d2-%d7/%a2-%a4\n"
+"\trts\n"
+/* A symbol: input and room first, then down from the root. */
+".Llz_loop:\n"
+"\tcmpa.l %d7,%a4\n"
+"\tbhi.s .Llz_exit\n"
+"\tcmp.w #60,%d6\n"
+"\tblt.s .Llz_exit\n"
+"\tmoveq #0,%d3\n"
+"\tmove.w 1252(%a3),%d1\n"
+".Llz_walk:\n"
+"\tadd.w %d0,%d0\n"
+"\tbeq.s .Llz_wref\n"
+".Llz_w1:\n"
+"\taddx.w %d3,%d1\n"
+"\tadd.w %d1,%d1\n"
+"\tmove.w 0(%a3,%d1.w),%d1\n"
+"\tcmp.w %d4,%d1\n"
+"\tbcs.s .Llz_walk\n"
+/* A leaf.  Up from its parent, counting it in at every level. */
+"\tmove.w %d1,-(%sp)\n"
+"\tadd.w %d1,%d1\n"
+"\tlea 0(%a3,%d1.w),%a0\n"
+"\tmove.w 1254(%a0),%d2\n"
+".Llz_up:\n"
+"\tlea 0(%a1,%d2.w),%a0\n"
+"\taddq.w #1,(%a0)\n"
+"\tmove.w (%a0)+,%d3\n"
+"\tcmp.w (%a0),%d3\n"
+"\tbhi.s .Llz_swap\n"
+"\tmove.w 2540(%a0),%d2\n"
+"\tbne.s .Llz_up\n"
+".Llz_sym:\n"
+"\tmove.w (%sp)+,%d1\n"
+"\tsub.w %d4,%d1\n"
+"\tcmp.w #256,%d1\n"
+"\tbcc .Llz_match\n"
+"\tmove.b %d1,0(%a2,%d5.w)\n"
+"\taddq.w #1,%d5\n"
+"\tand.w #4095,%d5\n"
+"\tsubq.w #1,%d6\n"
+"\tbra.s .Llz_loop\n"
+".Llz_wref:\n"
+"\tmove.b (%a4)+,-(%sp)\n"
+"\tmove.w (%sp)+,%d0\n"
+"\tmove.b #128,%d0\n"
+"\tadd.w %d0,%d0\n"
+"\tbra.s .Llz_w1\n"
+/* The count has overtaken the next one along: find the last that it
+   has passed, and swap the two nodes' subtrees.  d2 is 2c, d3 the new
+   count.  The counts are in order, so past eight the scan looks sixteen
+   ahead and skips all sixteen if it has passed that one: early in a
+   block every leaf counts 1 and a scan is hundreds long.  No bound:
+   freq[627] and the sixteen after it are 0xFFFF, which nothing passes. */
+".Llz_swap:\n"
+"\taddq.l #2,%a0\n"
+"\tmoveq #7,%d4\n"
+".Llz_scan:\n"
+"\tcmp.w (%a0)+,%d3\n"
+"\tdbls %d4,.Llz_scan\n"
+"\tbls.s .Llz_found\n"
+".Llz_gal:\n"
+"\tcmp.w 30(%a0),%d3\n"
+"\tbls.s .Llz_fine\n"
+"\tlea 32(%a0),%a0\n"
+"\tbra.s .Llz_gal\n"
+".Llz_fine:\n"
+"\tcmp.w (%a0)+,%d3\n"
+"\tbhi.s .Llz_fine\n"
+".Llz_found:\n"
+"\tsubq.l #4,%a0\n"
+"\tmove.w (%a0),0(%a1,%d2.w)\n"
+"\tmove.w %d3,(%a0)\n"
+"\tmove.l %a0,%d4\n"
+"\tsub.l %a1,%d4\n"
+"\tmove.w 0(%a3,%d2.w),%d1\n"
+"\tmove.w 0(%a3,%d4.w),%d3\n"
+"\tmove.w %d1,0(%a3,%d4.w)\n"
+"\tmove.w %d3,0(%a3,%d2.w)\n"
+"\tlea 1254(%a3),%a0\n"
+
+"\tadd.w %d1,%d1\n"
+"\tmove.w %d4,0(%a0,%d1.w)\n"
+"\tcmp.w #1254,%d1\n"
+"\tbcc.s 1f\n"
+"\tmove.w %d4,2(%a0,%d1.w)\n"
+"1:\tadd.w %d3,%d3\n"
+"\tmove.w %d2,0(%a0,%d3.w)\n"
+"\tcmp.w #1254,%d3\n"
+"\tbcc.s 2f\n"
+"\tmove.w %d2,2(%a0,%d3.w)\n"
+"2:\tmove.w 0(%a0,%d4.w),%d2\n"
+"\tmove.w #627,%d4\n"
+"\ttst.w %d2\n"
+"\tbne .Llz_up\n"
+"\tbra .Llz_sym\n"
+/* A match of d1 - 253 bytes: its position, eight bits and then as many
+   more as the top six bits' code was longer than two. */
+".Llz_match:\n"
+"\tsub.w #253,%d1\n"
+"\tmoveq #0,%d4\n"
+"\tmoveq #7,%d3\n"
+".Llz_p8:\n"
+"\tadd.w %d0,%d0\n"
+"\tbne.s 3f\n"
+"\tmove.b (%a4)+,-(%sp)\n"
+"\tmove.w (%sp)+,%d0\n"
+"\tmove.b #128,%d0\n"
+"\tadd.w %d0,%d0\n"
+"3:\taddx.b %d4,%d4\n"
+"\tdbra %d3,.Llz_p8\n"
+"\tmoveq #0,%d2\n"
+"\tlea -512(%a2),%a0\n"
+"\tmove.b 0(%a0,%d4.w),%d2\n"
+"\tlea 256(%a0),%a0\n"
+"\tmoveq #0,%d3\n"
+"\tmove.b 0(%a0,%d4.w),%d3\n"
+"\tsubq.w #3,%d3\n"
+".Llz_pj:\n"
+"\tadd.w %d0,%d0\n"
+"\tbne.s 4f\n"
+"\tmove.b (%a4)+,-(%sp)\n"
+"\tmove.w (%sp)+,%d0\n"
+"\tmove.b #128,%d0\n"
+"\tadd.w %d0,%d0\n"
+"4:\taddx.b %d4,%d4\n"
+"\tdbra %d3,.Llz_pj\n"
+"\tand.w #63,%d4\n"
+"\tlsl.w #6,%d2\n"
+"\tor.w %d4,%d2\n"
+/* From (r - pos - 1) mod 4096, d1 bytes, forward. */
+"\tmove.w %d5,%d3\n"
+"\tsub.w %d2,%d3\n"
+"\tsubq.w #1,%d3\n"
+"\tand.w #4095,%d3\n"
+"\tsub.w %d1,%d6\n"
+"\tmove.w %d1,%d2\n"
+"\tsubq.w #1,%d2\n"
+"\tmove.w #4096,%d4\n"
+"\tsub.w %d1,%d4\n"
+"\tcmp.w %d4,%d3\n"
+"\tbhi.s .Llz_wrap\n"
+"\tcmp.w %d4,%d5\n"
+"\tbhi.s .Llz_wrap\n"
+"\tlea 0(%a2,%d3.w),%a0\n"
+"\tlea 0(%a2,%d5.w),%a1\n"
+"5:\tmove.b (%a0)+,(%a1)+\n"
+"\tdbra %d2,5b\n"
+"\tlea -1288(%a3),%a1\n"
+"\tadd.w %d1,%d5\n"
+"\tand.w #4095,%d5\n"
+"\tmove.w #627,%d4\n"
+"\tbra .Llz_loop\n"
+".Llz_wrap:\n"
+"\tmove.b 0(%a2,%d3.w),0(%a2,%d5.w)\n"
+"\taddq.w #1,%d3\n"
+"\tand.w #4095,%d3\n"
+"\taddq.w #1,%d5\n"
+"\tand.w #4095,%d5\n"
+"\tdbra %d2,.Llz_wrap\n"
+"\tmove.w #627,%d4\n"
+"\tbra .Llz_loop\n"
+"\t.previous\n");
+
+/*
+ * Around it: the input topped up so that LZ_IN_SLACK bytes are in hand,
+ * if the block has them; *room in and out.  Nothing is run if the input
+ * cannot be made long enough, and the caller then goes a symbol at a time.
+ */
+static MMStatus lz_run(MMLzhufWork *w, uint32_t *r, uint32_t *room)
+{
+    MMCodecWork *io = w->io;
+    uint8_t     *in;
+    LzRun        s;
+
+    if (io->inLen - io->inPos < LZ_IN_SLACK && io->srcRead < io->srcLen) {
+        MMStatus st = mm_codec_topup(io);
+
+        if (st != kMMOk)
+            return st;
+    }
+    if (io->inLen - io->inPos < LZ_IN_SLACK)
+        return kMMOk;
+    in      = mm_codec_in(io);
+    s.ip    = in + io->inPos;
+    s.istop = in + io->inLen - LZ_IN_SLACK;
+    s.son   = w->son;
+    s.text  = w->text;
+    s.r     = *r;
+    s.room  = *room;
+    s.bits  = w->bitWord;
+    mm_lzhuf_run68k(&s);
+    io->inPos  = (uint32_t)(s.ip - in);
+    *r         = s.r;
+    *room      = s.room;
+    w->bitWord = (uint16_t)s.bits;
+    return kMMOk;
+}
+#endif
+
 MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
                          uint32_t dstLen, MMExpandSink sink, void *ctx)
 {
@@ -372,10 +651,13 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
        the original preloads 0x20.  It shows only in a match reaching
        behind the first byte ever written, which is why getting it wrong
        is plausible rubbish rather than an obvious failure. */
-    mm_zero(w, (uint32_t)sizeof(*w));
-    w->io     = io;
-    w->srcLen = srcLen;
-    text      = w->text;
+    text = w->text;
+    lz_clear(text);
+    w->io      = io;
+    w->srcLen  = srcLen;
+    w->ioErr   = kMMOk;
+    w->overrun = 0u;
+    w->bitWord = 0x8000u;
 
     st = lz_build_dist(w);
     if (st != kMMOk)
@@ -392,6 +674,31 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
         if (out - flushed >= LZ_FLUSH
             && (st = lz_flush(text, &flushed, out, sink, ctx)) != kMMOk)
             return st;
+
+#if defined(LZ_ASM)
+        /* As many whole symbols as the input in hand and the room before
+           the next flush allow, in one go; what is left is a symbol at a
+           time below.  Never where the tree could need rebuilding: the
+           root's count is the symbols decoded plus LZ_N_CHAR, a symbol is
+           at least a byte, and lz_run does not look for LZ_MAX_FREQ. */
+        if (dstLen < LZ_MAX_FREQ - LZ_N_CHAR) {
+            uint32_t lim = flushed + LZ_FLUSH;
+
+            if (lim > dstLen)
+                lim = dstLen;
+            if (lim - out >= LZ_F) {
+                uint32_t before = lim - out;
+
+                st = lz_run(w, &r, &before);
+                if (st != kMMOk)
+                    return st;
+                if (before != lim - out) {
+                    out = lim - before;
+                    continue;
+                }
+            }
+        }
+#endif
 
         c = lz_decode_char(w);
         if (w->overrun)

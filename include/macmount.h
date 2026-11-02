@@ -2654,12 +2654,14 @@ typedef struct {
     MMCodecWork   *io;             /* where the bits come from          */
     uint32_t       srcLen;         /* the block's compressed length     */
     MMStatus       ioErr;          /* what stopped the input, if not EOF */
-    uint8_t        bitBuf;
-    uint8_t        bitCount;
+    uint16_t       bitWord;        /* the bits in hand, then a 1: 0x8000
+                                      is none left                      */
     uint8_t        overrun;        /* the stream ran out mid-symbol     */
-    uint16_t       freq[628];
+    uint16_t       freq[644];      /* 627 counts, then 0xFFFF to stop a
+                                      scan sixteen at a time            */
     uint16_t       son[627];
-    uint16_t       prnt[941];
+    uint16_t       prnt[941];      /* a node's parent, times two: the
+                                      offset the 68000 indexes freq by  */
     uint8_t        distHigh[256];  /* derived, not copied               */
     uint8_t        distBits[256];
     uint8_t        text[4096];
