@@ -365,7 +365,7 @@ is in `dragdrop/PARKED.md`, with what is still open about dragging in
 "The rest of Session 7". Each line goes when it is fixed and has run on
 the machine that found it; the section goes with the last of them. What
 fix3 to fix9 closed is in `VERIFIED.md`, "The §2.45 fixes on the LC475".
-Every line below is BUILT and waits for the LC475; `fix26` has all of
+Every line below is BUILT and waits for the LC475; `fix27` has all of
 it, and every one but the speed has run on an emulator (`VERIFIED.md`,
 "§2.45 on the emulators"). `BENCH.md` Session 7b is the checklist.*
 
