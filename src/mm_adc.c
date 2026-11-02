@@ -42,6 +42,215 @@
 #include "macmount.h"
 #include "mm_codec.h"
 
+/*
+ * THE FAST LOOP: whole codes, with the input, the output and its limit
+ * in registers and the opcode read straight out of the buffer.  It runs
+ * while every code fits — at most 128 bytes out, at most 129 in — and
+ * stops, writing its state back, at the window's end, at half the window
+ * waiting, or at the end of the chunk or of the input buffer;
+ * mm_adc_expand then flushes,
+ * refills or does that code the careful way, and comes back.  Every
+ * refusal the careful path makes, this makes in the same place.
+ */
+static MMStatus adc_run(MMCodecWork *w, uint32_t start, uint32_t outLen,
+                        int *progress)
+{
+    const uint8_t *ip   = mm_codec_in(w) + w->inPos;
+    const uint8_t *ie   = mm_codec_in(w) + w->inLen;
+    uint8_t       *win  = w->window;
+    uint32_t       mask = w->windowMask;
+    uint8_t       *op   = win + (w->pos & mask);
+    uint8_t       *o0   = op;
+    uint32_t       done = w->pos - start;
+    uint32_t       room = mask + 1u - (w->pos & mask);
+    const uint8_t *istop;
+    uint8_t       *ostop;
+    MMStatus       st   = kMMOk;
+
+    if (room > w->flushAt - (w->pos - w->flushed))
+        room = w->flushAt - (w->pos - w->flushed);
+    if (room > outLen - done)
+        room = outLen - done;
+    *progress = 0;
+    if (room < 128u || ie - ip < 3)
+        return kMMOk;
+    /* The loop's two tests as two pointer compares: a whole code's
+       output, and a match's three input bytes, both still fit. */
+    istop = ie - 3;
+    ostop = op + room - 128u;
+
+#if defined(__GNUC__) && defined(__m68k__)
+    {
+        /*
+         * THE SAME LOOP IN 68000 ASSEMBLY, because nothing in C kept it in
+         * registers: GCC reloaded the limits from the stack, masked with
+         * 32-bit immediates and called the copy, about 28 instructions a
+         * code where this is about 14 (`VERIFIED.md`, "ADC at Apple's
+         * speed").  Bytes only: copying sixteen or more a longword at a
+         * time was tried and measured, and the test for it on every code
+         * cost what it saved, because ADC's copies average seven bytes.  It makes the C loop's checks in the C loop's order —
+         * that a literal is all in the buffer, that a match reaches no
+         * further back than this chunk's first byte (`base`, unsigned and
+         * clamped at 0 — a signed compare failed under qemu-m68k, whose
+         * addresses straddle 0x80000000) —
+         * and copies a match whose source is behind the window's start
+         * from the window's end and then its start, as the C does.  The C
+         * below is the definition and what the host tests run; the m68k
+         * lane of ci.sh runs this.
+         */
+        /* The chunk's first byte, as an address — 0 if that would be
+           below address 0, when nothing can be behind it. */
+        uintptr_t base  = ((uintptr_t)o0 >= done) ? (uintptr_t)o0 - done
+                                                  : 0u;
+        uint8_t *winEnd = win + mask + 1u;
+        long     bad    = 0;
+
+        __asm__ volatile(
+            "Lloop%=:\n\t"
+            "cmpa.l  %[istop],%[ip]\n\t"
+            "bhi     Lexit%=\n\t"
+            "cmpa.l  %[ostop],%[op]\n\t"
+            "bhi     Lexit%=\n\t"
+            "moveq   #0,%%d0\n\t"
+            "move.b  (%[ip])+,%%d0\n\t"
+            "bmi     Llit%=\n\t"
+            "btst    #6,%%d0\n\t"
+            "bne     Llong%=\n\t"
+            /* short match: len = ((c >> 2) & 15) + 3, dist = ((c & 3) << 8 | b) + 1 */
+            "move.l  %%d0,%%d1\n\t"            /* all 32 bits: Lwrap     */
+            "lsr.w   #2,%%d1\n\t"               /* compares d1 as a long  */
+            "andi.w  #15,%%d1\n\t"
+            "addq.w  #2,%%d1\n\t"            /* len - 1, for dbf      */
+            "andi.w  #3,%%d0\n\t"
+            "lsl.w   #8,%%d0\n\t"
+            "move.b  (%[ip])+,%%d0\n\t"      /* dist - 1               */
+            "bra.s   Lmatch%=\n"
+            "Llong%=:\n\t"
+            /* long match: len = (c & 63) + 4, dist = (b1 << 8 | b2) + 1 */
+            "andi.w  #63,%%d0\n\t"
+            "move.l  %%d0,%%d1\n\t"
+            "addq.w  #3,%%d1\n\t"            /* len - 1                */
+            "move.b  (%[ip])+,%%d0\n\t"
+            "lsl.w   #8,%%d0\n\t"
+            "move.b  (%[ip])+,%%d0\n"         /* dist - 1, 0..65535     */
+            "Lmatch%=:\n\t"
+            "move.l  %[op],%%d2\n\t"
+            "sub.l   %%d0,%%d2\n\t"
+            "subq.l  #1,%%d2\n\t"            /* src = op - dist        */
+            "cmp.l   %[base],%%d2\n\t"
+            "bcs     Lbad%=\n\t"             /* behind the chunk       */
+            "cmpa.l  %%d2,%[win]\n\t"
+            "bhi     Lwrap%=\n\t"            /* src < win              */
+            "movea.l %%d2,%%a2\n"
+            "Lmcopy%=:\n\t"
+            "move.b  (%%a2)+,(%[op])+\n\t"
+            "dbf     %%d1,Lmcopy%=\n\t"
+            "bra     Lloop%=\n"
+            "Lwrap%=:\n\t"
+            /* from src + size to the window's end, then from its start */
+            "add.l   %[winEnd],%%d2\n\t"
+            "sub.l   %[win],%%d2\n\t"
+            "movea.l %%d2,%%a2\n\t"           /* hi = src + size        */
+            "move.l  %[winEnd],%%d2\n\t"
+            "sub.l   %%a2,%%d2\n\t"           /* n1 = winEnd - hi, >= 1 */
+            "cmp.l   %%d1,%%d2\n\t"
+            "bhi     Lmcopy%=\n\t"            /* n1 >= len: one piece   */
+            "sub.w   %%d2,%%d1\n\t"           /* the rest, less one     */
+            "subq.w  #1,%%d2\n"
+            "Lw1%=:\n\t"
+            "move.b  (%%a2)+,(%[op])+\n\t"
+            "dbf     %%d2,Lw1%=\n\t"
+            "movea.l %[win],%%a2\n\t"
+            "bra     Lmcopy%=\n"
+            "Llit%=:\n\t"
+            /* literal run: len = (c & 127) + 1, all of it in the buffer */
+            "andi.w  #127,%%d0\n\t"           /* len - 1                */
+            "move.l  %[ip],%%d2\n\t"
+            "add.l   %%d0,%%d2\n\t"
+            "subq.l  #3,%%d2\n\t"             /* ip + len - 4           */
+            "cmp.l   %[istop],%%d2\n\t"       /* ip + len > ie, as      */
+            "bcc     Lshort%=\n"               /* istop is ie - 3        */
+            "Llcopy%=:\n\t"
+            "move.b  (%[ip])+,(%[op])+\n\t"
+            "dbf     %%d0,Llcopy%=\n\t"
+            "bra     Lloop%=\n"
+            "Lshort%=:\n\t"
+            "subq.l  #1,%[ip]\n\t"            /* not all here: refill   */
+            "bra.s   Lexit%=\n"
+            "Lbad%=:\n\t"
+            "moveq   #1,%[bad]\n"
+            "Lexit%=:"
+            : [ip] "+a"(ip), [op] "+a"(op), [bad] "+d"(bad)
+            : [istop] "a"(istop), [ostop] "d"(ostop), [base] "d"(base),
+              [win] "a"(win), [winEnd] "d"(winEnd)
+            : "d0", "d1", "d2", "a2", "cc", "memory");
+        if (bad != 0)
+            st = kMMErrCorrupt;
+    }
+#else
+    while (ip <= istop && op <= ostop) {
+        uint32_t c = *ip++;
+        uint32_t len, dist;
+        const uint8_t *src;
+
+        if ((c & 0x80u) != 0u) {
+            len = (c & 0x7Fu) + 1u;
+            if (len > (uint32_t)(ie - ip)) {
+                ip--;                  /* not all in the buffer: refill */
+                break;
+            }
+            mm_copy_fwd(op, ip, len);
+            op += len;
+            ip += len;
+            continue;
+        }
+        if ((c & 0x40u) != 0u) {
+            len  = (c & 0x3Fu) + 4u;
+            dist = (((uint32_t)ip[0] << 8) | ip[1]) + 1u;
+            ip  += 2;
+        } else {
+            len  = ((c >> 2) & 0x0Fu) + 3u;
+            dist = (((c & 0x03u) << 8) | ip[0]) + 1u;
+            ip  += 1;
+        }
+        /* Behind the start of this chunk: never written, so corrupt
+           (see mm_adc_expand). */
+        if (dist > done + (uint32_t)(op - o0)) {
+            st = kMMErrCorrupt;
+            break;
+        }
+        src = op - dist;
+        if (src < win) {
+            /*
+             * The source is behind the window's start, so it is at the
+             * window's end: from there to the end, and the rest from the
+             * start.  Both forward, each source behind its destination,
+             * which is the byte-for-byte meaning of a match.  With ADC's
+             * reach as long as the window this is no corner: it is most
+             * of the matches for a while after every wrap.
+             */
+            const uint8_t *hi = src + (mask + 1u);
+            uint32_t       n1 = (uint32_t)((win + mask + 1u) - hi);
+
+            if (n1 >= len) {
+                mm_copy_fwd(op, hi, len);
+            } else {
+                mm_copy_fwd(op, hi, n1);
+                mm_copy_fwd(op + n1, win, len - n1);
+            }
+        } else {
+            mm_copy_fwd(op, src, len);
+        }
+        op += len;
+    }
+#endif
+
+    w->inPos  = (uint32_t)(ip - mm_codec_in(w));
+    w->pos   += (uint32_t)(op - o0);
+    *progress = (op != o0);
+    return st;
+}
+
 MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
                        MMExpandSink sink, void *ctx)
 {
@@ -54,7 +263,7 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
 
     while (w->pos - start < outLen) {
         uint32_t remain = outLen - (w->pos - start);
-        uint32_t len, dist, d, size = w->windowMask + 1u;
+        uint32_t len, dist;
         uint8_t  c, hi, lo;
         MMStatus st;
 
@@ -64,51 +273,40 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
             && (st = mm_codec_flush(w, sink, ctx)) != kMMOk)
             return st;
 
-        if (w->inPos < w->inLen)
-            c = w->inBuf[w->inPos++];
-        else if ((st = mm_codec_byte(w, &c)) != kMMOk)
+        {
+            int progress = 0;
+
+            if ((st = adc_run(w, start, outLen, &progress)) != kMMOk)
+                return st;
+            /* Back to the flush before anything more is written. */
+            if (progress)
+                continue;
+        }
+
+        /* One code the careful way: near an end of something. */
+        if ((st = mm_codec_byte(w, &c)) != kMMOk)
             return st;
 
-        d = w->pos & w->windowMask;
         if ((c & 0x80u) != 0u) {
-            /* A literal run, 1 to 128 bytes, straight from the input:
-               copied here when it is all in the buffer and stops short
-               of the window's end, which is nearly always, and by
-               mm_codec_take, a piece at a time, when it is not. */
+            /* A literal run, 1 to 128 bytes, straight from the input,
+               a piece at a time (mm_codec_take). */
             len = (uint32_t)(c & 0x7Fu) + 1u;
             if (len > remain)
                 return kMMErrCorrupt;
-            if (len <= w->inLen - w->inPos && len <= size - d) {
-                uint8_t       *dp = w->window + d;
-                const uint8_t *sp = w->inBuf + w->inPos;
-                short          k  = (short)(len - 1u);
-
-                do
-                    *dp++ = *sp++;
-                while (--k >= 0);
-                w->inPos += len;
-                w->pos   += len;
-            } else if ((st = mm_codec_take(w, len, sink, ctx)) != kMMOk) {
+            if ((st = mm_codec_take(w, len, sink, ctx)) != kMMOk)
                 return st;
-            }
             continue;
         }
 
         if ((c & 0x40u) != 0u) {
             len = (uint32_t)(c & 0x3Fu) + 4u;
-            if (w->inLen - w->inPos >= 2u) {
-                hi = w->inBuf[w->inPos++];
-                lo = w->inBuf[w->inPos++];
-            } else if ((st = mm_codec_byte(w, &hi)) != kMMOk
-                       || (st = mm_codec_byte(w, &lo)) != kMMOk) {
+            if ((st = mm_codec_byte(w, &hi)) != kMMOk
+                || (st = mm_codec_byte(w, &lo)) != kMMOk)
                 return st;
-            }
             dist = (((uint32_t)hi << 8) | (uint32_t)lo) + 1u;
         } else {
             len = (uint32_t)((c >> 2) & 0x0Fu) + 3u;
-            if (w->inPos < w->inLen)
-                lo = w->inBuf[w->inPos++];
-            else if ((st = mm_codec_byte(w, &lo)) != kMMOk)
+            if ((st = mm_codec_byte(w, &lo)) != kMMOk)
                 return st;
             dist = (((uint32_t)(c & 0x03u) << 8) | (uint32_t)lo) + 1u;
         }
@@ -125,23 +323,7 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
             return kMMErrCorrupt;
         if (len > remain)
             return kMMErrCorrupt;
-        {
-            /* The same shortcut: neither end of the copy wraps. */
-            uint32_t s0 = (w->pos - dist) & w->windowMask;
-
-            if (len <= size - d && len <= size - s0) {
-                uint8_t       *dp = w->window + d;
-                const uint8_t *sp = w->window + s0;
-                short          k  = (short)(len - 1u);
-
-                do
-                    *dp++ = *sp++;
-                while (--k >= 0);
-                w->pos += len;
-            } else {
-                mm_codec_match(w, dist, len);
-            }
-        }
+        mm_codec_match(w, dist, len);
     }
 
     return mm_codec_flush(w, sink, ctx);

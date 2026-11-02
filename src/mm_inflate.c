@@ -292,8 +292,8 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
                         const MMInflateTables *t, uint32_t chunkStart,
                         uint32_t outLen, int *eob, int *progress)
 {
-    const uint8_t *in    = w->inBuf + w->inPos;
-    const uint8_t *last  = w->inBuf + w->inLen;
+    const uint8_t *in    = mm_codec_in(w) + w->inPos;
+    const uint8_t *last  = mm_codec_in(w) + w->inLen;
     uint8_t       *win   = w->window;
     uint32_t       mask  = w->windowMask;
     uint32_t       pos   = w->pos;
@@ -403,13 +403,7 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
             uint32_t s0 = (pos - dist) & mask;
 
             if (len <= mask + 1u - d && len <= mask + 1u - s0) {
-                uint8_t       *dp = win + d;
-                const uint8_t *sp = win + s0;
-                short          k  = (short)(len - 1u);
-
-                do
-                    *dp++ = *sp++;
-                while (--k >= 0);
+                mm_copy_fwd(win + d, win + s0, len);
                 pos += len;
             } else {
                 w->pos = pos;
@@ -421,7 +415,7 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
 
     s->bitBuf = bb;
     s->bitCnt = bc;
-    w->inPos  = (uint32_t)(in - w->inBuf);
+    w->inPos  = (uint32_t)(in - mm_codec_in(w));
     w->pos    = pos;
     *progress = (pos != start);
     return st;
@@ -506,13 +500,7 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
             uint32_t s0   = (w->pos - dist) & w->windowMask;
 
             if (len <= size - d && len <= size - s0) {
-                uint8_t       *dp = w->window + d;
-                const uint8_t *sp = w->window + s0;
-                short          k  = (short)(len - 1u);
-
-                do
-                    *dp++ = *sp++;
-                while (--k >= 0);
+                mm_copy_fwd(w->window + d, w->window + s0, len);
                 w->pos += len;
             } else {
                 mm_codec_match(w, dist, len);

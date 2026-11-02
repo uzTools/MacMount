@@ -192,6 +192,21 @@ static uint32_t chunk_window(const MMChunk *c)
     return need;
 }
 
+void mm_image_expand_set_input(MMImageExpand *x, uint8_t *buf,
+                               uint32_t bytes)
+{
+    if (!x)
+        return;
+    /* Smaller than the codec's own would be a step backwards. */
+    if (buf == 0 || bytes <= MM_CODEC_IN_BYTES) {
+        x->codec.inExt    = (uint8_t *)0;
+        x->codec.inExtCap = 0;
+        return;
+    }
+    x->codec.inExt    = buf;
+    x->codec.inExtCap = bytes;
+}
+
 uint32_t mm_image_expand_window(const MMImageExpand *x)
 {
     uint32_t most = 0, i;

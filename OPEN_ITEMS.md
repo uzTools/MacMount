@@ -487,14 +487,14 @@ expansion it gets today. The driver only calls through it.
 
 **And at the floor's speed** (`VERIFIED.md`, "Decoding at the floor's
 speed" and "The decoders rewritten"), on an emulated Plus calibrated
-against a known loop: since M144 and M145 a 256 KB ADC chunk decodes in
-about 9.5 s and a 256 KB zlib chunk in up to 16 s; a DART floppy's 20 KB
-block in 0.3 s (RLE) to 8.5 s (LZH). On a Plus that is the cost of the FIRST
+against a known loop: since M146 a 256 KB ADC chunk decodes in about
+2 s, near Apple's own 1.8, and a 256 KB zlib chunk in up to 16 s; a
+DART floppy's 20 KB block in 0.13 s (RLE) to 8.5 s (LZH). On a Plus that is the cost of the FIRST
 read into each chunk of a mount decoded on demand — the Finder's opening
 reads alone touch several — so a decode on demand suits machines with
 more than a Plus's speed, or small chunks. It is also what an expansion
-costs there today: AppleShare 3.8 decodes in 4.4 minutes, where it took
-11.6 before the rewrite.
+costs there today: AppleShare 3.8 decodes in 81 seconds, where it took
+11.6 minutes before the rewrites.
 
 **And Apple's own, measured on a Plus** (`VERIFIED.md`, "Apple's
 self-mounting image on a Plus"). Its driver is 37 KB with the decoder in
@@ -506,7 +506,7 @@ A mount and its first window read three chunks — one stored, a 256 KB
 one and a 71 KB one — so a cache of two decoded chunks is the least that
 does not decode the same chunk twice while mounting. At MacMount's speed
 today that mount would cost about 8 s of decoding on a Plus; at Apple's,
-about 2.
+about 2 — and since M146, MacMount's is about 2 as well.
 
 **What would close it:** the maintainer's ruling. Either the line stays,
 and this entry is deleted with a sentence added to decision 50 saying the

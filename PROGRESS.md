@@ -5929,3 +5929,26 @@ On the emulated Plus (`VERIFIED.md`, "Deflate's fast loop"): zlib 90 →
 47 s for RealZoom, 5.0× since before M144; LZH another 5 %. DART's
 working memory 13372 → 11324 bytes; NDIF/UDIF's 9372 → 9884; `'MMex'`
 17690 → 18594. `MACOS-NOTES.md` gains what this taught about 68000 loops.
+
+## M146 — ADC within about 15 % of Apple's own
+
+Apple's driver decodes ADC about four times as fast as M145 did on a Plus
+(`VERIFIED.md`, "Apple's self-mounting image on a Plus"). Now:
+
+- `mm_copy_fwd` (`src/mm_codec.h`): every codec's copies are a real
+  `move.b (A1)+,(A0)+` / `dbf` loop, in inline assembly, because GCC turns
+  every C spelling of one into an indexed loop at twice the cost; copies
+  of 16 bytes or more go to `mm_copy_long`, longwords where both pointers
+  share a parity. The C loop is the host's and the definition.
+- `src/mm_adc.c`: `adc_run`, a fast loop over whole codes, written in C
+  and, on the 68000, in assembly with every limit in a register; wrapped
+  match sources are copied in two forward pieces inside the loop.
+- `MMCodecWork.inExt` and `mm_image_expand_set_input`: an expansion that
+  runs to the end gets an 8 KB input buffer beside its window
+  (`mac/mm_offer.c`), a quarter of the File Manager calls.
+
+AppleShare 3.8 on the emulated Plus: 263 → 80.6 s, 123 KB/s against
+Apple's about 143; DART RLE 10.7 → 5.1 s. Every expansion in the corpus is
+byte for byte what it was, on the host and on a 68000 build; the m68k
+lane found two bugs in the first assembly loop that nothing else did.
+`'MMex'` 18594 → 19184 bytes; the driver unchanged.

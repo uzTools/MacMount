@@ -51,11 +51,12 @@ static MMStatus codec_refill(MMCodecWork *w)
 
     if (want == 0)
         return kMMErrTruncated;
-    if (want > MM_CODEC_IN_BYTES)
-        want = MM_CODEC_IN_BYTES;
+    if (want > (w->inExt != 0 ? w->inExtCap : MM_CODEC_IN_BYTES))
+        want = (w->inExt != 0 ? w->inExtCap : MM_CODEC_IN_BYTES);
     if (!w->src || !w->src->read)
         return kMMErrParam;
-    st = w->src->read(w->src->ctx, w->srcAt + w->srcRead, w->inBuf, want);
+    st = w->src->read(w->src->ctx, w->srcAt + w->srcRead, mm_codec_in(w),
+                      want);
     if (st != kMMOk)
         return st;
     w->srcRead += want;
@@ -72,7 +73,7 @@ MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out)
         if (st != kMMOk)
             return st;
     }
-    *out = w->inBuf[w->inPos++];
+    *out = mm_codec_in(w)[w->inPos++];
     return kMMOk;
 }
 
@@ -83,6 +84,10 @@ void mm_codec_set_window(MMCodecWork *w, uint8_t *buf, uint32_t bytes)
     w->window     = buf;
     w->windowMask = bytes - 1u;
     w->flushAt    = bytes / 2u;
+    /* And the input back to the codec's own: a caller with a bigger one
+       says so after this (mm_image_expand_set_input). */
+    w->inExt      = (uint8_t *)0;
+    w->inExtCap   = 0;
 }
 
 MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx)
@@ -113,26 +118,38 @@ MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx)
     return kMMOk;
 }
 
+#if defined(__GNUC__) && defined(__m68k__)
 /*
- * THE COPY EVERY BULK OPERATION BELOW COMES DOWN TO, and the reason
- * they exist.  A 68000 copies a byte for a `move.b (a0)+,(a1)+` and a
- * `dbra`, about twenty cycles, when the count is a 16-bit register and
- * both ends are pointers held across the loop.  Byte at a time through
- * the window's mask and base reloaded from the struct, and a call per
- * byte, it was nine hundred (`VERIFIED.md`, "Decoding at the floor's
- * speed").  Forward and byte by byte, so an overlapping match — a
- * source a few bytes behind its destination — replicates as it must.
- * 1 <= n <= 32768: every caller cuts its runs at the window's end and
- * at half the window, and the window is at most 65536.
+ * A copy of sixteen bytes or more, which is where the 68000's longword
+ * move pays for its setup: both pointers of one parity — it faults on an
+ * odd longword — and no source fewer than four bytes behind its
+ * destination, which a match repeating a short pattern is.  Then
+ * `move.l (A1)+,(A0)+` and a `dbf`, about 7.5 cycles a byte against
+ * 22; otherwise bytes.  Out of line so that mm_copy_fwd, which every
+ * short code calls, stays small enough to be inlined.
  */
-static void codec_run(uint8_t *d, const uint8_t *s, uint32_t n)
+void mm_copy_long(uint8_t *d, const uint8_t *s, uint32_t n)
 {
-    short k = (short)(n - 1u);
+    short k;
 
-    do
-        *d++ = *s++;
-    while (--k >= 0);
+    if ((((uintptr_t)d ^ (uintptr_t)s) & 1u) == 0u
+        && (s >= d || (uint32_t)(d - s) >= 4u)) {
+        if (((uintptr_t)d & 1u) != 0u) {
+            *d++ = *s++;
+            n--;
+        }
+        k = (short)(n / 4u - 1u);
+        __asm__ volatile("1: move.l (%1)+,(%0)+\n\tdbf %2,1b"
+                         : "+a"(d), "+a"(s), "+d"(k) : : "memory");
+        n &= 3u;
+        if (n == 0u)
+            return;
+    }
+    k = (short)(n - 1u);
+    __asm__ volatile("1: move.b (%1)+,(%0)+\n\tdbf %2,1b"
+                     : "+a"(d), "+a"(s), "+d"(k) : : "memory");
 }
+#endif
 
 /*
  * How much of a run may be written at the window's next position in
@@ -175,8 +192,8 @@ MMStatus mm_codec_take(MMCodecWork *w, uint32_t n, MMExpandSink sink,
             seg = n;
         if (seg > w->inLen - w->inPos)
             seg = w->inLen - w->inPos;
-        codec_run(w->window + (w->pos & w->windowMask),
-                  w->inBuf + w->inPos, seg);
+        mm_copy_fwd(w->window + (w->pos & w->windowMask),
+                  mm_codec_in(w) + w->inPos, seg);
         w->inPos += seg;
         w->pos   += seg;
         n        -= seg;
@@ -235,7 +252,7 @@ void mm_codec_match(MMCodecWork *w, uint32_t dist, uint32_t len)
             seg = mask + 1u - d;
         if (seg > mask + 1u - s)
             seg = mask + 1u - s;
-        codec_run(win + d, win + s, seg);
+        mm_copy_fwd(win + d, win + s, seg);
         pos += seg;
         len -= seg;
     }

@@ -2705,10 +2705,18 @@ the floor's speed" and after).*
   `window[pos & mask]` that reloads the window's base and mask from a
   struct, came out at 150 and more. An indexed operand costs about 14
   cycles where `(An)+` costs 8, and a 32-bit index arrives with an
-  `andi.l #65535` or a `moveq`/`move.w` pair to zero-extend it. Two
-  pointers and a `short` counter in a loop that cannot wrap is the shape
-  to write; cut the run where a ring wraps rather than masking every
-  byte.
+  `andi.l #65535` or a `moveq`/`move.w` pair to zero-extend it. Cut the
+  run where a ring wraps rather than masking every byte.
+- **And C cannot ask for `(An)+`.** Retro68's GCC 16 and Debian's GCC 14
+  at `-Os` turn every spelling of a byte copy — two pointers and a
+  `short` count, `do` or `while`, with `-fno-ivopts` or without — into
+  `move.b (A1,D0.l),(A0,D0.l)` with the count recomputed and compared
+  each pass, about 40 cycles. The two-instruction loop is written as
+  such, in `mm_copy_fwd` (`src/mm_codec.h`), and ADC's whole per-code
+  loop is 68000 assembly for the same reason. A `move.w` into a register
+  leaves its upper half as it was: an assembly loop that later compares
+  that register as a long has a bug that depends on what ran before it —
+  found by the m68k lane under `qemu-m68k`, never by the host tests.
 - **An instruction count understates the difference.** `qemu-m68k` with
   `-d exec` counts instructions, and an indexed instruction counts as
   one, like `(An)+`. A change that saves 20 % of instructions saved more

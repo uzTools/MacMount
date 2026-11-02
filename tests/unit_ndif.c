@@ -1501,6 +1501,28 @@ static void expand_case(const char *name, MMFormatId want)
     CHECK(memcmp(volume, golden, glen) == 0);
 
     /*
+     * And again with the caller's own input buffer, which is what the
+     * panel's expansion gives it (mm_image_expand_set_input): the refill
+     * size must change how often the reader is asked, never the bytes.
+     */
+    {
+        static uint8_t bigIn[MM_EXPAND_INPUT_BYTES];
+
+        memset(volume, 0xEE, glen);
+        mm_image_expand_rewind(x);
+        mm_image_expand_set_input(x, bigIn, (uint32_t)sizeof bigIn);
+        CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+        for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+            if (mm_image_expand_done(x))
+                break;
+            CHECK_EQ(mm_image_expand_step(x), kMMOk);
+        }
+        CHECK(mm_image_expand_done(x));
+        CHECK(memcmp(volume, golden, glen) == 0);
+        mm_image_expand_set_input(x, (uint8_t *)0, 0);
+    }
+
+    /*
      * THE PROBE'S TWO HALVES, taking turns.  A range read straight out of
      * the compressed image is the volume's bytes; and detection run over
      * a peek cache — a round that misses is void, the misses are decoded

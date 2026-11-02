@@ -8526,3 +8526,55 @@ the root folder) and chunk 38 (ADC, 71 KB, the desktop database at the
 end of the volume) — alternating between 1 and 38 **seven times**. A
 cache of two decoded chunks would decode each once; a cache of one would
 decode chunk 1 three times and chunk 38 twice.
+
+### ADC at Apple's speed, nearly (2026-11-02)
+
+The goal set by the section above: Apple's `.HDI` decodes ADC at about
+143 KB/s on a Plus, and MacMount's did 37. MMTime on Mini vMac's 1x Plus
+(calibration loop 152 ticks), AppleShare 3.8's whole expansion into a
+sink that keeps nothing, and every step checked against the corpus
+hashes on the host, the whole suite under `qemu-m68k`, and AppleShare's
+hash on a 68000 build.
+
+| AppleShare 3.8, 9.4 MB | ticks | time | rate |
+|---|---|---|---|
+| before the rewrites (`1a844a9`) | 41580 | 11.6 min | 14 KB/s |
+| M144–M145 | 15749 | 263 s | 37 KB/s |
+| C fast loop (`adc_run`), copies through `mm_copy_fwd` | 6962 | 116 s | 85 KB/s |
+| the same loop in 68000 assembly | 5469 | 91 s | 108 KB/s |
+| **and an 8 KB input buffer beside the window** | **4833** | **80.6 s** | **123 KB/s** |
+
+Of the last, input reads are 714 calls and 181 ticks — 2780 calls and
+741 ticks with the codec's own 2 KB — so decoding alone is about 128
+KB/s. Apple's 143 is the extra time its copies took over an ordinary
+disk's, its own reading included, so the two are within about 15 %.
+
+**What did not work, and why, so it is not tried again.** Copying 16
+bytes or more a longword at a time, inside the assembly loop: Mini vMac
+credits it — 16 × 64 KB took 183 ticks by bytes and 81 by longwords — and
+AppleShare has 2.4 MB of copies that qualify, but ADC's copies average
+7.1 bytes over 1.37 million codes, and the test for the long path on
+every one of them cost what the long copies saved (4832 → 4840 ticks).
+Taken out. The same longword copy in C, in `mm_copy_long`, stays: its
+callers make fewer, longer copies — DART's RLE literal runs and stored
+blocks went 643 → **308 ticks** (5.1 s; 94.5 s before the rewrites).
+
+**The bug the m68k lane found.** The first assembly loop set its length
+register with `move.w`, which leaves the upper half as it was, and then
+compared it as a long when a match's source wrapped round the window. It
+passed on the host (the C path) and under the m68k unit tests, and
+failed — `kMMErrCorrupt` on AppleShare's first chunk — in a 68000 build
+whose register allocation differed; a signed address compare failed the
+same way, because `qemu-m68k`'s addresses straddle 0x80000000. Both are
+fixed, and the comparison harness's 68000 build is what caught them.
+
+Also, with this build: RealZoom (zlib) 2452 ticks, 40.9 s; AUX ReadMe
+(DART LZH) 13387 ticks, within a run's variation of the previous 13153.
+Through the panel: `ndif_800k_adc.bin` expanded in memory and mounted on
+System 7.0.1 at 4 MB, and to a file at System 6.0.8's 1 MB, mounted — and
+put away by the System 6 Finder, which cannot create a desktop file on a
+read-only volume (`MACOS-NOTES.md`), as in M131's run.
+
+`'MMex'` 18594 → 19184 bytes. An NDIF or UDIF expansion asks for 8 KB
+more than before, beside its window and freed with it, and goes on with
+the codec's own 2 KB if the heap says no.

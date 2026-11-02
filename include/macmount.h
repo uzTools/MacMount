@@ -2537,6 +2537,15 @@ typedef struct {
     uint32_t inPos;          /* the next one to take: what has been
                                 consumed is srcRead - inLen + inPos,
                                 so taking a byte moves one field       */
+    /*
+     * A bigger input buffer, when the caller has one to give: the refill
+     * is a File Manager call on a Macintosh, about 4.5 ms on a Plus
+     * whatever its size, and AppleShare 3.8 made 2780 of them at 2 KB
+     * (`VERIFIED.md`).  Null for inBuf, which is what DART and the
+     * look inside a compressed image use.
+     */
+    uint8_t *inExt;
+    uint32_t inExtCap;
     uint8_t  inBuf[MM_CODEC_IN_BYTES];
     /*
      * THE WINDOW IS THE CALLER'S, and only as big as the chunks need.
@@ -2906,6 +2915,18 @@ MMStatus mm_image_expand_peek(void *x, uint32_t offset, void *buf,
                               uint32_t len);
 
 uint32_t mm_image_expand_window(const MMImageExpand *x);
+
+/*
+ * An input buffer for the codecs, after the scan like the window: what
+ * an expansion that is going to run to the end asks for beside its
+ * window, so that a 2 KB refill is not a File Manager call each.
+ * Optional — without it the codec's own 2 KB serve, as they always did.
+ * Set it after mm_image_expand_set_window, which puts the input back to
+ * the codec's own.
+ */
+#define MM_EXPAND_INPUT_BYTES  8192u
+void     mm_image_expand_set_input(MMImageExpand *x, uint8_t *buf,
+                                   uint32_t bytes);
 void     mm_image_expand_set_window(MMImageExpand *x, uint8_t *buf,
                                     uint32_t bytes);
 

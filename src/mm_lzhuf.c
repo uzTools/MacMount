@@ -416,21 +416,13 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
             /* In pieces that wrap at neither end, forward, so a match
                overlapping what it is writing repeats as it must. */
             while (n > 0u) {
-                uint32_t       seg = n;
-                uint8_t       *dp;
-                const uint8_t *sp;
-                short          k;
+                uint32_t seg = n;
 
                 if (seg > LZ_N - at)
                     seg = LZ_N - at;
                 if (seg > LZ_N - r)
                     seg = LZ_N - r;
-                dp = text + r;
-                sp = text + at;
-                k  = (short)(seg - 1u);
-                do
-                    *dp++ = *sp++;
-                while (--k >= 0);
+                mm_copy_fwd(text + r, text + at, seg);
                 at = (at + seg) & (LZ_N - 1u);
                 r  = (r + seg) & (LZ_N - 1u);
                 n -= seg;

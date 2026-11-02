@@ -468,8 +468,20 @@ int mm_offer_run(MMOffer *o)
             {
                 uint32_t need = mm_image_expand_window(image);
 
+                /*
+                 * And 8 KB of input beside it, in the same block, so a
+                 * refill is a File Manager call every 8 KB rather than
+                 * every 2 — about 9 seconds of AppleShare 3.8's expansion
+                 * on a Plus.  Without the room, the codec's own 2 KB.
+                 */
                 if (need != 0) {
-                    hist = NewPtr((Size)need);
+                    uint32_t more = MM_EXPAND_INPUT_BYTES;
+
+                    hist = NewPtr((Size)(need + more));
+                    if (hist == 0) {
+                        more = 0;
+                        hist = NewPtr((Size)need);
+                    }
                     if (hist == 0) {
                         drop(mem, hist);
                         o->mem = 0;
@@ -477,6 +489,10 @@ int mm_offer_run(MMOffer *o)
                         return 0;
                     }
                     mm_image_expand_set_window(image, (uint8_t *)hist, need);
+                    if (more != 0)
+                        mm_image_expand_set_input(image,
+                                                  (uint8_t *)hist + need,
+                                                  more);
                 }
             }
 

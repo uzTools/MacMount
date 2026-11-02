@@ -26,12 +26,18 @@ static char *num(char *d, long v)
 { Str255 p; NumToString(v, p); memcpy(d, p + 1, p[0]); d[p[0]] = 0; return d + p[0]; }
 static char *cat(char *d, const char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
 
+/* Every read the codecs make goes through here, so it also counts them
+   and the ticks they take: the input is a File Manager call per refill. */
+static unsigned long ioCalls, ioTicks;
 static MMStatus fread_at(void *ctx, uint32_t off, void *buf, uint32_t len)
 {
     short ref = (short)(long)ctx; long n = (long)len;
-    if (SetFPos(ref, fsFromStart, (long)off) != noErr) return kMMErrIO;
-    if (FSRead(ref, &n, buf) != noErr || n != (long)len) return kMMErrIO;
-    return kMMOk;
+    unsigned long t0 = TickCount();
+    MMStatus st = kMMOk;
+    if (SetFPos(ref, fsFromStart, (long)off) != noErr) st = kMMErrIO;
+    else if (FSRead(ref, &n, buf) != noErr || n != (long)len) st = kMMErrIO;
+    ioTicks += TickCount() - t0; ioCalls++;
+    return st;
 }
 static uint8_t *memvol; static uint32_t memlen;
 static MMStatus mem_rd(void *c, uint32_t o, void *b, uint32_t l)
@@ -99,6 +105,29 @@ int main(void)
             "   dbra %%d1,1b\n" : : : "d0", "d1");
         t = TickCount() - t0;
         cp = cat(cb, "calibration 16x65536 nop+dbra ticks "); num(cp, (long)t); out(cb);
+    }
+    {   /* And what the emulator charges a byte against a longword copy:
+           16 x 64 KB each way, between two buffers. */
+        uint8_t *x = (uint8_t *)NewPtr(65536L), *y = (uint8_t *)NewPtr(65536L);
+        unsigned long t0, tb, tl; int r; char cb[80], *cp;
+        if (x && y) {
+            t0 = TickCount();
+            for (r = 0; r < 16; r++) {
+                uint8_t *d = y; const uint8_t *s0 = x; short k = 32767;
+                __asm__ volatile("1: move.b (%1)+,(%0)+\n\tmove.b (%1)+,(%0)+\n\tdbf %2,1b"
+                                 : "+a"(d), "+a"(s0), "+d"(k) : : "memory");
+            }
+            tb = TickCount() - t0;
+            t0 = TickCount();
+            for (r = 0; r < 16; r++) {
+                uint8_t *d = y; const uint8_t *s0 = x; short k = 16383;
+                __asm__ volatile("1: move.l (%1)+,(%0)+\n\tdbf %2,1b"
+                                 : "+a"(d), "+a"(s0), "+d"(k) : : "memory");
+            }
+            tl = TickCount() - t0;
+            cp = cat(cb, "copy 16x64KB: bytes "); cp = num(cp, (long)tb);
+            cp = cat(cp, " ticks, longs "); num(cp, (long)tl); out(cb);
+        }
     }
     {   unsigned long until = TickCount() + 1200;
         for (;;) {
@@ -198,12 +227,20 @@ int main(void)
             MMBlockIO nio; unsigned long t0;
             nio.ctx = 0; nio.size = gx.volumeBytes; nio.read = 0; nio.write = null_wr;
             mm_image_expand_rewind(&gx);
+            {   /* The panel's 8 KB of input beside the window (mm_offer.c). */
+                static uint8_t *inb;
+                if (!inb) inb = (uint8_t *)NewPtr((long)MM_EXPAND_INPUT_BYTES);
+                if (inb) mm_image_expand_set_input(&gx, inb, MM_EXPAND_INPUT_BYTES);
+            }
+            ioCalls = ioTicks = 0;
             t0 = TickCount();
             st = mm_image_expand_begin(&gx, &nio);
             while (st == kMMOk && !mm_image_expand_done(&gx))
                 st = mm_image_expand_step(&gx);
             p = cat(b, "EXPAND to null sink, ticks "); p = num(p, (long)(TickCount() - t0));
             p = cat(p, " st "); num(p, st); out(b);
+            p = cat(b, "  of which reads: "); p = num(p, (long)ioCalls);
+            p = cat(p, " calls, "); p = num(p, (long)ioTicks); cat(p, " ticks"); out(b);
         }
     }
     out("DONE"); wait_forever(); return 0;

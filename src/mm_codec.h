@@ -42,6 +42,54 @@ MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx);
  */
 MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx);
 
+/* The input buffer in use: the caller's if it gave one, else inBuf. */
+static inline uint8_t *mm_codec_in(MMCodecWork *w)
+{
+    return w->inExt != 0 ? w->inExt : w->inBuf;
+}
+
+/*
+ * n bytes forward, 1 <= n <= 32768, overlap allowed when the source is
+ * behind the destination — a match repeating itself.  Every codec's
+ * copies come down to this.
+ *
+ * ON THE 68000 IT IS TWO INSTRUCTIONS, and they have to be written as
+ * such.  `move.b (A1)+,(A0)+` and a `dbf` on a 16-bit count is about 22
+ * cycles a byte; GCC 14 and 16 at -Os turn every C spelling of the same
+ * loop — pointers or index, `do` or `while`, with ivopts off or on —
+ * into `move.b (A1,D0.l),(A0,D0.l)` with a count recomputed and compared
+ * each pass, about 40 (`MACOS-NOTES.md`, "On a 68000, a loop's cost").
+ * Elsewhere the plain loop, which is what the host tests run; the
+ * 68000 form is run by the m68k lane of ci.sh under qemu-m68k.
+ */
+#if defined(__GNUC__) && defined(__m68k__)
+/* Sixteen bytes or more, out of line: see mm_codec.c. */
+void mm_copy_long(uint8_t *d, const uint8_t *s, uint32_t n);
+#endif
+
+/* Inlined even where -Os would not: a call per code is what it saves. */
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline void mm_copy_fwd(uint8_t *d, const uint8_t *s, uint32_t n)
+{
+#if defined(__GNUC__) && defined(__m68k__)
+    short k;
+
+    if (n >= 16u) {
+        mm_copy_long(d, s, n);
+        return;
+    }
+    k = (short)(n - 1u);
+    __asm__ volatile("1: move.b (%1)+,(%0)+\n\tdbf %2,1b"
+                     : "+a"(d), "+a"(s), "+d"(k) : : "memory");
+#else
+    do
+        *d++ = *s++;
+    while (--n > 0u);
+#endif
+}
+
 /*
  * n input bytes straight into the window — a literal run, a stored
  * block — in pieces as long as the input buffer, the window's end and
