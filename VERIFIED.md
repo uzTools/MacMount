@@ -8437,3 +8437,45 @@ expansion holds.
 down and then up again, about a dozen levels each way, for every symbol —
 some 1700 cycles a byte here. Its loops are now word operations with the
 tree's arrays in registers; the next factor would be assembly.
+
+### Deflate's fast loop, and LZH out of its own history (2026-11-02)
+
+Three changes after M144, each counted first in 68000 instructions under
+`qemu-m68k` and then timed on Mini vMac's 1x Plus (calibration loop 152
+ticks, as before):
+
+| image | method | M144 | now |
+|---|---|---|---|
+| `RealZoomosx12.dmg`, whole expansion | UDIF zlib | 5422 ticks, 90 s | **2813 ticks, 47 s** |
+| the same, its worst 256 KB chunk | | 2074 ticks, 35 s | **981 ticks, 16 s** |
+| `AUX301_ReadMe_MacSE.dart`, 40 blocks | DART LZH | 14132 ticks, 3.9 min | **13449 ticks, 3.7 min** |
+| `Studio8_Program.dart`, 40 blocks | DART RLE | 650 ticks | 643 ticks |
+
+Against `1a844a9`, before any of the rewrite: zlib **5.0×** (236 s →
+47 s, its worst chunk 109 s → 16 s), LZH 1.6×, RLE 8.8×.
+
+In 68000 instructions, three RealZoom chunks, 294,912 bytes out: 7.33 M →
+**4.82 M** — the Adler-32 run 2.07 M → 1.37 M, the bit-at-a-time walk
+for codes the table does not reach 0.74 M → 0.36 M with a nine-bit
+literal table where it was eight, which alone was 7 % of the total for
+512 bytes of working memory.
+
+**Every successful expansion in the corpus is byte for byte what it was.**
+The two corrupt DART fixtures still fail with the same status; the
+partial output they leave behind differs, because the run-length and
+stored blocks now flush 2 KB at a time out of a 4 KB ring rather than
+1 KB out of 2 KB, and a refused expansion is never kept.
+
+**What it cost and gave back.** `'MMex'` 17690 → 18594 bytes. Working
+memory on the 68000: a DART expansion 13372 → **11324** bytes — the 2 KB
+ring is gone, its three kinds of block sharing the "best" method's 4 KB
+history — and an NDIF or UDIF one 9372 → 9884, the nine-bit table.
+Against `1a844a9`: DART 14076 → 11324, NDIF/UDIF 8348 → 9884.
+
+Through the panel, `panel.py --expand` with this `'MMex'`: on System
+7.0.1 at 4 MB, `udif_udzo_800k.dmg` (zlib) and `dart_800k_fast.dart` (RLE)
+expanded in memory, mounted, `Test Volume` opened; on System 6.0.8 at
+1 MB, `AUX301_ReadMe_MacSE.dart` (LZH) saved to a file, the row
+repointed at it, **Read Me** on the desktop — and exit 1 from the
+script's later Unmount, refused while the System 6 Finder holds the
+volume, as in M144's run.

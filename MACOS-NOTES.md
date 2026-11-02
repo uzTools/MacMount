@@ -2692,3 +2692,37 @@ saved to a TEXT file. The two are complementary — the marks work when
 nothing can be asked and say only where the code reached; the log says what
 happened, with numbers, and needs a machine still able to answer a Status
 call.
+
+### On a 68000, a loop's cost is in how it addresses memory, and an instruction count does not show it
+
+*Measured on Mini vMac's 1x Plus and read off Retro68's `-Os` listings
+while rewriting the decoders, 2026-11-01/02 (`VERIFIED.md`, "Decoding at
+the floor's speed" and after).*
+
+- **`(An)+` is the cheap form; an index is not.** `move.b (A0)+,(A1)+`
+  with a `dbra` on a 16-bit count is about 22 cycles a byte. The same
+  copy written `dst[i] = src[i]` with a 32-bit `i`, or through a
+  `window[pos & mask]` that reloads the window's base and mask from a
+  struct, came out at 150 and more. An indexed operand costs about 14
+  cycles where `(An)+` costs 8, and a 32-bit index arrives with an
+  `andi.l #65535` or a `moveq`/`move.w` pair to zero-extend it. Two
+  pointers and a `short` counter in a loop that cannot wrap is the shape
+  to write; cut the run where a ring wraps rather than masking every
+  byte.
+- **An instruction count understates the difference.** `qemu-m68k` with
+  `-d exec` counts instructions, and an indexed instruction counts as
+  one, like `(An)+`. A change that saves 20 % of instructions saved more
+  or less of the time on the emulated Plus depending on which instructions
+  went. The emulated Plus's TickCount is the number to believe; it runs
+  at 74 % of a bare 68000 (a known `nop`/`dbra` loop: 152 ticks against
+  112), which is the real Plus's video and sound taking memory cycles.
+- **`-Os` does not inline what it is asked to.** A `static inline`
+  byte reader in a header was emitted as a 50-byte private copy in each
+  file and still called once per byte. And the opposite: a function
+  called once is inlined into its caller, and a long loop that absorbs
+  two inner loops runs out of registers. The tree's base pointers went
+  to the stack and were reloaded at every level, until the two inner
+  walks were kept out of line, each with the registers to itself.
+- **A sentinel is cheaper than a bound.** A scan that relies on a value
+  no real element can exceed compiles to `cmp.w (An)+,Dn` / `bhi`, about
+  18 cycles a step, where the bounded scan cost about 30.

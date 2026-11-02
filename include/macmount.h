@@ -2520,8 +2520,8 @@ typedef struct {
     uint16_t lenSym[288];
     uint16_t distCnt[16];
     uint16_t distSym[32];
-    uint16_t lenFast[256];
-    uint16_t distFast[256];
+    uint16_t lenFast[512];         /* nine bits: literals and lengths */
+    uint16_t distFast[256];        /* eight: distances                */
 } MMInflateTables;
 
 typedef struct {
@@ -2678,9 +2678,6 @@ MMStatus mm_dart_rle_stream(MMCodecWork *io, uint32_t srcLen,
 #define MM_DART_TABLE_OFFSET  4u     /* three fields, then the table     */
 #define MM_DART_TABLE_MAX     144u   /* 72 entries, the 1.4 MB table     */
 #define MM_DART_MAX_BLOCKS    72u
-#define MM_DART_WINDOW_BYTES  2048u  /* the output ring: neither method
-                                        reaches back through it, so it
-                                        only buffers the writes          */
 
 typedef enum {
     kMMDartExpandIdle = 0,
@@ -2703,15 +2700,22 @@ typedef struct {
      * A BLOCK IS STREAMED THROUGH, not held.  It used to be read whole
      * into one 20960-byte buffer and expanded whole into another; its
      * compressed bytes come through `io` a refill at a time now, and its
-     * expanded bytes leave through `window` a half at a time, the first
-     * `keep` of them to the volume and the forty tags after them nowhere.
-     * 41 KB of the expansion's working memory, on the machine with least.
+     * expanded bytes leave a half-window at a time, the first `keep` of
+     * them to the volume and the forty tags after them nowhere.  41 KB
+     * of the expansion's working memory, on the machine with least.
+     *
+     * ONE RING FOR ALL THREE KINDS OF BLOCK, and it is the "best"
+     * method's 4 KB history: that method decodes into it and flushes
+     * from it, and a stored or "fast" block uses it as io's window.
+     * Sharing it is safe because the "best" method zeroes it at the
+     * start of every block and reaches back into nothing before that —
+     * a block decodes alone.  A separate 2 KB ring was carried beside
+     * it until 2026-11-02.
      */
     MMCodecWork       io;
     uint32_t          keep;          /* this block's bytes of volume     */
     uint32_t          blockOut;      /* how many it has produced so far  */
-    uint8_t           window[MM_DART_WINDOW_BYTES];
-    MMLzhufWork       lzh;         /* the "best" method's tree         */
+    MMLzhufWork       lzh;         /* the "best" method's tree and ring */
 } MMDartExpand;
 
 /* dst is the shadow, preallocated to the volume's size: this refuses

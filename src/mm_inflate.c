@@ -164,13 +164,14 @@ static int32_t inf_decode(MMInfBits *s, const uint16_t *cnt,
  * disagree about a code: the table only says what the walk would have
  * found, sooner.  Longer codes are left 0 and walked.
  */
-static void inf_fast(uint16_t *fast, const uint16_t *cnt, const uint16_t *sym)
+static void inf_fast(uint16_t *fast, uint32_t bits, const uint16_t *cnt,
+                     const uint16_t *sym)
 {
-    uint32_t len, code = 0, index = 0, i;
+    uint32_t len, code = 0, index = 0, i, size = 1u << bits;
 
-    for (i = 0; i < 256u; i++)
+    for (i = 0; i < size; i++)
         fast[i] = 0;
-    for (len = 1u; len <= 8u; len++) {
+    for (len = 1u; len <= bits; len++) {
         uint32_t n;
 
         for (n = cnt[len]; n > 0u; n--) {
@@ -182,7 +183,7 @@ static void inf_fast(uint16_t *fast, const uint16_t *cnt, const uint16_t *sym)
                 rev = (rev << 1) | (c & 1u);
                 c >>= 1;
             }
-            for (i = rev; i < 256u; i += 1u << len)
+            for (i = rev; i < size; i += 1u << len)
                 fast[i] = (uint16_t)((len << 9) | sym[index]);
             code++;
             index++;
@@ -195,14 +196,15 @@ static void inf_fast(uint16_t *fast, const uint16_t *cnt, const uint16_t *sym)
  * One symbol: looked up when eight bits are in hand and the code is that
  * short, walked otherwise — including at the very end of a stream, where
  * fewer than eight bits may be left to have.  It may take one whole byte
- * more than the code needs into the bit buffer; inf_align gives it back.
+ * more than the code needs into the bit buffer, and inf_run up to three;
+ * inf_align gives them back.
  */
-static int32_t inf_sym(MMInfBits *s, const uint16_t *fast,
+static int32_t inf_sym(MMInfBits *s, const uint16_t *fast, uint32_t bits,
                        const uint16_t *cnt, const uint16_t *sym)
 {
     uint32_t bb = s->bitBuf, bc = s->bitCnt;
 
-    while (bc < 8u) {
+    while (bc < bits) {
         uint8_t b;
 
         if (mm_codec_byte(s->w, &b) != kMMOk)
@@ -212,8 +214,8 @@ static int32_t inf_sym(MMInfBits *s, const uint16_t *fast,
     }
     s->bitBuf = bb;
     s->bitCnt = bc;
-    if (bc >= 8u) {
-        uint32_t e = fast[bb & 0xFFu];
+    if (bc >= bits) {
+        uint32_t e = fast[bb & ((1u << bits) - 1u)];
 
         if (e != 0u) {
             uint32_t len = e >> 9;
@@ -228,9 +230,9 @@ static int32_t inf_sym(MMInfBits *s, const uint16_t *fast,
 
 /*
  * To a byte boundary, as a stored block and the trailer need: the bits
- * left of the current byte are dropped, and a whole byte the lookup took
- * ahead goes back to the input it came from — it is still in inBuf, the
- * last byte taken, so stepping back over it is exact.
+ * left of the current byte are dropped, and the whole bytes the lookup
+ * took ahead go back to the input they came from — they are still in
+ * inBuf, the last bytes taken, so stepping back over them is exact.
  */
 static void inf_align(MMInfBits *s)
 {
@@ -272,6 +274,159 @@ static const uint8_t kDistExtra[30] = {
  * about a chunk decoding alone rather than about the buffer, exactly as
  * it is in mm_adc.c.
  */
+/*
+ * THE FAST LOOP, zlib's idea in this program's shape: while the input
+ * buffer holds a whole length-and-distance pair (at most nine bytes) and
+ * the window has room, every symbol is decoded with the bits, the input,
+ * the window and the position in registers — no call, no struct, no
+ * refill.  It stops, writing its state back, when either runs short, or
+ * at the end of the block; inf_codes then flushes, refills or finishes
+ * a symbol the slow way, and comes back.  The bit buffer is topped up
+ * to at least 24 bits before each code, so a code longer than the table
+ * reaches (at most 15 bits) is walked in place by inf_decode without it
+ * reading anything.  It may hold up to three whole bytes it has not
+ * used; they are the last three taken from inBuf, which inf_align
+ * counts on.  *progress says whether anything was written.
+ */
+static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
+                        const MMInflateTables *t, uint32_t chunkStart,
+                        uint32_t outLen, int *eob, int *progress)
+{
+    const uint8_t *in    = w->inBuf + w->inPos;
+    const uint8_t *last  = w->inBuf + w->inLen;
+    uint8_t       *win   = w->window;
+    uint32_t       mask  = w->windowMask;
+    uint32_t       pos   = w->pos;
+    uint32_t       start = pos;
+    uint32_t       end   = chunkStart + outLen;
+    uint32_t       stop  = w->flushed + w->flushAt;
+    uint32_t       bb    = s->bitBuf, bc = s->bitCnt;
+    const uint16_t *lf   = t->lenFast, *df = t->distFast;
+    MMStatus       st    = kMMOk;
+
+    while (last - in >= 10 && pos < stop) {
+        uint32_t e, n, sym, len, dist;
+
+        while (bc < 24u) {
+            bb |= (uint32_t)*in++ << bc;
+            bc += 8u;
+        }
+        e = lf[bb & 0x1FFu];
+        if (e != 0u) {
+            n   = e >> 9;
+            bb >>= n;
+            bc  -= n;
+            sym = e & 0x1FFu;
+        } else {
+            int32_t v;
+
+            s->bitBuf = bb;
+            s->bitCnt = bc;
+            v = inf_decode(s, t->lenCnt, t->lenSym);
+            bb = s->bitBuf;
+            bc = s->bitCnt;
+            if (v < 0) {
+                st = kMMErrCorrupt;
+                break;
+            }
+            sym = (uint32_t)v;
+        }
+
+        if (sym < 256u) {
+            if (pos >= end) {
+                st = kMMErrCorrupt;
+                break;
+            }
+            win[pos & mask] = (uint8_t)sym;
+            pos++;
+            continue;
+        }
+        if (sym == 256u) {
+            *eob = 1;
+            break;
+        }
+        sym -= 257u;
+        if (sym >= 29u) {
+            st = kMMErrCorrupt;
+            break;
+        }
+        n   = kLenExtra[sym];
+        len = (uint32_t)kLenBase[sym] + (bb & ((1u << n) - 1u));
+        bb >>= n;
+        bc  -= n;
+
+        while (bc < 24u) {
+            bb |= (uint32_t)*in++ << bc;
+            bc += 8u;
+        }
+        e = df[bb & 0xFFu];
+        if (e != 0u) {
+            n   = e >> 9;
+            bb >>= n;
+            bc  -= n;
+            sym = e & 0x1FFu;
+        } else {
+            int32_t v;
+
+            s->bitBuf = bb;
+            s->bitCnt = bc;
+            v = inf_decode(s, t->distCnt, t->distSym);
+            bb = s->bitBuf;
+            bc = s->bitCnt;
+            if (v < 0) {
+                st = kMMErrCorrupt;
+                break;
+            }
+            sym = (uint32_t)v;
+        }
+        if (sym >= 30u) {
+            st = kMMErrCorrupt;
+            break;
+        }
+        n = kDistExtra[sym];
+        if (bc < n) {
+            while (bc < 24u) {
+                bb |= (uint32_t)*in++ << bc;
+                bc += 8u;
+            }
+        }
+        dist = (uint32_t)kDistBase[sym] + (bb & ((1u << n) - 1u));
+        bb >>= n;
+        bc  -= n;
+
+        if (dist > pos - chunkStart || len > end - pos) {
+            st = kMMErrCorrupt;
+            break;
+        }
+        {
+            uint32_t d  = pos & mask;
+            uint32_t s0 = (pos - dist) & mask;
+
+            if (len <= mask + 1u - d && len <= mask + 1u - s0) {
+                uint8_t       *dp = win + d;
+                const uint8_t *sp = win + s0;
+                short          k  = (short)(len - 1u);
+
+                do
+                    *dp++ = *sp++;
+                while (--k >= 0);
+                pos += len;
+            } else {
+                w->pos = pos;
+                mm_codec_match(w, dist, len);
+                pos = w->pos;
+            }
+        }
+    }
+
+    s->bitBuf = bb;
+    s->bitCnt = bc;
+    w->inPos  = (uint32_t)(in - w->inBuf);
+    w->pos    = pos;
+    *progress = (pos != start);
+    return st;
+}
+
 static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
                           const MMInflateTables *t,
                           MMExpandSink sink, void *ctx,
@@ -286,7 +441,20 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
             && (st = mm_codec_flush(w, sink, ctx)) != kMMOk)
             return st;
 
-        symbol = inf_sym(s, t->lenFast, t->lenCnt, t->lenSym);
+        {
+            int eob = 0, progress = 0;
+
+            st = inf_run(s, w, t, chunkStart, outLen, &eob, &progress);
+            if (st != kMMOk)
+                return st;
+            if (eob)
+                return kMMOk;
+            /* Back to the flush before anything more is written. */
+            if (progress)
+                continue;
+        }
+
+        symbol = inf_sym(s, t->lenFast, 9u, t->lenCnt, t->lenSym);
         if (symbol == -1)
             return kMMErrTruncated;
         if (symbol < 0)
@@ -314,7 +482,7 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
             len = (uint32_t)kLenBase[symbol] + (uint32_t)extra;
         }
 
-        symbol = inf_sym(s, t->distFast, t->distCnt, t->distSym);
+        symbol = inf_sym(s, t->distFast, 8u, t->distCnt, t->distSym);
         if (symbol == -1)
             return kMMErrTruncated;
         if (symbol < 0 || symbol >= 30)
@@ -413,8 +581,8 @@ static MMStatus inf_fixed_tables(MMInflateTables *t)
     st = inf_build(t->distCnt, t->distSym, lengths, 30u, &left);
     if (st != kMMOk)
         return st;
-    inf_fast(t->lenFast, t->lenCnt, t->lenSym);
-    inf_fast(t->distFast, t->distCnt, t->distSym);
+    inf_fast(t->lenFast, 9u, t->lenCnt, t->lenSym);
+    inf_fast(t->distFast, 8u, t->distCnt, t->distSym);
     return kMMOk;
 }
 
@@ -511,8 +679,8 @@ static MMStatus inf_dynamic_tables(MMInfBits *s, MMInflateTables *t)
      */
     if (left != 0 && ndist - (uint32_t)t->distCnt[0] > 1u)
         return kMMErrCorrupt;
-    inf_fast(t->lenFast, t->lenCnt, t->lenSym);
-    inf_fast(t->distFast, t->distCnt, t->distSym);
+    inf_fast(t->lenFast, 9u, t->lenCnt, t->lenSym);
+    inf_fast(t->distFast, 8u, t->distCnt, t->distSym);
     return kMMOk;
 }
 
@@ -574,14 +742,38 @@ static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
     MMInfAdler *a  = (MMInfAdler *)vctx;
     uint32_t    s1 = *a->adler & 0xFFFFu;
     uint32_t    s2 = (*a->adler >> 16) & 0xFFFFu;
-    uint32_t    i  = 0;
+    const uint8_t *q = p;
+    uint32_t    left = n;
 
-    while (i < n) {
-        uint32_t run = n - i;
+    /*
+     * Eight bytes a pass through a pointer, the pass count a 16-bit
+     * register: indexed by a 32-bit counter, the loop's own bookkeeping
+     * cost a 68000 more than the two additions it exists for.  The
+     * reduction is once per ADLER_NMAX bytes, as before.
+     */
+    while (left > 0u) {
+        uint32_t run = left;
+        short    k;
+
         if (run > ADLER_NMAX)
             run = ADLER_NMAX;
-        while (run-- > 0u) {
-            s1 += p[i++];
+        left -= run;
+        if (run >= 8u) {
+            k = (short)(run / 8u - 1u);
+            do {
+                s1 += q[0]; s2 += s1;
+                s1 += q[1]; s2 += s1;
+                s1 += q[2]; s2 += s1;
+                s1 += q[3]; s2 += s1;
+                s1 += q[4]; s2 += s1;
+                s1 += q[5]; s2 += s1;
+                s1 += q[6]; s2 += s1;
+                s1 += q[7]; s2 += s1;
+                q += 8;
+            } while (--k >= 0);
+        }
+        for (run &= 7u; run > 0u; run--) {
+            s1 += *q++;
             s2 += s1;
         }
         s1 = adler_mod(s1);

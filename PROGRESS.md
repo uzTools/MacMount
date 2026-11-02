@@ -5903,3 +5903,29 @@ On the emulated Plus (`VERIFIED.md`, "The decoders rewritten"): DART RLE
 Every expansion in the corpus byte for byte what it was. `'MMex'` 16558
 → 17690 bytes; a DART expansion's working memory 704 bytes smaller, an
 NDIF or UDIF one 1 KB larger; the driver unchanged.
+
+## M145 — Deflate's fast loop; LZH out of its own history
+
+After M144, a comparison with an independent implementation of the same
+two methods (zlib for deflate, and an LZHUF built from the same
+published program) said where MacMount's decoders still lost time and
+memory.
+
+- `src/mm_inflate.c`: `inf_run`, the fast loop — while the input buffer
+  holds a whole length-and-distance pair and the window has room, every
+  symbol is decoded with the bit buffer, the input, the window and the
+  position in registers. It hands back to the per-symbol path to flush,
+  refill or finish; `inf_align` gives back up to three bytes it read
+  ahead. The literal table looks at nine bits (`MMInflateTables.lenFast`
+  512 entries), the distance table at eight. The Adler-32 runs eight
+  bytes a pass through a pointer.
+- `src/mm_lzhuf.c`: decodes into its 4 KB history and flushes from it
+  (`lz_flush`), no longer writing every byte a second time into the
+  caller's window. `MMDartExpand` loses its 2 KB ring: stored and "fast"
+  blocks use the "best" method's history as io's window, which is safe
+  because that method zeroes it at every block.
+
+On the emulated Plus (`VERIFIED.md`, "Deflate's fast loop"): zlib 90 →
+47 s for RealZoom, 5.0× since before M144; LZH another 5 %. DART's
+working memory 13372 → 11324 bytes; NDIF/UDIF's 9372 → 9884; `'MMex'`
+17690 → 18594. `MACOS-NOTES.md` gains what this taught about 68000 loops.

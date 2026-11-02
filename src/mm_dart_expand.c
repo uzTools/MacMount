@@ -100,7 +100,7 @@ MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
         return kMMErrParam;
 
     mm_zero(x, (uint32_t)sizeof(*x));
-    mm_codec_set_window(&x->io, x->window, (uint32_t)sizeof x->window);
+    mm_codec_set_window(&x->io, x->lzh.text, (uint32_t)sizeof x->lzh.text);
 
     if (hdr->blocks == 0u || hdr->blocks > MM_DART_MAX_BLOCKS)
         return kMMErrCorrupt;

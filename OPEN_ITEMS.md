@@ -487,9 +487,9 @@ expansion it gets today. The driver only calls through it.
 
 **And at the floor's speed** (`VERIFIED.md`, "Decoding at the floor's
 speed" and "The decoders rewritten"), on an emulated Plus calibrated
-against a known loop: since M144 a 256 KB ADC chunk decodes in about
-9.5 s and a 256 KB zlib chunk in up to 35 s; a DART floppy's 20 KB block
-in 0.3 s (RLE) to 8.8 s (LZH). On a Plus that is the cost of the FIRST
+against a known loop: since M144 and M145 a 256 KB ADC chunk decodes in
+about 9.5 s and a 256 KB zlib chunk in up to 16 s; a DART floppy's 20 KB
+block in 0.3 s (RLE) to 8.5 s (LZH). On a Plus that is the cost of the FIRST
 read into each chunk of a mount decoded on demand — the Finder's opening
 reads alone touch several — so a decode on demand suits machines with
 more than a Plus's speed, or small chunks. It is also what an expansion

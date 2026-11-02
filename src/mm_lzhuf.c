@@ -330,31 +330,58 @@ static MMStatus lz_build_dist(MMLzhufWork *w)
     return (filled == 256u) ? kMMOk : kMMErrCorrupt;
 }
 
+/*
+ * OUT OF THE HISTORY ITSELF, a run at a time.  The 4 KB the matches read
+ * from is also where the output waits: what has been decoded and not
+ * handed over is at most LZ_FLUSH plus one match, and a byte is only
+ * overwritten 4096 bytes after it was written, so nothing leaves the
+ * ring before it is flushed.  It used to be written twice, here and
+ * into the caller's window, which cost a 68000 a store per byte.
+ */
+#define LZ_FLUSH 2048u
+
+static MMStatus lz_flush(const uint8_t *text, uint32_t *flushed,
+                         uint32_t out, MMExpandSink sink, void *ctx)
+{
+    while (*flushed < out) {
+        uint32_t at = (LZ_N - LZ_F + *flushed) & (LZ_N - 1u);
+        uint32_t n  = out - *flushed;
+        MMStatus st;
+
+        if (n > LZ_N - at)
+            n = LZ_N - at;
+        st = sink(ctx, text + at, n);
+        if (st != kMMOk)
+            return st;
+        *flushed += n;
+    }
+    return kMMOk;
+}
+
 MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
                          uint32_t dstLen, MMExpandSink sink, void *ctx)
 {
-    uint32_t out = 0u, r, i;
+    uint32_t out = 0u, flushed = 0u, r;
+    uint8_t *text;
     MMStatus st;
 
     if (!w || !io || !sink || dstLen == 0u)
         return kMMErrParam;
 
+    /* DART's first change is in this: the history starts as 0x00, where
+       the original preloads 0x20.  It shows only in a match reaching
+       behind the first byte ever written, which is why getting it wrong
+       is plausible rubbish rather than an obvious failure. */
     mm_zero(w, (uint32_t)sizeof(*w));
     w->io     = io;
     w->srcLen = srcLen;
+    text      = w->text;
 
     st = lz_build_dist(w);
     if (st != kMMOk)
         return st;
 
     lz_start_huff(w);
-
-    /* DART's first change: 0x00, where the original preloads 0x20.  It
-       shows only in a match reaching behind the first byte ever written,
-       which is why getting it wrong is plausible rubbish rather than an
-       obvious failure. */
-    for (i = 0u; i < LZ_N - LZ_F; i++)
-        w->text[i] = 0x00u;
     r = LZ_N - LZ_F;
 
     /* DART's second change: no length word in front of the stream.  The
@@ -362,10 +389,8 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
     while (out < dstLen) {
         uint32_t c;
 
-        /* At the head of every code, as the codecs do: one code makes at
-           most a match of sixty-one, far inside half the window. */
-        if (io->pos - io->flushed >= io->flushAt
-            && (st = mm_codec_flush(io, sink, ctx)) != kMMOk)
+        if (out - flushed >= LZ_FLUSH
+            && (st = lz_flush(text, &flushed, out, sink, ctx)) != kMMOk)
             return st;
 
         c = lz_decode_char(w);
@@ -373,19 +398,13 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
             return w->ioErr != kMMOk ? w->ioErr : kMMErrTruncated;
 
         if (c < 256u) {
-            io->window[io->pos & io->windowMask] = (uint8_t)c;
-            io->pos++;
-            out++;
-            w->text[r] = (uint8_t)c;
+            text[r] = (uint8_t)c;
             r = (r + 1u) & (LZ_N - 1u);
+            out++;
         } else {
-            uint32_t pos  = lz_decode_position(w);
-            uint32_t at   = (r - pos - 1u) & (LZ_N - 1u);
-            uint32_t n    = c - 255u + LZ_THRESHOLD;
-            uint8_t *text = w->text;
-            uint8_t *win  = io->window;
-            uint32_t mask = io->windowMask;
-            uint32_t wp   = io->pos;
+            uint32_t pos = lz_decode_position(w);
+            uint32_t at  = (r - pos - 1u) & (LZ_N - 1u);
+            uint32_t n   = c - 255u + LZ_THRESHOLD;
 
             if (w->overrun)
                 return w->ioErr != kMMOk ? w->ioErr : kMMErrTruncated;
@@ -394,16 +413,28 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
             if (n > dstLen - out)
                 return kMMErrCorrupt;
             out += n;
-            while (n-- > 0u) {
-                uint8_t b = text[at];
+            /* In pieces that wrap at neither end, forward, so a match
+               overlapping what it is writing repeats as it must. */
+            while (n > 0u) {
+                uint32_t       seg = n;
+                uint8_t       *dp;
+                const uint8_t *sp;
+                short          k;
 
-                at = (at + 1u) & (LZ_N - 1u);
-                win[wp & mask] = b;
-                wp++;
-                text[r] = b;
-                r = (r + 1u) & (LZ_N - 1u);
+                if (seg > LZ_N - at)
+                    seg = LZ_N - at;
+                if (seg > LZ_N - r)
+                    seg = LZ_N - r;
+                dp = text + r;
+                sp = text + at;
+                k  = (short)(seg - 1u);
+                do
+                    *dp++ = *sp++;
+                while (--k >= 0);
+                at = (at + seg) & (LZ_N - 1u);
+                r  = (r + seg) & (LZ_N - 1u);
+                n -= seg;
             }
-            io->pos = wp;
         }
     }
 
@@ -411,8 +442,7 @@ MMStatus mm_lzhuf_stream(MMLzhufWork *w, MMCodecWork *io, uint32_t srcLen,
        this block: at most the final byte's unused bits may remain. */
     if (mm_codec_used(io) < srcLen)
         return kMMErrCorrupt;
-
-    return mm_codec_flush(io, sink, ctx);
+    return lz_flush(text, &flushed, out, sink, ctx);
 }
 
 /* The same over two buffers, which is what the tests hold. */
