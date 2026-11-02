@@ -365,7 +365,7 @@ is in `dragdrop/PARKED.md`, with what is still open about dragging in
 "The rest of Session 7". Each line goes when it is fixed and has run on
 the machine that found it; the section goes with the last of them. What
 fix3 to fix9 closed is in `VERIFIED.md`, "The §2.45 fixes on the LC475".
-Every line below is BUILT and waits for the LC475; `fix27` has all of
+Every line below is BUILT and waits for the LC475; `fix28` has all of
 it, and every one but the speed has run on an emulator (`VERIFIED.md`,
 "§2.45 on the emulators"). `BENCH.md` Session 7b is the checklist.*
 
@@ -504,9 +504,8 @@ the volume's icon is up 11.6 s after Skip and its window drawn at
 15.2 s; a 615 KB file copies 3.6 s slower than from an ordinary disk.
 A mount and its first window read three chunks — one stored, a 256 KB
 one and a 71 KB one — so a cache of two decoded chunks is the least that
-does not decode the same chunk twice while mounting. At MacMount's speed
-today that mount would cost about 8 s of decoding on a Plus; at Apple's,
-about 2 — and since M146, MacMount's is about 2 as well.
+does not decode the same chunk twice while mounting: about 2 s of
+decoding on a Plus at Apple's speed, and since M146 at MacMount's too.
 
 **What would close it:** the maintainer's ruling. Either the line stays,
 and this entry is deleted with a sentence added to decision 50 saying the
