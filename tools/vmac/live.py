@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""live.py — Mini vMac driven by hand, a command at a time, with a stopwatch.
+
+For a question nobody can script in advance: what the Finder does next
+depends on what it did last, and a run that clicks blind into a window it
+has not seen photographs the wrong thing.  So this boots the disks given
+and then reads commands appended to OUT/cmd, one per line:
+
+  click X Y [N]          drag X1 Y1 X2 Y2       type TEXT
+  key NAME (xdotool's)   cmd LETTER (Command)   shot NAME
+  watch NAME SECONDS [EVERY]   — photographs every EVERY seconds
+  quit
+
+and logs each with its wall-clock time in OUT/log.  At --speed 1x the
+emulated Plus keeps real time when the host keeps up, so the log is the
+stopwatch; run it alone on a core.  Every emulator goes through guard.py.
+
+  python3 tools/vmac/live.py .tmp/x boot.hfv work.hfv
+  echo "click 470 110 2" >> .tmp/x/cmd
+"""
+import os, sys, time, argparse
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
+import guard                                        # noqa: E402
+import run as vrun                                  # noqa: E402
+from panel import Mac                               # noqa: E402
+ap = argparse.ArgumentParser()
+ap.add_argument("out"); ap.add_argument("disks", nargs="+")
+ap.add_argument("--mem", default="4M"); ap.add_argument("--speed", default="1x")
+a = ap.parse_args()
+os.makedirs(a.out, exist_ok=True)
+cmdf = os.path.join(a.out, "cmd"); logf = open(os.path.join(a.out, "log"), "a", buffering=1)
+open(cmdf, "a").close()
+emu = os.path.join(vrun.VMAC_HOME, "mv-%s%s" % (a.mem, "-" + a.speed if a.speed else ""), "minivmac")
+dpy = vrun.Display(limit=7200)
+proc = guard.spawn([emu, "-r", os.path.join(vrun.VMAC_HOME, "vMac.ROM")] + [os.path.abspath(d) for d in a.disks],
+                   limit=7000, env=dpy.env(), stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
+t0 = time.time()
+def log(s): logf.write("%8.2f %s\n" % (time.time() - t0, s))
+log("boot")
+mac = Mac(dpy, a.out, "live")
+done = 0
+try:
+    while proc.poll() is None:
+        lines = open(cmdf).read().splitlines()
+        if len(lines) <= done:
+            time.sleep(0.3); continue
+        for line in lines[done:]:
+            done += 1
+            p = line.split()
+            if not p: continue
+            log("> " + line)
+            c = p[0]
+            if c == "click": mac.click(int(p[1]), int(p[2]), int(p[3]) if len(p) > 3 else 1)
+            elif c == "drag": mac.drag(int(p[1]), int(p[2]), int(p[3]), int(p[4]))
+            elif c == "type": mac.type_text(line.split(" ", 1)[1])
+            elif c == "key": mac.key(p[1])
+            elif c == "cmd":
+                mac.key("alt+" + p[1])   # Mini vMac: Alt is Command, Super is Option
+            elif c == "shot": log("  " + mac.shot(p[1], settle=0.2))
+            elif c == "watch":
+                n = float(p[2]); every = float(p[3]) if len(p) > 3 else 1.0; end = time.time() + n
+                while time.time() < end:
+                    path = mac.shot(p[1], settle=0.0, park=False); log("  " + path)
+                    time.sleep(max(0.0, every - 0.3))
+            elif c == "quit": raise SystemExit(0)
+            log("< " + c)
+finally:
+    log("end")
+    guard.reap(proc); dpy.close()

@@ -8479,3 +8479,50 @@ expanded in memory, mounted, `Test Volume` opened; on System 6.0.8 at
 repointed at it, **Read Me** on the desktop — and exit 1 from the
 script's later Unmount, refused while the System 6 Finder holds the
 volume, as in M144's run.
+
+### Apple's self-mounting image on a Plus, and what a mount reads (2026-11-02)
+
+For `OPEN_ITEMS.md` §2.44: what decoding on demand costs on the floor's
+CPU, measured on Apple's own implementation of it, and which chunks a
+mount touches. Mini vMac's 1x Plus at 4 MB under System 7.0.1, driven by
+hand with `tools/vmac/live.py`; times are wall clock with nothing else
+emulated on the host, so they are to about a second.
+
+**Apple's driver.** `AppleShare_Client_3.8.smi.bin`'s resource fork
+carries `DRVR` 0, `.HDI`, **37,096 bytes** — the decoder is in the
+driver. Read off its disassembly, not traced: it takes a cache with
+`TempNewHandle` (falling back to `NewHandle`), sized to what `TempMaxMem`
+and `MaxMem` say is free less **512 KB** kept back, up to **1 MB**, in
+512-byte steps; and it contains `_Read`, `_Write`, `_MountVol` and
+`_HFSDispatch`, so it uses the File Manager.
+
+| on the emulated Plus | time |
+|---|---|
+| double-click to the "Verifying" box | ~11 s |
+| the verify pass, to completion | ~195 s |
+| after the verify: icon, then the window drawn | ~1 s, ~8 s |
+| **Skip instead: icon, then the window drawn** | **11.6 s, 15.2 s** |
+| its Read Me in SimpleText, first open | 21.8 s |
+| the same, opened again | 18.1 s |
+| the boot disk's own Read Me, the control | 15.2 s |
+| the 615,703-byte manual copied to an ordinary disk | ~11.6 s |
+| the same file between ordinary disks, the control | ~8 s |
+| the International Folder, 8,156,739 bytes, copied off | ~140 s |
+| the same folder duplicated on an ordinary disk, the control | ~83 s |
+
+So Apple's ADC decodes at about **143 KB/s** on a Plus — the folder's 57
+seconds over its control — where MacMount's whole AppleShare expansion,
+after M144 and M145, runs at about 37 KB/s: about **four times** ours. The
+195-second verify is therefore mostly something else, most likely its
+checksum.
+
+**What a mount reads.** The same volume, decoded on the host, mounted
+through MacMount with a driver built with a 64 KB log ring (not
+committed), every read logged: the mount and the opening of its window
+read **15 blocks**, which fall in **three of its 42 chunks** — chunk 0,
+stored (4 KB, nothing to decode), chunk 1 (ADC, 256 KB: the master
+directory block's neighbours, the bitmap, the catalog and extents trees,
+the root folder) and chunk 38 (ADC, 71 KB, the desktop database at the
+end of the volume) — alternating between 1 and 38 **seven times**. A
+cache of two decoded chunks would decode each once; a cache of one would
+decode chunk 1 three times and chunk 38 twice.

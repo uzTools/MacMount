@@ -496,6 +496,18 @@ more than a Plus's speed, or small chunks. It is also what an expansion
 costs there today: AppleShare 3.8 decodes in 4.4 minutes, where it took
 11.6 before the rewrite.
 
+**And Apple's own, measured on a Plus** (`VERIFIED.md`, "Apple's
+self-mounting image on a Plus"). Its driver is 37 KB with the decoder in
+it, takes up to 1 MB of cache from Temporary Memory, and decodes ADC
+about four times as fast as MacMount does now. With its verify skipped,
+the volume's icon is up 11.6 s after Skip and its window drawn at
+15.2 s; a 615 KB file copies 3.6 s slower than from an ordinary disk.
+A mount and its first window read three chunks — one stored, a 256 KB
+one and a 71 KB one — so a cache of two decoded chunks is the least that
+does not decode the same chunk twice while mounting. At MacMount's speed
+today that mount would cost about 8 s of decoding on a Plus; at Apple's,
+about 2.
+
 **What would close it:** the maintainer's ruling. Either the line stays,
 and this entry is deleted with a sentence added to decision 50 saying the
 23 seconds was measured and the trade kept; or it moves, and decision 50
