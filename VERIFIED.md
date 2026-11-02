@@ -8651,3 +8651,38 @@ Through the panel, the dragging build:
 of it the two walks, at about 50 and 70 cycles a level. Unrolling a walk
 would save about 2 cycles a level. `'MMex'` 19828 → 20530 bytes; the
 driver unchanged at 7704.
+
+### Apple's DART on a Plus (2026-11-02)
+
+The yardstick for the section above: Apple's own LZH, DART 1.5.3 (1993,
+from Macintosh Garden's FTP, `DART-153.sit`), expanding the same
+`AUX301_ReadMe_MacSE.dart` on Mini vMac's 1x Plus at 4 MB, driven by hand
+with `tools/vmac/live.py`. Times are wall clock with nothing else
+emulated, so to a few seconds.
+
+| on the emulated Plus | time |
+|---|---|
+| OK to the tag warning, to "Verifying the destination disk" — decompressing and writing 800K | **about 384 s, 6.4 min** |
+| the verify pass | about 10 s |
+| MacMount's decoding of the same archive (MMTime, above) | **91.6 s** |
+
+So MacMount's LZH is about **four times** Apple's on the same machine.
+DART's figure also holds writing 800K through Mini vMac's floppy driver,
+which copies rather than spins, and its own checksum. Both together should
+be seconds, not minutes. MacMount was already ahead before M148 (3.7 min).
+The floppy DART wrote is **identical, all 1600 blocks**, to MacMount's
+expansion of the archive. That is the first check of MacMount's LZH
+against Apple's own decoder; the earlier checks were against another
+implementation and Disk Copy's checksum.
+
+**How to run DART in Mini vMac,** because it fights the emulator. At
+launch it ejects whatever is in drives 1 and 2, and Mini vMac drops an
+ejected disk outright, so a System disk there is lost to the run. Boot a
+System 6.0.7 floppy (`vmac/System607.img`), put a sacrificial floppy
+second and the work volume third, and open the archive from the Finder:
+DART takes it as its source. It only takes a destination inserted while
+it runs, into the drive selected, and Mini vMac puts a dropped disk in
+the lowest free drive. So keep its default, drive 1 (emptied by its own
+eject), and drop a blank in at once (PhotoCD Viewer's
+`tools/vmac/insert.py`). It warns that tags are not supported, which is
+right for an image; MacMount drops them too.
