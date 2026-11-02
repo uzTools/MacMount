@@ -5952,3 +5952,15 @@ Apple's about 143; DART RLE 10.7 → 5.1 s. Every expansion in the corpus is
 byte for byte what it was, on the host and on a 68000 build; the m68k
 lane found two bugs in the first assembly loop that nothing else did.
 `'MMex'` 18594 → 19184 bytes; the driver unchanged.
+
+## M147 — ADC past Apple's speed
+
+`src/mm_adc.c`'s assembly loop copies by jumping into unrolled runs of
+`move.b` (67 for a match, 128 for a literal), has no test inside a
+literal because `mm_codec_topup` (`src/mm_codec.c`) keeps a whole code's
+input in hand, lets the commonest code fall into the match code, and
+computes a match's source in an address register. AppleShare 3.8 on the
+emulated Plus: 80.6 → 67.3 s, about 155 KB/s decoding against Apple's
+own driver's 143. Counted batches in place of the loop's two tests were
+measured to gain nothing and not kept (`VERIFIED.md`, "ADC past Apple's
+speed"). `'MMex'` 19184 → 19828 bytes; the driver unchanged.

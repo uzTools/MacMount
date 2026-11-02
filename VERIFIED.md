@@ -8578,3 +8578,34 @@ read-only volume (`MACOS-NOTES.md`), as in M131's run.
 `'MMex'` 18594 → 19184 bytes. An NDIF or UDIF expansion asks for 8 KB
 more than before, beside its window and freed with it, and goes on with
 the codec's own 2 KB if the heap says no.
+
+### ADC past Apple's speed on a Plus (2026-11-02)
+
+After M146, on the same instrument (MMTime, Mini vMac's 1x Plus,
+AppleShare 3.8's whole expansion into a sink that keeps nothing, with the
+panel's 8 KB of input), each step checked on the host, under `qemu-m68k`
+and against the corpus hashes with both input sizes:
+
+| step | ticks | time |
+|---|---|---|
+| M146 | 4833 | 80.6 s |
+| copies unrolled: a jump into a run of `move.b`, 12 cycles a byte for a fixed 26 a copy, where `dbf` was 22 a byte | 4328 | 72.1 s |
+| no test inside a literal — the input topped up to a whole code's worth before each run — long matches falling into the match code, the source computed in an address register | 4086 | 68.1 s |
+| **as committed, the top-up's move through `mm_copy_fwd`** | **4038** | **67.3 s** |
+
+That is about **147 KB/s** with its 720 input reads (195 ticks), and about
+**155 KB/s** decoding alone, against Apple's own driver's about 143 on the
+same emulated machine (`VERIFIED.md`, "Apple's self-mounting image on a
+Plus"). From 11.6 minutes before the rewrites.
+
+**Tried, measured, and not kept:** the two loop tests replaced by counted
+batches — at most 129 bytes in and 128 out a code, so a batch of
+`min(in/129, room/128)` needs neither — measured 4067 against 4086, within
+a run's variation, and slower with a 2 KB input buffer, where the batches
+are short. Its first version was slower still, 4282, because topping up a
+512-byte tail through a C loop cost more than the batches saved, which is
+why the top-up's move now goes through `mm_copy_fwd`.
+
+Through the panel: `ndif_800k_adc.bin` expanded in memory on System 7.0.1
+at 4 MB, mounted, `Test Volume` opened. `'MMex'` 19184 → 19828 bytes, of
+which the two unrolled runs are 390.

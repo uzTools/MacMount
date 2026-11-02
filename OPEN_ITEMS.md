@@ -365,7 +365,7 @@ is in `dragdrop/PARKED.md`, with what is still open about dragging in
 "The rest of Session 7". Each line goes when it is fixed and has run on
 the machine that found it; the section goes with the last of them. What
 fix3 to fix9 closed is in `VERIFIED.md`, "The §2.45 fixes on the LC475".
-Every line below is BUILT and waits for the LC475; `fix28` has all of
+Every line below is BUILT and waits for the LC475; `fix29` has all of
 it, and every one but the speed has run on an emulator (`VERIFIED.md`,
 "§2.45 on the emulators"). `BENCH.md` Session 7b is the checklist.*
 
@@ -487,13 +487,13 @@ expansion it gets today. The driver only calls through it.
 
 **And at the floor's speed** (`VERIFIED.md`, "Decoding at the floor's
 speed" and "The decoders rewritten"), on an emulated Plus calibrated
-against a known loop: since M146 a 256 KB ADC chunk decodes in about
-2 s, near Apple's own 1.8, and a 256 KB zlib chunk in up to 16 s; a
+against a known loop: since M147 a 256 KB ADC chunk decodes in about
+1.7 s, a little faster than Apple's own, and a 256 KB zlib chunk in up to 16 s; a
 DART floppy's 20 KB block in 0.13 s (RLE) to 8.5 s (LZH). On a Plus that is the cost of the FIRST
 read into each chunk of a mount decoded on demand — the Finder's opening
 reads alone touch several — so a decode on demand suits machines with
 more than a Plus's speed, or small chunks. It is also what an expansion
-costs there today: AppleShare 3.8 decodes in 81 seconds, where it took
+costs there today: AppleShare 3.8 decodes in 67 seconds, where it took
 11.6 minutes before the rewrites.
 
 **And Apple's own, measured on a Plus** (`VERIFIED.md`, "Apple's

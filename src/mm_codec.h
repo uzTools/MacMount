@@ -91,6 +91,15 @@ static inline void mm_copy_fwd(uint8_t *d, const uint8_t *s, uint32_t n)
 }
 
 /*
+ * Keep what is left of the input and fill the buffer up behind it — for a
+ * decoder that wants a whole code's worth in hand before it starts one,
+ * which is ADC's fast loop (up to 129 bytes).  What has been consumed is
+ * unchanged by it; a decoder that hands bytes back by stepping inPos back
+ * (inflate) must not mix it with that.
+ */
+MMStatus mm_codec_topup(MMCodecWork *w);
+
+/*
  * n input bytes straight into the window — a literal run, a stored
  * block — in pieces as long as the input buffer, the window's end and
  * half the window allow, flushing as it goes.  Truncated, as a byte at

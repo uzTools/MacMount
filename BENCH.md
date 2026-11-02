@@ -178,11 +178,11 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
 deferred-read fault on BIGDISK and three faults in expanding, all fixed
 and run again here; what it left is the fix list there.*
 
-### Session 7b — the fix list, on `MacMount-fix28.bin`
+### Session 7b — the fix list, on `MacMount-fix29.bin`
 
-`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix28
-is fix25 with the decoders rewritten (M144 to M146), so one more line at
-the end. Delete any decoded fix24, fix26 or fix27 first. Load **seven or more**
+`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix29
+is fix25 with the decoders rewritten (M144 to M147), so one more line at
+the end. Delete any decoded fix24, fix26, fix27 or fix28 first. Load **seven or more**
 images so the list scrolls.
 
 - [ ] **Keys.** Up and Down move the selection; a letter selects the
@@ -206,7 +206,8 @@ images so the list scrolls.
 - [ ] **Expanding, timed.** `AppleShare 3.8.smi.bin`, Mount, save it as
       a file as before: from Save to the volume on the desktop, with a
       watch. `fix2` took **65 s** here; on an emulated Plus the decoding
-      alone is now 3.3× faster than it was then, near Apple's own. Then
+      alone is now 3.9× faster than it was then, a little ahead of Apple's
+      own. Then
       copy a file off it, as the copy-back does, to see the bytes are
       right.
 

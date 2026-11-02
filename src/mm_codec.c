@@ -65,6 +65,33 @@ static MMStatus codec_refill(MMCodecWork *w)
     return kMMOk;
 }
 
+MMStatus mm_codec_topup(MMCodecWork *w)
+{
+    uint8_t *in   = mm_codec_in(w);
+    uint32_t cap  = (w->inExt != 0) ? w->inExtCap : MM_CODEC_IN_BYTES;
+    uint32_t keep = w->inLen - w->inPos;
+    uint32_t want = w->srcLen - w->srcRead;
+    MMStatus st;
+
+    if (want == 0u || w->inPos == 0u)
+        return kMMOk;
+    /* The unread tail to the front, forward — it may overlap itself, the
+       destination ahead of the source, which a forward copy allows. */
+    if (keep > 0u)
+        mm_copy_fwd(in, in + w->inPos, keep);
+    if (want > cap - keep)
+        want = cap - keep;
+    if (!w->src || !w->src->read)
+        return kMMErrParam;
+    st = w->src->read(w->src->ctx, w->srcAt + w->srcRead, in + keep, want);
+    if (st != kMMOk)
+        return st;
+    w->srcRead += want;
+    w->inLen    = keep + want;
+    w->inPos    = 0;
+    return kMMOk;
+}
+
 MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out)
 {
     if (w->inPos >= w->inLen) {
