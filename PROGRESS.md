@@ -6031,3 +6031,18 @@ is gone. The A/UX ReadMe floppy, LZH, mounts compressed in 12 s to its
 window on the emulated Plus, where expanding it decodes for 88 s
 (`VERIFIED.md`, "A compressed DART mounted where it is"). `'MMdc'` 10992
 → 14092 bytes, `'MMex'` 24314 → 23520; the driver unchanged at 7616.
+
+## M152 — Each compressed mount carries only its own codecs
+
+`'MMdc'` is built once per set of codecs, the resource ID being the set
+(`MM_DEMAND_ADC` 1, `MM_DEMAND_DEFLATE` 2, both 3, DART "fast" 4, DART
+"best" 8): `src/mm_demand.c` compiled with `MM_DEMAND_WITH`, each arm of
+its decode only where the set has the codec, and `mm_demand_init`
+refusing an image needing one the build lacks. The panel asks the scan
+which set an image needs (`mm_demand_codecs`) and copies that decoder
+alone. Deflate's tables left `MMDemand` for the block itself, placed
+only where the image has deflate chunks. What a mount copies, against
+14092 bytes for every one before: ADC 5476, deflate 9666, both 11226,
+DART fast 4358, DART best 6178. The panel's file grows by the five,
+119424 → 142592 bytes, none of it resident. The driver unchanged at
+7616 (`VERIFIED.md`, "One decoder per set of codecs").

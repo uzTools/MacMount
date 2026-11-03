@@ -292,6 +292,7 @@ int mm_offer_prepare(MMOffer *o)
     }
     o->volumeBytes = volumeBytes;
     o->total       = image->count;
+    o->codecs      = mm_demand_codecs(image);
     o->mem         = mem;
     o->image       = image;
     return 1;
@@ -525,11 +526,21 @@ int mm_offer_run(MMOffer *o)
 /* Mounting it compressed                                              */
 /* ------------------------------------------------------------------ */
 
-/* The block's layout: the decoder's state, its code, the slots. */
-static void demand_place(uint32_t codeBytes, MMDemandPlace *at)
+/* The block's layout: the decoder's state, its code, the deflate tables
+   where the image has deflate chunks, the slots. */
+static void demand_place(const MMOffer *o, uint32_t codeBytes,
+                         MMDemandPlace *at)
 {
-    at->codeOff = ((uint32_t)sizeof(MMDemandMac) + 3u) & ~3uL;
-    at->slotOff = (at->codeOff + codeBytes + 3u) & ~3uL;
+    uint32_t end;
+
+    at->codeOff   = ((uint32_t)sizeof(MMDemandMac) + 3u) & ~3uL;
+    end           = at->codeOff + codeBytes;
+    at->tablesOff = 0;
+    if ((o->codecs & MM_DEMAND_DEFLATE) != 0u) {
+        at->tablesOff = (end + 3u) & ~3uL;
+        end           = at->tablesOff + (uint32_t)sizeof(MMInflateTables);
+    }
+    at->slotOff   = (end + 3u) & ~3uL;
 }
 
 uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes)
@@ -542,7 +553,7 @@ uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes)
     slotBytes = mm_demand_slot_bytes(o->image);
     if (slotBytes == 0)
         return 0;
-    demand_place(codeBytes, &at);
+    demand_place(o, codeBytes, &at);
     return at.slotOff + slotBytes;
 }
 
@@ -595,7 +606,7 @@ Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
      * the cache.  Two slots first, then one; neither is the machine's
      * answer that this image is expanded instead (decision 13).
      */
-    demand_place(codeBytes, at);
+    demand_place(o, codeBytes, at);
     for (slots = MM_DEMAND_SLOTS; slots > 0; slots--) {
         p = NewPtrSys((Size)(at->slotOff + (uint32_t)slots * slotBytes));
         if (p != 0)

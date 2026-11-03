@@ -3720,9 +3720,8 @@ static Boolean demand_fits(MMPanel *pan)
     uint32_t bytes = 0;
     Ptr      probe;
 
-    code = GetResource(kMMDemandModuleType, kMMDemandModuleID);
-    h    = load_module(kMMExpandModuleType, &pan->ex);
-    if (code == 0 || h == 0)
+    h = load_module(kMMExpandModuleType, &pan->ex);
+    if (h == 0)
         return false;
     pan->expandWhy[0] = 0;
     o.cap       = &pan->cap;
@@ -3733,7 +3732,11 @@ static Boolean demand_fits(MMPanel *pan)
     o.catSize   = offer_size;
     o.why       = pan->expandWhy;
     if (pan->ex.offerPrepare(&o) != 0) {
-        bytes = pan->ex.offerDemandBytes(&o, (uint32_t)GetHandleSize(code));
+        /* The decoder for these codecs; none built for them is a no. */
+        code = GetResource(kMMDemandModuleType, (short)o.codecs);
+        if (code != 0)
+            bytes = pan->ex.offerDemandBytes(&o,
+                                             (uint32_t)GetHandleSize(code));
         offer_free(&o);
     }
     HUnlock(h);
@@ -3807,7 +3810,8 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
         return false;
     }
 
-    code = GetResource(kMMDemandModuleType, kMMDemandModuleID);
+    /* The decoder for this image's codecs and no others (mm_dcmod.h). */
+    code = GetResource(kMMDemandModuleType, (short)o.codecs);
     h    = load_module(kMMExpandModuleType, &pan->ex);
     if (code == 0 || *code == 0 || h == 0) {
         if (h != 0)
@@ -3833,7 +3837,10 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
     }
     entry.code  = p + at.codeOff;
     st = entry.start((MMDemandMac *)p, o.image, (uint8_t *)p + at.slotOff,
-                     at.slots, at.slotBytes);
+                     at.slots, at.slotBytes,
+                     at.tablesOff != 0
+                       ? (MMInflateTables *)(void *)(p + at.tablesOff)
+                       : (MMInflateTables *)0);
     volumeBytes = o.volumeBytes;
     offer_free(&o);
     if (st != kMMOk) {

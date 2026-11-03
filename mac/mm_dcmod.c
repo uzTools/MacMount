@@ -49,7 +49,8 @@ static MMStatus dc_file_read(void *ctx, uint32_t firstBlock, uint32_t count,
 
 __attribute__((section(".text.modentry")))
 MMStatus mm_dcmod_start(MMDemandMac *b, const MMImageExpand *x,
-                        uint8_t *slots, uint16_t count, uint32_t slotBytes)
+                        uint8_t *slots, uint16_t count, uint32_t slotBytes,
+                        MMInflateTables *tables)
 {
     b->host.ctx         = b;
     b->host.blockSize   = 512;
@@ -58,6 +59,6 @@ MMStatus mm_dcmod_start(MMDemandMac *b, const MMImageExpand *x,
     b->host.readBlocks  = dc_host_read;
     b->host.writeBlocks = 0;
     b->map.extent       = b->ext;
-    return mm_demand_init(&b->d, x, slots, count, slotBytes,
+    return mm_demand_init(&b->d, x, slots, count, slotBytes, tables,
                           b->map.totalBytes, dc_file_read, b);
 }

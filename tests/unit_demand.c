@@ -71,6 +71,8 @@ static void demand_against(const MMImageExpand *x, const uint8_t *file,
     MMDemand *d = (MMDemand *)malloc(sizeof(*d));
     uint16_t  slots;
     DemFile   f;
+    static MMInflateTables tables;
+    int       needTables = (mm_demand_codecs(x) & MM_DEMAND_DEFLATE) != 0u;
 
     CHECK(slotBytes != 0u);
     if (!got || !d || slotBytes == 0u) {
@@ -86,8 +88,8 @@ static void demand_against(const MMImageExpand *x, const uint8_t *file,
 
         if (!mem)
             break;
-        CHECK_EQ(mm_demand_init(d, x, mem, slots, slotBytes, fileLen,
-                                dem_file_read, &f), kMMOk);
+        CHECK_EQ(mm_demand_init(d, x, mem, slots, slotBytes, &tables,
+                                fileLen, dem_file_read, &f), kMMOk);
 
         /* The whole volume in one read. */
         memset(got, 0xEE, bytes);
@@ -96,8 +98,9 @@ static void demand_against(const MMImageExpand *x, const uint8_t *file,
 
         /* Every block on its own, in order: each compressed chunk is
            decoded once more, and only once. */
-        CHECK_EQ(mm_demand_init(d, x, mem, slots, slotBytes, fileLen,
-                                dem_file_read, &f), kMMOk);
+        CHECK_EQ(mm_demand_init(d, x, mem, slots, slotBytes,
+                                needTables ? &tables : (MMInflateTables *)0,
+                                fileLen, dem_file_read, &f), kMMOk);
         memset(got, 0xEE, bytes);
         for (b = 0; b < blocks; b++)
             CHECK_EQ(d->read(d, b, 1u, got + b * 512u), kMMOk);
@@ -129,8 +132,21 @@ static void demand_against(const MMImageExpand *x, const uint8_t *file,
         uint8_t small[1024];
 
         if (slotBytes > sizeof small)
-            CHECK_EQ(mm_demand_init(d, x, small, 1, sizeof small, fileLen,
+            CHECK_EQ(mm_demand_init(d, x, small, 1, sizeof small, &tables,
+                                    fileLen, dem_file_read, &f), kMMErrParam);
+    }
+
+    /* Deflate chunks and no tables to decode them with: refused at the
+       start.  Everything else needs none, which is the second pass above
+       running without them. */
+    if (needTables) {
+        uint8_t *mem = (uint8_t *)malloc(slotBytes);
+
+        if (mem)
+            CHECK_EQ(mm_demand_init(d, x, mem, 1, slotBytes,
+                                    (MMInflateTables *)0, fileLen,
                                     dem_file_read, &f), kMMErrParam);
+        free(mem);
     }
     free(got);
     free(d);

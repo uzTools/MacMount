@@ -87,6 +87,8 @@ static MMStatus demand_file_read(void *ctx, uint32_t off, void *buf,
     return kMMOk;
 }
 
+#if (MM_DEMAND_WITH) & (MM_DEMAND_ADC | MM_DEMAND_DEFLATE \
+                       | MM_DEMAND_DART_FAST)
 /* The codecs' sink: the slot is their window, so there is nothing to
    move. */
 static MMStatus demand_keep(void *ctx, const uint8_t *p, uint32_t n)
@@ -96,7 +98,9 @@ static MMStatus demand_keep(void *ctx, const uint8_t *p, uint32_t n)
     (void)n;
     return kMMOk;
 }
+#endif
 
+#if (MM_DEMAND_WITH) & MM_DEMAND_DART_BEST
 /*
  * A "best" DART block's sink.  That method decodes through its own 4 KB
  * history and flushes out of it, so its bytes are copied to where the
@@ -114,6 +118,7 @@ static MMStatus demand_put(void *ctx, const uint8_t *p, uint32_t n)
     d->fillAt += n;
     return kMMOk;
 }
+#endif
 
 /*
  * WHERE THE "BEST" METHOD'S TREE IS: in the slot being decoded into, past
@@ -173,10 +178,34 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x)
     return size;
 }
 
+/* The bit a chunk's kind needs, or 0 for one that decodes nothing. */
+static uint16_t demand_codec(uint16_t kind)
+{
+    switch ((MMChunkKind)kind) {
+    case kMMChunkADC:      return MM_DEMAND_ADC;
+    case kMMChunkDeflate:  return MM_DEMAND_DEFLATE;
+    case kMMChunkDartFast: return MM_DEMAND_DART_FAST;
+    case kMMChunkDartBest: return MM_DEMAND_DART_BEST;
+    default:               return 0;
+    }
+}
+
+uint16_t mm_demand_codecs(const MMImageExpand *x)
+{
+    uint16_t set = 0;
+    uint32_t i;
+
+    if (!x)
+        return 0;
+    for (i = 0; i < x->count; i++)
+        set = (uint16_t)(set | demand_codec(x->chunk[i].kind));
+    return set;
+}
+
 MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
                         uint16_t slots, uint32_t slotBytes,
-                        uint32_t fileBytes, MMDemandFileRead fileRead,
-                        void *fileCtx)
+                        MMInflateTables *tables, uint32_t fileBytes,
+                        MMDemandFileRead fileRead, void *fileCtx)
 {
     uint32_t i, at = 0;
 
@@ -220,7 +249,15 @@ MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
     if (at != x->volumeBytes || (at % DEMAND_BLOCK) != 0u)
         return kMMErrCorrupt;
 
+    /* A decoder built without a codec these chunks need says so here,
+       rather than at the first read that lands in one. */
+    if ((mm_demand_codecs(x) & ~(uint16_t)(MM_DEMAND_WITH)) != 0u)
+        return kMMErrUnsupported;
+    if ((mm_demand_codecs(x) & MM_DEMAND_DEFLATE) != 0u && tables == 0)
+        return kMMErrParam;
+
     d->read        = mm_demand_read;
+    d->inflate     = tables;
     d->volumeBytes = x->volumeBytes;
     d->fileBytes   = fileBytes;
     d->fileRead    = fileRead;
@@ -289,24 +326,34 @@ static MMStatus demand_slot(MMDemand *d, uint32_t i, uint8_t **out)
     d->codec.inExt    = d->input;
     d->codec.inExtCap = MM_DEMAND_INPUT;
     mm_codec_reset(&d->codec, &d->reader, c->fileOffset, c->fileBytes);
+    /* Each arm only where this build has the codec, so that a decoder
+       module built for fewer links none of the others (MM_DEMAND_WITH);
+       mm_demand_init has refused an image needing one that is missing. */
     switch ((MMChunkKind)c->kind) {
+#if (MM_DEMAND_WITH) & MM_DEMAND_ADC
     case kMMChunkADC:
         st = mm_adc_expand(&d->codec, c->volBytes, demand_keep, d);
         if (st == kMMOk && d->codec.pos != c->volBytes)
             st = kMMErrCorrupt;
         break;
+#endif
+#if (MM_DEMAND_WITH) & MM_DEMAND_DEFLATE
     case kMMChunkDeflate:
-        st = mm_inflate_zlib(&d->codec, &d->inflate, c->volBytes,
+        st = mm_inflate_zlib(&d->codec, d->inflate, c->volBytes,
                              demand_keep, d);
         if (st == kMMOk && d->codec.pos != c->volBytes)
             st = kMMErrCorrupt;
         break;
+#endif
+#if (MM_DEMAND_WITH) & MM_DEMAND_DART_FAST
     case kMMChunkDartFast:
         st = mm_dart_rle_stream(&d->codec, c->fileBytes, MM_DART_BLOCK_BYTES,
                                 demand_keep, d);
         if (st == kMMOk && d->codec.pos != MM_DART_BLOCK_BYTES)
             st = kMMErrCorrupt;
         break;
+#endif
+#if (MM_DEMAND_WITH) & MM_DEMAND_DART_BEST
     case kMMChunkDartBest:
         d->fillTo = d->slot[pick];
         d->fillAt = 0u;
@@ -317,6 +364,7 @@ static MMStatus demand_slot(MMDemand *d, uint32_t i, uint8_t **out)
         if (st == kMMOk && d->fillAt != MM_DART_BLOCK_BYTES)
             st = kMMErrCorrupt;
         break;
+#endif
     default:
         st = kMMErrUnsupported;
         break;

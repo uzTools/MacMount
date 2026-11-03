@@ -8861,3 +8861,36 @@ in it: system heap in each compressed mount's block, beside one or two
 slots of 32 KB (a DART's) to 256 KB (AppleShare's), and never at the
 floor, whose heap gives up no block. `'MMex'` 24314 → 23520, DART's own
 engine gone. `.MacMount` unchanged at 7616.
+
+### One decoder per set of codecs (2026-11-03)
+
+M152: what a compressed mount copies into the system heap is the decoder
+for its image's codecs and no others.
+
+| `'MMdc'` | codecs | bytes copied | deflate's tables in the block |
+|---|---|---|---|
+| (0), before | all four | 14092 | always, 2.3 KB |
+| 1 | ADC — an NDIF, a UDCO | **5476** | no |
+| 2 | deflate — a UDZO | **9666** | yes |
+| 3 | both, a UDIF mixing them | 11226 | yes |
+| 4 | DART "fast" | **4358** | no |
+| 8 | DART "best" | **6178** | no |
+
+**On the host** the suite builds `mm_demand.c` with every codec and runs
+as before, with deflate's tables handed only to an image that has
+deflate chunks, and such an image refused at the start without them.
+Each of the five sets also compiles alone with `-Werror`. 1157638
+checks; the 68000 lane the same.
+
+**On Mini vMac's Plus, System 7.0.1 at 4 MB**, `panel.py --compressed`,
+the dragging build — one image per decoder:
+
+| image | decoder | result |
+|---|---|---|
+| `ndif_800k_adc.bin` | 1 | "Mounted compressed, 800K", `mount 7 1600` |
+| `udif_udzo_800k.dmg` | 2 | "Mounted compressed, 800K", `mount 7 1600` |
+| `dart_800k_fast.dart` | 4 | `mount 7 1600` |
+| `AUX301_ReadMe_MacSE.dart` | 8 | `mount 7 1600` |
+| `AppleShare_Client_3.8.smi.bin`, Apple's, 9.4 MB | 1 | `mount 7 19338`, its window: 6 items, 9.1 MB in disk |
+
+Decoder 3 has run on no emulator: no image here mixes ADC and deflate.

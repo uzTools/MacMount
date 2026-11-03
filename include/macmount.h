@@ -2900,7 +2900,7 @@ typedef struct {
     MMReader         reader;                      /* the file, through
                                                      fileRead          */
     MMCodecWork      codec;
-    MMInflateTables  inflate;
+    MMInflateTables *inflate;                     /* a UDZO's, or 0    */
     uint8_t          edge[512];                   /* a partial block   */
     uint8_t          input[MM_DEMAND_INPUT];
     MMChunk          chunk[MM_EXPAND_MAX_CHUNKS];
@@ -2911,11 +2911,36 @@ typedef struct {
    a kind this cannot serve. */
 uint32_t mm_demand_slot_bytes(const MMImageExpand *x);
 
-/* Fill d from a scan; `slots` buffers of slotBytes each, at `mem`. */
+/*
+ * WHICH CODECS an image's chunks need, as a set of these bits — 0 where
+ * none is compressed.  One image needs one or two of the four: an NDIF is
+ * ADC, a UDZO deflate, and a DART one method throughout.  So the decoder
+ * is built once per set (MM_DEMAND_WITH, below) and a mount copies only
+ * the one its image needs: the codecs are most of the code, and the code
+ * is system heap for as long as the mount lasts (decision 34).
+ */
+#define MM_DEMAND_ADC        0x01u
+#define MM_DEMAND_DEFLATE    0x02u
+#define MM_DEMAND_DART_FAST  0x04u
+#define MM_DEMAND_DART_BEST  0x08u
+
+uint16_t mm_demand_codecs(const MMImageExpand *x);
+
+/* The codecs this build of mm_demand.c decodes; every one, unless a
+   build of the decoder module asks for fewer.  mm_demand_init refuses an
+   image needing one it has not got, with kMMErrUnsupported. */
+#ifndef MM_DEMAND_WITH
+#define MM_DEMAND_WITH  (MM_DEMAND_ADC | MM_DEMAND_DEFLATE \
+                         | MM_DEMAND_DART_FAST | MM_DEMAND_DART_BEST)
+#endif
+
+/* Fill d from a scan; `slots` buffers of slotBytes each, at `mem`, and
+   the deflate tables where the chunks need them (0 where they do not —
+   two kilobytes an ADC or DART mount does not spend). */
 MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
                         uint16_t slots, uint32_t slotBytes,
-                        uint32_t fileBytes, MMDemandFileRead fileRead,
-                        void *fileCtx);
+                        MMInflateTables *tables, uint32_t fileBytes,
+                        MMDemandFileRead fileRead, void *fileCtx);
 
 /* MMDevice.readBlocks over the expanded volume: 512-byte blocks. */
 MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,

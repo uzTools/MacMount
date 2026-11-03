@@ -57,6 +57,7 @@ typedef struct MMOfferTag {
     MMPeek        *peek;         /* the look inside's cache, or 0        */
     uint32_t       volumeBytes;
     uint16_t       total;
+    uint16_t       codecs;       /* mm_demand_codecs: which 'MMdc' it is */
 } MMOffer;
 
 /*
@@ -84,6 +85,7 @@ int      mm_offer_run(MMOffer *o);
  */
 typedef struct {
     uint32_t codeOff;
+    uint32_t tablesOff;      /* the deflate tables, or 0: none needed */
     uint32_t slotOff;
     uint32_t slotBytes;
     uint16_t slots;
