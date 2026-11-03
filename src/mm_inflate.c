@@ -168,12 +168,16 @@ static int32_t inf_decode(MMInfBits *s, const uint16_t *cnt,
  * AN ENTRY IS LAID OUT FOR THE 68000 (inf_run).  The low four bits are
  * the code's length.  In the literal/length table the high byte is the
  * symbol's low eight bits and bit 7 says it is 256 or more, so a literal
- * is stored without a shift; in the distance table the symbol is the
+ * is stored without a shift, and bits 4 and 5 are clear, so that the
+ * entry is its own shift count; in the distance table the symbol is the
  * entry shifted right by four.
  *
  * A LONGER CODE IS NOT WALKED FROM ITS FIRST BIT.  Its entry has length
- * 0 and, shifted right by four, the value of the table's bits as a code,
- * first bit highest.  The walk's other two numbers after that many bits
+ * 0 and the value of the table's bits as a code, first bit highest: in
+ * the distance table shifted left by four, and in the literal/length
+ * table bits 6 and 7 set and the first eight of the nine in the high
+ * byte — the ninth is bit 8 of the index.  The walk's other two numbers
+ * after that many bits
  * depend only on the counts, so they are kept once per table (*half,
  * *index) and inf_resume takes up from there.  Every prefix no shorter
  * code covers gets such an entry — including one no code at all
@@ -219,7 +223,7 @@ static void inf_fast(uint16_t *fast, uint32_t bits, const uint16_t *cnt,
                 v = (v << 1) | (c & 1u);
                 c >>= 1;
             }
-            fast[i] = (uint16_t)(v << 4);
+            fast[i] = (uint16_t)(isLen ? ((v >> 1) << 8) | 0xC0u : v << 4);
         }
     }
     *half   = (uint16_t)(first >> 1);
@@ -274,6 +278,12 @@ static uint32_t inf_len_sym(uint32_t e)
     return (e >> 8) | ((e & 0x80u) << 1);
 }
 
+/* A long entry's code so far, bb being the bits it was looked up by. */
+static uint32_t inf_long_code(uint32_t e, uint32_t bb, int isLen)
+{
+    return isLen ? ((e >> 8) << 1) | ((bb >> 8) & 1u) : e >> 4;
+}
+
 /*
  * One symbol: looked up when eight bits are in hand and the code is that
  * short, walked otherwise — including at the very end of a stream, where
@@ -308,7 +318,8 @@ static int32_t inf_sym(MMInfBits *s, const uint16_t *fast, uint32_t bits,
         }
         s->bitBuf = bb >> bits;
         s->bitCnt = bc - bits;
-        return inf_resume(s, cnt, sym, (e >> 4) - half, index, bits);
+        return inf_resume(s, cnt, sym, inf_long_code(e, bb, isLen) - half,
+                          index, bits);
     }
     return inf_decode(s, cnt, sym);
 }
@@ -382,8 +393,8 @@ static const uint8_t kDistExtra[30] = {
  * nor the room before the window's end, the flush or the chunk's end can
  * run out, so nothing inside a batch checks for either (a symbol is at
  * most 48 bits and 258 bytes, and the bit buffer reads at most four bytes
- * ahead).  Between batches it counts again, and only when less than one
- * symbol is safe does it go back to C.
+ * ahead).  A batch is cut short after a match that leaves less room, and
+ * only when less than a symbol is safe does it go back to C.
  * C cannot write it: every variable shift in it costs two cycles a place,
  * so the buffer is refilled sixteen bits at a time and only below sixteen,
  * where the shift is short, and GCC keeps nothing of this in registers.
@@ -391,9 +402,11 @@ static const uint8_t kDistExtra[30] = {
  * stack, which moves a byte down a word for nothing; a match is copied by
  * jumping into a run of 258 `move.b`, as in mm_adc.c.
  *
- * Registers: d0 the bits, d7 their count, d5 the symbols left, d6 the
- * lowest address a match may read; a1 the output, a2 lenFast, a3
- * distFast, a4 the input, a6 the window; the window's size on the stack.
+ * Registers: d0 the bits, d7 their count less sixteen, d5 the last
+ * address a symbol may start at, d6 the symbols left in the batch; a1
+ * the output, a2 lenFast, a3 distFast, a4 the input, a6 the window; on
+ * the stack the input's end, the lowest address a match may read and the
+ * window's size.
  * Everything else in MMInflateTables is at a fixed offset from lenFast
  * (checked below).
  */
@@ -402,7 +415,7 @@ typedef struct {
     uint8_t        *op;      /*  4 */
     uint32_t        bb;      /*  8 */
     uint32_t        bc;      /* 12 */
-    const uint8_t  *oplim;   /* 16: the room's end */
+    uint32_t        room;    /* 16: bytes it may write */
     const uint8_t  *base;    /* 20 */
     uint8_t        *win;     /* 24 */
     uint32_t        size;    /* 28 */
@@ -434,52 +447,58 @@ __asm__(
 "\tmove.l 4(%a0),%a1\n"
 "\tmove.l 8(%a0),%d0\n"
 "\tmove.l 12(%a0),%d7\n"
-"\tmove.l 20(%a0),%d6\n"
+"\tsub.b #16,%d7\n"
+"\tmove.l %a1,%d5\n"
+"\tadd.l 16(%a0),%d5\n"
+"\tsub.l #258,%d5\n"
 "\tmove.l 24(%a0),%a6\n"
 "\tmove.l 32(%a0),%a2\n"
 "\tmove.l 36(%a0),%a3\n"
 "\tmove.l 28(%a0),-(%sp)\n"
-"\tmove.l 16(%a0),-(%sp)\n"
+"\tmove.l 20(%a0),-(%sp)\n"
 "\tmove.l 44(%a0),-(%sp)\n"
 "\tbra .Linf_recount\n"
-/* A literal or a length, the first nine bits looked up. */
+/* A literal or a length, the first nine bits looked up.  The entry is
+   its own shift count: a 68000 shifts by a register modulo 64, so the
+   flags in bits 6 and 7 drop out of it, and sub.b takes them out of the
+   count only where the length and long paths put them back. */
 ".Linf_loop:\n"
-"\tcmp.b #16,%d7\n"
-"\tbcc.s .Linf_r1\n"
+"\ttst.b %d7\n"
+"\tbpl.s .Linf_r1\n"
+"\tmove.b (%a4)+,%d2\n"
+"\tmove.b (%a4)+,-(%sp)\n"
 "\tmoveq #0,%d1\n"
-"\tmove.b 1(%a4),-(%sp)\n"
 "\tmove.w (%sp)+,%d1\n"
-"\tmove.b (%a4),%d1\n"
-"\taddq.l #2,%a4\n"
+"\tmove.b %d2,%d1\n"
+"\tadd.b #16,%d7\n"
 "\tlsl.l %d7,%d1\n"
 "\tor.l %d1,%d0\n"
-"\tadd.b #16,%d7\n"
 ".Linf_r1:\n"
 "\tmove.w %d0,%d1\n"
 "\tand.w #511,%d1\n"
 "\tadd.w %d1,%d1\n"
 "\tmove.w 0(%a2,%d1.w),%d1\n"
-"\tmoveq #15,%d2\n"
-"\tand.w %d1,%d2\n"
-"\tbeq.s .Linf_s_ll\n"
-"\tlsr.l %d2,%d0\n"
-"\tsub.b %d2,%d7\n"
+"\tlsr.l %d1,%d0\n"
+"\tsub.b %d1,%d7\n"
 "\ttst.b %d1\n"
-"\tbmi.s .Linf_len\n"
+"\tbmi.s .Linf_nonlit\n"
 "\tmove.w %d1,-(%sp)\n"
 "\tmove.b (%sp)+,(%a1)+\n"
-"\tdbra %d5,.Linf_loop\n"
+"\tdbra %d6,.Linf_loop\n"
 "\tbra .Linf_recount\n"
 /* What is rarely taken is reached through these, so that the branch
    that is not taken is a short one: eight cycles, where twelve. */
-".Linf_s_ll:\n"
-"\tbra .Linf_longlit\n"
 ".Linf_s_eob:\n"
 "\tbra .Linf_eob\n"
 ".Linf_s_bad:\n"
 "\tbra .Linf_bad\n"
+".Linf_s_ll:\n"
+"\tbra .Linf_longlit\n"
 /* A length: the entry's high byte is the symbol less 256. */
-".Linf_len:\n"
+".Linf_nonlit:\n"
+"\tbtst #6,%d1\n"
+"\tbne.s .Linf_s_ll\n"
+"\tadd.b #128,%d7\n"
 "\tlsr.w #8,%d1\n"
 "\tsubq.w #1,%d1\n"
 "\tbmi.s .Linf_s_eob\n"
@@ -493,16 +512,16 @@ __asm__(
 "\tmove.w (%a0)+,%d3\n"
 "\tmove.w (%a0)+,%d4\n"
 "\tbeq.s .Linf_dist\n"
-"\tcmp.b #16,%d7\n"
-"\tbcc.s .Linf_r2\n"
+"\ttst.b %d7\n"
+"\tbpl.s .Linf_r2\n"
+"\tmove.b (%a4)+,%d2\n"
+"\tmove.b (%a4)+,-(%sp)\n"
 "\tmoveq #0,%d1\n"
-"\tmove.b 1(%a4),-(%sp)\n"
 "\tmove.w (%sp)+,%d1\n"
-"\tmove.b (%a4),%d1\n"
-"\taddq.l #2,%a4\n"
+"\tmove.b %d2,%d1\n"
+"\tadd.b #16,%d7\n"
 "\tlsl.l %d7,%d1\n"
 "\tor.l %d1,%d0\n"
-"\tadd.b #16,%d7\n"
 ".Linf_r2:\n"
 "\tmove.w (%a0),%d2\n"
 "\tmove.w %d0,%d1\n"
@@ -512,16 +531,16 @@ __asm__(
 "\tsub.b %d2,%d7\n"
 /* Its distance, the first eight bits looked up. */
 ".Linf_dist:\n"
-"\tcmp.b #16,%d7\n"
-"\tbcc.s .Linf_r3\n"
+"\ttst.b %d7\n"
+"\tbpl.s .Linf_r3\n"
+"\tmove.b (%a4)+,%d2\n"
+"\tmove.b (%a4)+,-(%sp)\n"
 "\tmoveq #0,%d1\n"
-"\tmove.b 1(%a4),-(%sp)\n"
 "\tmove.w (%sp)+,%d1\n"
-"\tmove.b (%a4),%d1\n"
-"\taddq.l #2,%a4\n"
+"\tmove.b %d2,%d1\n"
+"\tadd.b #16,%d7\n"
 "\tlsl.l %d7,%d1\n"
 "\tor.l %d1,%d0\n"
-"\tadd.b #16,%d7\n"
 ".Linf_r3:\n"
 "\tmove.w %d0,%d1\n"
 "\tand.w #255,%d1\n"
@@ -543,16 +562,16 @@ __asm__(
 "\tmove.w (%a0)+,%d4\n"
 "\tmove.w (%a0)+,%d2\n"
 "\tbeq.s .Linf_from\n"
-"\tcmp.b #16,%d7\n"
-"\tbcc.s .Linf_r4\n"
+"\ttst.b %d7\n"
+"\tbpl.s .Linf_r4\n"
 "\tmoveq #0,%d1\n"
 "\tmove.b 1(%a4),-(%sp)\n"
 "\tmove.w (%sp)+,%d1\n"
 "\tmove.b (%a4),%d1\n"
 "\taddq.l #2,%a4\n"
+"\tadd.b #16,%d7\n"
 "\tlsl.l %d7,%d1\n"
 "\tor.l %d1,%d0\n"
-"\tadd.b #16,%d7\n"
 ".Linf_r4:\n"
 "\tmove.w %d0,%d1\n"
 "\tand.w %d2,%d1\n"
@@ -560,12 +579,13 @@ __asm__(
 "\tmove.w (%a0),%d2\n"
 "\tlsr.l %d2,%d0\n"
 "\tsub.b %d2,%d7\n"
-/* From d4 back, d3 bytes: refused behind the chunk's first byte, and
-   taken in two pieces where it starts behind the window's. */
+/* From d4 back, d3 bytes: refused behind the
+   chunk's first byte, and taken in two pieces where it starts behind
+   the window's. */
 ".Linf_from:\n"
 "\tmovea.l %a1,%a0\n"
 "\tsuba.l %d4,%a0\n"
-"\tcmpa.l %d6,%a0\n"
+"\tcmpa.l 4(%sp),%a0\n"
 "\tbcs.s .Linf_s2_bad\n"
 "\tcmpa.l %a6,%a0\n"
 "\tbcs.s .Linf_s2_wrap\n"
@@ -834,9 +854,19 @@ __asm__(
 "\tmove.b (%a0)+,(%a1)+\n"
 "\tmove.b (%a0)+,(%a1)+\n"
 "\tmove.b (%a0)+,(%a1)+\n"
+/* After a match the batch is cut to what the room still allows. */
 ".Linf_mEnd:\n"
-"\tdbra %d5,.Linf_loop\n"
+"\tmove.l %d5,%d1\n"
+"\tsub.l %a1,%d1\n"
+"\tbmi.s .Linf_s3_done\n"
+"\tcmp.w %d6,%d1\n"
+"\tbcc.s 1f\n"
+"\tmove.w %d1,%d6\n"
+"1:\n"
+"\tdbra %d6,.Linf_loop\n"
 "\tbra .Linf_recount\n"
+".Linf_s3_done:\n"
+"\tbra .Linf_done\n"
 ".Linf_copy:\n"
 "\tadd.w %d3,%d3\n"
 "\tneg.w %d3\n"
@@ -855,10 +885,17 @@ __asm__(
 "\tdbra %d1,1b\n"
 "\tmovea.l %a6,%a0\n"
 "\tbra .Linf_copy\n"
-/* A literal/length code longer than nine bits: its walk taken up after
-   the ninth (inf_resume). */
+/* A literal/length code longer than nine bits: the entry holds the
+   first eight of its nine bits as a code and bit 8 of the buffer is the
+   ninth; its walk is taken up after them (inf_resume). */
 ".Linf_longlit:\n"
-"\tlsr.w #4,%d1\n"
+"\tadd.b #192,%d7\n"
+"\tlsr.w #8,%d1\n"
+"\tadd.w %d1,%d1\n"
+"\tbtst #8,%d0\n"
+"\tbeq.s 1f\n"
+"\taddq.w #1,%d1\n"
+"1:\n"
 "\tsub.w 1536(%a2),%d1\n"
 "\tmove.w 1538(%a2),%d3\n"
 "\tlsr.l #8,%d0\n"
@@ -885,7 +922,7 @@ __asm__(
 "\tcmp.w #256,%d1\n"
 "\tbcc.s 4f\n"
 "\tmove.b %d1,(%a1)+\n"
-"\tdbra %d5,.Linf_loop\n"
+"\tdbra %d6,.Linf_loop\n"
 "\tbra .Linf_recount\n"
 "4:\n"
 "\tsub.w #257,%d1\n"
@@ -921,30 +958,25 @@ __asm__(
 "\tmove.w 0(%a0,%d3.w),%d1\n"
 "\tmove.w (%sp)+,%d3\n"
 "\tbra .Linf_dsym\n"
-/* A batch: as many symbols as both the room left (258 bytes the most a
-   symbol writes, the division done as a shift that rounds safely below
-   33280) and the input left (six bytes, as a shift by three) allow. */
+/* A batch: as many symbols as the input left allows, six bytes the most
+   one takes, as a shift by three, and as many literals as the room
+   does, d5 being the last address a symbol may start at.  So the batch
+   costs a literal nothing but its dbra. */
 ".Linf_recount:\n"
-"\tmove.l 4(%sp),%d1\n"
+"\tmove.l %d5,%d1\n"
 "\tsub.l %a1,%d1\n"
-"\tcmp.l #514,%d1\n"
-"\tbcc.s 7f\n"
-"\tcmp.l #258,%d1\n"
-"\tbcs.s .Linf_done\n"
-"\tmoveq #1,%d1\n"
-"\tbra.s 8f\n"
-"7:\tsub.l #258,%d1\n"
-"\tlsr.l #8,%d1\n"
-"8:\tmove.l (%sp),%d2\n"
+"\tbmi.s .Linf_done\n"
+"\tmove.l (%sp),%d2\n"
 "\tsub.l %a4,%d2\n"
 "\tble.s .Linf_done\n"
 "\tlsr.l #3,%d2\n"
 "\tbeq.s .Linf_done\n"
-"\tcmp.l %d2,%d1\n"
+"\tsubq.l #1,%d2\n"
+"\tcmp.l %d1,%d2\n"
 "\tbls.s 9f\n"
-"\tmove.l %d2,%d1\n"
-"9:\tsubq.w #1,%d1\n"
-"\tmove.w %d1,%d5\n"
+"\tmove.l %d1,%d2\n"
+"9:\n"
+"\tmove.w %d2,%d6\n"
 "\tbra .Linf_loop\n"
 ".Linf_done:\n"
 "\tmoveq #0,%d1\n"
@@ -955,6 +987,7 @@ __asm__(
 ".Linf_bad:\n"
 "\tmoveq #2,%d1\n"
 ".Linf_out:\n"
+"\tadd.b #16,%d7\n"
 "\tlea 12(%sp),%sp\n"
 "\tmove.l 44(%sp),%a0\n"
 "\tmove.l %a4,(%a0)\n"
@@ -1062,7 +1095,7 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
     r.op    = w->window + off;
     r.bb    = s->bitBuf;
     r.bc    = s->bitCnt;
-    r.oplim = w->window + off + room;
+    r.room  = room;
     r.inlim = in + w->inLen - 4u;
     r.base  = (done <= (uint32_t)(uintptr_t)r.op) ? r.op - done : 0;
     r.win   = w->window;
@@ -1117,7 +1150,8 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
 
             s->bitBuf = bb >> 9;
             s->bitCnt = bc - 9u;
-            v = inf_resume(s, t->lenCnt, t->lenSym, (e >> 4) - t->lenHalf,
+            v = inf_resume(s, t->lenCnt, t->lenSym,
+                           inf_long_code(e, bb, 1) - t->lenHalf,
                            t->lenIndex, 9u);
             bb = s->bitBuf;
             bc = s->bitCnt;

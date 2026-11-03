@@ -2743,3 +2743,8 @@ the floor's speed" and after).*
   Where the target is too far for `.s`, a rarely taken branch can go
   through a nearby stub that jumps on, so that its usual, untaken case
   is short (`src/mm_inflate.c`).
+- **A shift by a register takes the count modulo 64.** So a table entry
+  can be its own shift count with flags in bits 6 and up, and a count
+  kept less a constant makes its test a `tst.b` on the flags the
+  subtraction already set. Both took inflate's literal path down
+  (`src/mm_inflate.c`).

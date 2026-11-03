@@ -8709,9 +8709,20 @@ first bit.
 |---|---|---|---|
 | M145 and after | 2453 | 40.9 s | 942, 15.7 s |
 | the fast loop in assembly, the tables re-laid for it, long codes taken up after the table's bits, Adler-32 sixteen bytes a pass | 1381 | 23.0 s | 617, 10.3 s |
-| **as committed, the rarely taken branches through short stubs** | **1370** | **22.8 s** | **613, 10.2 s** |
+| the rarely taken branches through short stubs | 1370 | 22.8 s | 613, 10.2 s |
+| the read path's copy out of the window a long at a time (`mm_copy_fwd`), not `mm_copy`'s indexed byte loop | 1371 | 22.9 s | 516, 8.6 s |
+| a literal's entry its own shift count — a 68000 shifts by a register modulo 64, so flags in bits 6 and 7 drop out of it | 1361 | 22.7 s | 494, 8.2 s |
+| **as committed (2026-11-03): the room as an address, so a literal costs only its `dbra`; the bit count kept less sixteen, so a refill test is a `tst.b`; a cheaper sixteen-bit refill** | **1332** | **22.2 s** | **475, 7.9 s** |
 
-1.8× in all, and 10.4× since before M144's rewrite (236 s). The first
+1.8× in all, and 10.6× since before M144's rewrite (236 s). The last
+row was run twice and gave the same ticks to the one.
+
+**The worst chunk is MMTime's read path**, what a mount that decoded on
+demand (`OPEN_ITEMS.md` §2.44) and the look inside a compressed image
+pay. It copies the chunk out of the window, and `mm_copy` there was
+about 40 cycles a byte, a fifth of the read. The panel's expansion moves
+its bytes with `BlockMove` or a File Manager write and never paid it,
+which is why that row moves the chunk and not the expansion. The first
 assembly version gave its batches a fixed count, the room divided by
 258, so each call used up only a little of the room. A flush period cost
 about 880 calls and C was 16 % of chunk 4's instructions. Recounting
@@ -8735,5 +8746,6 @@ Through the panel, the dragging build:
 of the time, and 24 cycles a byte is its floor here. It is the only
 integrity check the format has, so it stays. On a literal-heavy chunk
 the cost is the variable shifts, about 200 cycles a literal. `'MMex'`
-20604 → 22218 bytes, of which the 258-move run is 516; the driver
-unchanged at 7704.
+20604 → 22310 bytes, of which the 258-move run is 516; the driver
+unchanged at 7704. Every row after the first was checked the same way,
+host and 68000 corpus hashes and both panel tiers included.

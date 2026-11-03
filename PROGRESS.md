@@ -5991,7 +5991,10 @@ match copied by jumping into a run of 258 `move.b`. The tables changed
 layout for it, and the C uses the same: the length in the low four bits
 and a literal's byte in the high one. A code longer than its table
 resumes after the table's bits instead of being walked from its first,
-and Adler-32 is sixteen `move.b`/`add.l`/`add.l` a pass. RealZoom's whole
-expansion on the emulated Plus: 2453 → 1370 ticks, 40.9 → 22.8 s
-(`VERIFIED.md`, "zlib in assembly"). `'MMex'` 20604 → 22218 bytes; the
-driver unchanged.
+and Adler-32 is sixteen `move.b`/`add.l`/`add.l` a pass. A literal's entry is its own
+shift count, the room is an address so a literal costs only its `dbra`,
+and the bit count is kept less sixteen. The read path copies out of the
+window with `mm_copy_fwd`. RealZoom's whole expansion on the emulated
+Plus: 2453 → 1332 ticks, 40.9 → 22.2 s; its worst chunk through the read
+path 15.7 → 7.9 s (`VERIFIED.md`, "zlib in assembly"). `'MMex'` 20604 →
+22310 bytes; the driver unchanged.

@@ -23,6 +23,7 @@
  */
 
 #include "macmount.h"
+#include "mm_codec.h"
 #include "mm_bytes.h"
 
 /*
@@ -340,8 +341,23 @@ static MMStatus read_write(void *ctx, uint32_t off, const void *buf,
     lo = (off > c->at) ? off : c->at;
     hi = (off + len < c->at + c->want) ? off + len : c->at + c->want;
     if (hi > lo) {
-        mm_copy(c->dst + (lo - c->at), p + (lo - off), hi - lo);
-        c->got += hi - lo;
+        /* A long at a time where it can (mm_codec.h): mm_copy is a byte
+           loop GCC indexes, about 40 cycles a byte on a 68000, which on a
+           256 KB chunk was a fifth of the read (`VERIFIED.md`, "zlib in
+           assembly"). */
+        uint8_t       *d = c->dst + (lo - c->at);
+        const uint8_t *q = p + (lo - off);
+        uint32_t       n = hi - lo;
+
+        c->got += n;
+        while (n > 0u) {
+            uint32_t piece = (n > 32768u) ? 32768u : n;
+
+            mm_copy_fwd(d, q, piece);
+            d += piece;
+            q += piece;
+            n -= piece;
+        }
     }
     return (off + len >= c->at + c->want) ? READ_ENOUGH : kMMOk;
 }
