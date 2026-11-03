@@ -1005,7 +1005,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
              placed_only=False, in_folder=False, sheet_slot=0,
              logwrap_only=False, cycles=0, ring_probe=None,
-             ring_grab=None, expand_only=False, expand_in_memory=False,
+             ring_grab=None, expand_only=False, compressed_only=False,
              dblclick_only=False, finder_drag_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
              other_volume=False, refuse_with=None, select_all=False,
@@ -1788,26 +1788,24 @@ def sequence(mac, system, rows, write=False, unload_only=False,
               "still runs — what says the run fell short is the check after "
               "it, not this message." % cycles)
 
-    def expand_loaded():
-        """The archive LOADED and nothing more: a row saying
-        "Compressed: Mount expands it", no box, nothing mounted.  A load
-        only loads (decision 51, the maintainer's ruling of 2026-10-29),
-        so the offer is Mount's and comes next."""
+    def compressed_box():
+        """The box a compressed image puts up AT LOAD (the maintainer's
+        call, 2026-11-03): expand it to a disk, or load it as it is and
+        mount it compressed.  The photograph is the point — it is what
+        the user reads — and then the button the run is about."""
+        mac.shot("compressed-box", settle=2.0)
+        mac.click(*(COMPRESSED_BTN if compressed_only else EXPAND_BTN))
+
+    def compressed_loaded():
+        """Loaded as it is: a row saying it mounts without expanding,
+        nothing mounted yet.  Mount is what mounts it, compressed."""
         mac.shot("loaded-compressed", settle=2.0)
         mac.click(*MOUNT_BTN[system])
 
-    def expand_offer():
-        """The offer Mount puts up, and the button taken.
-
-        The photograph is the point of the step: what the box has to say
-        is that the archive is compressed, that MacMount can expand it,
-        and HOW BIG the result will be — decision 32's rule that the
-        panel says before it writes, which is the only reason this box
-        exists rather than the expansion just happening.
-        """
-        mac.shot("expand-offer", settle=2.0)
-        mac.click(*EXPAND_BTN)
-        mac.shot("expand-chosen", settle=2.5)
+    def compressed_mounted():
+        """Mounted where it is: the row says so with the volume's size,
+        and nothing was written anywhere."""
+        mac.shot("mounted-compressed", settle=8.0)
 
     def expand_saveas():
         """Where it goes, which is the user's to say (decision 30's
@@ -1818,25 +1816,13 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         button.  Typing over it would be testing the emulator's keyboard
         rather than the panel.
         """
-        # TWO PATHS, and the script has to know which.  On a machine with
-        # the memory the expansion has already happened and there is no
-        # box at all; on one without, there is first an alert saying WHY
-        # a file is being asked for, and then Standard File.  A Return
-        # used to be sent either way, on the grounds that it went nowhere
-        # with no box up — and since the panel took the keyboard it goes
-        # to Mount, which unmounted the volume the expansion had just put
-        # up.  So it is sent only where a box is.
-        if expand_in_memory:
-            mac.shot("in-memory", settle=1.5)
-            return
-        mac.key("Return")
         mac.shot("save-as", settle=1.5)
         mac.key("Return")
         # AS SOON AS POSSIBLE, because the thermometer is the thing this
         # shot exists for and Mini vMac is not an 8 MHz machine: at two
-        # seconds the whole 800K expansion was already over and mounted,
-        # so the bar had never been photographed at all and the claim
-        # that it draws was unchecked.  A quarter of a second catches it.
+        # seconds the whole 800K expansion was already over, so the bar
+        # had never been photographed at all.  A quarter of a second
+        # catches it.
         mac.shot("saving", settle=0.25)
 
     def expand_watch():
@@ -1852,18 +1838,18 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("expanding-2", settle=1.0)
         mac.shot("expanding-3", settle=20.0)
 
-    def expand_done():
-        """The panel afterwards, with the volume UP: Mount expanded it
-        and mounted it in one press.
+    def expand_loaded_file():
+        """What the expansion made, loaded as an ordinary row — the file,
+        not the archive — and not mounted: a load only loads.  Mount is
+        pressed here."""
+        mac.shot("loaded-expanded", settle=6.0)
+        mac.click(*MOUNT_BTN[system])
 
-        Into a file, the row has REPOINTED: what is in the list is the
-        image that was written, not the archive that was picked, which is
-        what makes it an ordinary row.  Into memory, the row is still the
-        archive's and says "Expanded in memory".
-        """
+    def expand_done():
+        """The panel afterwards, with the volume UP."""
         mac.shot("expanded", settle=6.0)
-        if expand_in_memory:
-            return              # no Desktop-file alert, and no Return
+        if compressed_only or not system.startswith(("4", "6")):
+            return
         # A read-only volume with no Desktop file on it makes the System 6
         # Finder say "please unlock the disk ... the desktop file couldn't
         # be created", and it is MODAL — nothing after it is clickable
@@ -1882,9 +1868,6 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # and that is the Finder's doing.
         mac.key("Return")
         mac.shot("expanded-clear", settle=3.0)
-        # NOT mounted again by hand: the button reads Unmount now, and a
-        # click on it is what took the volume down in every run of this
-        # script from the day Mount became where an expansion happens.
 
     def expand_fresh_visit():
         """The same row, in a VISIT OF ITS OWN, still mounted.
@@ -2902,41 +2885,40 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("two", spike_select_two),
                 ("shutdown", shut_down)]
 
-    if expand_only:
-        # A COMPRESSED ARCHIVE, REFUSED AND THEN EXPANDED.
-        #
-        # What this run certifies is the WALK and not the codec: the two
-        # DART codecs already reproduce two real Apple archives byte for
-        # byte on the host, and none of that has ever run on a Macintosh
-        # or written a file through the File Manager.  So what has to be
-        # photographed is the whole way through — the offer, the Save
-        # box, the thermometer, and a volume on the desktop that came out
-        # of a file that did not exist when the run started.
-        #
-        # It is DART because DART's engine is the one that exists.  When
-        # NDIF and UDIF arrive they arrive as two more cases in
-        # expandable(), and every step below is the same.
-        return [("boot", boot),
+    if expand_only or compressed_only:
+        # A COMPRESSED IMAGE, loaded: the box at load, and the answer the
+        # run is for.  --expand takes Expand...: Save As, the thermometer,
+        # and the file that came out loaded as an ordinary row and then
+        # mounted.  --compressed takes Load Compressed: the archive's row,
+        # and Mount mounts it where it is (decision 50).
+        head = [("boot", boot),
                 ("apple", apple_menu), ("panel", control_panel),
                 ("load", load),
                 ("drive", pick_drive),
                 ("pick", pick_file),
-                ("loaded", expand_loaded),
-                ("offer", expand_offer),
-                ("saveas", expand_saveas),
-                ("expanding", expand_watch),
-                # The Finder opens a newly mounted volume's window by
-                # itself on System 6, and it lands on top of the panel —
-                # so the row has to be brought back to be read.
-                ("reactivate", panel_front_by_strip),
-                ("expanded", expand_done)] + ([
-                # 2.45's Path line: the same archive loaded again, after
-                # an IN-MEMORY mount in this visit, puts up the "already
+                ("box", compressed_box)]
+        if compressed_only:
+            middle = [("loaded", compressed_loaded),
+                      ("mounted", compressed_mounted),
+                      ("reactivate", panel_front_by_strip),
+                      ("expanded", expand_done)] + ([
+                # 2.45's Path line: the same archive loaded again, after a
+                # compressed mount in this visit, puts up the "already
                 # loaded" box, and every box carries the path a file's
-                # mount takes -- which used to read "sync" here.
+                # mount takes.
                 ("again", load), ("again-pick", pick_file),
                 ("path-box", lambda: mac.shot("path-box", settle=2.0)),
-                ("path-ok", dismiss)] if path_box else []) + [
+                ("path-ok", dismiss)] if path_box else [])
+        else:
+            # NO reactivate click here: nothing is mounted yet, so no
+            # Finder window has come up over the panel — and the strip it
+            # clicks is the Unload button on System 6, which with the new
+            # row selected unloads it.
+            middle = [("saveas", expand_saveas),
+                      ("expanding", expand_watch),
+                      ("loaded", expand_loaded_file),
+                      ("expanded", expand_done)]
+        return head + middle + [
                 ("freshvisit", expand_fresh_visit),
                 ("desktop", desktop), ("open", open_volume),
                 ("log", log_app)]
@@ -3845,15 +3827,17 @@ INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # and will need them again if writing comes back.
 WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
 
-# The Expand button in ALRT 4067, in GLOBAL coordinates, worked out from
-# mac/mm_cdev.r rather than measured off a photograph: the alert's own
-# rectangle is noAutoCenter, so the item rectangle inside it lands at a
-# known place on every screen.  {100, 96} is the alert's top left and
-# {132, 232, 152, 300} is the button's box inside it, so the centre is
-# (96 + (232 + 300) / 2, 100 + (132 + 152) / 2) — x from the LEFT pair
-# and y from the TOP pair, which is the order a Rect is written in and
-# the one thing easy to get backwards here.
-EXPAND_BTN = (96 + (232 + 300) // 2, 100 + (132 + 152) // 2)
+# The two buttons of ALRT 4070, the box a compressed image puts up at load,
+# in GLOBAL coordinates, worked out from mac/mm_cdev.r rather than measured
+# off a photograph: the alert's own rectangle is noAutoCenter, so the item
+# rectangles inside it land at a known place on every screen.  {100, 96}
+# is the alert's top left; Expand... is {132, 228, 152, 300} inside it and
+# Load Compressed {132, 92, 152, 216}, so the centres are x from the LEFT
+# pair and y from the TOP pair — the order a Rect is written in and the
+# one thing easy to get backwards here.  ALRT 4071, where the heap would
+# not hold the decoder, has Expand... in the same place.
+EXPAND_BTN     = (96 + (228 + 300) // 2, 100 + (132 + 152) // 2)
+COMPRESSED_BTN = (96 + (92 + 216) // 2, 100 + (132 + 152) // 2)
 
 
 # Standard File: the button that leaves the volume it opened on, and —
@@ -4670,10 +4654,9 @@ def main():
                          "more than the machine has slots for is what "
                          "greys Mount and puts the reason under the list")
     ap.add_argument("--path-box", action="store_true",
-                    help="with --expand on a machine that expands into "
-                         "memory: load the archive again, and photograph "
-                         "the box that says it is already loaded -- its "
-                         "Path line is 2.45's")
+                    help="with --compressed: load the archive again, and "
+                         "photograph the box that says it is already "
+                         "loaded -- its Path line is 2.45's")
     ap.add_argument("--log-wrap", action="store_true",
                     help="mount and unmount one image until the driver's "
                          "log ring has WRAPPED, and then read it back with "
@@ -4977,10 +4960,14 @@ def main():
                          "number back.  The file it deletes is the "
                          "harness's own copy on a volume it builds")
     ap.add_argument("--expand", action="store_true",
-                    help="load a COMPRESSED archive, take the offer to "
-                         "expand it, and mount what comes out.  Use with "
-                         "--image fixtures/dart_800k_lzh_junk.dart (LZH) or "
-                         "dart_800k_rle_junk.dart (the other method).")
+                    help="load a COMPRESSED image, answer the box at load "
+                         "with Expand..., save it, and mount the file that "
+                         "comes out.  Use with --image fixtures/"
+                         "dart_800k_fast.dart or a compressed NDIF or UDIF")
+    ap.add_argument("--compressed", action="store_true",
+                    help="load a COMPRESSED NDIF or UDIF, answer the box at "
+                         "load with Load Compressed, and Mount it: mounted "
+                         "where it is, through the decoder (decision 50)")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--insert-only", action="store_true",
@@ -5623,14 +5610,7 @@ def main():
                                    in_folder=args.in_folder,
                                    sheet_slot=sheet_slot,
                                    expand_only=args.expand,
-                                   # Where decision 51 sends it: memory
-                                   # on a System 7 machine with 4 MB, a
-                                   # file wherever the system heap is
-                                   # fixed at boot.
-                                   expand_in_memory=(
-                                       args.expand and args.mem == "4M"
-                                       and not args.system.startswith(
-                                           ("4", "6"))),
+                                   compressed_only=args.compressed,
                                    logwrap_only=args.log_wrap,
                                    cycles=args.cycles,
                                    ring_probe=((lambda: ring_len(emu))

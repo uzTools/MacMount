@@ -8749,3 +8749,66 @@ the cost is the variable shifts, about 200 cycles a literal. `'MMex'`
 20604 → 22310 bytes, of which the 258-move run is 516; the driver
 unchanged at 7704. Every row after the first was checked the same way,
 host and 68000 corpus hashes and both panel tiers included.
+
+### A compressed image mounted where it is (2026-11-03)
+
+Decision 51 as built: a compressed NDIF or UDIF mounted through a decoder
+block the panel copies into the system heap and the driver calls
+(`mac/mm_dcmod.h`, `src/mm_demand.c`), chosen in a box at load.
+
+**On the host**, `tests/unit_demand.c`: every image read back through
+`mm_demand_read` against the same image expanded whole, with one cache
+slot and with two — the whole volume in one read, every 512-byte block on
+its own (each compressed chunk then decoded exactly once), and 3000 spans
+of random length at random places, which evict a slot and decode a chunk
+again into the other; and a read past the end refused. The three
+synthetic fixtures, Apple's AppleShare 3.8 SMI, NetBoot's SMI and
+RealZoom's UDZO. All identical; 1078965 checks in the suite.
+
+**On Mini vMac's 1x Plus, System 7.0.1 at 4 MB**, the dragging build, by
+hand with `tools/vmac/live.py` (wall clock, to a second):
+
+| AppleShare 3.8, 9.4 MB of ADC chunks | time |
+|---|---|
+| Mount clicked to the row saying "Mounted compressed, 9.4M" — the scan, the look inside, the block, the first chunks | 7.8 s |
+| Mount clicked to the volume's window drawn | **13.9 s** |
+| the whole volume, 45 items, dragged onto another disk | about 193 s |
+| Apple's own driver, Skip to its window (above) | 15.2 s |
+| MacMount's expansion before a mount (above) | 67 s, and 9.4 MB written |
+
+**What was copied off is right**: all 24 files, 9527819 bytes, against the
+same image expanded on the host — every data fork identical, and every
+resource fork identical but for its bytes 16–255, which the Finder
+rewrites with the file's type and creator when it copies one (a header
+area reserved for it). Then Shut Down, with the volume still mounted:
+clean.
+
+**Through `panel.py`**, the dragging build:
+
+| tier | image | answer at load | result |
+|---|---|---|---|
+| System 7.0.1, 4 MB | `ndif_800k_adc.bin` | Load Compressed | the row "Compressed: mounts without expanding", Mount, "Mounted compressed, 800K", `Test Volume` opened |
+| System 7.0.1, 4 MB | `AppleShare_Client_3.8.smi.bin` (two forks) | Load Compressed | `mount 7 19338`, its window: 6 items, 9.1 MB in disk |
+| System 7.0.1, 4 MB | `udif_udzo_800k.dmg` | Expand… | saved, loaded as "Raw image, HFS, 800K", mounted |
+| System 7.0.1, 4 MB | `dart_800k_fast.dart` | the DART box: Expand… only | saved, loaded, mounted |
+| System 6.0.8, 1 MB | `ndif_800k_adc.bin`, `udif_udzo_800k.dmg` | the no-room box: Expand… only | saved, loaded, mounted (`mount 7 1600`); the Finder's "Please unlock the disk" after, as before |
+
+**Two things found on the way, both System 6.** The scan behind Expand…
+failed with "Its block map could not be read" at 6.0.8 and not at 7.0.1:
+the Control Panel is a desk accessory there and re-entered the panel from
+the box's event loop, and the end of that nested message freed the
+capture's scratch the scan was about to use. Skipping the load-time probe
+did not change it, which is what ruled out the second scan; a guard at
+the cdev's entry did (`MACOS-NOTES.md`). And the expanded file's row
+vanished at 6.0.8 — the harness's click to bring the panel forward lands
+on Unload there, and the new row was selected; MMLog's `loaded 1 0`
+then `loaded 0 0` is what said a row had been removed rather than never
+saved.
+
+**The floor**: System 4.1 at 512 KB answers **`open -32 6`**, as before.
+
+**What it cost**: `.MacMount` 7704 → **7616** bytes — the branch to the
+block (24) is less than the volume-in-memory read it replaced, and each
+mount slot is four bytes smaller. `'MMdc'` is 10992 bytes, in the
+system-heap block with the cache: for AppleShare, two 256 KB slots and
+about 30 KB besides. `'MMex'` 22310 → 24314, `'MMcp'` 28038 → 27840.

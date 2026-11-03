@@ -723,15 +723,17 @@ OSErr mm_mac_open_driver(short *drvrRefOut);
  * *vRefOut is the volume the File Manager mounted on it.
  */
 /*
- * Mount a volume that is in MEMORY and in no file — an expansion that
- * never had to be written to disk (decision 51).  The map is the
- * identity, made by the core; the identity carried is the ARCHIVE's, so
- * the row the user is looking at is the one this volume belongs to.  See
- * the definition.
+ * A COMPRESSED IMAGE, mounted where it is (decision 50): `block` is the
+ * system-heap block mac/mm_dcmod.h describes, already started, and the
+ * driver reads the volume through it.  The map is the identity over the
+ * expanded volume, as for a volume in memory; what differs is that the
+ * image file stays open and goes with the mount, and the host drive is
+ * the real one — so a swapped disk is refused rather than read as the
+ * image's, which is the guard every mount of a file has.
  */
-OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
-                       short drvrRef, MMMountSpec *spec,
-                       short *driveOut, short *vRefOut);
+OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
+                          short drvrRef, MMMountSpec *spec,
+                          short *driveOut, short *vRefOut);
 
 OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
                    short drvrRef, Boolean writable,

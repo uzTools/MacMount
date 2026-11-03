@@ -417,105 +417,6 @@ Session 4. 9.2.2 is the one that differs: its File Manager has no
 readable control blocks (decision 37), and the capture of the image is
 what that changes, not the presentation.
 
-### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
-
-*The maintainer asked for this to be on the list, 2026-10-26.* On the
-LC475 (12 MB, 7.6.1), AppleShare 3.8's self-mounting image — 9.4 MB of
-ADC chunks — mounts NATIVELY in **23 seconds**, with nothing written to
-disk. MacMount, after `4aff754`, expands it in **1 minute 5 seconds**
-into a file, because 12 MB could not hold it in memory, and then mounts
-the file. Every file copied back byte for byte both ways. Before
-`4aff754` it took over fifteen minutes.
-
-**Where the difference is.** Apple's driver decodes a chunk when the
-volume asks for a block in it, so the 23 seconds is its verify pass and
-the mount — *inferred from the format and not timed in parts*: whether
-the verify decodes every chunk is not known here. MacMount's driver decodes nothing — decision 50, **"Do not
-make the driver decode anything."** — so the whole disk has to exist
-before the mount, in memory where there is room (decision 51) and in a
-file the user names where there is not. On this machine that is 9.4 MB
-written to the hard disk.
-
-**What decoding in the driver would cost**, which is why this is a
-decision to reopen rather than an item to do:
-
-- *Code in the system heap on every machine.* The ADC and deflate
-  decoders would join `.MacMount`, which the floor pays for whether it
-  ever meets a compressed image or not (decisions 34 and 36). The floor's
-  mount slots move with the driver's size (decision 40).
-- *A chunk buffer that cannot be allocated when it is needed.* A chunk is
-  decoded whole — 149012 bytes is the largest compressed chunk in the
-  corpus, and an ADC match can reach 64 KB back — and nothing may be
-  allocated in driver context. So the buffer would be sized at Open, in
-  the fixed System 6 heap, for every mount that might need it.
-- *Decoding at interrupt time.* A read arrives inside the File Manager
-  and is finished from a completion routine; decoding a 150 KB chunk
-  there holds the machine for as long as it takes, on a 68000 at 8 MHz.
-- *The map would gain a decode step*, which is the contract this design
-  exists to keep at "the driver knows nothing else" — the line DART's
-  section draws: whether the volume's bytes are in the file.
-
-**What was measured, 2026-11-01, toward doing it without moving the
-floor.** The shape that keeps the floor is decision 51's: the decoder and
-its buffer are ONE system-heap block the panel allocates at Mount, in
-application context, only for a compressed image and only where the heap
-gives it up — the fixed System 6 heap at the floor does not, and gets the
-expansion it gets today. The driver only calls through it.
-
-- *The driver's cost is 24 bytes.* A block whose `ramBytes` is 0 starts
-  with its own read function, which `drvr_setup_device` installs as
-  `dev.readBlocks` with the block as its context — no new field, and the
-  orphan list already frees such a block after unmount. `.MacMount` 7704
-  → 7728, and System 4.1 at 512 KB still answers **`open -32 6`**: no
-  slot lost. The patch was a prototype and is not in the tree.
-- *The memory is set by the chunks, and real chunks are big.* Apple's
-  AppleShare 3.8: 42 chunks, 38 ADC, the largest **256 KB** decoded;
-  `RealZoomosx12.dmg`: zlib chunks of **256 KB**; NetBoot's SMI: 18 KB.
-  A decoder holding only the codec's window (64 KB for ADC, 32 KB for
-  zlib) must decode from the chunk's start on every read — half a chunk
-  on average, about a second a File Manager read on the LC475 at the
-  rate its 65-second expansion implies. Holding the decoded chunk
-  instead makes a read inside it a copy: about **270 KB** a mount for
-  these images (the chunk, a 2 KB input buffer, the table and the code),
-  against the 9.4 MB an expansion into memory needs. DART's 20 KB blocks
-  would need about 25 KB, which may fit even the 1 MB System 6 heap —
-  measured nowhere yet, and it would compete with decision 40's reserve.
-- *Not settled by any of this*: a read that misses the held chunk
-  decodes for as long as the chunk takes, inside the File Manager call
-  that asked, and at interrupt level if that call was asynchronous —
-  Apple's driver has the same exposure, which is no measurement of ours.
-
-**And at the floor's speed** (`VERIFIED.md`, "Decoding at the floor's
-speed" and "The decoders rewritten"), on an emulated Plus calibrated
-against a known loop: since M147 a 256 KB ADC chunk decodes in about
-1.7 s, a little faster than Apple's own, and a 256 KB zlib chunk in under 8 s; a
-DART floppy's 20 KB block in 0.13 s (RLE) to 3.4 s (LZH). On a Plus that is the cost of the FIRST
-read into each chunk of a mount decoded on demand — the Finder's opening
-reads alone touch several — so a decode on demand suits machines with
-more than a Plus's speed, or small chunks. It is also what an expansion
-costs there today: AppleShare 3.8 decodes in 67 seconds, where it took
-11.6 minutes before the rewrites.
-
-**And Apple's own, measured on a Plus** (`VERIFIED.md`, "Apple's
-self-mounting image on a Plus"). Its driver is 37 KB with the decoder in
-it, takes up to 1 MB of cache from Temporary Memory, and decodes ADC at
-about 143 KB/s — four times what MacMount did when this was measured,
-and a little behind it since M147, at about 155 (`VERIFIED.md`, "ADC
-past Apple's speed on a Plus"). With its verify skipped,
-the volume's icon is up 11.6 s after Skip and its window drawn at
-15.2 s; a 615 KB file copies 3.6 s slower than from an ordinary disk.
-A mount and its first window read three chunks — one stored, a 256 KB
-one and a 71 KB one — so a cache of two decoded chunks is the least that
-does not decode the same chunk twice while mounting: about 2 s of
-decoding on a Plus at Apple's speed, and since M146 at MacMount's too.
-
-**What would close it:** the maintainer's ruling. Either the line stays,
-and this entry is deleted with a sentence added to decision 50 saying the
-23 seconds was measured and the trade kept; or it moves, and decision 50
-is rewritten in the same commit as the first line of a driver decoder —
-with the floor measured before and after (decision 34), and the chunk
-buffer's home chosen by decision 42's rule.
-
 ### 2.40 The companion programs are not integrated, because they are not published
 
 MacMount is published alone, and nothing it ships or says names a
@@ -873,13 +774,13 @@ an `INIT`, a faceless application or a deferred task changes where the
 code lives and not which call is already in progress.  `_DTInstall` is
 `_Unimplemented` on the Plus's 128K ROM besides.
 
-*What WOULD work is already built.*  Decision 51 put a whole volume in
-the system heap and made `MMDevice.readBlocks` a `BlockMove` instead of
-a Device Manager call, for an expansion.  A network image is the same
-shape: the PANEL reads the file, in application context, where the File
-Manager is free; the driver serves from the pointer and never learns
-where the bytes came from.  284 bytes of `DRVR` are already spent on
-that branch.  Nothing below the panel would be new.
+*What WOULD work is half built.*  A compressed image is mounted through a
+system-heap block the panel fills and the driver calls (decision 51):
+`MMDevice.readBlocks` is whatever the block says.  A network image is the
+same shape with a different block: the PANEL reads the whole file, in
+application context, where the File Manager is free, into a block whose
+read function is a copy; the driver serves from it and never learns where
+the bytes came from.  Nothing below the panel would be new.
 
 *What it costs is the argument rather than the code.*  It needs the
 whole image resident, so it is an 800K floppy image on a machine with
@@ -888,10 +789,8 @@ System 6 system heap is fixed at boot.  That makes it **a bonus on the
 later systems and nothing at all on the primary target**, which is the
 opposite of how every other capability here is shaped.  And it collides
 head-on with CLAUDE.md's "do not add a small image fits in RAM path FOR
-READING A FILE" — a rule written before decision 51 existed, and whose
-reason was duplication that decision 51 has since shown costs one
-branch.  Reversing it is a decision to take deliberately, in CLAUDE.md,
-not a thing to slide in under an open item.
+READING A FILE".  Reversing that is a decision to take deliberately, in
+CLAUDE.md, not a thing to slide in under an open item.
 
 *And the refusal has to survive it.*  Asking for the memory is decision
 13 — try `NewPtrSys` and let the machine answer — so the failure is

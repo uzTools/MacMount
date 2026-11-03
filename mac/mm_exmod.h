@@ -46,9 +46,7 @@ typedef struct MMOfferTag {
     void         (*catSize)(void *panel, unsigned char *p, uint32_t bytes);
 
     unsigned char *why;          /* the panel's Str255: why it could not */
-    void          *ram;          /* out: an expansion into memory, or 0  */
-    uint32_t       ramBytes;
-    short          vRefNum;      /* out: or the file it was written to   */
+    short          vRefNum;      /* out: the file it was written to      */
     Str63          name;
 
     /* Between the phases, held by the offer and freed by its last one —
@@ -79,12 +77,35 @@ int      mm_offer_prepare(MMOffer *o);
 MMStatus mm_offer_fill(MMOffer *o);
 int      mm_offer_run(MMOffer *o);
 
+/*
+ * OR NO EXPANSION AT ALL: after prepare, the system-heap block a
+ * compressed NDIF or UDIF is mounted through (mac/mm_dcmod.h), with the
+ * decoder's code — `code`, codeBytes long — copied into it and the image
+ * file's map onto the host disk filled in.  Two cache slots where the
+ * heap gives them up, one where it gives up only one; 0 where it gives
+ * up neither, or for a DART.  Where the code and the slots landed comes
+ * back in *at, because what remains is the caller's: flush the caches
+ * and call the copy's entry (MMDemandStart).
+ */
+typedef struct {
+    uint32_t codeOff;
+    uint32_t slotOff;
+    uint32_t slotBytes;
+    uint16_t slots;
+} MMDemandPlace;
+
+Ptr      mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
+                         MMDemandPlace *at);
+
+/* How big that block is with one slot, or 0 where it cannot be made: what
+   a load asks the system heap for and gives straight back. */
+uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes);
+
 typedef struct MMExpandModuleTag {
     /* mm_expand.c — the destination: a file, or a block of memory */
     MMStatus (*expandCreate)(MMExpandJob *job, uint32_t volumeBytes,
                              short vRefNum, long dirID,
                              ConstStr255Param name);
-    MMStatus (*expandToRam)(MMExpandJob *job, uint32_t volumeBytes);
     OSErr    (*expandEnd)(MMExpandJob *job, int keep);
 
     /* mm_dart_expand.c — DART's engine, and the window it reads through */
@@ -115,6 +136,9 @@ typedef struct MMExpandModuleTag {
     int      (*offerPrepare)(MMOffer *o);
     MMStatus (*offerFill)(MMOffer *o);
     int      (*offerRun)(MMOffer *o);
+    Ptr      (*offerDemand)(MMOffer *o, const uint8_t *code,
+                            uint32_t codeBytes, MMDemandPlace *at);
+    uint32_t (*offerDemandBytes)(MMOffer *o, uint32_t codeBytes);
 } MMExpandModule;
 
 /*

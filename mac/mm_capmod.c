@@ -16,5 +16,5 @@ void mm_capmod_fill(MMCaptureModule *m)
     m->finish     = mm_mac_capture_finish;
     m->peekDetect = mm_mac_peek_detect;
     m->mount      = mm_mac_mount;
-    m->mountRam   = mm_mac_mount_ram;
+    m->mountDemand = mm_mac_mount_demand;
 }

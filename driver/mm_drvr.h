@@ -307,7 +307,7 @@ typedef struct {
 #define MM_MEDIA_DISC     1
 #define MM_MEDIA_HARDDISK 2
 
-#define MM_MOUNT_SPEC_VERSION  9
+#define MM_MOUNT_SPEC_VERSION  10
 
 typedef struct {
     uint32_t    version;
@@ -326,23 +326,21 @@ typedef struct {
      */
     uint8_t     asyncReads;
     /*
-     * THE VOLUME IN MEMORY, when there is no file behind it at all.
-     *
-     * An expanded image may be held in the system heap rather than
-     * written to disk (decision 51), and then every field above about a
-     * host disk means nothing: there is no driver to read through and no
-     * offsets to compose.  A read is a BlockMove out of this.
+     * THE DECODER, when the image is compressed (decision 50): a block
+     * whose first long is the MMDevice.readBlocks every read of this
+     * volume goes through, with the block as its context — the panel's,
+     * mac/mm_dcmod.h, holding the decoder's code, its cache, and where
+     * the image file's bytes are on the host disk.  The driver knows
+     * nothing else about it.
      *
      * NewPtrSys memory, so it is NON-RELOCATABLE and has the driver's
-     * own lifetime — the same allocation the driver's storage is.  A
-     * handle would have to be locked, and a locked handle's master
-     * pointer carries flag bits in its high byte that the Toolbox
-     * compares against a stripped address.
+     * own lifetime — the same allocation the driver's storage is — and
+     * the driver never frees it: at unmount it is parked where the panel
+     * collects it, because unmount may run at interrupt time.
      *
-     * Null on every mount that has a file, which is almost all of them.
+     * Null on every mount of an image that is not compressed.
      */
-    void       *ramBase;
-    uint32_t    ramBytes;
+    void       *demand;
     /* What the medium is: MM_MEDIA_DISC, MM_MEDIA_HARDDISK, or the
        default for everything else.  See above. */
     uint8_t     mediaKind;
@@ -492,11 +490,9 @@ typedef struct {
     /* ---- an asynchronous request in flight ---- */
 
     uint8_t     asyncReads;       /* what the mount was set up with    */
-    /* The volume in memory, or null — see MMMountSpec.  A mount that has
-       one reads through drvr_read_ram_blocks and never touches a host
-       disk. */
-    void       *ramBase;
-    uint32_t    ramBytes;
+    /* The decoder, or null — see MMMountSpec.  A mount that has one
+       reads through it, and it reads the host disk itself. */
+    void       *demand;
     uint8_t     busy;             /* a request is outstanding          */
 
     /*

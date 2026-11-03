@@ -17,9 +17,10 @@
 #include <ToolUtils.h>
 
 #include "mm_exmod.h"
+#include "mm_dcmod.h"
+#include "mm_bytes.h"
 #include "mm_strings.h"
 
-#define kMMExpandAlert  4067
 #define kMMExpandDialog 4068
 
 /* The panel's few Pascal-string helpers, which this module cannot reach:
@@ -440,7 +441,6 @@ int mm_offer_run(MMOffer *o)
     Point          where;
     uint32_t       volumeBytes = o->volumeBytes;
     uint16_t       total       = o->total;
-    Boolean        toRam       = false;
     MMStatus       st;
     Boolean        isDart      = o->isDart;
     Boolean        kept        = false;
@@ -505,65 +505,33 @@ int mm_offer_run(MMOffer *o)
     }
 
     /*
+     * INTO A FILE THE USER NAMES, and nowhere else: the box that asked
+     * whether to expand at all is the panel's, at load (decision 50), and
+     * the answer was yes.  An expansion into memory went with it — a
+     * compressed image that fits there is mounted compressed instead.
+     *
      * Standard File hands back a working directory reference number
      * under System 6, used with a directory of zero — the same pair
      * do_load passes to load_file, and for the same reason.
      */
-    pstr(msg, isDart ? kSThisDartArchiveIs
-                     : kSThisDiskImageIs);
-    pcat_str(msg, kSSoTheVolumeS);
-    o->catSize(o->panel, msg, volumeBytes);
-    pcat_str(msg, kSItIsHeldIn);
-
+    suggest_name(suggested, o->cap->name);
+    where.h = 60;
+    where.v = 80;
+    /* SHORT, because System 6's put-file box cuts the prompt off rather
+       than wrapping it: "Save the expanded image as:" drew as "Save the
+       expanded image" on a Macintosh Plus, losing the two words that said
+       it was a prompt.  MACOS-NOTES.md has the same failure in a
+       StaticText. */
     GetPort(&save);
-    ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
-              (ConstStr255Param)"\p");
-    if (Alert(kMMExpandAlert, (ModalFilterUPP)0) != 1) {
-        SetPort(save);
+    SFPutFile(where, (ConstStr255Param)"\pSave the image as:",
+              suggested, (DlgHookUPP)0, &reply);
+    SetPort(save);
+    if (!reply.good) {
         drop(mem, hist);
         return 0;
     }
-
-    SetPort(save);
-
-    /*
-     * MEMORY FIRST, and asked for rather than worked out (decision 13):
-     * the heap either gives up the block or it does not, and no sum over
-     * FreeMem predicts that as well as trying.  At the 1 MB floor it
-     * never does, which is the right answer and not a failure — the
-     * System 6 system heap is fixed at boot.
-     */
-    st = mm_mac_expand_to_ram(&job, volumeBytes);
-    if (st == kMMOk) {
-        toRam = true;
-    } else {
-        /*
-         * And the way it always worked, which is now the fallback: say
-         * WHY the user is being asked for somewhere to put it, because
-         * "save this" out of nowhere reads as a choice they were meant
-         * to have made.
-         */
-        o->say(o->panel, kSThereIsNotEnough);
-        suggest_name(suggested, o->cap->name);
-        where.h = 60;
-        where.v = 80;
-        /* SHORT, because System 6's put-file box cuts the prompt off
-           rather than wrapping it: "Save the expanded image as:" drew as
-           "Save the expanded image" on a Macintosh Plus, losing the two
-           words that said it was a prompt.  This is shorter than the
-           part that fitted.  MACOS-NOTES.md has the same failure in a
-           StaticText. */
-        GetPort(&save);
-        SFPutFile(where, (ConstStr255Param)"\pSave the image as:",
-                  suggested, (DlgHookUPP)0, &reply);
-        SetPort(save);
-        if (!reply.good) {
-            drop(mem, hist);
-            return 0;
-        }
-        st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
-                                  reply.fName);
-    }
+    st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
+                              reply.fName);
     if (st == kMMOk) {
         st = isDart ? mm_dart_expand_begin(dart, &rd, &hdr, &job.io)
                     : mm_image_expand_begin(image, &job.io);
@@ -638,23 +606,117 @@ int mm_offer_run(MMOffer *o)
         return 0;
     }
 
-    /*
-     * A VOLUME IN MEMORY IS MOUNTED HERE, because there is nothing for
-     * the caller to go and capture: the bytes are in the system heap and
-     * in no file at all.  A file goes back the other way, as a location
-     * the caller loads in the ordinary manner.
-     */
-    if (toRam) {
-        /* Mounted by offer_expand once this module has been let go, so
-           that it and the capture module are not both held for it. */
-        o->ram      = job.ram;
-        o->ramBytes = volumeBytes;
-        return 1;
-    }
-
+    /* A file goes back as a location the caller loads or mounts in the
+       ordinary manner. */
     mm_mac_capture_close(o->cap);
 
     o->vRefNum = reply.vRefNum;
     pcopy(o->name, reply.fName, (unsigned char)(sizeof o->name - 1));
     return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mounting it compressed                                              */
+/* ------------------------------------------------------------------ */
+
+/* The block's layout: the decoder's state, its code, the slots. */
+static void demand_place(uint32_t codeBytes, MMDemandPlace *at)
+{
+    at->codeOff = ((uint32_t)sizeof(MMDemandMac) + 3u) & ~3uL;
+    at->slotOff = (at->codeOff + codeBytes + 3u) & ~3uL;
+}
+
+uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes)
+{
+    MMDemandPlace at;
+    uint32_t      slotBytes;
+
+    if (o->isDart || o->image == 0)
+        return 0;
+    slotBytes = mm_demand_slot_bytes(o->image);
+    if (slotBytes == 0)
+        return 0;
+    demand_place(codeBytes, &at);
+    return at.slotOff + slotBytes;
+}
+
+Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
+                    MMDemandPlace *at)
+{
+    MMImageExpand *x   = o->image;
+    MMCapture     *cap = o->cap;
+    MMExtentMap   *virt = &o->work->detect.map;
+    MMImageInfo    raw;
+    MMDemandMac   *b;
+    Ptr            p = 0;
+    uint32_t       fileBytes, whole, slotBytes, i;
+    uint16_t       slots;
+
+    if (o->isDart || x == 0 || code == 0 || codeBytes == 0
+        || cap->host.count == 0)
+        return 0;
+    slotBytes = mm_demand_slot_bytes(x);
+    if (slotBytes == 0)
+        return 0;
+
+    /*
+     * WHERE THE FILE'S BYTES ARE, as a map: the identity over the file
+     * composed with its runs on the host disk, which the capture walked
+     * before it refused the image by method — every segment's, end to
+     * end, for a set it gathered.  A map is whole blocks and a file need
+     * not be, so the last run is taken to the next 512: the allocation
+     * block it is in holds at least that much, and nothing reads there
+     * that the chunk table does not name.
+     */
+    fileBytes = cap->host.totalBytes;
+    whole     = (fileBytes + 511u) & ~511uL;
+    if (cap->host.extent[cap->host.count - 1u].deviceOffset == MM_NOWHERE)
+        return 0;
+    cap->host.extent[cap->host.count - 1u].byteCount += whole - fileBytes;
+    cap->host.totalBytes = whole;
+    mm_zero(&raw, (uint32_t)sizeof raw);
+    raw.container    = kMMContainerRaw;
+    raw.payloadBytes = whole;
+    raw.sectorSize   = 512;
+    raw.dataLength   = 512;
+    if (mm_build_map(&raw, virt) != kMMOk
+        || mm_compose_map(virt, &cap->host, &cap->composed) != kMMOk)
+        return 0;
+
+    /*
+     * ONE BLOCK, asked of the system heap because it has to outlive the
+     * panel (decision 51's reason): the decoder's state, its code, and
+     * the cache.  Two slots first, then one; neither is the machine's
+     * answer that this image is expanded instead (decision 13).
+     */
+    demand_place(codeBytes, at);
+    for (slots = MM_DEMAND_SLOTS; slots > 0; slots--) {
+        p = NewPtrSys((Size)(at->slotOff + (uint32_t)slots * slotBytes));
+        if (p != 0)
+            break;
+    }
+    if (p == 0)
+        return 0;
+    at->slotBytes = slotBytes;
+    at->slots     = slots;
+
+    b = (MMDemandMac *)p;
+    mm_zero(b, (uint32_t)sizeof *b);
+    b->drvrRefNum     = cap->disk.drvrRefNum;
+    b->driveNum       = cap->disk.driveNum;
+    b->map.count      = cap->composed.count;
+    b->map.totalBytes = cap->composed.totalBytes;
+    for (i = 0; i < cap->composed.count; i++) {
+        const VExtent *e = &cap->composed.extent[i];
+
+        b->ext[i].virtOffset = e->virtOffset;
+        b->ext[i].byteCount  = e->byteCount;
+        b->ext[i].fileOffset = e->fileOffset;
+        b->ext[i].sectorSize = e->sectorSize;
+        b->ext[i].dataOffset = e->dataOffset;
+        b->ext[i].dataLength = e->dataLength;
+        b->ext[i].sectorSkew = e->sectorSkew;
+    }
+    BlockMove((Ptr)code, p + at->codeOff, (Size)codeBytes);
+    return p;
 }

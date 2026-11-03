@@ -45,31 +45,13 @@ static MMStatus dest_write(void *ctx, uint32_t offset, const void *buf,
 }
 
 /*
- * The same over a block of memory, which is the other destination.
- * A copy rather than a write: there is nothing to fail but being asked
- * for something outside the block.
- */
-static MMStatus ram_write(void *ctx, uint32_t offset, const void *buf,
-                          uint32_t len)
-{
-    MMExpandJob *job = (MMExpandJob *)ctx;
-
-    if (offset > job->volumeBytes || len > job->volumeBytes - offset)
-        return kMMErrRange;
-    BlockMove((Ptr)buf, (Ptr)((char *)job->ram + offset), (long)len);
-    return kMMOk;
-}
-
-/*
- * Both destinations start the job the same way.  The engine never reads
- * a destination back, so read is null — as it is for the probe's own
- * MMBlockIO in mm_mac.c.
+ * The job, started.  The engine never reads its destination back, so
+ * read is null — as it is for the probe's own MMBlockIO in mm_mac.c.
  */
 static void job_begin(MMExpandJob *job, uint32_t volumeBytes,
                       MMStatus (*write)(void *, uint32_t, const void *,
                                         uint32_t))
 {
-    job->ram         = 0;
     job->refNum      = 0;
     job->open        = false;
     job->created     = false;
@@ -78,25 +60,6 @@ static void job_begin(MMExpandJob *job, uint32_t volumeBytes,
     job->io.size     = volumeBytes;
     job->io.read     = 0;
     job->io.write    = write;
-}
-
-MMStatus mm_mac_expand_to_ram(MMExpandJob *job, uint32_t volumeBytes)
-{
-    if (!job || volumeBytes == 0)
-        return kMMErrParam;
-
-    job_begin(job, volumeBytes, ram_write);
-    job->name[0] = 0;
-    job->vRefNum = 0;
-    job->dirID   = 0;
-    job->ram     = (void *)NewPtrSys((Size)volumeBytes);
-    return job->ram ? kMMOk : kMMErrNoSpace;
-}
-
-void mm_mac_expand_free_ram(void *p)
-{
-    if (p != 0)
-        DisposePtr((Ptr)p);
 }
 
 /* ------------------------------------------------------------------ */
@@ -256,20 +219,6 @@ OSErr mm_mac_expand_end(MMExpandJob *job, int keep)
 
     if (!job)
         return paramErr;
-
-    /*
-     * A destination in memory has no file to close and none to delete.
-     * It is given back only when it is NOT being kept: a kept one is
-     * about to be handed to a mount, which owns it from then on and
-     * parks it for collection when the volume goes.
-     */
-    if (job->ram != 0) {
-        if (!keep) {
-            mm_mac_expand_free_ram(job->ram);
-            job->ram = 0;
-        }
-        return noErr;
-    }
 
     if (job->open) {
         pb.ioParam.ioCompletion = 0;

@@ -2917,6 +2917,73 @@ void     mm_peek_reader(MMPeek *p, MMReader *out);
 int      mm_peek_missed(const MMPeek *p);
 MMStatus mm_peek_fill(MMPeek *p, MMPeekFill fill, void *ctx);
 
+/* ------------------------------------------------------------------ */
+/* A compressed image read where it is — decoded on demand              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * THE VOLUME OF A COMPRESSED NDIF OR UDIF, SERVED A CHUNK AT A TIME.
+ * What the scan found (MMImageExpand's chunk table) is copied in, and a
+ * read of the volume decodes the chunk it falls in into a cache slot,
+ * once, and copies out of it: a slot is the codec's window, as big as
+ * the largest chunk, so a chunk decodes into it in place.  A stored
+ * chunk is read from the file and an empty one is zeroes.
+ *
+ * WHERE IT RUNS is the driver: on a Macintosh this structure is the
+ * front of one system-heap block the panel allocates at Mount, holding
+ * the code too, and `read` is what MMDevice.readBlocks is set to with
+ * the block as its context (decision 50).  So nothing in it allocates,
+ * and the compressed bytes come through `fileRead`, which reads 512-byte
+ * blocks of the image file and is the platform's — on a Macintosh, the
+ * host disk's driver at composed offsets, never the File Manager.
+ */
+typedef MMStatus (*MMDemandFileRead)(void *ctx, uint32_t firstBlock,
+                                     uint32_t count, void *buf);
+
+#define MM_DEMAND_SLOTS   2u
+#define MM_DEMAND_INPUT   8192u     /* the codecs' refill, as the panel's */
+
+typedef struct {
+    /* First, because the driver reaches it through the block's address
+       alone: MMDevice.readBlocks, with the block as ctx. */
+    MMStatus (*read)(void *ctx, uint32_t firstBlock, uint32_t count,
+                     void *buf);
+    uint32_t         volumeBytes;
+    uint32_t         fileBytes;
+    MMDemandFileRead fileRead;
+    void            *fileCtx;
+    uint16_t         count;
+    uint16_t         slots;
+    uint32_t         slotBytes;
+    uint8_t         *slot[MM_DEMAND_SLOTS];
+    int32_t          slotChunk[MM_DEMAND_SLOTS];  /* -1: holds nothing */
+    uint32_t         slotUsed[MM_DEMAND_SLOTS];   /* when, for LRU     */
+    uint32_t         clock;
+    uint32_t         decodes;                     /* how many, ever    */
+    MMReader         reader;                      /* the file, through
+                                                     fileRead          */
+    MMCodecWork      codec;
+    MMInflateTables  inflate;
+    uint8_t          edge[512];                   /* a partial block   */
+    uint8_t          input[MM_DEMAND_INPUT];
+    MMChunk          chunk[MM_EXPAND_MAX_CHUNKS];
+} MMDemand;
+
+/* How big a slot has to be for these chunks: a power of two, at least
+   the largest chunk and the reach its codec needs.  0 when a chunk is of
+   a kind this cannot serve. */
+uint32_t mm_demand_slot_bytes(const MMImageExpand *x);
+
+/* Fill d from a scan; `slots` buffers of slotBytes each, at `mem`. */
+MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
+                        uint16_t slots, uint32_t slotBytes,
+                        uint32_t fileBytes, MMDemandFileRead fileRead,
+                        void *fileCtx);
+
+/* MMDevice.readBlocks over the expanded volume: 512-byte blocks. */
+MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
+                        void *buf);
+
 /* The fill for a compressed image: mm_image_expand_read, ctx the image. */
 MMStatus mm_image_expand_peek(void *x, uint32_t offset, void *buf,
                               uint32_t len);

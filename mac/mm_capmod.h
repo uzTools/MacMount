@@ -41,9 +41,9 @@ typedef struct MMCaptureModuleTag {
     OSErr    (*mount)(const MMCapture *cap, const MMDiscTOC *toc,
                       short drvrRef, Boolean writable, MMMountSpec *spec,
                       short *driveOut, short *vRefOut);
-    OSErr    (*mountRam)(void *ram, uint32_t bytes, MMCapture *cap,
-                         short drvrRef, MMMountSpec *spec,
-                         short *driveOut, short *vRefOut);
+    OSErr    (*mountDemand)(void *block, uint32_t bytes, MMCapture *cap,
+                            short drvrRef, MMMountSpec *spec,
+                            short *driveOut, short *vRefOut);
 } MMCaptureModule;
 
 /* The module's entry: fill the table.  At offset 0 of 'MMcp' (0). */

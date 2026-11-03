@@ -229,14 +229,13 @@ and the driver is unchanged byte for byte. A block that is compressed
 cannot be addressed at any price: the byte is not in the file until
 something decodes it, the map has no decode step, and the buffer a
 decoder needs cannot be allocated in driver context. *What expands one
-is the PANEL — into memory, or into a file the user named, and the mount
-is then of what came out (decisions 50 and 51). Both of DART's methods
-are ours and owe no copyleft decoder anything. The refusal above is what
-the DRIVER does and it is unchanged, byte for byte: decoding happens
-once, at the panel, in application context. Decision 28 is not engaged,
-because a file the user named is a Save As rather than state the panel
-remembers — and unpacking an archive that is not a disk image is still
-an unarchiver's job, not this program's.*
+is the PANEL, into a file the user named, and the mount is then of what
+came out (decision 50). Both of DART's methods are ours and owe no
+copyleft decoder anything. A compressed DART is not yet mounted through a
+decoder the way a compressed NDIF or UDIF is (decision 51). Decision 28
+is not engaged, because a file the user named is a Save As rather than
+state the panel remembers — and unpacking an archive that is not a disk
+image is still an unarchiver's job, not this program's.*
 
 A **mixed-mode disc** is in scope as its data track, and the way in is the
 `.cue` sheet: the user picks it, it names its image, and it says where the
@@ -258,8 +257,8 @@ one is refused by name, saying to load the sheet.
 a single extent; a Disk Copy 4.2 image is a single extent past its header.
 **Do not add a "small image fits in RAM" path FOR READING A FILE** — one
 extent map for every size, or the duplication this design exists to
-avoid comes back. An EXPANSION held in memory is not that (decision 51):
-there is no file to read either way, the map is the identity, and what
+avoid comes back. A compressed image read through its decoder is not
+that (decision 51): the map is the identity over the volume, and what
 differs is one `MMDevice.readBlocks` rather than a second path through
 the same question.
 
@@ -307,17 +306,15 @@ it is as long as the disk has chunks. `mm_build_map` refuses this
 container by name as it refuses NDIF, and `mm_build_map_udif` compiles it
 — out of the data fork, with no second fork to open.
 
-**Explicitly out of scope FOR MOUNTING:** a **compressed** DART, NDIF or
-UDIF. All need chunked decompression, which breaks random access without
-a cache — and each is refused by method, because the uncompressed one of
-each mounts.
-
-**But the panel OFFERS TO EXPAND one, and the mount is then of what came
-out** (decision 50). Nothing above changes: the map has no decode step,
-`.MacMount` is unchanged byte for byte, and a compressed image is
-refused exactly as it was. What expands is DART's two methods, ADC and
-deflate — the codecs this program has. bzip2, LZFSE, LZMA and NDIF's
-older kinds are refused by method in the walk, as before.
+**A compressed DART, NDIF or UDIF cannot be described by an extent map**,
+and detection still refuses each by method: the map has no decode step
+and never will. **What the panel does with one is asked at load**: expand
+it into a file the user names (decision 50), or — an NDIF or UDIF whose
+chunks are ADC or deflate, on a machine whose system heap will hold the
+decoder — load it as it is and mount it COMPRESSED, read through a
+decoder block the panel builds and the driver calls (decision 51). The
+codecs are the ones this program has; bzip2, LZFSE, LZMA and NDIF's older
+kinds are refused by method in the walk, as before.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel
@@ -1342,126 +1339,89 @@ and what tells you when a new situation is the same shape.
 50. **What cannot be ADDRESSED can still be MADE, and the panel offers
     that rather than describing it.** A compressed image's bytes are not
     in the file until something decodes them, so no extent map can
-    describe one and no driver may try — that is decisions 19 and 44 and
-    it does not move. What it never settled is what the PANEL should do
-    about it, and what it did was print a sentence: "expand it first",
-    "save it uncompressed", "convert it with Disk Utility". All three
-    were true, none named a product, and each left the user holding a
-    file and an instruction.
+    describe one — that is decisions 19 and 44 and it does not move. What
+    the panel used to do about it was print a sentence: "expand it
+    first", "save it uncompressed". Each was true and each left the user
+    holding a file and an instruction.
 
-    So the panel expands it, into a file the user names, and mounts
-    that — **when the user presses Mount, and never on load** (decision
-    51's last paragraph). **The row REPOINTS** — what lands in the list is the image,
-    not the archive — which is what makes it an ordinary row that can be
-    captured, mounted and unloaded, where a row naming the archive would
-    re-expand a floppy every time it was touched.
+    So the panel expands it, into a file the user names. **It is asked
+    at load**, in a box that offers this or mounting it compressed
+    (decision 51) — the maintainer's ruling of 2026-11-03, which replaced
+    "a load only loads" of 2026-10-29. A folder of compressed images puts
+    up one box each, and that was accepted knowingly. The expanded file
+    is then loaded as an ordinary row — what lands in the list is the
+    image, not the archive — and mounted like any other. **Always a file
+    on disk**, by the same ruling: the expansion into the system heap is
+    gone, because a machine with that much room mounts the image
+    compressed instead.
 
-    *It is not the shadow, and that is the part to get right.*
-    `PARKED.md` §2.33 assumed it would be, because the engine was built
-    to join the parked write path. A shadow is mount-lifetime scratch
-    with a presence bitmap and a fingerprint of a base it is a
-    difference against — all of which serve WRITES into an image and
-    none of which an expansion uses. Writing a file the user named
-    instead means **decision 28 is not engaged**: it is a Save As, not
-    persistent state outliving a panel that remembers nothing, and a
-    crash leaves a partial file the user can see rather than an orphan.
-    The parked write path is not a prerequisite for any of it.
+    *It is not the shadow.* A shadow is mount-lifetime scratch serving
+    WRITES into an image; an expansion is a Save As. So **decision 28 is
+    not engaged**, and a crash leaves a partial file the user can see.
 
-    *What it costs the floor is nothing and what it costs the panel is
-    measured.* `.MacMount` is unchanged byte for byte — nothing in the
-    driver reaches any of it — and the working memory is asked for with
-    `NewPtr` only when a user says yes to the box, in the application
-    heap, given straight back (decision 38's shape, decision 42's rule).
-    The panel grew from 61850 bytes; `PROGRESS.md` carries the figures,
-    because they move and this file does not track state.
+    *The code is not the panel's to hold.* The codecs and both engines
+    are a code resource of their own, `'MMex'` (0) in the panel's file
+    (`mac/mm_exmod.h`), loaded while a load asks or expands and purgeable
+    otherwise: a cdev's code is held whole for a visit, and under 6.0.8's
+    MultiFinder at 512 KB that is what Standard File has to fit beside
+    (`MACOS-NOTES.md`). The panel reaches it through a table the module's
+    entry fills, and a call that bypasses the table fails to link.
+    **Detection and the capture went the same way**, as `'MMcp'` (0)
+    (`mac/mm_capmod.h`), with the host volume's walk split out as
+    `'MMhs'` (0) (`mac/mm_hsmod.h`) and the two halves run in turn by one
+    orchestrator (`mm_mac_capture_ops`), and so did the words a row is
+    described in, `'MMtx'` (0) (`mac/mm_txmod.h`). **What is resident at
+    once is the measure**, not any one resource's size: the panel's code
+    plus the modules the moment holds, plus the capture's 11 KB of
+    scratch, which is allocated per message rather than per visit.
 
-    *And the code is not the panel's to hold.* The codecs and both
-    engines are a code resource of their own, `'MMex'` (0) in the
-    panel's file (`mac/mm_exmod.h`), loaded while Mount expands or a
-    load checks that it could, and purgeable otherwise: a cdev's code is
-    held whole for a visit, and under 6.0.8's MultiFinder at 512 KB that
-    is what Standard File has to fit beside (`MACOS-NOTES.md`). The
-    panel reaches it through a table the module's entry fills, and a
-    call that bypasses the table fails to link, because the objects are
-    not in the panel's link at all. **Detection and the capture went the
-    same way**, as `'MMcp'` (0) (`mac/mm_capmod.h`), with the host
-    volume's walk split out as `'MMhs'` (0) (`mac/mm_hsmod.h`) and the
-    two halves run in turn by one orchestrator (`mm_mac_capture_ops`), and
-    so did the words a row is described in, `'MMtx'` (0)
-    (`mac/mm_txmod.h`); the panel
-    keeps only what it asks on every refresh, and its link is checked for
-    a call that went round a table. **What is resident at once is the
-    measure**, not any one resource's size: the panel's code plus the
-    modules the moment holds, plus the capture's 11 KB of scratch, which
-    is allocated per message rather than per visit. So an expansion reads
-    through `'MMex'` alone, and text is loaded after the capture module
-    is let go.
+    *And a box re-enters the panel under System 6.* The Control Panel is
+    a desk accessory there, and a modal box's event loop hands it update
+    and null events that come straight back as messages — so a message
+    that arrives while another is running only draws (`mm_cdev.c`, the
+    entry). The end of every message frees that scratch, and an expansion
+    asked for from the box at load scanned freed memory until it did.
 
-    *And the LINE is still DART's*, which is the one thing that does not
-    move: whether the volume's bytes are in the file, or are known
-    without being anywhere. A codec this program has turns the second
-    into the first. A codec it has not — bzip2, LZFSE, LZMA — is refused
-    by method in the walk, in the same place and with the same name it
-    always was, so a MOUNT of a compressed image is exactly as refused
-    as it ever was. **Do not make the driver decode anything.**
+51. **A compressed image may be MOUNTED WHERE IT IS, and what decodes it
+    is the panel's, not the driver's.** Apple's own self-mounting images
+    decode a chunk when the volume asks for a block in it; expanding the
+    whole disk first cost a 9.4 MB file and a minute on an LC475 where
+    Apple's mounted in 23 seconds. Asked for by the maintainer,
+    2026-11-03.
 
-51. **Where the expanded bytes go is asked of the machine, and memory is
-    asked first.** Decision 50 put the expansion in a file the user
-    named. That is the right answer when it is the only one; it is not
-    the only one on a machine with room, where writing a floppy's worth
-    of file to disk to mount it back again is work nobody asked for and
-    a file nobody wanted.
+    *The shape is decision 51's old one*, the volume in memory, with the
+    memory holding a decoder instead of a volume. At Mount the panel
+    allocates ONE `NewPtrSys` block (`mac/mm_dcmod.h`): the decoder's
+    state, a copy of the `'MMdc'` (0) code resource — `src/mm_demand.c`,
+    the two codecs, the transfer engine, `_Read` and nothing else of the
+    Toolbox — and one or two cache slots, each a decoded chunk. It fills
+    in where the image FILE's bytes are on the host disk and calls the
+    copy's entry, so every function address points into the copy. The
+    mount's map is the identity over the expanded volume, and
+    `MMDevice.readBlocks` is the block's own function with the block as
+    its context. **The driver knows only that**: one branch in
+    `drvr_setup_device`, and it parks the block in the orphan list at
+    unmount as it parked an expansion's memory. It allocates nothing,
+    calls no File Manager, and holds no codec.
 
-    So `NewPtrSys` is tried for the volume's size, and what happens next
-    is decided by whether the heap gives it up — decision 13, asked
-    rather than predicted, because no sum over `FreeMem` answers it as
-    well as trying. It succeeds on a 4 MB System 7 machine and above. It
-    never succeeds at the 1 MB floor, where the System 6 system heap is
-    fixed at boot, and that is the right answer rather than a failure:
-    the panel says so and asks where to put a file, which is the path
-    decision 50 already built and proved.
+    *Asked of the machine (decision 13).* The block is two slots where
+    the system heap gives them up and one where it gives up one; where it
+    gives up neither — the floor always, its heap being fixed at boot —
+    the box at load offers only the expansion. A read is SYNCHRONOUS:
+    the decoder reads the host disk with `_Read` at composed offsets and
+    decodes before it returns, possibly at interrupt time, which is the
+    exposure the synchronous path always had and Apple's driver has too.
+    The real host drive goes with the mount, so a swapped disk is refused
+    rather than read as the image's, as for every mount of a file.
 
-    *Why the system heap and not Temp Memory.* The bytes have to outlive
-    the PANEL — a cdev is thrown away between visits and a mount is not
-    — so they need the driver's own lifetime, which is exactly what
-    `NewPtrSys` has. A pointer rather than a handle because nothing may
-    move under a driver that is reading from it, and because a locked
-    handle's master pointer carries flag bits in its high byte that the
-    Toolbox does not expect to be compared.
+    *What it cost the floor is nothing.* Removing the volume-in-memory
+    read paid for the branch: `.MacMount` came out SMALLER, and the floor
+    still answers six slots. `PROGRESS.md` carries the figures.
 
-    *What the driver gained is one branch and one number.*
-    `MMDevice.readBlocks` is the whole of the difference — a `BlockMove`
-    instead of a Device Manager call — which is what that abstraction is
-    for, and the same shape decision 23 calls one function asking one
-    question. **284 bytes of `DRVR`**, measured, spent on every machine
-    including the floor that can never use it: decision 36's rule, paid
-    knowingly rather than discovered.
-
-    *The block is PARKED and not freed at unmount*, for the reason the
-    image file already was: `drvr_unmount` may run at interrupt time,
-    where `DisposePtr` is exactly as illegal as the `FSClose` beside it.
-    So it goes into the orphan list the panel already drains, and comes
-    back through the second of the two longs that call has always
-    answered — which used to be the shadow's and stood at zero.
-
-    **A LOAD ONLY LOADS — the maintainer's ruling, 2026-10-29.** Whatever
-    the image, however it arrived — Standard File, a drop, a folder — a
-    compressed one becomes a row that says "Compressed: Mount expands it",
-    and nothing is offered, expanded or mounted until Mount is pressed.
-    It used to be offered at load and an expansion into memory mounted
-    itself; a folder dragged onto the LC475's panel stopped on two offers
-    and came out with two volumes nobody had asked for. Mount is now the
-    one place an expansion happens: into memory and mounted, or into a
-    file the user names, the row repointed at it and mounted.
-
-    *And the ROW is the archive*, which is the one row in the panel whose
-    capture was refused. There is nothing else it could name: the volume
-    is in the system heap and in no file. What makes it match its volume
-    is that the mount carries the ARCHIVE's volume reference number and
-    file ID (decision 41's pair), so the panel finds the row by number as
-    it does for every other. Unload and Mount then mean what they say —
-    Mount expands again, because nothing kept the decoded bytes and the
-    archive is the only thing that can produce them.
+    *And the ROW is the archive*, the one row in the panel whose capture
+    was refused. What makes it match its volume is that the mount carries
+    the ARCHIVE's volume reference number and file ID (decision 41's
+    pair), and the archive's open file goes with the mount.
 
 ## Cutting a release
 
@@ -1667,7 +1627,9 @@ expensive.
   where the File Manager reads it, and the File Manager does the reading;
   `src/mm_hfsplus.c` parses a volume header to decide that, and walks the
   HOST volume to find where a file's bytes are, and nothing more.
-- Do not implement compressed image formats.
+- Do not add a compressed format's codec beyond what is here (ADC,
+  deflate, DART's two), and do not put a codec in the driver: what
+  decodes a mounted image is the panel's block (decision 51).
 - Do not present a disc's audio tracks as anything. Synthesising an AIFF
   in front of a track is a second kind of virtual volume — and Apple's
   own module did not do it either, which is what settled it: its `NCOD`

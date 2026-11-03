@@ -3019,18 +3019,15 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
      */
     spec->imageRefNum    = cap->file.refNum;
     /*
-     * NOT IN MEMORY, said rather than left.  The spec lives in the
-     * panel's storage for the whole visit, and the in-memory mount below
-     * fills these two; left alone, the next mount of a FILE inherited
-     * them, and the driver served that volume out of the last
-     * expansion's block, taking the host disk's block numbers as offsets
-     * into it.  On an LC475 that was error -36 at block 2 until a restart
-     * (`VERIFIED.md`); with a smaller file, or a larger expansion before
-     * it, the offsets land inside the block and another image's bytes
+     * NO DECODER, said rather than left.  The spec lives in the panel's
+     * storage for the whole visit, and the compressed mount below fills
+     * this; left alone, the next mount of a FILE inherited it — which is
+     * what happened with an expansion's memory block before this field
+     * was the decoder: on an LC475 that was error -36 at block 2 until a
+     * restart (`VERIFIED.md`), and with other sizes another image's bytes
      * come back as this volume's, with no error at all.
      */
-    spec->ramBase        = (void *)0;
-    spec->ramBytes       = 0;
+    spec->demand         = (void *)0;
     /*
      * The table of contents, on the one kind of disc that has one worth
      * handing over, and NULL — set rather than left — on every other.
@@ -3049,44 +3046,31 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
 }
 
 /*
- * A VOLUME IN MEMORY, mounted.
+ * A COMPRESSED IMAGE, mounted where it is (mac/mm_mac.h says what is
+ * different about it).
  *
- * Everything the host-disk mount says about where the bytes are means
- * nothing here — there is no driver to read through and no offsets to
- * compose — so the spec is filled differently and the Control call and
- * the PBMountVol behind it are the same, which is why they are
- * `mount_spec` and not written twice.
+ * THE MAP IS THE IDENTITY over the expanded volume, made HERE rather
+ * than by the caller, and that is a layout decision as much as a tidy
+ * one: the panel naming mm_build_map for it puts a call from the near end
+ * of the code resource into the core's tail, which is a link that does
+ * not reach (`mac/cdev.ld`).
  *
- * THE MAP IS THE IDENTITY and the caller supplies it, because the core
- * is where a map is made: what expanded into this block is a RAW image,
- * so volume byte N is byte N, and `mm_build_map` over a raw MMImageInfo
- * says exactly that.
- *
- * THE IDENTITY IS THE ARCHIVE'S.  There is no open file, so imageRefNum
- * is 0 — nothing to hand back — but the volume reference number and
- * file ID are the COMPRESSED file the user picked, which is the row this
- * mount belongs to.  The driver only carries those three (MMMountSpec),
- * so putting the archive's there is what makes decision 41's matching
- * work for a mount with no file of its own.
+ * THE IDENTITY IS THE ARCHIVE'S: the volume reference number and file ID
+ * of the compressed file the user picked, which is the row this mount
+ * belongs to (decision 41's pair), and the archive's open file goes with
+ * the mount as any image's does.
  */
-OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
-                       short drvrRef, MMMountSpec *spec,
-                       short *driveOut, short *vRefOut)
+OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
+                          short drvrRef, MMMountSpec *spec,
+                          short *driveOut, short *vRefOut)
 {
     MMImageInfo raw;
 
-    if (!ram || !cap || !spec || bytes == 0)
+    if (!block || !cap || !spec || bytes == 0)
         return paramErr;
 
-    /*
-     * The map is made HERE rather than by the caller, and that is a
-     * layout decision as much as a tidy one: it is always the identity —
-     * what expanded into the block is a raw image, so volume byte N is
-     * byte N — and the panel naming mm_build_map for it puts a call from
-     * the near end of the code resource into the core's tail, which is a
-     * link that does not reach (`mac/cdev.ld`).  One symbol out of the
-     * platform layer, which is mm_build_map_forked's rule again.
-     */
+    /* The identity over the volume: the block serves the expanded
+       volume's bytes, so volume byte N is N. */
     mm_zero(&raw, (uint32_t)sizeof raw);
     raw.container     = kMMContainerRaw;
     raw.payloadOffset = 0;
@@ -3096,14 +3080,13 @@ OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
     if (mm_build_map(&raw, &cap->composed) != kMMOk)
         return paramErr;
 
-    spec->hostDrvrRefNum = 0;
-    spec->hostDriveNum   = 0;
+    spec->hostDrvrRefNum = cap->disk.drvrRefNum;
+    spec->hostDriveNum   = cap->disk.driveNum;
     spec->hostBlockCount = bytes / 512u;
     spec->asyncReads     = 0;      /* the driver forces this too */
-    spec->imageRefNum    = 0;
+    spec->imageRefNum    = cap->file.refNum;
     spec->toc            = (const MMDiscTOC *)0;
-    spec->ramBase        = ram;
-    spec->ramBytes       = bytes;
+    spec->demand         = block;
 
     return mount_spec(cap, spec, drvrRef, driveOut, vRefOut);
 }
@@ -3134,7 +3117,7 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
      * Which file this is, which the panel needs back after the reference
      * number has stopped meaning anything — see MMMountSpec.  A volume in
      * memory has no file of its own and carries the ARCHIVE's, which is
-     * the row it belongs to (mm_mac_mount_ram).
+     * the row it belongs to (mm_mac_mount_demand).
      */
     spec->imageVRefNum   = cap->hostVRefNum;
     spec->imageFileID    = cap->fileID;

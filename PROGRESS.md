@@ -5998,3 +5998,19 @@ window with `mm_copy_fwd`. RealZoom's whole expansion on the emulated
 Plus: 2453 → 1332 ticks, 40.9 → 22.2 s; its worst chunk through the read
 path 15.7 → 7.9 s (`VERIFIED.md`, "zlib in assembly"). `'MMex'` 20604 →
 22310 bytes; the driver unchanged.
+
+## M150 — Compressed images mounted where they are
+
+A compressed NDIF or UDIF can be mounted without expanding it (decision
+51, rewritten): `src/mm_demand.c` serves the volume a chunk at a time from
+one or two cache slots, each the codec's window; `'MMdc'` (0) is that and
+the codecs as a code resource the panel copies into a `NewPtrSys` block
+at Mount, with the image file's map onto the host disk; the driver's one
+new branch makes the block's function its `readBlocks`. Loading a
+compressed image now asks, in a box (the maintainer's wording): Expand…
+into a file, or Load Compressed — or Expand… only, where the system heap
+will not hold the block or the image is a DART. The expansion into memory
+is gone (decision 50). AppleShare 3.8 mounts compressed in 13.9 s on the
+emulated Plus, and its 9.5 MB of files copy off identical. `.MacMount`
+7704 → 7616 bytes; the floor still six slots (`VERIFIED.md`, "A
+compressed image mounted where it is").

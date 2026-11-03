@@ -58,6 +58,15 @@ data 'MMcp' (0, "MacMount capture", purgeable) {
 };
 
 /*
+ * The decoder (mac/mm_dcmod.h): never run where it is.  The panel copies
+ * it into the system-heap block a compressed image is mounted through,
+ * and the driver calls the copy.  Purgeable: read once per such mount.
+ */
+data 'MMdc' (0, "MacMount decoder", purgeable) {
+    $$read("MacMount.dcmod")
+};
+
+/*
  * The text module (mac/mm_txmod.h): the words a row is described in, and
  * the driver's log, loaded after a capture and released after.
  */
@@ -507,20 +516,23 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
 /* ------------------------------------------------------------------ */
 
 /*
- * The offer, which is the one alert in this program with a second
- * button.  Every other box reports something that has already happened;
- * this one asks, because what it is about to do writes a file the size
- * of a floppy onto somebody's disk and takes minutes of an 8 MHz machine
- * to do it.  Decision 32's rule — say before writing, not after.
+ * WHAT TO DO WITH A COMPRESSED IMAGE, asked when it is loaded: expand it
+ * to a disk, or load it as it is and mount it compressed (decision 50).
+ * The maintainer's wording, 2026-11-03, and his call that it is asked at
+ * load rather than at Mount.  Expand is item 1 and the default, with the
+ * outline the Dialog Manager draws round it: it is the choice with no
+ * cost after it.  The only boxes in this program with more than one
+ * button; every other one reports something that has already happened.
  *
- * "Expand" is item 1 and therefore the default, with the outline the
- * Dialog Manager draws round it: the user has just asked for this image
- * and expanding is what gets it, so Cancel is the second thought rather
- * than the safe one.
+ * Three buttons in 280 pixels of Chicago 12, and "Load Compressed" is the
+ * long one.  4069 is the same box where the system heap would not hold
+ * the decoder — the floor always, since its heap is fixed at boot — and
+ * the choice it cannot make is left off rather than shown and refused.
  */
-resource 'ALRT' (4067, "MacMount offers to expand", purgeable) {
+resource 'ALRT' (4070, "MacMount asks about a compressed image",
+                 purgeable) {
     {100, 96, 264, 416},
-    4067,
+    4070,
     { OK, visible, silent;
       OK, visible, silent;
       OK, visible, silent;
@@ -528,15 +540,30 @@ resource 'ALRT' (4067, "MacMount offers to expand", purgeable) {
     noAutoCenter
 };
 
-resource 'DITL' (4067, "MacMount offers to expand", purgeable) {
+resource 'DITL' (4070, "MacMount asks about a compressed image",
+                 purgeable) {
     {
-    /*  1 */ {132, 232, 152, 300}, Button    { enabled,  "Expand" },
+    /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "Expand\0xC9" },
+    /*  2 */ {132,  92, 152, 216}, Button    { enabled,  "Load Compressed" },
+    /*  3 */ {132,  20, 152,  80}, Button    { enabled,  "Cancel" },
+    /*  4 */ { 10,  20, 122, 300}, StaticText{ disabled, "^0" }
+    }
+};
+
+resource 'ALRT' (4071, "MacMount can only expand it", purgeable) {
+    {100, 96, 264, 416},
+    4071,
+    { OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent },
+    noAutoCenter
+};
+
+resource 'DITL' (4071, "MacMount can only expand it", purgeable) {
+    {
+    /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "Expand\0xC9" },
     /*  2 */ {132, 148, 152, 216}, Button    { enabled,  "Cancel" },
-    /*
-     * Seven lines at the sixteen pixels a line the system font actually
-     * draws — the number DITL 4065's comment had to be corrected to, and
-     * the reason this box is not 4065's height with more words in it.
-     */
     /*  3 */ { 10,  20, 122, 300}, StaticText{ disabled, "^0" }
     }
 };

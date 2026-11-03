@@ -685,33 +685,6 @@ static void drvr_fill_host_pb(MMMount *mnt, const MMReadRequest *req,
 }
 
 /*
- * THE VOLUME IN MEMORY, which is the whole of what a RAM-backed mount
- * does differently.
- *
- * No Device Manager, no host disk, no composed offsets: the map over
- * such a volume is the identity, so firstBlock IS the block, and a read
- * is a copy.  It cannot fail except by being asked for something outside
- * the block — which is decision 19's rule, and the reason the length is
- * carried rather than assumed from the map.
- *
- * BlockMove rather than a byte loop: it is a Toolbox call with no memory
- * management in it, legal at interrupt time, and the one the Memory
- * Manager itself uses.
- */
-static MMStatus drvr_read_ram_blocks(void *ctx, uint32_t firstBlock,
-                                     uint32_t count, void *buf)
-{
-    MMMount *mnt = (MMMount *)ctx;
-    uint32_t at    = firstBlock * (uint32_t)mnt->hostBlockSize;
-    uint32_t bytes = count * (uint32_t)mnt->hostBlockSize;
-
-    if (at > mnt->ramBytes || bytes > mnt->ramBytes - at)
-        return kMMErrRange;
-    BlockMove((Ptr)((char *)mnt->ramBase + at), (Ptr)buf, (long)bytes);
-    return kMMOk;
-}
-
-/*
  * The synchronous form, which is still the canonical path and stays live
  * everywhere — decision 14.  Forcing it is a free A/B when a mount
  * misbehaves, and it is the fallback if a host driver turns out not to
@@ -757,8 +730,18 @@ static void drvr_setup_device(MMMount *mnt)
      * is the same for both; what differs is where a block comes from,
      * which is what MMDevice exists to say.
      */
-    mnt->dev.readBlocks  = mnt->ramBase ? drvr_read_ram_blocks
-                                        : drvr_read_blocks;
+    mnt->dev.readBlocks  = drvr_read_blocks;
+    /*
+     * A COMPRESSED IMAGE, READ WHERE IT IS (decision 50): the panel's
+     * decoder, which starts with its own read function and is its own
+     * context.  The driver knows nothing else about it; mac/mm_dcmod.h
+     * is what is in it.
+     */
+    if (mnt->demand != (void *)0) {
+        mnt->dev.ctx        = mnt->demand;
+        mnt->dev.readBlocks = *(MMStatus (**)(void *, uint32_t, uint32_t,
+                                              void *))mnt->demand;
+    }
     /*
      * dev.writeBlocks is null, always, and nothing here stores it: the
      * block is cleared at Open and nothing ever sets it.  Nothing this
@@ -1326,17 +1309,14 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostGone       = 0;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
-    mnt->ramBase        = spec->ramBase;
-    mnt->ramBytes       = spec->ramBytes;
+    mnt->demand         = spec->demand;
     /*
-     * A volume in memory is read SYNCHRONOUSLY whatever the caller asked
-     * for, and that is not a restriction being apologised for: the read
-     * is a BlockMove that has already finished by the time it returns, so
-     * there is no completion to wait for and going asynchronous would be
-     * a queue entry and an IODone for nothing.  Decision 14 keeps the
-     * synchronous path canonical anyway.
+     * A compressed image is read SYNCHRONOUSLY whatever the caller asked
+     * for: the decoder reads the host disk with _Read and decodes before
+     * it returns, so there is no completion to wait for.  Decision 14
+     * keeps the synchronous path canonical anyway.
      */
-    mnt->asyncReads     = (uint8_t)(spec->ramBase ? 0 : spec->asyncReads);
+    mnt->asyncReads     = (uint8_t)(spec->demand ? 0 : spec->asyncReads);
     mnt->imageRefNum    = spec->imageRefNum;
     mnt->imageVRefNum   = spec->imageVRefNum;
     mnt->imageFileID    = spec->imageFileID;
@@ -1475,12 +1455,11 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
                      (uint32_t)(int32_t)mnt->imageRefNum);
     mnt->imageRefNum    = 0;
 
-    /* And the volume itself, where it was in memory rather than in a
-       file.  Parked and not freed, for the reason above it. */
+    /* And the decoder, where the image was compressed.  Parked and not
+       freed, for the reason above it. */
     drvr_park_orphan(st, st->orphanPtr,
-                     (uint32_t)(uintptr_t)mnt->ramBase);
-    mnt->ramBase        = (void *)0;
-    mnt->ramBytes       = 0;
+                     (uint32_t)(uintptr_t)mnt->demand);
+    mnt->demand         = (void *)0;
 
     /*
      * And the extents, after the drive queue entry is out: nothing can

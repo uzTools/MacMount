@@ -58,6 +58,7 @@
 #include "mm_hsmod.h"
 #include "mm_txmod.h"
 #include "mm_exmod.h"
+#include "mm_dcmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
 
@@ -262,8 +263,9 @@
  * a second button: every other one reports, and this one asks before
  * writing a floppy's worth of file onto somebody's disk.
  */
-#define kMMExpandAlert  4067
 #define kMMExpandDialog 4068
+#define kMMCompressedAlert       4070
+#define kMMCompressedNoRoomAlert 4071
 
 /*
  * How many logged events go in it.
@@ -640,11 +642,8 @@ typedef struct {
     MMTextModule tx;
     MMHostModule hs;
     short       holds[3];
-    /* An expansion into memory between being made and being mounted
-       (offer_expand), and how long it is. */
-    void       *ramPending;
-    uint32_t    ramBytes;
     MMMountSpec spec;
+    short       depth;           /* a message is running: see the entry */
 } MMPanel;
 
 typedef MMPanel **MMPanelHandle;
@@ -3177,8 +3176,9 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
  * this same work again at the moment of use.
  */
 static Boolean expandable(MMFormatId id);
-static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
-                      const unsigned char *name, uint32_t volumeBytes);
+static MMRow *compressed_row(MMPanel *pan, MMRow *r, short vRefNum,
+                             long dirID, const unsigned char *name,
+                             uint32_t volumeBytes);
 
 /*
  * Which file a row's volume comes out of and what it looks like, from the
@@ -3210,7 +3210,7 @@ static Boolean describe_row(MMPanel *pan, MMRow *r)
     if (status != kMMOk && expandable(pan->cap.info.refused)
         && pan->cap.fileID == r->fileID
         && pan->cap.hostVRefNum == r->hostVRefNum) {
-        (void)ram_row(pan, r, r->vRefNum, r->dirID, r->fileName, 0);
+        (void)compressed_row(pan, r, r->vRefNum, r->dirID, r->fileName, 0);
         mm_mac_capture_close(&pan->cap);
         return true;
     }
@@ -3478,27 +3478,23 @@ static Boolean expandable(MMFormatId id)
 }
 
 /*
- * A ROW FOR A VOLUME THAT IS IN MEMORY, which is the one row in this
- * panel whose capture was REFUSED.
+ * A ROW FOR A COMPRESSED IMAGE LOADED AS IT IS, which is the one row in
+ * this panel whose capture was REFUSED.
  *
  * Every other row is a file that detected as something mountable.  This
- * one is the ARCHIVE the user picked — the thing that was refused — and
- * what is mounted on it came out of a decode.  There is nothing else it
- * could name: the volume is in the system heap and in no file, so a row
- * pointing at a file would be pointing at the wrong thing, and a row
- * pointing at nothing could not be matched to its volume at all.
+ * one is the ARCHIVE the user picked — the thing that was refused, by
+ * method — and what Mount puts on the desktop is read out of it through
+ * the decoder (decision 50).  volumeBytes is 0 for a row not mounted and
+ * the volume's size for one that is.
  *
- * WHAT MAKES THE MATCHING WORK is that mm_mac_mount_ram put the
+ * WHAT MAKES THE MATCHING WORK is that mm_mac_mount_demand put the
  * archive's own volume reference number and file ID into the mount
  * (decision 41's pair), so the panel finds this row for that volume by
  * number exactly as it does for every other.
- *
- * Mount is what the user presses to get it back after unloading, and it
- * expands again — which is right: nothing kept the decoded bytes, and
- * the archive is the only thing that can produce them.
  */
-static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
-                      const unsigned char *name, uint32_t volumeBytes)
+static MMRow *compressed_row(MMPanel *pan, MMRow *r, short vRefNum,
+                             long dirID, const unsigned char *name,
+                             uint32_t volumeBytes)
 {
     if (r == 0)
         r = row_add(pan);
@@ -3522,15 +3518,15 @@ static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
         Str63  tail;
 
         /*
-         * NOT EXPANDED YET, which is how every compressed image is
-         * loaded now: a load only loads, whatever the image is and
-         * however it arrived (the maintainer's ruling, 2026-10-29), and
-         * Mount is what expands it.
+         * LOADED AS IT IS, which the user chose in the box at load
+         * (ask_compressed): Mount mounts it compressed.  An image they
+         * chose to expand is not a row of this kind at all — it is the
+         * file it was expanded into.
          */
         if (volumeBytes == 0) {
-            pstr(full, kSCompressedMountExpandsIt);
+            pstr(full, kSCompressedRow);
         } else {
-            pstr(full, kSExpandedInMemory);
+            pstr(full, kSMountedCompressed);
             pcatsize(pan, full, volumeBytes);
         }
         split_line(full, pan->rowWidth, r->typeText, tail);
@@ -3702,42 +3698,168 @@ static Boolean look_inside(MMPanel *pan, MMOffer *o)
     pstop(pan->expandWhy);
     return false;
 }
-/*
- * An expansion into memory, mounted: the block the offer left
- * in pan->ramPending, with the capture module held for the mount alone.
- */
-static Boolean mount_expanded(MMPanel *pan, MMRow *row)
-{
-    MMRow  *r;
-    short   drive = 0, vol = 0;
-    OSErr   err;
-    Str255  msg;
-    void   *ram = pan->ramPending;
 
-    pan->ramPending = 0;
-    err = mm_mac_open_driver(&pan->drvrRef);
-    if (err != noErr) {
-        DisposePtr((Ptr)ram);
-        mm_mac_capture_close(&pan->cap);
-        msg[0] = 0;
-        pcatnum(msg, kSTheDriverWouldNot, (long)err, kSNone);
-        say(pan, msg);
+/*
+ * A COMPRESSED IMAGE, MOUNTED WHERE IT IS (decision 50): the scan the
+ * offer makes, the look inside, and then — instead of an expansion — the
+ * decoder copied into a system-heap block the driver reads through
+ * (mac/mm_dcmod.h).  False, with nothing left allocated and the capture
+ * still open, when the heap will not give the block up or the decoder
+ * will not serve these chunks; the caller then expands instead.
+ */
+/*
+ * COULD THIS IMAGE BE MOUNTED COMPRESSED, here and now: the scan the
+ * offer makes, and the block the mount would need asked of the system
+ * heap and handed straight back (decision 13 — asked, not predicted).  A
+ * DART is not, yet.  Needs the capture open on the archive.
+ */
+static Boolean demand_fits(MMPanel *pan)
+{
+    Handle   h, code;
+    MMOffer  o;
+    uint32_t bytes = 0;
+    Ptr      probe;
+
+    code = GetResource(kMMDemandModuleType, kMMDemandModuleID);
+    h    = load_module(kMMExpandModuleType, &pan->ex);
+    if (code == 0 || h == 0)
+        return false;
+    pan->expandWhy[0] = 0;
+    o.cap       = &pan->cap;
+    o.work      = pan->work;
+    o.checkOnly = 0;
+    o.panel     = pan;
+    o.say       = offer_say;
+    o.catSize   = offer_size;
+    o.why       = pan->expandWhy;
+    if (pan->ex.offerPrepare(&o) != 0) {
+        bytes = pan->ex.offerDemandBytes(&o, (uint32_t)GetHandleSize(code));
+        offer_free(&o);
+    }
+    HUnlock(h);
+    if (bytes == 0)
+        return false;
+    probe = NewPtrSys((Size)bytes);
+    if (probe == 0)
+        return false;
+    DisposePtr(probe);
+    return true;
+}
+
+/* What the user said about a compressed image. */
+enum { kAskCancel = 0, kAskExpand = 1, kAskCompressed = 2 };
+
+static short ask_compressed(MMPanel *pan, Boolean canDemand)
+{
+    Str255  msg;
+    GrafPtr save;
+    short   hit;
+
+    pan->expandWhy[0] = 0;
+    pstr(msg, canDemand ? kSCompressedAsk
+            : (pan->cap.info.refused == kMMFormatDARTFast
+               || pan->cap.info.refused == kMMFormatDARTBest)
+            ? kSCompressedDart : kSCompressedNoRoom);
+    GetPort(&save);
+    ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
+              (ConstStr255Param)"\p");
+    hit = Alert(canDemand ? kMMCompressedAlert : kMMCompressedNoRoomAlert,
+                (ModalFilterUPP)0);
+    SetPort(save);
+    if (hit == 1)
+        return kAskExpand;
+    if (canDemand && hit == 2)
+        return kAskCompressed;
+    return kAskCancel;
+}
+
+static Boolean mount_compressed(MMPanel *pan, MMRow *row)
+{
+    Handle        h, code;
+    MMOffer       o;
+    MMDemandPlace at;
+    Ptr           p;
+    MMStatus      st;
+    OSErr         err;
+    short         drive = 0, vol = 0;
+    uint32_t      volumeBytes;
+    MMRow        *r;
+    union {
+        Ptr           code;
+        MMDemandStart start;
+    } entry;
+
+    h = load_module(kMMExpandModuleType, &pan->ex);
+    if (h == 0)
+        return false;
+    pan->expandWhy[0] = 0;
+    o.cap       = &pan->cap;
+    o.work      = pan->work;
+    o.checkOnly = 0;
+    o.panel     = pan;
+    o.say       = offer_say;
+    o.catSize   = offer_size;
+    o.why       = pan->expandWhy;
+    if (pan->ex.offerPrepare(&o) == 0) {
+        HUnlock(h);
+        return false;
+    }
+    HUnlock(h);
+    if (o.isDart || (o.peek != 0 && !look_inside(pan, &o))) {
+        offer_free(&o);
         return false;
     }
 
-    r = ram_row(pan, row, row->vRefNum, row->dirID, row->fileName,
-                pan->ramBytes);
-
-    err = memFullErr;
-    if (hold_module(pan, kModCapture)) {
-        err = pan->cp.mountRam(ram, pan->ramBytes, &pan->cap,
-                               pan->drvrRef, &pan->spec, &drive, &vol);
-        release_module(pan, kModCapture);
+    code = GetResource(kMMDemandModuleType, kMMDemandModuleID);
+    h    = load_module(kMMExpandModuleType, &pan->ex);
+    if (code == 0 || *code == 0 || h == 0) {
+        if (h != 0)
+            HUnlock(h);
+        offer_free(&o);
+        return false;
     }
-    mm_mac_capture_close(&pan->cap);
+    HLock(code);
+    p = pan->ex.offerDemand(&o, (const uint8_t *)*code,
+                            (uint32_t)GetHandleSize(code), &at);
+    HUnlock(code);
+    HUnlock(h);
+    if (p == 0) {
+        offer_free(&o);
+        return false;
+    }
+
+    /* The code arrived as data: the same flush load_module makes. */
+    if (GetOSTrapAddress(kTrapHWPriv)
+        != GetToolTrapAddress(kTrapUnimplemented)) {
+        HWPriv(3L, 0L);
+        HWPriv(1L, 0L);
+    }
+    entry.code  = p + at.codeOff;
+    st = entry.start((MMDemandMac *)p, o.image, (uint8_t *)p + at.slotOff,
+                     at.slots, at.slotBytes);
+    volumeBytes = o.volumeBytes;
+    offer_free(&o);
+    if (st != kMMOk) {
+        DisposePtr(p);
+        return false;
+    }
+
+    err = mm_mac_open_driver(&pan->drvrRef);
+    if (err == noErr) {
+        r = compressed_row(pan, row, row->vRefNum, row->dirID, row->fileName,
+                    volumeBytes);
+        err = memFullErr;
+        if (r != 0 && hold_module(pan, kModCapture)) {
+            err = pan->cp.mountDemand(p, volumeBytes, &pan->cap,
+                                      pan->drvrRef, &pan->spec, &drive,
+                                      &vol);
+            release_module(pan, kModCapture);
+        }
+    }
     if (err != noErr) {
-        DisposePtr((Ptr)ram);
-        say_s(pan, kSExpandedNotMounted);
+        /* Nothing went to the driver, so the block is still ours, and
+           so is the file: the caller closes the capture. */
+        DisposePtr(p);
         return false;
     }
     r->driveNum = drive;
@@ -3765,7 +3887,6 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     o.say       = offer_say;
     o.catSize   = offer_size;
     o.why       = pan->expandWhy;
-    o.ram       = 0;
     ok = (Boolean)(pan->ex.offerPrepare(&o) != 0);
     HUnlock(h);
     if (!ok)
@@ -3787,11 +3908,6 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     HUnlock(h);
     if (!ok || row == 0)
         return ok;
-    if (o.ram != 0) {
-        pan->ramPending = o.ram;
-        pan->ramBytes   = o.ramBytes;
-        return mount_expanded(pan, row);
-    }
     /* Into a file: the row NAMES that file now, and the capture has been
        closed, so the caller captures and mounts it like any other row. */
     row->vRefNum = o.vRefNum;
@@ -3923,13 +4039,35 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * dragged onto the LC475's panel stopped on two offers and came
          * out with two volumes nobody had asked for.
          */
-        if (expandable(pan->cap.info.refused)
-            && offer_expand(pan, (MMRow *)0)) {
-            r = ram_row(pan, 0, vRefNum, dirID, nm, 0);
+        if (expandable(pan->cap.info.refused)) {
+            short how = ask_compressed(pan, demand_fits(pan));
+
+            if (how == kAskCompressed) {
+                r = compressed_row(pan, 0, vRefNum, dirID, nm, 0);
+                mm_mac_capture_close(&pan->cap);
+                pan->sel = (short)(r - pan->row);
+                save_loaded(pan);
+                return true;
+            }
+            if (how == kAskExpand) {
+                MMRow made;
+
+                /* Into a file the user names, which is then loaded like
+                   any other image: a load only loads. */
+                made.vRefNum = vRefNum;
+                made.dirID   = dirID;
+                pcopy(made.fileName, nm,
+                      (unsigned char)(sizeof made.fileName - 1));
+                if (offer_expand(pan, &made)) {
+                    mm_mac_capture_close(&pan->cap);
+                    return load_file(pan, made.vRefNum, made.dirID,
+                                     made.fileName, quiet);
+                }
+                if (pan->expandWhy[0] != 0)
+                    say(pan, pan->expandWhy);
+            }
             mm_mac_capture_close(&pan->cap);
-            pan->sel = (short)(r - pan->row);
-            save_loaded(pan);
-            return true;
+            return false;
         }
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */
@@ -4231,7 +4369,12 @@ static void do_mount_held(MMPanel *pan, short index)
      * like any other.
      */
     if (status != kMMOk && expandable(pan->cap.info.refused)) {
-        if (!offer_expand(pan, r)) {
+        if (mount_compressed(pan, r))
+            return;                     /* mounted where it is */
+        /* The heap would not give the block up now, or this is a DART:
+           the one thing left is to expand it, and that is asked. */
+        if (ask_compressed(pan, false) != kAskExpand
+            || !offer_expand(pan, r)) {
             mm_mac_capture_close(&pan->cap);
             if (pan->expandWhy[0] != 0)
                 say(pan, pan->expandWhy);
@@ -5426,10 +5569,35 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     if (message == hitDev || message == updateDev || message == keyEvtDev)
         use_panel_font(dlg);
 
+    /*
+     * ONE MESSAGE AT A TIME.  Under System 6 the Control Panel is a desk
+     * accessory, and while one of this panel's own boxes is up — the
+     * question a compressed image asks at load, an alert, Standard File —
+     * the box's event loop hands the Control Panel its update and null
+     * events, and the Control Panel hands them straight back to us as
+     * messages: the panel is re-entered from inside itself.  Such a
+     * message draws (the Dialog Manager does that, with the font set
+     * above) and does NOTHING else, because the rest of what a message
+     * does is what the interrupted one is in the middle of: a refresh
+     * captures rows into the same MMCapture the interrupted load is
+     * holding, and the end of a message frees the capture's scratch out
+     * from under it.  That second one was found: an expansion asked for
+     * from the box at load scanned freed scratch on a 6.0.8 Plus and said
+     * the block map could not be read (`VERIFIED.md`).  System 7's
+     * Control Panel does not re-enter, which is why it worked there.
+     */
+    if (message != closeDev) {
+        if (pan->depth != 0)
+            return cdevValue;
+        pan->depth = 1;
+    }
+
     switch (message) {
     case hitDev:
-        if (!cdev_hit(pan, dlg, item, numItems, event))
+        if (!cdev_hit(pan, dlg, item, numItems, event)) {
+            pan->depth = 0;
             return cdevValue;
+        }
         refresh(pan, dlg, numItems);
         break;
 
@@ -5513,6 +5681,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         break;
     }
 
+    pan->depth = 0;
     drop_work(pan);
     return cdevValue;
 }

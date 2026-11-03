@@ -2748,3 +2748,22 @@ the floor's speed" and after).*
   kept less a constant makes its test a `tst.b` on the flags the
   subtraction already set. Both took inflate's literal path down
   (`src/mm_inflate.c`).
+
+### Under System 6, a cdev's own modal box re-enters the cdev
+
+*Measured on a 6.0.8 Plus at 1 MB, 2026-11-03 (`VERIFIED.md`, "A
+compressed image mounted where it is").*
+
+The Control Panel is a desk accessory under System 6. While a cdev has an
+`Alert`, `ModalDialog` or Standard File box up, that box's event loop
+hands the Control Panel its update and null events, and the Control
+Panel hands them straight back to the cdev as `updateDev` and `nulDev` —
+**inside** the call that put the box up. So anything a message does at
+its end, or on a null event, happens in the middle of the interrupted
+one. MacMount freed the capture's per-message scratch at the end of
+every message, and an expansion asked for from a box at load scanned
+freed memory: "Its block map could not be read", at 6.0.8 and never at
+7.0.1, whose Control Panel does not re-enter. The guard is a depth count
+at the cdev's entry (`mac/mm_cdev.c`): a nested message draws and does
+nothing else. The boxes that came after the work they guard never showed
+it, because nothing was left to clobber.

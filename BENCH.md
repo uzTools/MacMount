@@ -130,13 +130,13 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
         the translator shows is the finding. The copy-back takes either.
       - `Firmware Restore.dmg` — **expect the ISO 9660 volume**, not
         the HFS+ partition (decision 31). A blank or a refusal is a fault.
-- [x] **The expansions** — each refused, the box offering to expand, and
-      at 12 MB expect it to go to **memory**, not to a file (decision 51).
-      Then (C):
-      - `Studio8 Program.dart` — DART's RLE method.
-      - `AppleShare 3.8.smi.bin` — NDIF, ADC. **It expands to 9.4 MB**,
-        which may not fit in memory at 12 MB: then the box asks where to
-        save it, so have **10 MB free** on the disk. Note which it did.
+- [x] **The expansions** — each puts up a box AT LOAD: Expand…, Load
+      Compressed, Cancel (decisions 50 and 51; a DART offers only
+      Expand…). Then (C):
+      - `Studio8 Program.dart` — DART's RLE method: Expand…, save it.
+      - `AppleShare 3.8.smi.bin` — NDIF, ADC. **Load Compressed** and
+        Mount: it mounts as it is, nothing written. Then Unload it, load
+        it again and **Expand…** — 9.4 MB, so have **10 MB free**.
       - `AppleShare 1of5.smi.bin` with `2of5`–`5of5`, the same image cut
         into five. **Twice.** First as copied, still MacBinary: expect
         "segments are missing" — what marks a segment is in its resource
@@ -178,11 +178,11 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
 deferred-read fault on BIGDISK and three faults in expanding, all fixed
 and run again here; what it left is the fix list there.*
 
-### Session 7b — the fix list, on `MacMount-fix33.bin`
+### Session 7b — the fix list, on `MacMount-fix34.bin`
 
-`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix33
-is fix25 with the decoders rewritten (M144 to M149), so two more lines at
-the end. Delete any decoded fix24 or fix26 to fix32 first. Load **seven or more**
+`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix34
+is fix25 with the decoders rewritten (M144 to M150), so three more lines at
+the end. Delete any decoded fix24 or fix26 to fix33 first. Load **seven or more**
 images so the list scrolls.
 
 - [ ] **Keys.** Up and Down move the selection; a letter selects the
@@ -196,9 +196,9 @@ images so the list scrolls.
 - [ ] **Grey Mount says why.** Fill the slots (eight here), select an
       unmounted row: Mount grey, and the line under the list says
       "All mount slots in use: unmount one first."
-- [ ] **Path line.** Mount `DART fast.dart` (it expands into memory),
-      then load the same file again: one box, "already loaded", ending
-      **async** — and no second row.
+- [ ] **Path line.** Load `AppleShare 3.8.smi.bin` with **Load
+      Compressed** and Mount it, then load the same file again: one box,
+      "already loaded", ending **async** — and no second row.
 - [ ] **Audio disc.** `Audio only.cue`: a disc on its row and on the
       desktop, not a floppy.
 - [ ] **Speed.** Scroll the full list up and down: are the icons drawn
@@ -210,6 +210,11 @@ images so the list scrolls.
       own. Then
       copy a file off it, as the copy-back does, to see the bytes are
       right.
+- [ ] **Compressed, timed.** Unload AppleShare first. Load it again:
+      the box asks — **Load Compressed**, then Mount, and time from Mount
+      to its window with a watch (13.9 s on an emulated Plus; Apple's own
+      took 23 s here). Open its Read Me, then drag the volume onto a disk
+      and time the copy.
 - [ ] **LZH, timed.** `AUX ReadMe SE.dart`, Mount, the same way: from
       Save to **Read Me** on the desktop, with a watch. On an emulated
       Plus its decoding takes 88 s, 3.7 min before fix30, and Apple's
@@ -335,8 +340,8 @@ this. **(C)** is a copy-back.
       copied onto a disk that has been in use. A file that size on a
       used disk is likely in several pieces, so this is the catalog walk
       with extents to follow. (C).
-- [ ] **Expansions on PowerPC**: `Studio8 Program.dart` and
-      `AppleShare 3.8.smi.bin`, into memory, (C).
+- [ ] **Compressed on PowerPC**: `AppleShare 3.8.smi.bin` with Load
+      Compressed and Mount, and `Studio8 Program.dart` with Expand…, (C).
 - [ ] **The icons.** A disc image and an HFS image mounted side by side:
       expect Mac OS 9's own CD and hard-disk icons in colour, and a
       floppy image drawing a floppy. Photograph.

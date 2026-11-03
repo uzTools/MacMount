@@ -394,6 +394,19 @@ $(M68K_BUILD)/MacMount.exmod: $(EXMOD_OBJ) mac/module.ld
 $(M68K_BUILD)/MacMount.capmod: $(CAPMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(CAPMOD_OBJ),mm_capmod_fill,capmod)
 
+# THE DECODER, 'MMdc' (0): what a compressed image is mounted through,
+# COPIED by the panel into a system-heap block at Mount and called there
+# by the driver (mac/mm_dcmod.h).  The core whole, of which --gc-sections
+# keeps what the entry reaches: mm_demand, the codecs, the transfer.
+DCMOD_OBJ = $(M68K_BUILD)/mm_dcmod.o $(CORE_M68K_OBJ)
+
+$(M68K_BUILD)/mm_dcmod.o: mac/mm_dcmod.c mac/mm_dcmod.h $(CORE_HDR) \
+                          | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.dcmod: $(DCMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(DCMOD_OBJ),mm_dcmod_start,dcmod)
+
 # THE TEXT MODULE, 'MMtx' (0): the words a row is described in after a
 # capture, and the driver's log, read when a mount has failed
 # (mac/mm_txmod.h).  mm_text.o is in the panel's link too, for the two
@@ -475,7 +488,7 @@ m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
       $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod \
       $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.txmod \
-      $(M68K_BUILD)/MacMount.hsmod
+      $(M68K_BUILD)/MacMount.hsmod $(M68K_BUILD)/MacMount.dcmod
 
 # ------------------------------------------------- on a real Macintosh
 
@@ -519,6 +532,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.capmod \
                             $(M68K_BUILD)/MacMount.txmod \
                             $(M68K_BUILD)/MacMount.hsmod \
+                            $(M68K_BUILD)/MacMount.dcmod \
                             $(M68K_BUILD)/MacMount.icons \
                             $(M68K_BUILD)/mm_strings.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
@@ -624,6 +638,7 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount.capmod \
                                    $(M68K_BUILD)/MacMount.txmod \
                                    $(M68K_BUILD)/MacMount.hsmod \
+                                   $(M68K_BUILD)/MacMount.dcmod \
                                    $(M68K_BUILD)/MacMount.icons \
                                    $(M68K_BUILD)/mm_strings.r
 	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
@@ -632,6 +647,7 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
 	cp $(M68K_BUILD)/MacMount.capmod $(NODRAG)/MacMount.capmod
 	cp $(M68K_BUILD)/MacMount.txmod $(NODRAG)/MacMount.txmod
 	cp $(M68K_BUILD)/MacMount.hsmod $(NODRAG)/MacMount.hsmod
+	cp $(M68K_BUILD)/MacMount.dcmod $(NODRAG)/MacMount.dcmod
 	cp $(M68K_BUILD)/MacMount.icons $(NODRAG)/MacMount.icons
 	cd $(NODRAG) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \

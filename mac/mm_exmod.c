@@ -14,7 +14,6 @@ __attribute__((section(".text.modentry")))
 void mm_exmod_fill(MMExpandModule *m)
 {
     m->expandCreate = mm_mac_expand_create;
-    m->expandToRam  = mm_mac_expand_to_ram;
     m->expandEnd    = mm_mac_expand_end;
     m->dartBegin    = mm_dart_expand_begin;
     m->dartStep     = mm_dart_expand_step;
@@ -31,4 +30,6 @@ void mm_exmod_fill(MMExpandModule *m)
     m->offerPrepare = mm_offer_prepare;
     m->offerFill    = mm_offer_fill;
     m->offerRun     = mm_offer_run;
+    m->offerDemand  = mm_offer_demand;
+    m->offerDemandBytes = mm_offer_demand_bytes;
 }
