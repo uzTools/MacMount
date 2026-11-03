@@ -6024,7 +6024,7 @@ block stored inside a compressed archive is a Raw chunk of its data half.
 So the engine NDIF and UDIF go through expands a DART too, and
 `src/mm_demand.c` mounts one compressed: "fast" decodes straight into the
 slot, "best" through its own 4 KB history with its tree placed in the
-slot behind the block. DART's separate engine, `src/mm_dart_expand.c`,
+slot behind the block. DART's separate engine, `mm_dart_expand.c`,
 is deleted, with every DART branch in the offer; the box at load offers
 Load Compressed for a DART as for the others, and the DART-only sentence
 is gone. The A/UX ReadMe floppy, LZH, mounts compressed in 12 s to its
