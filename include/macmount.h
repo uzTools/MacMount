@@ -2508,9 +2508,10 @@ typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
  * DEFLATE'S TABLES, which only deflate uses — so they are not in
  * MMCodecWork, where every DART expansion carried them for nothing.  The
  * two canonical tables, rebuilt at every dynamic block, and the first
- * eight bits of each looked up rather than walked: an entry is the
- * code's length times 512 plus its symbol, or 0 for a code longer than
- * eight bits, which is walked a bit at a time as every code used to be.
+ * first bits of each looked up rather than walked: an entry carries the
+ * code's length in its low four bits, or 0 there for a code longer than
+ * the table, whose walk then starts where the table's bits leave it
+ * (`src/mm_inflate.c`, inf_fast, says the layout).
  * The lookup is a kilobyte, for a decoder that took a Macintosh Plus
  * 109 s over one 256 KB chunk (`VERIFIED.md`, "Decoding at the floor's
  * speed").  The caller's, held beside the MMCodecWork it inflates with.
@@ -2522,6 +2523,10 @@ typedef struct {
     uint16_t distSym[32];
     uint16_t lenFast[512];         /* nine bits: literals and lengths */
     uint16_t distFast[256];        /* eight: distances                */
+    /* Where the walk of a code longer than its table stands once the
+       table's bits are taken: half of `first`, and `index`. */
+    uint16_t lenHalf, lenIndex;
+    uint16_t distHalf, distIndex;
 } MMInflateTables;
 
 typedef struct {

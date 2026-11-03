@@ -5981,3 +5981,17 @@ on the emulated Plus: 13387 → 5275 ticks, 3.7 min → 87.9 s
 (`VERIFIED.md`, "LZH in assembly"), about four times Apple's own DART on
 the same machine, whose floppy matches ours block for block. `'MMex'`
 19828 → 20604 bytes; the driver unchanged.
+
+## M149 — zlib in assembly
+
+`src/mm_inflate.c`'s fast loop is 68000 assembly, run in batches it
+counts for itself: a 16-bit refill below sixteen bits, the 9- and 8-bit
+lookups, the length and distance extras from tables in the code, and a
+match copied by jumping into a run of 258 `move.b`. The tables changed
+layout for it, and the C uses the same: the length in the low four bits
+and a literal's byte in the high one. A code longer than its table
+resumes after the table's bits instead of being walked from its first,
+and Adler-32 is sixteen `move.b`/`add.l`/`add.l` a pass. RealZoom's whole
+expansion on the emulated Plus: 2453 → 1370 ticks, 40.9 → 22.8 s
+(`VERIFIED.md`, "zlib in assembly"). `'MMex'` 20604 → 22218 bytes; the
+driver unchanged.

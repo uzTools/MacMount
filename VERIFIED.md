@@ -8689,3 +8689,51 @@ the lowest free drive. So keep its default, drive 1 (emptied by its own
 eject), and drop a blank in at once, an XDND drop onto the emulator's
 window being the only way to insert a disk into a running Mini vMac. It warns that tags are not supported, which is
 right for an image; MacMount drops them too.
+
+### zlib in assembly (2026-11-03)
+
+The UDZO decoder on the same instrument: MMTime, Mini vMac's 1x Plus at
+4 MB, `RealZoomosx12.dmg`'s whole expansion into a sink that keeps
+nothing, with the panel's 8 KB of input.
+
+Counted first under `qemu-m68k`, per 256 KB chunk. On a chunk that
+compresses well (chunk 2, 17 KB in), Adler-32 was 36 % of the
+instructions and the decoding 40 %. GCC's eight-byte unroll loads by
+index and spills a register, about 39 cycles a byte against 24 for
+`move.b (An)+` and two `add.l`. On the chunk that compresses worst
+(chunk 4, 145 KB in) the decoding was 61 %. On chunk 5 a fifth of the
+time was codes longer than nine bits, walked a bit at a time from their
+first bit.
+
+| step | ticks | time | worst chunk |
+|---|---|---|---|
+| M145 and after | 2453 | 40.9 s | 942, 15.7 s |
+| the fast loop in assembly, the tables re-laid for it, long codes taken up after the table's bits, Adler-32 sixteen bytes a pass | 1381 | 23.0 s | 617, 10.3 s |
+| **as committed, the rarely taken branches through short stubs** | **1370** | **22.8 s** | **613, 10.2 s** |
+
+1.8× in all, and 10.4× since before M144's rewrite (236 s). The first
+assembly version gave its batches a fixed count, the room divided by
+258, so each call used up only a little of the room. A flush period cost
+about 880 calls and C was 16 % of chunk 4's instructions. Recounting
+inside the assembly (shifts, not a division) brought C down to 4 %.
+
+**Every expansion is byte for byte what it was.** RealZoom's chunks
+equal zlib's on the 68000 build. Every compressed image in the corpus
+and the fixtures hashes the same with both input sizes, on the host
+**and on a 68000 build under `qemu-m68k`**, which is the first corpus
+run through all three assembly loops (ADC, LZH, zlib) at once. `make
+test` and the m68k lane pass.
+
+Through the panel, the dragging build:
+
+| tier | image | result |
+|---|---|---|
+| System 7.0.1, 4 MB | `udif_udzo_800k.dmg`, zlib | expanded in memory, mounted, `Test Volume` opened |
+| System 6.0.8, 1 MB | the same | saved to a file and mounted (the driver's log: `mount 7 1600`); the Finder's "Please unlock the disk", because an expanded image has no Desktop file (above) |
+
+**What is left.** On a chunk that compresses well, Adler-32 is a third
+of the time, and 24 cycles a byte is its floor here. It is the only
+integrity check the format has, so it stays. On a literal-heavy chunk
+the cost is the variable shifts, about 200 cycles a literal. `'MMex'`
+20604 → 22218 bytes, of which the 258-move run is 516; the driver
+unchanged at 7704.

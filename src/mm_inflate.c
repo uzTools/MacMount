@@ -34,6 +34,8 @@
  * wrongly expanded chunk mounts and reads rubbish rather than failing.
  */
 
+#include <stddef.h>
+
 #include "macmount.h"
 #include "mm_codec.h"
 
@@ -155,19 +157,33 @@ static int32_t inf_decode(MMInfBits *s, const uint16_t *cnt,
 }
 
 /*
- * THE FIRST EIGHT BITS OF EVERY CODE, LOOKED UP.  The walk above takes a
- * bit and a comparison per bit of the code, which is what made a 256 KB
- * chunk 109 s on a Macintosh Plus; a code of eight bits or fewer — every
- * literal of the fixed table bar 112 of them, and nearly every symbol a
- * dynamic block uses often — is one index instead.  Built from the same
- * canonical counts and symbols the walk reads, so the two cannot
+ * THE FIRST BITS OF EVERY CODE, LOOKED UP.  The walk above takes a bit
+ * and a comparison per bit of the code, which is what made a 256 KB chunk
+ * 109 s on a Macintosh Plus; a code no longer than the table — nearly
+ * every symbol a block uses often — is one index instead.  Built from the
+ * same canonical counts and symbols the walk reads, so the two cannot
  * disagree about a code: the table only says what the walk would have
- * found, sooner.  Longer codes are left 0 and walked.
+ * found, sooner.
+ *
+ * AN ENTRY IS LAID OUT FOR THE 68000 (inf_run).  The low four bits are
+ * the code's length.  In the literal/length table the high byte is the
+ * symbol's low eight bits and bit 7 says it is 256 or more, so a literal
+ * is stored without a shift; in the distance table the symbol is the
+ * entry shifted right by four.
+ *
+ * A LONGER CODE IS NOT WALKED FROM ITS FIRST BIT.  Its entry has length
+ * 0 and, shifted right by four, the value of the table's bits as a code,
+ * first bit highest.  The walk's other two numbers after that many bits
+ * depend only on the counts, so they are kept once per table (*half,
+ * *index) and inf_resume takes up from there.  Every prefix no shorter
+ * code covers gets such an entry — including one no code at all
+ * continues, which the walk then refuses.
  */
 static void inf_fast(uint16_t *fast, uint32_t bits, const uint16_t *cnt,
-                     const uint16_t *sym)
+                     const uint16_t *sym, int isLen,
+                     uint16_t *half, uint16_t *index0)
 {
-    uint32_t len, code = 0, index = 0, i, size = 1u << bits;
+    uint32_t len, code = 0, index = 0, first = 0, i, size = 1u << bits;
 
     for (i = 0; i < size; i++)
         fast[i] = 0;
@@ -177,19 +193,85 @@ static void inf_fast(uint16_t *fast, uint32_t bits, const uint16_t *cnt,
         for (n = cnt[len]; n > 0u; n--) {
             /* The stream carries a code's first bit lowest, so the index
                is the code reversed. */
-            uint32_t rev = 0, c = code, b;
+            uint32_t rev = 0, c = code, b, v = sym[index], e;
 
             for (b = 0; b < len; b++) {
                 rev = (rev << 1) | (c & 1u);
                 c >>= 1;
             }
+            if (isLen)
+                e = ((v & 0xFFu) << 8) | (v >= 256u ? 0x80u : 0u) | len;
+            else
+                e = (v << 4) | len;
             for (i = rev; i < size; i += 1u << len)
-                fast[i] = (uint16_t)((len << 9) | sym[index]);
+                fast[i] = (uint16_t)e;
             code++;
             index++;
         }
         code <<= 1;
+        first = (first + cnt[len]) << 1;
     }
+    for (i = 0; i < size; i++) {
+        if (fast[i] == 0u) {
+            uint32_t v = 0, c = i, b;
+
+            for (b = 0; b < bits; b++) {
+                v = (v << 1) | (c & 1u);
+                c >>= 1;
+            }
+            fast[i] = (uint16_t)(v << 4);
+        }
+    }
+    *half   = (uint16_t)(first >> 1);
+    *index0 = (uint16_t)index;
+}
+
+/*
+ * The walk of a code longer than the table, from where the table's bits
+ * leave it: u is that prefix less *half, and t = 2u + the next bit is the
+ * code less `first` at the next length, so a code of this length is
+ * found when t is under the count.  The table's bits have been taken.
+ */
+static int32_t inf_resume(MMInfBits *s, const uint16_t *cnt,
+                          const uint16_t *sym, uint32_t u, uint32_t index,
+                          uint32_t bits)
+{
+    uint32_t len, bb = s->bitBuf, bc = s->bitCnt;
+
+    for (len = bits + 1u; len <= 15u; len++) {
+        uint32_t t;
+
+        if (bc == 0u) {
+            uint8_t b;
+
+            if (mm_codec_byte(s->w, &b) != kMMOk) {
+                s->bitBuf = bb;
+                s->bitCnt = bc;
+                return -1;
+            }
+            bb = b;
+            bc = 8u;
+        }
+        t = (u << 1) | (bb & 1u);
+        bb >>= 1;
+        bc--;
+        if (t < cnt[len]) {
+            s->bitBuf = bb;
+            s->bitCnt = bc;
+            return (int32_t)sym[index + t];
+        }
+        u      = t - cnt[len];
+        index += cnt[len];
+    }
+    s->bitBuf = bb;
+    s->bitCnt = bc;
+    return -2;
+}
+
+/* A short entry's symbol. */
+static uint32_t inf_len_sym(uint32_t e)
+{
+    return (e >> 8) | ((e & 0x80u) << 1);
 }
 
 /*
@@ -200,7 +282,8 @@ static void inf_fast(uint16_t *fast, uint32_t bits, const uint16_t *cnt,
  * inf_align gives them back.
  */
 static int32_t inf_sym(MMInfBits *s, const uint16_t *fast, uint32_t bits,
-                       const uint16_t *cnt, const uint16_t *sym)
+                       const uint16_t *cnt, const uint16_t *sym,
+                       uint32_t half, uint32_t index, int isLen)
 {
     uint32_t bb = s->bitBuf, bc = s->bitCnt;
 
@@ -215,15 +298,17 @@ static int32_t inf_sym(MMInfBits *s, const uint16_t *fast, uint32_t bits,
     s->bitBuf = bb;
     s->bitCnt = bc;
     if (bc >= bits) {
-        uint32_t e = fast[bb & ((1u << bits) - 1u)];
+        uint32_t e   = fast[bb & ((1u << bits) - 1u)];
+        uint32_t len = e & 15u;
 
-        if (e != 0u) {
-            uint32_t len = e >> 9;
-
+        if (len != 0u) {
             s->bitBuf = bb >> len;
             s->bitCnt = bc - len;
-            return (int32_t)(e & 0x1FFu);
+            return (int32_t)(isLen ? inf_len_sym(e) : e >> 4);
         }
+        s->bitBuf = bb >> bits;
+        s->bitCnt = bc - bits;
+        return inf_resume(s, cnt, sym, (e >> 4) - half, index, bits);
     }
     return inf_decode(s, cnt, sym);
 }
@@ -288,6 +373,716 @@ static const uint8_t kDistExtra[30] = {
  * used; they are the last three taken from inBuf, which inf_align
  * counts on.  *progress says whether anything was written.
  */
+#if defined(__GNUC__) && defined(__m68k__)
+#define INF_ASM 1
+
+/*
+ * THE FAST LOOP IN 68000 ASSEMBLY, the same algorithm as inf_run below
+ * in counted batches of symbols: so many that neither the input in hand
+ * nor the room before the window's end, the flush or the chunk's end can
+ * run out, so nothing inside a batch checks for either (a symbol is at
+ * most 48 bits and 258 bytes, and the bit buffer reads at most four bytes
+ * ahead).  Between batches it counts again, and only when less than one
+ * symbol is safe does it go back to C.
+ * C cannot write it: every variable shift in it costs two cycles a place,
+ * so the buffer is refilled sixteen bits at a time and only below sixteen,
+ * where the shift is short, and GCC keeps nothing of this in registers.
+ * A literal is stored out of its table entry's high byte through the
+ * stack, which moves a byte down a word for nothing; a match is copied by
+ * jumping into a run of 258 `move.b`, as in mm_adc.c.
+ *
+ * Registers: d0 the bits, d7 their count, d5 the symbols left, d6 the
+ * lowest address a match may read; a1 the output, a2 lenFast, a3
+ * distFast, a4 the input, a6 the window; the window's size on the stack.
+ * Everything else in MMInflateTables is at a fixed offset from lenFast
+ * (checked below).
+ */
+typedef struct {
+    const uint8_t  *in;      /*  0 */
+    uint8_t        *op;      /*  4 */
+    uint32_t        bb;      /*  8 */
+    uint32_t        bc;      /* 12 */
+    const uint8_t  *oplim;   /* 16: the room's end */
+    const uint8_t  *base;    /* 20 */
+    uint8_t        *win;     /* 24 */
+    uint32_t        size;    /* 28 */
+    const uint16_t *lf;      /* 32 */
+    const uint16_t *df;      /* 36 */
+    uint32_t        status;  /* 40: 0 out of room or input, 1 end of block,
+                                2 corrupt */
+    const uint8_t  *inlim;   /* 44: the input's end, less four */
+} InfRun;
+
+#define INF_OFF(f) ((long)offsetof(MMInflateTables, f) \
+                    - (long)offsetof(MMInflateTables, lenFast))
+typedef char inf_layout[(INF_OFF(lenCnt) == -704 && INF_OFF(lenSym) == -672
+                         && INF_OFF(distCnt) == -96 && INF_OFF(distSym) == -64
+                         && INF_OFF(distFast) == 1024
+                         && INF_OFF(lenHalf) == 1536 && INF_OFF(lenIndex) == 1538
+                         && INF_OFF(distHalf) == 1540
+                         && INF_OFF(distIndex) == 1542) ? 1 : -1];
+
+void mm_inflate_run68k(InfRun *r);
+
+__asm__(
+"\t.section .text.mm_inflate_run68k,\"ax\",@progbits\n"
+"\t.even\n"
+"mm_inflate_run68k:\n"
+"\tmovem.l %d2-%d7/%a2-%a4/%a6,-(%sp)\n"
+"\tmove.l 44(%sp),%a0\n"
+"\tmove.l (%a0),%a4\n"
+"\tmove.l 4(%a0),%a1\n"
+"\tmove.l 8(%a0),%d0\n"
+"\tmove.l 12(%a0),%d7\n"
+"\tmove.l 20(%a0),%d6\n"
+"\tmove.l 24(%a0),%a6\n"
+"\tmove.l 32(%a0),%a2\n"
+"\tmove.l 36(%a0),%a3\n"
+"\tmove.l 28(%a0),-(%sp)\n"
+"\tmove.l 16(%a0),-(%sp)\n"
+"\tmove.l 44(%a0),-(%sp)\n"
+"\tbra .Linf_recount\n"
+/* A literal or a length, the first nine bits looked up. */
+".Linf_loop:\n"
+"\tcmp.b #16,%d7\n"
+"\tbcc.s .Linf_r1\n"
+"\tmoveq #0,%d1\n"
+"\tmove.b 1(%a4),-(%sp)\n"
+"\tmove.w (%sp)+,%d1\n"
+"\tmove.b (%a4),%d1\n"
+"\taddq.l #2,%a4\n"
+"\tlsl.l %d7,%d1\n"
+"\tor.l %d1,%d0\n"
+"\tadd.b #16,%d7\n"
+".Linf_r1:\n"
+"\tmove.w %d0,%d1\n"
+"\tand.w #511,%d1\n"
+"\tadd.w %d1,%d1\n"
+"\tmove.w 0(%a2,%d1.w),%d1\n"
+"\tmoveq #15,%d2\n"
+"\tand.w %d1,%d2\n"
+"\tbeq.s .Linf_s_ll\n"
+"\tlsr.l %d2,%d0\n"
+"\tsub.b %d2,%d7\n"
+"\ttst.b %d1\n"
+"\tbmi.s .Linf_len\n"
+"\tmove.w %d1,-(%sp)\n"
+"\tmove.b (%sp)+,(%a1)+\n"
+"\tdbra %d5,.Linf_loop\n"
+"\tbra .Linf_recount\n"
+/* What is rarely taken is reached through these, so that the branch
+   that is not taken is a short one: eight cycles, where twelve. */
+".Linf_s_ll:\n"
+"\tbra .Linf_longlit\n"
+".Linf_s_eob:\n"
+"\tbra .Linf_eob\n"
+".Linf_s_bad:\n"
+"\tbra .Linf_bad\n"
+/* A length: the entry's high byte is the symbol less 256. */
+".Linf_len:\n"
+"\tlsr.w #8,%d1\n"
+"\tsubq.w #1,%d1\n"
+"\tbmi.s .Linf_s_eob\n"
+".Linf_len2:\n"
+"\tcmp.w #29,%d1\n"
+"\tbcc.s .Linf_s_bad\n"
+"\tlsl.w #3,%d1\n"
+"\tlea .Linf_lentab(%pc),%a0\n"
+"\tadda.w %d1,%a0\n"
+"\tmoveq #0,%d3\n"
+"\tmove.w (%a0)+,%d3\n"
+"\tmove.w (%a0)+,%d4\n"
+"\tbeq.s .Linf_dist\n"
+"\tcmp.b #16,%d7\n"
+"\tbcc.s .Linf_r2\n"
+"\tmoveq #0,%d1\n"
+"\tmove.b 1(%a4),-(%sp)\n"
+"\tmove.w (%sp)+,%d1\n"
+"\tmove.b (%a4),%d1\n"
+"\taddq.l #2,%a4\n"
+"\tlsl.l %d7,%d1\n"
+"\tor.l %d1,%d0\n"
+"\tadd.b #16,%d7\n"
+".Linf_r2:\n"
+"\tmove.w (%a0),%d2\n"
+"\tmove.w %d0,%d1\n"
+"\tand.w %d4,%d1\n"
+"\tadd.w %d1,%d3\n"
+"\tlsr.l %d2,%d0\n"
+"\tsub.b %d2,%d7\n"
+/* Its distance, the first eight bits looked up. */
+".Linf_dist:\n"
+"\tcmp.b #16,%d7\n"
+"\tbcc.s .Linf_r3\n"
+"\tmoveq #0,%d1\n"
+"\tmove.b 1(%a4),-(%sp)\n"
+"\tmove.w (%sp)+,%d1\n"
+"\tmove.b (%a4),%d1\n"
+"\taddq.l #2,%a4\n"
+"\tlsl.l %d7,%d1\n"
+"\tor.l %d1,%d0\n"
+"\tadd.b #16,%d7\n"
+".Linf_r3:\n"
+"\tmove.w %d0,%d1\n"
+"\tand.w #255,%d1\n"
+"\tadd.w %d1,%d1\n"
+"\tmove.w 0(%a3,%d1.w),%d1\n"
+"\tmoveq #15,%d2\n"
+"\tand.w %d1,%d2\n"
+"\tbeq.s .Linf_s2_ld\n"
+"\tlsr.l %d2,%d0\n"
+"\tsub.b %d2,%d7\n"
+"\tlsr.w #4,%d1\n"
+".Linf_dsym:\n"
+"\tcmp.w #30,%d1\n"
+"\tbcc.s .Linf_s2_bad\n"
+"\tlsl.w #3,%d1\n"
+"\tlea .Linf_disttab(%pc),%a0\n"
+"\tadda.w %d1,%a0\n"
+"\tmoveq #0,%d4\n"
+"\tmove.w (%a0)+,%d4\n"
+"\tmove.w (%a0)+,%d2\n"
+"\tbeq.s .Linf_from\n"
+"\tcmp.b #16,%d7\n"
+"\tbcc.s .Linf_r4\n"
+"\tmoveq #0,%d1\n"
+"\tmove.b 1(%a4),-(%sp)\n"
+"\tmove.w (%sp)+,%d1\n"
+"\tmove.b (%a4),%d1\n"
+"\taddq.l #2,%a4\n"
+"\tlsl.l %d7,%d1\n"
+"\tor.l %d1,%d0\n"
+"\tadd.b #16,%d7\n"
+".Linf_r4:\n"
+"\tmove.w %d0,%d1\n"
+"\tand.w %d2,%d1\n"
+"\tadd.w %d1,%d4\n"
+"\tmove.w (%a0),%d2\n"
+"\tlsr.l %d2,%d0\n"
+"\tsub.b %d2,%d7\n"
+/* From d4 back, d3 bytes: refused behind the chunk's first byte, and
+   taken in two pieces where it starts behind the window's. */
+".Linf_from:\n"
+"\tmovea.l %a1,%a0\n"
+"\tsuba.l %d4,%a0\n"
+"\tcmpa.l %d6,%a0\n"
+"\tbcs.s .Linf_s2_bad\n"
+"\tcmpa.l %a6,%a0\n"
+"\tbcs.s .Linf_s2_wrap\n"
+"\tbra .Linf_copy\n"
+".Linf_s2_ld:\n"
+"\tbra .Linf_longdist\n"
+".Linf_s2_bad:\n"
+"\tbra .Linf_bad\n"
+".Linf_s2_wrap:\n"
+"\tbra .Linf_wrap\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+".Linf_mEnd:\n"
+"\tdbra %d5,.Linf_loop\n"
+"\tbra .Linf_recount\n"
+".Linf_copy:\n"
+"\tadd.w %d3,%d3\n"
+"\tneg.w %d3\n"
+"\tjmp .Linf_mEnd(%pc,%d3.w)\n"
+".Linf_wrap:\n"
+"\tadda.l 8(%sp),%a0\n"
+"\tmove.l %a6,%d1\n"
+"\tadd.l 8(%sp),%d1\n"
+"\tsub.l %a0,%d1\n"
+"\tcmp.l %d1,%d3\n"
+"\tbls .Linf_copy\n"
+"\tsub.w %d1,%d3\n"
+"\tsubq.w #1,%d1\n"
+"1:\n"
+"\tmove.b (%a0)+,(%a1)+\n"
+"\tdbra %d1,1b\n"
+"\tmovea.l %a6,%a0\n"
+"\tbra .Linf_copy\n"
+/* A literal/length code longer than nine bits: its walk taken up after
+   the ninth (inf_resume). */
+".Linf_longlit:\n"
+"\tlsr.w #4,%d1\n"
+"\tsub.w 1536(%a2),%d1\n"
+"\tmove.w 1538(%a2),%d3\n"
+"\tlsr.l #8,%d0\n"
+"\tlsr.l #1,%d0\n"
+"\tsub.b #9,%d7\n"
+"\tlea -684(%a2),%a0\n"
+"\tmoveq #5,%d4\n"
+"2:\n"
+"\tlsr.l #1,%d0\n"
+"\taddx.w %d1,%d1\n"
+"\tsubq.b #1,%d7\n"
+"\tmove.w (%a0)+,%d2\n"
+"\tcmp.w %d2,%d1\n"
+"\tbcs.s 3f\n"
+"\tsub.w %d2,%d1\n"
+"\tadd.w %d2,%d3\n"
+"\tdbra %d4,2b\n"
+"\tbra .Linf_bad\n"
+"3:\n"
+"\tadd.w %d1,%d3\n"
+"\tadd.w %d3,%d3\n"
+"\tlea -672(%a2),%a0\n"
+"\tmove.w 0(%a0,%d3.w),%d1\n"
+"\tcmp.w #256,%d1\n"
+"\tbcc.s 4f\n"
+"\tmove.b %d1,(%a1)+\n"
+"\tdbra %d5,.Linf_loop\n"
+"\tbra .Linf_recount\n"
+"4:\n"
+"\tsub.w #257,%d1\n"
+"\tbmi .Linf_eob\n"
+"\tbra .Linf_len2\n"
+/* A distance code longer than eight bits, the same way after the
+   eighth; the length is kept on the stack meanwhile. */
+".Linf_longdist:\n"
+"\tmove.w %d3,-(%sp)\n"
+"\tlsr.w #4,%d1\n"
+"\tsub.w 1540(%a2),%d1\n"
+"\tmove.w 1542(%a2),%d3\n"
+"\tlsr.l #8,%d0\n"
+"\tsubq.b #8,%d7\n"
+"\tlea -78(%a2),%a0\n"
+"\tmoveq #6,%d4\n"
+"5:\n"
+"\tlsr.l #1,%d0\n"
+"\taddx.w %d1,%d1\n"
+"\tsubq.b #1,%d7\n"
+"\tmove.w (%a0)+,%d2\n"
+"\tcmp.w %d2,%d1\n"
+"\tbcs.s 6f\n"
+"\tsub.w %d2,%d1\n"
+"\tadd.w %d2,%d3\n"
+"\tdbra %d4,5b\n"
+"\taddq.l #2,%sp\n"
+"\tbra .Linf_bad\n"
+"6:\n"
+"\tadd.w %d1,%d3\n"
+"\tadd.w %d3,%d3\n"
+"\tlea -64(%a2),%a0\n"
+"\tmove.w 0(%a0,%d3.w),%d1\n"
+"\tmove.w (%sp)+,%d3\n"
+"\tbra .Linf_dsym\n"
+/* A batch: as many symbols as both the room left (258 bytes the most a
+   symbol writes, the division done as a shift that rounds safely below
+   33280) and the input left (six bytes, as a shift by three) allow. */
+".Linf_recount:\n"
+"\tmove.l 4(%sp),%d1\n"
+"\tsub.l %a1,%d1\n"
+"\tcmp.l #514,%d1\n"
+"\tbcc.s 7f\n"
+"\tcmp.l #258,%d1\n"
+"\tbcs.s .Linf_done\n"
+"\tmoveq #1,%d1\n"
+"\tbra.s 8f\n"
+"7:\tsub.l #258,%d1\n"
+"\tlsr.l #8,%d1\n"
+"8:\tmove.l (%sp),%d2\n"
+"\tsub.l %a4,%d2\n"
+"\tble.s .Linf_done\n"
+"\tlsr.l #3,%d2\n"
+"\tbeq.s .Linf_done\n"
+"\tcmp.l %d2,%d1\n"
+"\tbls.s 9f\n"
+"\tmove.l %d2,%d1\n"
+"9:\tsubq.w #1,%d1\n"
+"\tmove.w %d1,%d5\n"
+"\tbra .Linf_loop\n"
+".Linf_done:\n"
+"\tmoveq #0,%d1\n"
+"\tbra.s .Linf_out\n"
+".Linf_eob:\n"
+"\tmoveq #1,%d1\n"
+"\tbra.s .Linf_out\n"
+".Linf_bad:\n"
+"\tmoveq #2,%d1\n"
+".Linf_out:\n"
+"\tlea 12(%sp),%sp\n"
+"\tmove.l 44(%sp),%a0\n"
+"\tmove.l %a4,(%a0)\n"
+"\tmove.l %a1,4(%a0)\n"
+"\tmove.l %d0,8(%a0)\n"
+"\tmove.l %d7,12(%a0)\n"
+"\tmove.l %d1,40(%a0)\n"
+"\tmovem.l (%sp)+,%d2-%d7/%a2-%a4/%a6\n"
+"\trts\n"
+"\t.even\n"
+/* Base, mask of the extra bits, how many: RFC 1951 3.2.5. */
+".Linf_lentab:\n"
+"\t.word 3,0,0,0\n"
+"\t.word 4,0,0,0\n"
+"\t.word 5,0,0,0\n"
+"\t.word 6,0,0,0\n"
+"\t.word 7,0,0,0\n"
+"\t.word 8,0,0,0\n"
+"\t.word 9,0,0,0\n"
+"\t.word 10,0,0,0\n"
+"\t.word 11,1,1,0\n"
+"\t.word 13,1,1,0\n"
+"\t.word 15,1,1,0\n"
+"\t.word 17,1,1,0\n"
+"\t.word 19,3,2,0\n"
+"\t.word 23,3,2,0\n"
+"\t.word 27,3,2,0\n"
+"\t.word 31,3,2,0\n"
+"\t.word 35,7,3,0\n"
+"\t.word 43,7,3,0\n"
+"\t.word 51,7,3,0\n"
+"\t.word 59,7,3,0\n"
+"\t.word 67,15,4,0\n"
+"\t.word 83,15,4,0\n"
+"\t.word 99,15,4,0\n"
+"\t.word 115,15,4,0\n"
+"\t.word 131,31,5,0\n"
+"\t.word 163,31,5,0\n"
+"\t.word 195,31,5,0\n"
+"\t.word 227,31,5,0\n"
+"\t.word 258,0,0,0\n"
+".Linf_disttab:\n"
+"\t.word 1,0,0,0\n"
+"\t.word 2,0,0,0\n"
+"\t.word 3,0,0,0\n"
+"\t.word 4,0,0,0\n"
+"\t.word 5,1,1,0\n"
+"\t.word 7,1,1,0\n"
+"\t.word 9,3,2,0\n"
+"\t.word 13,3,2,0\n"
+"\t.word 17,7,3,0\n"
+"\t.word 25,7,3,0\n"
+"\t.word 33,15,4,0\n"
+"\t.word 49,15,4,0\n"
+"\t.word 65,31,5,0\n"
+"\t.word 97,31,5,0\n"
+"\t.word 129,63,6,0\n"
+"\t.word 193,63,6,0\n"
+"\t.word 257,127,7,0\n"
+"\t.word 385,127,7,0\n"
+"\t.word 513,255,8,0\n"
+"\t.word 769,255,8,0\n"
+"\t.word 1025,511,9,0\n"
+"\t.word 1537,511,9,0\n"
+"\t.word 2049,1023,10,0\n"
+"\t.word 3073,1023,10,0\n"
+"\t.word 4097,2047,11,0\n"
+"\t.word 6145,2047,11,0\n"
+"\t.word 8193,4095,12,0\n"
+"\t.word 12289,4095,12,0\n"
+"\t.word 16385,8191,13,0\n"
+"\t.word 24577,8191,13,0\n"
+"\t.previous\n");
+
+/*
+ * Around it: the room and the input it may use, the state in and out.  The input
+ * may hold whole bytes the bits have not reached; they stay the last ones
+ * taken, as inf_align needs.
+ */
+static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
+                        const MMInflateTables *t, uint32_t chunkStart,
+                        uint32_t outLen, int *eob, int *progress)
+{
+    uint8_t  *in    = mm_codec_in(w);
+    uint32_t  avail = w->inLen - w->inPos;
+    uint32_t  pos   = w->pos, size = w->windowMask + 1u;
+    uint32_t  off   = pos & w->windowMask;
+    uint32_t  done  = pos - chunkStart;
+    uint32_t  room;
+    InfRun    r;
+
+    *eob = 0;
+    *progress = 0;
+    room = w->flushed + w->flushAt - pos;
+    if (pos - w->flushed >= w->flushAt)
+        room = 0;
+    if (room > outLen - done)
+        room = outLen - done;
+    if (room > size - off)
+        room = size - off;
+    if (room < 258u || avail < 12u)
+        return kMMOk;
+
+    r.in    = in + w->inPos;
+    r.op    = w->window + off;
+    r.bb    = s->bitBuf;
+    r.bc    = s->bitCnt;
+    r.oplim = w->window + off + room;
+    r.inlim = in + w->inLen - 4u;
+    r.base  = (done <= (uint32_t)(uintptr_t)r.op) ? r.op - done : 0;
+    r.win   = w->window;
+    r.size  = size;
+    r.lf    = t->lenFast;
+    r.df    = t->distFast;
+    mm_inflate_run68k(&r);
+    s->bitBuf = r.bb;
+    s->bitCnt = r.bc;
+    w->inPos  = (uint32_t)(r.in - in);
+    w->pos    = pos + (uint32_t)(r.op - (w->window + off));
+    *progress = (w->pos != pos);
+    if (r.status == 2u)
+        return kMMErrCorrupt;
+    if (r.status == 1u)
+        *eob = 1;
+    return kMMOk;
+}
+#else
+
 static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
                         const MMInflateTables *t, uint32_t chunkStart,
                         uint32_t outLen, int *eob, int *progress)
@@ -312,17 +1107,18 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
             bc += 8u;
         }
         e = lf[bb & 0x1FFu];
-        if (e != 0u) {
-            n   = e >> 9;
+        n = e & 15u;
+        if (n != 0u) {
             bb >>= n;
             bc  -= n;
-            sym = e & 0x1FFu;
+            sym = inf_len_sym(e);
         } else {
             int32_t v;
 
-            s->bitBuf = bb;
-            s->bitCnt = bc;
-            v = inf_decode(s, t->lenCnt, t->lenSym);
+            s->bitBuf = bb >> 9;
+            s->bitCnt = bc - 9u;
+            v = inf_resume(s, t->lenCnt, t->lenSym, (e >> 4) - t->lenHalf,
+                           t->lenIndex, 9u);
             bb = s->bitBuf;
             bc = s->bitCnt;
             if (v < 0) {
@@ -360,17 +1156,18 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
             bc += 8u;
         }
         e = df[bb & 0xFFu];
-        if (e != 0u) {
-            n   = e >> 9;
+        n = e & 15u;
+        if (n != 0u) {
             bb >>= n;
             bc  -= n;
-            sym = e & 0x1FFu;
+            sym = e >> 4;
         } else {
             int32_t v;
 
-            s->bitBuf = bb;
-            s->bitCnt = bc;
-            v = inf_decode(s, t->distCnt, t->distSym);
+            s->bitBuf = bb >> 8;
+            s->bitCnt = bc - 8u;
+            v = inf_resume(s, t->distCnt, t->distSym, (e >> 4) - t->distHalf,
+                           t->distIndex, 8u);
             bb = s->bitBuf;
             bc = s->bitCnt;
             if (v < 0) {
@@ -420,6 +1217,7 @@ static MMStatus inf_run(MMInfBits *s, MMCodecWork *w,
     *progress = (pos != start);
     return st;
 }
+#endif
 
 static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
                           const MMInflateTables *t,
@@ -448,7 +1246,8 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
                 continue;
         }
 
-        symbol = inf_sym(s, t->lenFast, 9u, t->lenCnt, t->lenSym);
+        symbol = inf_sym(s, t->lenFast, 9u, t->lenCnt, t->lenSym,
+                         t->lenHalf, t->lenIndex, 1);
         if (symbol == -1)
             return kMMErrTruncated;
         if (symbol < 0)
@@ -476,7 +1275,8 @@ static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
             len = (uint32_t)kLenBase[symbol] + (uint32_t)extra;
         }
 
-        symbol = inf_sym(s, t->distFast, 8u, t->distCnt, t->distSym);
+        symbol = inf_sym(s, t->distFast, 8u, t->distCnt, t->distSym,
+                         t->distHalf, t->distIndex, 0);
         if (symbol == -1)
             return kMMErrTruncated;
         if (symbol < 0 || symbol >= 30)
@@ -569,8 +1369,10 @@ static MMStatus inf_fixed_tables(MMInflateTables *t)
     st = inf_build(t->distCnt, t->distSym, lengths, 30u, &left);
     if (st != kMMOk)
         return st;
-    inf_fast(t->lenFast, 9u, t->lenCnt, t->lenSym);
-    inf_fast(t->distFast, 8u, t->distCnt, t->distSym);
+    inf_fast(t->lenFast, 9u, t->lenCnt, t->lenSym, 1,
+             &t->lenHalf, &t->lenIndex);
+    inf_fast(t->distFast, 8u, t->distCnt, t->distSym, 0,
+             &t->distHalf, &t->distIndex);
     return kMMOk;
 }
 
@@ -667,8 +1469,10 @@ static MMStatus inf_dynamic_tables(MMInfBits *s, MMInflateTables *t)
      */
     if (left != 0 && ndist - (uint32_t)t->distCnt[0] > 1u)
         return kMMErrCorrupt;
-    inf_fast(t->lenFast, 9u, t->lenCnt, t->lenSym);
-    inf_fast(t->distFast, 8u, t->distCnt, t->distSym);
+    inf_fast(t->lenFast, 9u, t->lenCnt, t->lenSym, 1,
+             &t->lenHalf, &t->lenIndex);
+    inf_fast(t->distFast, 8u, t->distCnt, t->distSym, 0,
+             &t->distHalf, &t->distIndex);
     return kMMOk;
 }
 
@@ -746,6 +1550,37 @@ static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
         if (run > ADLER_NMAX)
             run = ADLER_NMAX;
         left -= run;
+#if defined(__GNUC__) && defined(__m68k__)
+        /* Sixteen a pass, as `move.b (An)+` and two `add.l`: 24 cycles a
+           byte where GCC's indexed loads and a spilled register were
+           about 39 (`VERIFIED.md`, "zlib in assembly"). */
+        if (run >= 16u) {
+            uint32_t b = 0;
+
+            k = (short)(run / 16u - 1u);
+            __asm__ volatile("1:\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "move.b (%0)+,%4\n\tadd.l %4,%1\n\tadd.l %1,%2\n\t"
+                             "dbf %3,1b"
+                             : "+a"(q), "+d"(s1), "+d"(s2), "+d"(k), "+d"(b)
+                             : : "memory", "cc");
+        }
+        for (run &= 15u; run > 0u; run--) {
+#else
         if (run >= 8u) {
             k = (short)(run / 8u - 1u);
             do {
@@ -761,6 +1596,7 @@ static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
             } while (--k >= 0);
         }
         for (run &= 7u; run > 0u; run--) {
+#endif
             s1 += *q++;
             s2 += s1;
         }

@@ -2740,3 +2740,6 @@ the floor's speed" and after).*
   against `.S`'s 8. LZH's walks test once per tree level and go on
   through, so writing `.s` on the branches in range took 4.6 % off the
   whole expansion. Check the listing for `w` after a branch mnemonic.
+  Where the target is too far for `.s`, a rarely taken branch can go
+  through a nearby stub that jumps on, so that its usual, untaken case
+  is short (`src/mm_inflate.c`).
