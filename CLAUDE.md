@@ -1392,13 +1392,14 @@ and what tells you when a new situation is the same shape.
     *The shape is decision 51's old one*, the volume in memory, with the
     memory holding a decoder instead of a volume. At Mount the panel
     allocates ONE `NewPtrSys` block (`mac/mm_dcmod.h`): the decoder's
-    state, a copy of an `'MMdc'` code resource — `src/mm_demand.c`, the
-    codecs, the transfer engine, `_Read` and nothing else of the Toolbox
-    — and one or two cache slots, each a decoded chunk. **Only the codecs
-    the image needs**: `'MMdc'` is built once per set of them and the ID
-    is the set (`mac/mm_dcmod.h`), so an NDIF's block carries ADC alone
-    and a DART's one of its two methods, and only a deflate image's
-    carries deflate's tables. A DART block is a chunk like any other
+    state, a copy of the `'MMdc'` (0) code resource — `src/mm_demand.c`,
+    the transfer engine, `_Read` and nothing else of the Toolbox — and
+    one or two cache slots, each a decoded chunk. **Only the codecs the
+    image needs**: each is an `'MMdc'` of its own, the ID its bit, copied
+    in beside the cache and reached through a table in it
+    (`mac/mm_dcmod.h`), so an NDIF's block carries ADC alone and a DART's
+    one of its two methods, and only a deflate image's carries deflate's
+    tables. A DART block is a chunk like any other
     (`src/mm_image_scan.c`), and the "best" method's tree goes in the
     slot behind the block it is decoding. It fills
     in where the image FILE's bytes are on the host disk and calls the
