@@ -498,8 +498,10 @@ costs there today: AppleShare 3.8 decodes in 67 seconds, where it took
 
 **And Apple's own, measured on a Plus** (`VERIFIED.md`, "Apple's
 self-mounting image on a Plus"). Its driver is 37 KB with the decoder in
-it, takes up to 1 MB of cache from Temporary Memory, and decodes ADC
-about four times as fast as MacMount does now. With its verify skipped,
+it, takes up to 1 MB of cache from Temporary Memory, and decodes ADC at
+about 143 KB/s — four times what MacMount did when this was measured,
+and a little behind it since M147, at about 155 (`VERIFIED.md`, "ADC
+past Apple's speed on a Plus"). With its verify skipped,
 the volume's icon is up 11.6 s after Skip and its window drawn at
 15.2 s; a 615 KB file copies 3.6 s slower than from an ordinary disk.
 A mount and its first window read three chunks — one stored, a 256 KB
