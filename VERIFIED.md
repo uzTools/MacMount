@@ -8919,4 +8919,27 @@ before through a table holding all four codecs, and for each codec an
 image needs, the same table with that one entry empty is refused at the
 start (`kMMErrUnsupported`). 1157649 checks; the 68000 lane the same.
 
-**On the emulator**: not yet run.
+**On Mini vMac's Plus, System 7.0.1 at 4 MB**, `panel.py --compressed`,
+the dragging build, one image per codec resource:
+
+| image | the cache and | result |
+|---|---|---|
+| `ndif_800k_adc.bin` | (1) ADC | `mount 7 1600`, its window |
+| `udif_udzo_800k.dmg` | (2) deflate | "Mounted compressed, 800K", `mount 7 1600`, its window |
+| `dart_800k_fast.dart` | (4) DART "fast" | `mount 7 1600`, its window |
+| `AUX301_ReadMe_MacSE.dart` | (8) DART "best" | `mount 7 1600`, "Read Me", 5 items |
+| `AppleShare_Client_3.8.smi.bin`, Apple's, 9.4 MB | (1) ADC | `mount 7 19338`, its window: 6 items, 9.1 MB in disk |
+
+Two codecs in one block — a UDIF mixing ADC and deflate — has run on no
+emulator: no image here mixes them.
+
+**Where the 3712 bytes the panel's file still grew went**, against the
+file before M152 (119424): the five decoder resources 14092 → 17090
+(+2998), of which **2558** is the codec helpers each codec now carries
+for itself — `mm_codec_take` 208 three times, `codec_refill` 134 four
+times, `mm_copy_long` 110 five, `mm_codec_topup` 200 twice,
+`mm_codec_match` 130 twice and smaller ones — and the rest four entry
+stubs, the per-codec start and alignment; the panel's code +230 and
+`'MMex'` +294, for gathering the pieces and laying out the block; four
+more resources in the map, about 150. The duplication is disk only: a
+mount copies one codec, which needs its helpers once either way.
