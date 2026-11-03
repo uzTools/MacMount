@@ -290,7 +290,7 @@ typedef struct MMBlockIO {
  * that idea, and it is what the expander walks.
  *
  * IT IS NOT A VExtent AND MUST NOT BECOME ONE.  An extent map says where
- * the volume's bytes ARE, and the whole point of these three kinds is
+ * the volume's bytes ARE, and the whole point of these kinds is
  * that for a compressed chunk they are nowhere until something decodes
  * them — which is why such an image is refused for MOUNTING and can
  * still be expanded.  The map keeps its contract; this is a second thing
@@ -301,7 +301,16 @@ typedef enum {
     kMMChunkFill = 0,      /* zeroes, and no bytes in the file         */
     kMMChunkRaw,           /* stored: the volume's bytes, as they are  */
     kMMChunkADC,
-    kMMChunkDeflate        /* zlib-wrapped, which is what UDZO is      */
+    kMMChunkDeflate,       /* zlib-wrapped, which is what UDZO is      */
+    /*
+     * A DART block, "fast" or "best".  It decodes to the format's whole
+     * MM_DART_BLOCK_BYTES — forty sectors, then their forty tags — and
+     * the chunk is the first volBytes of that; the tags go nowhere.  A
+     * block DART stored as it is inside a compressed archive is a Raw
+     * chunk of its data half, so these two are only ever compressed.
+     */
+    kMMChunkDartFast,
+    kMMChunkDartBest
 } MMChunkKind;
 
 typedef struct {
@@ -2620,36 +2629,23 @@ MMStatus mm_inflate_zlib(MMCodecWork *w, MMInflateTables *t,
                          uint32_t outLen, MMExpandSink sink, void *ctx);
 
 /* ------------------------------------------------------------------ */
-/* DART expansion — PARKED, and reached by nothing                     */
+/* DART's two codecs                                                   */
 /* ------------------------------------------------------------------ */
 
 /*
- * A compressed DART turned into the raw volume it stands for, one block
- * per call, so that it can be mounted out of a shadow file.
- *
- * THE PANEL CALLS THIS when a user takes the offer to expand a
- * compressed archive (decision 50).  The bytes go into a file the user
- * named — not the parked shadow, which is what this waited on for
- * eighty milestones and never actually needed.  `mm_detect` goes on
- * refusing a compressed DART by method, because a compressed one still
- * cannot be mounted; what mounts is what comes out.
- *
- * WHERE IT MAY RUN is `mm_dart_rle_expand`'s rule and is not relaxed by
- * being wrapped: at mount, in application context, into memory the
- * caller allocated.  MMDartExpand is forty-one kilobytes and is
- * therefore never a stack local (decision 42) and never the driver's.
- *
- * What it writes is the volume and not the block: the forty 12-byte tags
- * at the end of each block are dropped, so the shadow holds a raw image
- * whatever the archive was — decision 32, and the reason the expansion
- * of a real archive equals the raw image beside it byte for byte.
+ * A COMPRESSED DART IS A CHUNKED IMAGE: its block table is a list of
+ * chunks, one per block of forty sectors, and mm_image_expand_scan reads
+ * it into one (kMMChunkDartFast, kMMChunkDartBest, and kMMChunkRaw for a
+ * block stored as it is).  So it is expanded, and mounted compressed, by
+ * the engine NDIF and UDIF go through; the two codecs below are what
+ * that engine calls for a DART block.
  */
 
 /*
  * DART's "best" method: LZSS over a 4 KB window with an adaptive Huffman
  * tree over its literals and match lengths.  Written from the published
  * LZHUF algorithm rather than from any implementation on this machine —
- * `src/mm_lzhuf.c` says why that mattered.  Parked with the rest.
+ * `src/mm_lzhuf.c` says why that mattered.
  *
  * The tree, the window and the derived distance tables are one
  * caller-owned block of about nine kilobytes: no globals and no
@@ -2695,93 +2691,26 @@ MMStatus mm_dart_rle_stream(MMCodecWork *io, uint32_t srcLen,
 #define MM_DART_TABLE_MAX     144u   /* 72 entries, the 1.4 MB table     */
 #define MM_DART_MAX_BLOCKS    72u
 
-typedef enum {
-    kMMDartExpandIdle = 0,
-    kMMDartExpandRun,
-    kMMDartExpandDone,
-    kMMDartExpandFailed
-} MMDartExpandState;
-
-typedef struct {
-    MMDartExpandState state;
-    MMDartHeader      hdr;
-    MMReader          src;
-    MMBlockIO         dst;
-    uint32_t          fileOffset;    /* the next block's bytes           */
-    uint32_t          volOffset;     /* where they land in the volume    */
-    uint32_t          blocksDone;    /* for a thermometer                */
-    uint16_t          next;
-    uint8_t           table[MM_DART_TABLE_MAX];
-    /*
-     * A BLOCK IS STREAMED THROUGH, not held.  It used to be read whole
-     * into one 20960-byte buffer and expanded whole into another; its
-     * compressed bytes come through `io` a refill at a time now, and its
-     * expanded bytes leave a half-window at a time, the first `keep` of
-     * them to the volume and the forty tags after them nowhere.  41 KB
-     * of the expansion's working memory, on the machine with least.
-     *
-     * ONE RING FOR ALL THREE KINDS OF BLOCK, and it is the "best"
-     * method's 4 KB history: that method decodes into it and flushes
-     * from it, and a stored or "fast" block uses it as io's window.
-     * Sharing it is safe because the "best" method zeroes it at the
-     * start of every block and reaches back into nothing before that —
-     * a block decodes alone.  A separate 2 KB ring was carried beside
-     * it until 2026-11-02.
-     */
-    MMCodecWork       io;
-    uint32_t          keep;          /* this block's bytes of volume     */
-    uint32_t          blockOut;      /* how many it has produced so far  */
-    MMLzhufWork       lzh;         /* the "best" method's tree and ring */
-} MMDartExpand;
-
-/* dst is the shadow, preallocated to the volume's size: this refuses
-   with kMMErrNoSpace rather than discovering it half way through. */
-MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
-                              const MMDartHeader *hdr, const MMBlockIO *dst);
-
-/*
- * A reader over len bytes of another, starting at base: offset 0 of
- * `out` is offset `base` of `whole`.  The DART expander reads its table
- * at a fixed offset and expects the archive to end where the reader
- * does, so an archive inside a MacBinary wrapper is handed to it through
- * one of these — compressedAt and compressedBytes, which detection
- * recorded.  `w` holds what `out` points at and must outlive it.
- */
-typedef struct {
-    MMReader whole;
-    uint32_t base;
-} MMReaderWindow;
-
-void mm_reader_window(MMReaderWindow *w, const MMReader *whole,
-                      uint32_t base, uint32_t len, MMReader *out);
-
-/* One block per call, so the caller keeps the machine — mm_merge_step's
-   shape.  kMMErrUnsupported is the "best" method, which has no decoder
-   here. */
-MMStatus mm_dart_expand_step(MMDartExpand *x);
-
-int      mm_dart_expand_done(const MMDartExpand *x);
-
 /* ------------------------------------------------------------------ */
 /* Expanding a chunked image                                           */
 /* ------------------------------------------------------------------ */
 
 /*
- * A compressed NDIF or UDIF, turned into the raw volume it stands for.
+ * A compressed NDIF, UDIF or DART, turned into the raw volume it stands
+ * for.
  *
- * THE SAME SHAPE AS mm_dart_expand AND FOR THE SAME REASONS: one chunk
- * per call, so the caller keeps the machine and can draw a thermometer
+ * ONE CHUNK PER CALL, which is mm_merge_step's shape: so the caller keeps the machine and can draw a thermometer
  * and offer a Cancel; the working memory is the caller's, because this
  * runs in a code resource with no A5 world (decision 42); and what comes
  * out is a RAW IMAGE whatever the container was, which is decision 32's
  * property and the reason the result mounts through a path that has run
  * on five systems with the driver unchanged.
  *
- * ONE ENGINE FOR BOTH CONTAINERS, which is what the chunk sink bought.
- * NDIF keeps its block map in a resource and UDIF in an XML property
- * list behind a trailer, and neither of those differences survives the
- * walk: what reaches this file is MMChunks, and the only thing it asks
- * about one is which of four kinds it is.
+ * ONE ENGINE FOR THREE CONTAINERS, which is what the chunk sink bought.
+ * NDIF keeps its block map in a resource, UDIF in an XML property list
+ * behind a trailer and DART in a table in its header, and none of those
+ * differences survives the walk: what reaches this file is MMChunks, and
+ * the only thing it asks about one is which kind it is.
  *
  * THE SCAN IS SEPARATE FROM THE WRITE, and that is not symmetry for its
  * own sake.  The panel has to say how big the result will be and ask
@@ -2812,7 +2741,13 @@ typedef struct {
        below and out to the sink. */
     uint8_t      buf[2048];
     MMCodecWork  codec;
-    MMInflateTables inflate;     /* a UDZO's; ADC needs none          */
+    uint32_t     blockOut;         /* a DART block's bytes so far      */
+    /* One image is one container, so it needs one of these at most:
+       a UDZO's tables or a "best" DART's tree.  ADC needs neither. */
+    union {
+        MMInflateTables inflate;
+        MMLzhufWork     lzh;
+    } tables;
 } MMImageExpand;
 
 /*
@@ -2960,6 +2895,8 @@ typedef struct {
     uint32_t         slotUsed[MM_DEMAND_SLOTS];   /* when, for LRU     */
     uint32_t         clock;
     uint32_t         decodes;                     /* how many, ever    */
+    uint8_t         *fillTo;                      /* a "best" DART     */
+    uint32_t         fillAt;                      /* block's way in    */
     MMReader         reader;                      /* the file, through
                                                      fileRead          */
     MMCodecWork      codec;

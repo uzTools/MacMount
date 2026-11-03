@@ -97,6 +97,28 @@ static MMStatus put_run(void *ctx, const uint8_t *p, uint32_t n)
     return kMMOk;
 }
 
+/*
+ * Where a DART block's bytes go: the first volBytes of them to the
+ * volume, and the forty tags after them nowhere — a raw image has none,
+ * which is why the expansion of a real archive is byte for byte the raw
+ * image beside it (`fixtures/real/Studio8_Program.dart.data`).
+ */
+static MMStatus put_block(void *ctx, const uint8_t *p, uint32_t n)
+{
+    MMImageExpand *x    = (MMImageExpand *)ctx;
+    const MMChunk *c    = &x->chunk[x->next];
+    uint32_t       part = 0u;
+    MMStatus       st   = kMMOk;
+
+    if (x->blockOut < c->volBytes)
+        part = (n < c->volBytes - x->blockOut) ? n
+                                               : c->volBytes - x->blockOut;
+    if (part != 0u)
+        st = put_run(x, p, part);
+    x->blockOut += n;
+    return st;
+}
+
 /* A chunk that is in the file as it stands: copied, a buffer at a
    time, because the whole of one may be a quarter of a megabyte. */
 static MMStatus copy_raw(MMImageExpand *x, const MMChunk *c)
@@ -186,6 +208,11 @@ static uint32_t chunk_window(const MMChunk *c)
         reach = MM_CODEC_WINDOW_BYTES;           /* 65536 */
     else if (c->kind == kMMChunkDeflate)
         reach = MM_CODEC_WINDOW_BYTES / 2u;      /* 32768 */
+    else if (c->kind == kMMChunkDartFast || c->kind == kMMChunkDartBest)
+        /* Neither reaches back through it: "fast" passes its runs
+           through, and "best" keeps its own 4 KB history in the tree's
+           block.  The smallest window does. */
+        return MM_CODEC_WINDOW_MIN;
     else
         return 0u;
     while (need < c->volBytes && need < reach)
@@ -272,7 +299,24 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
         break;
     case kMMChunkDeflate:
         mm_codec_reset(&x->codec, &x->src, c->fileOffset, c->fileBytes);
-        st = mm_inflate_zlib(&x->codec, &x->inflate, c->volBytes, put_run, x);
+        st = mm_inflate_zlib(&x->codec, &x->tables.inflate, c->volBytes,
+                             put_run, x);
+        break;
+    case kMMChunkDartFast:
+    case kMMChunkDartBest:
+        /* Every block is the format's whole 20960 bytes out, whatever
+           went in; the decoders hold themselves to that, and so does the
+           check after them. */
+        mm_codec_reset(&x->codec, &x->src, c->fileOffset, c->fileBytes);
+        x->blockOut = 0u;
+        if (c->kind == kMMChunkDartFast)
+            st = mm_dart_rle_stream(&x->codec, c->fileBytes,
+                                    MM_DART_BLOCK_BYTES, put_block, x);
+        else
+            st = mm_lzhuf_stream(&x->tables.lzh, &x->codec, c->fileBytes,
+                                 MM_DART_BLOCK_BYTES, put_block, x);
+        if (st == kMMOk && x->blockOut != MM_DART_BLOCK_BYTES)
+            st = kMMErrCorrupt;
         break;
     default:
         st = kMMErrUnsupported;

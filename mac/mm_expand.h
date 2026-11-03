@@ -29,14 +29,14 @@
  *     systems, and the driver is unchanged byte for byte.
  *
  * THE LOOP IS THE CALLER'S.  One block per call, which is
- * mm_merge_step's shape and mm_dart_expand_step's: seventy-two blocks of
+ * mm_merge_step's shape and mm_image_expand_step's: seventy-two blocks of
  * twenty kilobytes on an 8 MHz 68000 is not a wait to sit through
  * without a thermometer, and a caller that owns the loop can let the
  * user stop.
  *
  * NOTHING HERE ALLOCATES AND NOTHING HERE DRAWS, which are mm_mac.h's
  * rules and are the same rules: a cdev is a code resource with no A5
- * world, so MMDartExpand comes from the caller, and the thermometer
+ * world, so MMImageExpand comes from the caller, and the thermometer
  * belongs to whoever has a dialog.
  */
 
@@ -72,10 +72,9 @@ typedef struct {
  * Create the destination, get the room for it, and hand back an
  * MMBlockIO the portable engines write through.
  *
- * WHICH ENGINE IS NOT THIS FILE'S BUSINESS, and that is the whole shape
- * of it: a DART goes through mm_dart_expand and a chunked image through
- * mm_image_expand, and what they have in common is a file to put bytes
- * in.  Keeping the dispatch out of here is also what keeps this object
+ * WHICH CONTAINER IS NOT THIS FILE'S BUSINESS, and that is the whole
+ * shape of it: mm_image_expand writes, and what it needs is a file to put
+ * bytes in.  Keeping the dispatch out of here is also what keeps this object
  * free of any reference to mm_mac.o or the core's tail, which is what
  * lets the expansion cluster sit in front of every long span in the
  * panel (`mac/cdev.ld`).

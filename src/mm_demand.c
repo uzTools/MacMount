@@ -97,6 +97,37 @@ static MMStatus demand_keep(void *ctx, const uint8_t *p, uint32_t n)
     return kMMOk;
 }
 
+/*
+ * A "best" DART block's sink.  That method decodes through its own 4 KB
+ * history and flushes out of it, so its bytes are copied to where the
+ * slot wants them, in order; a "fast" one decodes straight into the slot
+ * as every other codec here does, and needs no copy.
+ */
+static MMStatus demand_put(void *ctx, const uint8_t *p, uint32_t n)
+{
+    MMDemand *d = (MMDemand *)ctx;
+
+    if (n > d->slotBytes - d->fillAt)
+        return kMMErrCorrupt;
+    if (n != 0u)
+        mm_copy_fwd(d->fillTo + d->fillAt, p, n);
+    d->fillAt += n;
+    return kMMOk;
+}
+
+/*
+ * WHERE THE "BEST" METHOD'S TREE IS: in the slot being decoded into, past
+ * the block.  A slot is a power of two, so a DART's is 32 KB for a
+ * 20960-byte block, and the tree's nine kilobytes fit in what is left —
+ * which is system heap that would otherwise be spent on a field in every
+ * compressed mount, a DART or not (decision 34).  It is needed only while
+ * one block decodes, and nothing else is in that end of the slot.
+ */
+#define DEMAND_LZH_AT  MM_DART_BLOCK_BYTES
+
+typedef char mm_demand_lzh_fits[(DEMAND_LZH_AT + sizeof(MMLzhufWork)
+                                 <= 32768u) ? 1 : -1];
+
 /* ------------------------------------------------------------------ */
 /* Setting up                                                          */
 /* ------------------------------------------------------------------ */
@@ -120,6 +151,12 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x)
             break;
         case kMMChunkDeflate:
             need = MM_CODEC_WINDOW_BYTES / 2u;      /* 32 KB */
+            break;
+        case kMMChunkDartFast:
+        case kMMChunkDartBest:
+            /* The whole block, tags and all, and the "best" tree behind
+               it: 32 KB either way. */
+            need = DEMAND_LZH_AT + (uint32_t)sizeof(MMLzhufWork);
             break;
         default:
             return 0;
@@ -169,6 +206,9 @@ MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
                 || c->fileBytes > fileBytes - c->fileOffset))
             return kMMErrCorrupt;
         if (c->kind == kMMChunkRaw && c->fileBytes != c->volBytes)
+            return kMMErrCorrupt;
+        if ((c->kind == kMMChunkDartFast || c->kind == kMMChunkDartBest)
+            && c->volBytes > MM_DART_BLOCK_DATA)
             return kMMErrCorrupt;
         d->chunk[i].volOffset  = c->volOffset;
         d->chunk[i].volBytes   = c->volBytes;
@@ -249,15 +289,40 @@ static MMStatus demand_slot(MMDemand *d, uint32_t i, uint8_t **out)
     d->codec.inExt    = d->input;
     d->codec.inExtCap = MM_DEMAND_INPUT;
     mm_codec_reset(&d->codec, &d->reader, c->fileOffset, c->fileBytes);
-    if (c->kind == kMMChunkADC)
+    switch ((MMChunkKind)c->kind) {
+    case kMMChunkADC:
         st = mm_adc_expand(&d->codec, c->volBytes, demand_keep, d);
-    else
+        if (st == kMMOk && d->codec.pos != c->volBytes)
+            st = kMMErrCorrupt;
+        break;
+    case kMMChunkDeflate:
         st = mm_inflate_zlib(&d->codec, &d->inflate, c->volBytes,
                              demand_keep, d);
+        if (st == kMMOk && d->codec.pos != c->volBytes)
+            st = kMMErrCorrupt;
+        break;
+    case kMMChunkDartFast:
+        st = mm_dart_rle_stream(&d->codec, c->fileBytes, MM_DART_BLOCK_BYTES,
+                                demand_keep, d);
+        if (st == kMMOk && d->codec.pos != MM_DART_BLOCK_BYTES)
+            st = kMMErrCorrupt;
+        break;
+    case kMMChunkDartBest:
+        d->fillTo = d->slot[pick];
+        d->fillAt = 0u;
+        st = mm_lzhuf_stream((MMLzhufWork *)(void *)(d->slot[pick]
+                                                     + DEMAND_LZH_AT),
+                             &d->codec, c->fileBytes, MM_DART_BLOCK_BYTES,
+                             demand_put, d);
+        if (st == kMMOk && d->fillAt != MM_DART_BLOCK_BYTES)
+            st = kMMErrCorrupt;
+        break;
+    default:
+        st = kMMErrUnsupported;
+        break;
+    }
     if (st != kMMOk)
         return st;
-    if (d->codec.pos != c->volBytes)
-        return kMMErrCorrupt;
 
     d->decodes++;
     d->slotChunk[pick] = (int32_t)i;

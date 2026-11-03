@@ -8812,3 +8812,52 @@ block (24) is less than the volume-in-memory read it replaced, and each
 mount slot is four bytes smaller. `'MMdc'` is 10992 bytes, in the
 system-heap block with the cache: for AppleShare, two 256 KB slots and
 about 30 KB besides. `'MMex'` 22310 → 24314, `'MMcp'` 28038 → 27840.
+
+### A compressed DART mounted where it is (2026-11-03)
+
+M151: a DART's blocks as chunks of the chunked-image engine, so the
+expansion and the compressed mount above both take one.
+
+**On the host.** The four DART expansion tests run through the chunk
+engine with their old oracles: Studio/8 (RLE, ten stored blocks among
+forty) byte for byte against the raw image beside it; both A/UX 3.0.1
+floppies (LZH, 800K and 1.4 MB) against the Disk Copy 4.2 checksums an
+independent decoder gave, with the alternate MDB in the last block; and
+the committed RLE fixture, bare and in a MacBinary wrapper, against the
+volume it was built from. A cut archive is refused at the scan
+(`kMMErrTruncated`), and so is one with bytes over. `tests/unit_demand.c`
+reads all five DARTs back through `mm_demand_read` against the expansion,
+with one slot and two, in the three patterns above. 1157636 checks, also
+on the 68000 lane under qemu. The corpus hashes (`hashall`, the 13
+compressed images) are unchanged, every one; the two junk DARTs still
+fail with status 2, at the scan now rather than at a block.
+
+**Through `panel.py`**, the dragging build:
+
+| tier | image | answer at load | result |
+|---|---|---|---|
+| System 7.0.1, 4 MB | `dart_800k_fast.dart` | the full box, Load Compressed | "Mounted compressed, 800K", `mount 7 1600`, its window |
+| System 7.0.1, 4 MB | `AUX301_ReadMe_MacSE.dart` (LZH) | Load Compressed | `mount 7 1600`, "Read Me", 5 items |
+| System 7.0.1, 4 MB | `AUX301_BootDisk_Quadra.dart` (LZH, 1.4 MB) | Load Compressed | `mount 7 2880`, "Installation Boot Disk", 4 items, its installer's own icon drawn |
+| System 6.0.8, 1 MB | `AUX301_ReadMe_MacSE.dart` | the no-room box, Expand… only | saved, loaded, mounted, its window |
+
+**Timed by hand** with `tools/vmac/live.py`, the same Plus at 4 MB under
+System 7.0.1, the A/UX ReadMe floppy, nothing else emulated:
+
+| | time |
+|---|---|
+| Mount clicked to "Mounted compressed, 800K" | 7.6 s |
+| Mount clicked to the volume's window drawn | **12.2 s** |
+| `Read Me` double-clicked to its text drawn — TeachText launched off the volume, then the document | about 18 s |
+| expanding the same archive, the decoding alone (MMTime, above) | 87.9 s |
+
+The mount read from DART blocks 0, 6, 7, 9, 12 and 25–28 before its
+window was up (the driver's log), each about 1.2 s of decoding on this
+CPU — so a "best" archive's first window costs what nine of its blocks
+cost, and the cache's two slots are what keep it there.
+
+**What it cost.** `'MMdc'` 10992 → **14092** bytes, the two DART codecs
+in it: system heap in each compressed mount's block, beside one or two
+slots of 32 KB (a DART's) to 256 KB (AppleShare's), and never at the
+floor, whose heap gives up no block. `'MMex'` 24314 → 23520, DART's own
+engine gone. `.MacMount` unchanged at 7616.

@@ -205,39 +205,23 @@ static Boolean expand_stop(DialogPtr dlg)
  * it a row that can be captured again, mounted again and unloaded like
  * any other.
  *
- * WHERE THE MEMORY COMES FROM.  MMDartExpand is about forty-one
- * kilobytes and is asked for with NewPtr only when a user has said yes
- * to this box, and given straight back — decision 38's shape, so a
- * machine that never meets a compressed archive never pays for one, and
- * decision 42's, because it is far too big to be anybody's local.  It is
- * the application heap and not the system heap, so the driver's room is
- * untouched.
+ * ONE ENGINE FOR ALL THREE CONTAINERS.  A DART's blocks are chunks as
+ * an NDIF's and a UDIF's are (src/mm_image_scan.c), so the scan, the
+ * look inside, the loop and the compressed mount below ask nothing about
+ * which container it was.
  *
- * With no ROW it only CHECKS, which is what a load does: true when the
- * image can be expanded, and nothing is offered, written or mounted.
- *
- * With a row, which is Mount, true means it worked one of two ways.
- * Into memory, the row's volume is up when this returns.  Into a file,
- * the row now NAMES that file and the CAPTURE HAS BEEN CLOSED: the
- * caller captures and mounts it like any other row.
+ * With checkOnly it only CHECKS, which is what a load does: true when
+ * the image can be expanded, and nothing is offered or written.
+ * Otherwise true means the file was written: the offer now NAMES that
+ * file and the CAPTURE HAS BEEN CLOSED, and the caller loads it like any
+ * other image.
  */
 int mm_offer_prepare(MMOffer *o)
 {
-    MMDartHeader   hdr;
-    MMReader       rd;
-    MMReaderWindow win;
-    MMDartExpand  *dart  = 0;
-    MMImageExpand *image = 0;
+    MMImageExpand *image;
     Ptr            mem;
-    Ptr            hist = 0;     /* the codec window, sized by the scan */
-    uint8_t        head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
-    uint32_t       at = 0, avail = 0, take, volumeBytes = 0;
-    uint16_t       total = 0;
-    MMFormatId     why = o->cap->info.refused;
+    uint32_t       volumeBytes;
     MMStatus       st;
-    Boolean        isDart = (Boolean)(why == kMMFormatDARTFast
-                                      || why == kMMFormatDARTBest);
-    Boolean        checkOnly = (Boolean)(o->checkOnly != 0);
 
     /*
      * No "is the list full" here any more: this works on a row that is
@@ -249,99 +233,46 @@ int mm_offer_prepare(MMOffer *o)
     o->mem    = 0;
     o->hist   = 0;
     o->image  = 0;
-    o->dart   = 0;
     o->peek   = 0;
-    o->isDart = isDart;
-
-    mm_mac_reader(o->cap, &rd);
 
     /*
-     * HOW BIG THE RESULT WILL BE, asked before anything else and asked
-     * CHEAPLY, because the user has to be told before a byte is written
-     * (decision 32) and may well say no.  Every one of these is a number
-     * detection already read on its way to the refusal — MMImageInfo
-     * carries it — except DART's, whose header is four bytes and a table
-     * and is parsed here rather than kept.
+     * THE WORKING MEMORY, asked for only now.  It is tens of kilobytes —
+     * decision 42 says it can be neither a local nor the driver's — and
+     * decision 38's shape says when: on meeting one, and given straight
+     * back, so a machine that never expands anything never pays for it.
+     * The application heap, so the driver's room is untouched.
      */
-    if (isDart) {
-        /*
-         * THE ARCHIVE ALONE, which in a MacBinary wrapper starts 128
-         * bytes in and stops before the resource fork: the expander reads
-         * its table at a fixed offset and runs to the end of its reader,
-         * so it is given a reader that begins and ends where the archive
-         * does, which detection recorded.
-         */
-        at    = o->cap->info.compressedAt;
-        avail = o->cap->info.compressedBytes;
-        if (avail == 0 || at > rd.size || avail > rd.size - at)
-            return 0;
-        mm_reader_window(&win, &rd, at, avail, &rd);
-        take  = (avail < (uint32_t)sizeof head) ? avail
-                                                : (uint32_t)sizeof head;
-        if (rd.read(rd.ctx, 0, head, take) != kMMOk)
-            return 0;
-        if (mm_dart_parse(head, take, avail, &hdr) != kMMOk)
-            return 0;
-        volumeBytes = hdr.volumeBytes;
-        total       = hdr.blocks;
-    } else {
-        volumeBytes = (why == kMMFormatNDIFCompressed)
-                    ? o->cap->info.ndifVolumeBytes
-                    : o->cap->info.udifVolumeBytes;
-        if (volumeBytes == 0)
-            return 0;
-    }
-
-    /*
-     * THE WORKING MEMORY, asked for only now.  Both of these are tens of
-     * kilobytes — decision 42 says they can be neither a local nor the
-     * driver's — and decision 38's shape says when: on meeting one, and
-     * given straight back, so a machine that never expands anything
-     * never pays for it.  The application heap, so the driver's room is
-     * untouched.
-     */
-    /* A DART's header is all a check at load needs, so it is answered
-       before forty kilobytes are asked for. */
-    if (checkOnly && isDart)
-        return 1;
-    mem = NewPtr(isDart ? (Size)sizeof(MMDartExpand)
-                        : (Size)sizeof(MMImageExpand));
-    if (isDart)
-        dart = (MMDartExpand *)mem;
-    else
-        image = (MMImageExpand *)mem;
+    mem = NewPtr((Size)sizeof(MMImageExpand));
+    image = (MMImageExpand *)mem;
     if (mem == 0) {
         o->say(o->panel, kSNotEnoughMemoryTo);
         return 0;
     }
 
     /*
-     * A CHUNKED IMAGE IS WALKED FIRST, which a DART does not need: its
-     * header states the size and the block count, where NDIF and UDIF
-     * have to be walked to know how many chunks there are and what kind
-     * each one is.  The walk is the same one a mount goes through, with
-     * a chunk sink in place of an extent map.
+     * THE CHUNKS, which is also how big the result will be — asked
+     * before anything is written, because the user has to be told
+     * first (decision 32) and may well say no.  The walk is the same
+     * one a mount goes through, with a chunk sink in place of an extent
+     * map; a DART's is its block table, read out of the header.
      *
      * The resource fork is opened only when the block map is IN it,
      * which for every MacBinary-wrapped image it is not — the wrapper
      * put the fork in the data fork's bytes already.
      */
-    if (!isDart) {
-        st = mm_mac_image_scan(o->cap, o->work, image);
-        if (st != kMMOk) {
-            drop(mem, hist);
-            /* Said in the refusal's own box, not in one of this one's. */
-            pstr(o->why,
-                 st == kMMErrFragmented
-                   ? kSThatImageIsIn
-                 : st == kMMErrUnsupported
-                   ? kSItIsCompressedWith
-                   : kSItsBlockMapCould);
-            return 0;
-        }
-        volumeBytes = image->volumeBytes;
-        total       = image->count;
+    st = mm_mac_image_scan(o->cap, o->work, image);
+    if (st != kMMOk) {
+        drop(mem, 0);
+        /* Said in the refusal's own box, not in one of this one's. */
+        pstr(o->why,
+             st == kMMErrFragmented
+               ? kSThatImageIsIn
+             : st == kMMErrUnsupported
+               ? kSItIsCompressedWith
+               : kSItsBlockMapCould);
+        return 0;
     }
+    volumeBytes = image->volumeBytes;
 
     /*
      * THE PEEK CACHE, for the panel's look inside (src/mm_peek.c): one
@@ -350,7 +281,7 @@ int mm_offer_prepare(MMOffer *o)
      * verdict, which is the safe answer — only a positive identification
      * refuses an image.
      */
-    if (!isDart) {
+    {
         Ptr pm = NewPtr((Size)(sizeof(MMPeek) + MM_PEEK_BYTES));
 
         if (pm != 0) {
@@ -359,15 +290,10 @@ int mm_offer_prepare(MMOffer *o)
                          MM_PEEK_BYTES, volumeBytes);
         }
     }
-    if (isDart)
-        o->hdr = hdr;
-    o->at          = at;
-    o->avail       = avail;
     o->volumeBytes = volumeBytes;
-    o->total       = total;
+    o->total       = image->count;
     o->mem         = mem;
     o->image       = image;
-    o->dart        = dart;
     return 1;
 }
 
@@ -425,11 +351,7 @@ MMStatus mm_offer_fill(MMOffer *o)
  */
 int mm_offer_run(MMOffer *o)
 {
-    MMReader       rd;
-    MMReaderWindow win;
     MMExpandJob    job;
-    MMDartHeader   hdr         = o->hdr;
-    MMDartExpand  *dart        = o->dart;
     MMImageExpand *image       = o->image;
     Ptr            mem         = o->mem;
     Ptr            hist        = 0;
@@ -442,7 +364,6 @@ int mm_offer_run(MMOffer *o)
     uint32_t       volumeBytes = o->volumeBytes;
     uint16_t       total       = o->total;
     MMStatus       st;
-    Boolean        isDart      = o->isDart;
     Boolean        kept        = false;
     Boolean        checkOnly   = (Boolean)(o->checkOnly != 0);
 
@@ -453,10 +374,7 @@ int mm_offer_run(MMOffer *o)
     }
     o->mem = 0;          /* this function owns it from here, as `mem`   */
 
-    /* The readers, pointed again at this module's code (rebind). */
-    mm_mac_reader(o->cap, &rd);
-    if (isDart && !checkOnly)
-        mm_reader_window(&win, &rd, o->at, o->avail, &rd);
+    /* The reader, pointed again at this module's code (rebind). */
     if (image != 0 && !checkOnly) {
         rebind(o);
             /*
@@ -533,8 +451,7 @@ int mm_offer_run(MMOffer *o)
     st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
                               reply.fName);
     if (st == kMMOk) {
-        st = isDart ? mm_dart_expand_begin(dart, &rd, &hdr, &job.io)
-                    : mm_image_expand_begin(image, &job.io);
+        st = mm_image_expand_begin(image, &job.io);
     }
     if (st != kMMOk) {
         (void)mm_mac_expand_end(&job, 0);
@@ -558,25 +475,15 @@ int mm_offer_run(MMOffer *o)
         DrawDialog(dlg);
     }
 
-    /*
-     * ONE LOOP FOR BOTH ENGINES, which is decision 23's rule rather than
-     * a convenience: the two differ in what a step IS — a DART block or
-     * an image chunk — and in nothing else the caller can see, so this
-     * asks one question about its input and does not fork.
-     */
+    /* A step is a chunk, and for a DART a chunk is one of its blocks. */
     for (;;) {
-        uint16_t done;
-
-        if (isDart ? mm_dart_expand_done(dart)
-                   : mm_image_expand_done(image))
+        if (mm_image_expand_done(image))
             break;
-        st = isDart ? mm_dart_expand_step(dart)
-                    : mm_image_expand_step(image);
+        st = mm_image_expand_step(image);
         if (st != kMMOk)
             break;
         if (dlg != 0) {
-            done = isDart ? (uint16_t)dart->blocksDone : image->next;
-            draw_thermo(dlg, done, total);
+            draw_thermo(dlg, image->next, total);
             if (expand_stop(dlg)) {
                 st = kMMErrParam;                 /* the user's answer  */
                 break;
@@ -589,8 +496,7 @@ int mm_offer_run(MMOffer *o)
         SetPort(save);
     }
 
-    kept = (Boolean)(st == kMMOk && (isDart ? mm_dart_expand_done(dart)
-                                            : mm_image_expand_done(image)));
+    kept = (Boolean)(st == kMMOk && mm_image_expand_done(image));
     (void)mm_mac_expand_end(&job, kept ? 1 : 0);
     drop(mem, hist);
 
@@ -631,7 +537,7 @@ uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes)
     MMDemandPlace at;
     uint32_t      slotBytes;
 
-    if (o->isDart || o->image == 0)
+    if (o->image == 0)
         return 0;
     slotBytes = mm_demand_slot_bytes(o->image);
     if (slotBytes == 0)
@@ -652,7 +558,7 @@ Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
     uint32_t       fileBytes, whole, slotBytes, i;
     uint16_t       slots;
 
-    if (o->isDart || x == 0 || code == 0 || codeBytes == 0
+    if (x == 0 || code == 0 || codeBytes == 0
         || cap->host.count == 0)
         return 0;
     slotBytes = mm_demand_slot_bytes(x);

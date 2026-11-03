@@ -1,8 +1,8 @@
 /*
  * mm_lzhuf.c — LZSS over a 4 KB window whose literals and match lengths
  * come from an ADAPTIVE Huffman tree, which is what DART's "best" method
- * is.  Reached through mm_dart_expand, which the panel drives when a
- * user takes the offer to expand a compressed archive (decision 50).
+ * is.  Reached through mm_image_expand and mm_demand, for a DART block
+ * of that method (decisions 50 and 51).
  *
  * WHERE THIS CAME FROM, because with a codec that is the first question
  * and the answer decides what this program may be licensed as.  It is
@@ -34,12 +34,13 @@
  *
  * NO DYNAMIC ALLOCATION AND NO GLOBALS.  The tree, the window and the
  * derived tables are one caller-owned MMLzhufWork of about nine
- * kilobytes — decision 42, and the same rule mm_dart_expand.c obeys.
- * This runs at mount, in application context, never in the driver.
+ * kilobytes — decision 42.  It runs in application context, or in the
+ * decoder block a compressed mount reads through (decision 51) — never
+ * in the driver's own code.
  *
  * Both ends are exact, which is decision 19 arriving in a codec: dstLen
  * bytes are produced and the stream is not read past srcLen, or the
- * block is refused.  A partial expansion would fill a shadow with a
+ * block is refused.  A partial expansion would fill a file with a
  * volume that mounts and reads rubbish past the first bad block.
  */
 

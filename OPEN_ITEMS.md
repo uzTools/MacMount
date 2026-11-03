@@ -369,9 +369,11 @@ Every line below is BUILT and waits for the LC475; `fix29` has all of
 it, and every one but the speed has run on an emulator (`VERIFIED.md`,
 "§2.45 on the emulators"). `BENCH.md` Session 7b is the checklist.*
 
-- **The "Path:" line reports the last mount's path.** After an in-memory
-  mount it says `sync` on every later box, because it reads the panel's
-  mount spec rather than the path the next mount will take.
+- **The "Path:" line reported the last mount's path.** After a mount that
+  read synchronously it said `sync` on every later box, because it read
+  the panel's mount spec rather than the path the next mount of a file
+  will take. It is the file path's sentence now, whatever was mounted
+  last.
 - **An audio disc draws a floppy**, on its row and on the desktop. It is a
   disc and should be drawn as one, as a data disc is.
 - **The scroll bar cannot leave the selection.** The panel scrolls the
@@ -392,7 +394,7 @@ it, and every one but the speed has run on an emulator (`VERIFIED.md`,
   eight mounted, a grey button, and nothing saying why. It is the line
   under the list now, "All mount slots in use: unmount one first."
 - **An archive loaded twice made two rows**, and with one of them mounted
-  in memory the other offered Mount on the same file — found by the
+  compressed the other offered Mount on the same file — found by the
   emulator run for the Path line, not on the bench. The "already loaded"
   check now runs before a compressed image becomes a row.
 

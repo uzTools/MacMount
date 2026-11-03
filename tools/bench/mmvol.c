@@ -29,7 +29,7 @@ static uint8_t scratch[65536];
 static MMDetectWork work;
 static MMExtentMap map;
 static MMImageExpand ix;
-static MMDartExpand dx;
+static uint8_t window[MM_CODEC_WINDOW_BYTES];
 static MMCueSheet sheet;
 
 static int out(const char *path, Mem *v)
@@ -65,22 +65,12 @@ int main(int argc, char **argv)
         st = mm_detect_forks(&dr, rp, scratch, sizeof scratch, &work, &info);
     }
     if (st == kMMErrUnsupported && info.refused) {
-        {
-            MMDartHeader h;
-            uint32_t at = info.compressedAt;
-            if (mm_dart_parse(data.p + at, data.n - at > 4096 ? 4096 : data.n - at, data.n - at, &h) == kMMOk) {
-                Mem src = { data.p + at, data.n - at }; MMReader sr; reader(&src, &sr);
-                vol.n = h.volumeBytes; vol.p = calloc(1, vol.n);
-                io.ctx = &vol; io.size = vol.n; io.read = rd; io.write = wr;
-                if (mm_dart_expand_begin(&dx, &sr, &h, &io) != kMMOk) { puts("dart begin"); return 1; }
-                while (!mm_dart_expand_done(&dx)) if ((st = mm_dart_expand_step(&dx)) != kMMOk) { printf("dart step %d\n", st); return 1; }
-                return out(argv[1], &vol);
-            }
-        }
         st = mm_image_expand_scan(&ix, &info, &dr, rp, scratch, sizeof scratch);
         if (st != kMMOk) { printf("refused %d, expand scan %d\n", info.refused, st); return 3; }
         vol.n = ix.volumeBytes; vol.p = calloc(1, vol.n);
         io.ctx = &vol; io.size = vol.n; io.read = rd; io.write = wr;
+        mm_image_expand_set_window(&ix, window, mm_image_expand_window(&ix)
+                                   ? mm_image_expand_window(&ix) : MM_CODEC_WINDOW_MIN);
         if (mm_image_expand_begin(&ix, &io) != kMMOk) { puts("expand begin"); return 1; }
         while (!mm_image_expand_done(&ix)) if ((st = mm_image_expand_step(&ix)) != kMMOk) { printf("expand step %d\n", st); return 1; }
         return out(argv[1], &vol);

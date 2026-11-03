@@ -4965,7 +4965,7 @@ def main():
                          "comes out.  Use with --image fixtures/"
                          "dart_800k_fast.dart or a compressed NDIF or UDIF")
     ap.add_argument("--compressed", action="store_true",
-                    help="load a COMPRESSED NDIF or UDIF, answer the box at "
+                    help="load a COMPRESSED NDIF, UDIF or DART, answer the box at "
                          "load with Load Compressed, and Mount it: mounted "
                          "where it is, through the decoder (decision 50)")
     ap.add_argument("--until", default=None,

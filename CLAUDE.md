@@ -230,9 +230,10 @@ cannot be addressed at any price: the byte is not in the file until
 something decodes it, the map has no decode step, and the buffer a
 decoder needs cannot be allocated in driver context. *What expands one
 is the PANEL, into a file the user named, and the mount is then of what
-came out (decision 50). Both of DART's methods are ours and owe no
-copyleft decoder anything. A compressed DART is not yet mounted through a
-decoder the way a compressed NDIF or UDIF is (decision 51). Decision 28
+came out (decision 50) — or it is mounted compressed through the panel's
+decoder block, as an NDIF or UDIF is (decision 51): its block table is a
+list of chunks, one per block, for the same engine. Both of DART's
+methods are ours and owe no copyleft decoder anything. Decision 28
 is not engaged, because a file the user named is a Save As rather than
 state the panel remembers — and unpacking an archive that is not a disk
 image is still an unarchiver's job, not this program's.*
@@ -309,9 +310,8 @@ container by name as it refuses NDIF, and `mm_build_map_udif` compiles it
 **A compressed DART, NDIF or UDIF cannot be described by an extent map**,
 and detection still refuses each by method: the map has no decode step
 and never will. **What the panel does with one is asked at load**: expand
-it into a file the user names (decision 50), or — an NDIF or UDIF whose
-chunks are ADC or deflate, on a machine whose system heap will hold the
-decoder — load it as it is and mount it COMPRESSED, read through a
+it into a file the user names (decision 50), or — on a machine whose
+system heap will hold the decoder — load it as it is and mount it COMPRESSED, read through a
 decoder block the panel builds and the driver calls (decision 51). The
 codecs are the ones this program has; bzip2, LZFSE, LZMA and NDIF's older
 kinds are refused by method in the walk, as before.
@@ -1393,8 +1393,11 @@ and what tells you when a new situation is the same shape.
     memory holding a decoder instead of a volume. At Mount the panel
     allocates ONE `NewPtrSys` block (`mac/mm_dcmod.h`): the decoder's
     state, a copy of the `'MMdc'` (0) code resource — `src/mm_demand.c`,
-    the two codecs, the transfer engine, `_Read` and nothing else of the
-    Toolbox — and one or two cache slots, each a decoded chunk. It fills
+    the four codecs, the transfer engine, `_Read` and nothing else of the
+    Toolbox — and one or two cache slots, each a decoded chunk. A DART
+    block is a chunk like any other (`src/mm_image_scan.c`), and the
+    "best" method's tree goes in the slot behind the block it is
+    decoding, so a DART costs the block no field. It fills
     in where the image FILE's bytes are on the host disk and calls the
     copy's entry, so every function address points into the copy. The
     mount's map is the identity over the expanded volume, and

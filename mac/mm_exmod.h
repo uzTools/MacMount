@@ -51,17 +51,12 @@ typedef struct MMOfferTag {
 
     /* Between the phases, held by the offer and freed by its last one —
        or by the panel, with DisposePtr, if it stops before that. */
-    Ptr            mem;          /* the MMDartExpand or MMImageExpand    */
+    Ptr            mem;          /* the MMImageExpand                    */
     Ptr            hist;
     MMImageExpand *image;
-    MMDartExpand  *dart;
     MMPeek        *peek;         /* the look inside's cache, or 0        */
-    MMDartHeader   hdr;
-    uint32_t       at;           /* a DART's archive, in the file        */
-    uint32_t       avail;
     uint32_t       volumeBytes;
     uint16_t       total;
-    Boolean        isDart;
 } MMOffer;
 
 /*
@@ -83,7 +78,7 @@ int      mm_offer_run(MMOffer *o);
  * decoder's code — `code`, codeBytes long — copied into it and the image
  * file's map onto the host disk filled in.  Two cache slots where the
  * heap gives them up, one where it gives up only one; 0 where it gives
- * up neither, or for a DART.  Where the code and the slots landed comes
+ * up neither.  Where the code and the slots landed comes
  * back in *at, because what remains is the caller's: flush the caches
  * and call the copy's entry (MMDemandStart).
  */
@@ -108,15 +103,7 @@ typedef struct MMExpandModuleTag {
                              ConstStr255Param name);
     OSErr    (*expandEnd)(MMExpandJob *job, int keep);
 
-    /* mm_dart_expand.c — DART's engine, and the window it reads through */
-    MMStatus (*dartBegin)(MMDartExpand *x, const MMReader *src,
-                          const MMDartHeader *hdr, const MMBlockIO *dst);
-    MMStatus (*dartStep)(MMDartExpand *x);
-    int      (*dartDone)(const MMDartExpand *x);
-    void     (*readerWindow)(MMReaderWindow *w, const MMReader *whole,
-                             uint32_t base, uint32_t len, MMReader *out);
-
-    /* mm_image_expand.c — NDIF's and UDIF's */
+    /* mm_image_expand.c — NDIF's, UDIF's and DART's */
     MMStatus (*imageBegin)(MMImageExpand *x, const MMBlockIO *dst);
     void     (*imageRewind)(MMImageExpand *x);
     MMStatus (*imageStep)(MMImageExpand *x);
@@ -125,13 +112,10 @@ typedef struct MMExpandModuleTag {
 
     /* mm_mac.c and the core — what the expansion READS through, here so
        that the capture module can be let go while an expansion runs: the
-       open image as a reader, the compressed image's chunk table, and a
-       DART archive's header. */
+       open image as a reader and the compressed image's chunk table. */
     void     (*reader)(MMCapture *cap, MMReader *r);
     MMStatus (*imageScan)(MMCapture *cap, MMMacWork *work,
                           MMImageExpand *x);
-    MMStatus (*dartParse)(const uint8_t *buf, uint32_t len, uint32_t avail,
-                          MMDartHeader *out);
 
     int      (*offerPrepare)(MMOffer *o);
     MMStatus (*offerFill)(MMOffer *o);

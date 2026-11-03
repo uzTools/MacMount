@@ -15,10 +15,6 @@ void mm_exmod_fill(MMExpandModule *m)
 {
     m->expandCreate = mm_mac_expand_create;
     m->expandEnd    = mm_mac_expand_end;
-    m->dartBegin    = mm_dart_expand_begin;
-    m->dartStep     = mm_dart_expand_step;
-    m->dartDone     = mm_dart_expand_done;
-    m->readerWindow = mm_reader_window;
     m->imageBegin   = mm_image_expand_begin;
     m->imageRewind  = mm_image_expand_rewind;
     m->imageStep    = mm_image_expand_step;
@@ -26,7 +22,6 @@ void mm_exmod_fill(MMExpandModule *m)
     m->imageDone    = mm_image_expand_done;
     m->reader       = mm_mac_reader;
     m->imageScan    = mm_mac_image_scan;
-    m->dartParse    = mm_dart_parse;
     m->offerPrepare = mm_offer_prepare;
     m->offerFill    = mm_offer_fill;
     m->offerRun     = mm_offer_run;

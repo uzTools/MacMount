@@ -54,7 +54,9 @@ static uint32_t compressed_chunks(const MMImageExpand *x)
 
     for (i = 0; i < x->count; i++)
         if (x->chunk[i].kind == kMMChunkADC
-            || x->chunk[i].kind == kMMChunkDeflate)
+            || x->chunk[i].kind == kMMChunkDeflate
+            || x->chunk[i].kind == kMMChunkDartFast
+            || x->chunk[i].kind == kMMChunkDartBest)
             n++;
     return n;
 }
@@ -236,4 +238,12 @@ void test_demand(void)
     demand_macbinary("real/AppleShare_Client_3.8.smi.bin");
     demand_macbinary("real/NetBootDriveUnmount1.1.smi.bin");
     demand_flat("real/RealZoomosx12.dmg");
+    /* DART: a block is a chunk, "fast" decoding into the slot and "best"
+       through its own history with its tree behind the block; stored
+       blocks among them are Raw.  The wrapped one is read 128 bytes in. */
+    demand_flat("dart_800k_fast.dart");
+    demand_flat("macbin_dart_800k_fast.bin");
+    demand_flat("real/Studio8_Program.dart");
+    demand_flat("real/AUX301_ReadMe_MacSE.dart");
+    demand_flat("real/AUX301_BootDisk_Quadra.dart");
 }

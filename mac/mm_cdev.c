@@ -3710,8 +3710,8 @@ static Boolean look_inside(MMPanel *pan, MMOffer *o)
 /*
  * COULD THIS IMAGE BE MOUNTED COMPRESSED, here and now: the scan the
  * offer makes, and the block the mount would need asked of the system
- * heap and handed straight back (decision 13 — asked, not predicted).  A
- * DART is not, yet.  Needs the capture open on the archive.
+ * heap and handed straight back (decision 13 — asked, not predicted).
+ * Needs the capture open on the archive.
  */
 static Boolean demand_fits(MMPanel *pan)
 {
@@ -3756,10 +3756,7 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     short   hit;
 
     pan->expandWhy[0] = 0;
-    pstr(msg, canDemand ? kSCompressedAsk
-            : (pan->cap.info.refused == kMMFormatDARTFast
-               || pan->cap.info.refused == kMMFormatDARTBest)
-            ? kSCompressedDart : kSCompressedNoRoom);
+    pstr(msg, canDemand ? kSCompressedAsk : kSCompressedNoRoom);
     GetPort(&save);
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
               (ConstStr255Param)"\p");
@@ -3805,7 +3802,7 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
         return false;
     }
     HUnlock(h);
-    if (o.isDart || (o.peek != 0 && !look_inside(pan, &o))) {
+    if (o.peek != 0 && !look_inside(pan, &o)) {
         offer_free(&o);
         return false;
     }
@@ -4363,16 +4360,16 @@ static void do_mount_held(MMPanel *pan, short index)
     status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
 
     /*
-     * A COMPRESSED ROW is expanded HERE, which is the only place an
-     * expansion happens: into memory and mounted there, or into a file
-     * the user names — and then this row names that file and is mounted
-     * like any other.
+     * A COMPRESSED ROW is mounted where it is, through a decoder block,
+     * or — where the system heap will not give that up now — expanded
+     * HERE into a file the user names, and then this row names that file
+     * and is mounted like any other.
      */
     if (status != kMMOk && expandable(pan->cap.info.refused)) {
         if (mount_compressed(pan, r))
             return;                     /* mounted where it is */
-        /* The heap would not give the block up now, or this is a DART:
-           the one thing left is to expand it, and that is asked. */
+        /* The heap would not give the block up now: the one thing left
+           is to expand it, and that is asked. */
         if (ask_compressed(pan, false) != kAskExpand
             || !offer_expand(pan, r)) {
             mm_mac_capture_close(&pan->cap);
@@ -4380,8 +4377,6 @@ static void do_mount_held(MMPanel *pan, short index)
                 say(pan, pan->expandWhy);
             return;
         }
-        if (r->driveNum != 0)
-            return;                     /* expanded into memory, and up */
         status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
         if (status == kMMOk) {
             row_from_capture(pan, r);

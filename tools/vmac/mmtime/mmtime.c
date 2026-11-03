@@ -77,7 +77,6 @@ static MMStatus null_wr(void *c, uint32_t o, const void *b, uint32_t l)
 { (void)c; (void)o; (void)b; (void)l; return kMMOk; }
 
 static MMImageExpand gx;
-static MMDartExpand  gd;
 static MMDetectWork  gdw;
 static uint8_t       scratch[MM_SCRATCH_MIN];
 
@@ -150,21 +149,24 @@ int main(void)
     p = cat(b, "detect "); p = num(p, st); p = cat(p, " refused "); num(p, info.refused); out(b);
 
     if (info.refused == kMMFormatDARTFast || info.refused == kMMFormatDARTBest) {
-        MMReaderWindow win; MMReader rd = dr; MMDartHeader hdr; uint8_t head[256];
+        /* A DART's blocks are chunks of the same engine (src/mm_image_scan.c);
+           the expansion, a block per step, timed step by step. */
         MMBlockIO io; unsigned long t0, t, tot = 0, mx = 0, n = 0;
-        uint32_t take = info.compressedBytes < sizeof head ? info.compressedBytes : sizeof head;
-        mm_reader_window(&win, &dr, info.compressedAt, info.compressedBytes, &rd);
-        rd.read(rd.ctx, 0, head, take);
-        st = mm_dart_parse(head, take, info.compressedBytes, &hdr);
-        p = cat(b, "DART method "); p = num(p, hdr.compression); p = cat(p, " blocks "); p = num(p, hdr.blocks);
-        p = cat(p, " vol "); num(p, (long)hdr.volumeBytes); out(b);
-        memlen = hdr.volumeBytes; memvol = (uint8_t *)NewPtr((long)memlen);
-        if (!memvol) { out("no memory for the volume"); wait_forever(); }
+        uint32_t w; uint8_t *wb;
+        st = mm_image_expand_scan(&gx, &info, &dr, (const MMReader *)0, scratch, sizeof scratch);
+        p = cat(b, "DART refused "); p = num(p, info.refused); p = cat(p, " scan "); p = num(p, st);
+        p = cat(p, " blocks "); p = num(p, gx.count); p = cat(p, " vol "); num(p, (long)gx.volumeBytes); out(b);
+        if (st != kMMOk) wait_forever();
+        w = mm_image_expand_window(&gx);
+        memlen = gx.volumeBytes; memvol = (uint8_t *)NewPtr((long)memlen);
+        wb = (uint8_t *)NewPtr((long)w);
+        if (!memvol || !wb) { out("no memory for the volume"); wait_forever(); }
+        mm_image_expand_set_window(&gx, wb, w);
         io.ctx = 0; io.size = memlen; io.read = mem_rd; io.write = mem_wr;
-        st = mm_dart_expand_begin(&gd, &rd, &hdr, &io);
+        st = mm_image_expand_begin(&gx, &io);
         p = cat(b, "begin "); num(p, st); out(b);
-        while (!mm_dart_expand_done(&gd)) {
-            t0 = TickCount(); st = mm_dart_expand_step(&gd); t = TickCount() - t0;
+        while (st == kMMOk && !mm_image_expand_done(&gx)) {
+            t0 = TickCount(); st = mm_image_expand_step(&gx); t = TickCount() - t0;
             if (st != kMMOk) { p = cat(b, "step "); num(p, st); out(b); break; }
             tot += t; if (t > mx) mx = t; n++;
         }

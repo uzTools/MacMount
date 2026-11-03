@@ -253,8 +253,7 @@ SECTIONS
         /*
          * THE EXPANSION CLUSTER, HERE FOR THE DRAG SENDER'S REASON.
          *
-         * mm_expand, mm_dart_expand, mm_dart_rle and mm_lzhuf are about
-         * three kilobytes between them, and the margin was 1827 — so
+         * mm_expand, mm_dart_rle and mm_lzhuf are about three kilobytes between them, and the margin was 1827 — so
          * there is nowhere in the middle of the resource they can go.
          * In FRONT of every long span they cost resource size and not
          * one byte of margin, which is measured and is exactly what the
@@ -271,11 +270,10 @@ SECTIONS
          * mm_dart_rle IS MOVED HERE from the leaf-parser group, where it
          * used to sit next to mm_dart.  The two are not a pair: mm_dart
          * is the parser detection runs and mm_dart_rle is a codec only
-         * mm_dart_expand calls, so it belongs with the thing that calls
+         * the expansion calls, so it belongs with the thing that calls
          * it and not with the thing it shares a name with.
          */
         *mm_expand.o(.text .text.*)
-        *mm_dart_expand.o(.text .text.*)
         *mm_dart_rle.o(.text .text.*)
         *mm_lzhuf.o(.text .text.*)
         *mm_lzhuf.o(.rodata .rodata.*)
@@ -362,14 +360,14 @@ SECTIONS
                        *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
                        *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
                        *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
-                       *mm_merge.o *mm_expand.o *mm_dart_expand.o
+                       *mm_merge.o *mm_expand.o
                        *mm_lzhuf.o *mm_image_expand.o *mm_adc.o
                        *mm_inflate.o *mm_codec.o) .text
           EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o
                        *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
                        *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
                        *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
-                       *mm_merge.o *mm_expand.o *mm_dart_expand.o
+                       *mm_merge.o *mm_expand.o
                        *mm_lzhuf.o *mm_image_expand.o *mm_adc.o
                        *mm_inflate.o *mm_codec.o) .text.*)
     }

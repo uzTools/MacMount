@@ -327,12 +327,12 @@ $(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
 # This buys room; it does not remove the limit.  The next thing that
 # grows the cdev may move a different pair apart, and the answer then is
 # to look at which two and why -- not to shuffle blindly.
-# THE EXPANSION MODULE, 'MMex' (0): the codecs and the two expansion
-# engines, linked as a code resource of their own and loaded only while
+# THE EXPANSION MODULE, 'MMex' (0): the codecs and the expansion
+# engine, linked as a code resource of their own and loaded only while
 # Mount expands (mac/mm_exmod.h).  These are taken OUT of the panel's
 # link, so a call that bypasses the module's table fails to link rather
 # than quietly putting seven kilobytes back.
-EXMOD_CORE = mm_dart_expand mm_dart_rle mm_lzhuf mm_image_expand mm_adc \
+EXMOD_CORE = mm_dart_rle mm_lzhuf mm_image_expand mm_adc \
              mm_inflate mm_codec
 EXMOD_OBJ  = $(M68K_BUILD)/mm_exmod.o $(M68K_BUILD)/mm_offer.o \
              $(M68K_BUILD)/mm_expand.o \

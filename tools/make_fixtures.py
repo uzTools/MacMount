@@ -1380,7 +1380,7 @@ def build_dart_rle_real(raw, src_type=1):
     ONE BLOCK IS STORED ON PURPOSE, and that is the part worth
     explaining.  A real archive writes a block whole when it did not
     shrink — Apple's Studio/8 disk has ten such among forty
-    (src/mm_dart_expand.c) — and an encoder run over an almost-empty HFS volume produces
+    (src/mm_image_scan.c) — and an encoder run over an almost-empty HFS volume produces
     none at all, because every block of it compresses to nothing.  A
     fixture like that leaves the stored branch of the walk untested on
     every machine, which is decision 24's green result that could not

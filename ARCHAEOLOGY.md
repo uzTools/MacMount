@@ -175,9 +175,12 @@ no decoder at all.
 
 *And the other half SHIPPED, which is where the paragraph above comes
 apart.* The RLE codec became `src/mm_dart_rle.c`, the LZHUF one
-`src/mm_lzhuf.c`, and the walk around them `src/mm_dart_expand.c`; both
-of A/UX 3.0.1's floppies expand byte for byte the way an independent
-decoder expands them, and the panel now drives that loop (decision 50).
+`src/mm_lzhuf.c`, and the walk around them was a DART engine of its own
+until a DART's block table became a list of chunks for the engine NDIF
+and UDIF use (`src/mm_image_scan.c`); both of A/UX 3.0.1's floppies
+expand byte for byte the way an independent decoder expands them, and
+the panel drives that loop (decision 50) or mounts the archive
+compressed (decision 51).
 `.MacMount` is still byte for byte what it was, because none of it is in
 the driver.
 

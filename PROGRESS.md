@@ -6014,3 +6014,20 @@ is gone (decision 50). AppleShare 3.8 mounts compressed in 13.9 s on the
 emulated Plus, and its 9.5 MB of files copy off identical. `.MacMount`
 7704 → 7616 bytes; the floor still six slots (`VERIFIED.md`, "A
 compressed image mounted where it is").
+
+## M151 — A compressed DART mounted where it is
+
+A DART's block table is now a list of chunks (`src/mm_image_scan.c`):
+"fast" and "best" blocks are two new chunk kinds, decoding to the
+format's 20960 bytes of which the volume takes the 20480 of data, and a
+block stored inside a compressed archive is a Raw chunk of its data half.
+So the engine NDIF and UDIF go through expands a DART too, and
+`src/mm_demand.c` mounts one compressed: "fast" decodes straight into the
+slot, "best" through its own 4 KB history with its tree placed in the
+slot behind the block. DART's separate engine, `src/mm_dart_expand.c`,
+is deleted, with every DART branch in the offer; the box at load offers
+Load Compressed for a DART as for the others, and the DART-only sentence
+is gone. The A/UX ReadMe floppy, LZH, mounts compressed in 12 s to its
+window on the emulated Plus, where expanding it decodes for 88 s
+(`VERIFIED.md`, "A compressed DART mounted where it is"). `'MMdc'` 10992
+→ 14092 bytes, `'MMex'` 24314 → 23520; the driver unchanged at 7616.

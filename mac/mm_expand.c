@@ -4,7 +4,7 @@
  * mm_expand.h says what this is for and why the destination is an
  * ordinary file rather than the shadow.  What is here is the File
  * Manager work the portable engine cannot do: make the file, get the
- * room for it up front, and hand mm_dart_expand a place to put bytes.
+ * room for it up front, and hand mm_image_expand a place to put bytes.
  *
  * Everything runs in application context.  The driver never calls any of
  * it, and nothing here is reachable from the driver's link.

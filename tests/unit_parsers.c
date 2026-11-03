@@ -2383,16 +2383,62 @@ void test_cue_toc(void)
  * words, stored blocks taken whole, the tags dropped because a shadow
  * holds a raw image of the VOLUME (decision 32), and both ends exact.
  */
+/*
+ * A DART archive expanded through the chunk engine, as the panel does
+ * it: detection's refusal says where the archive is, the scan turns its
+ * block table into chunks, and the steps write the volume.  The status
+ * of the scan or of the first step that failed; `chunks` how many the
+ * scan found.
+ */
+static MMStatus dart_expand_image(const uint8_t *file, uint32_t len,
+                                  const MMImageInfo *info, uint8_t *volume,
+                                  uint32_t volBytes, uint32_t *chunks)
+{
+    static uint8_t window[MM_CODEC_WINDOW_BYTES];
+    MMImageExpand *x = (MMImageExpand *)malloc(sizeof(*x));
+    uint8_t       *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+    MemImage       img;
+    MemFile        out;
+    MMReader       rd;
+    MMBlockIO      io;
+    MMStatus       st = kMMErrNoSpace;
+    uint32_t       steps;
+
+    if (chunks)
+        *chunks = 0;
+    if (!x || !scratch)
+        goto done;
+    img.data = (uint8_t *)file; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+    st = mm_image_expand_scan(x, info, &rd, (const MMReader *)0, scratch,
+                              MM_SCRATCH_MIN);
+    if (st != kMMOk)
+        goto done;
+    if (chunks)
+        *chunks = x->count;
+    CHECK(mm_image_expand_window(x) != 0u);
+    mm_image_expand_set_window(x, window, mm_image_expand_window(x));
+    out.data = volume; out.len = volBytes;
+    memfile_blockio(&out, &io);
+    st = mm_image_expand_begin(x, &io);
+    for (steps = 0; st == kMMOk && steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+        if (mm_image_expand_done(x))
+            break;
+        st = mm_image_expand_step(x);
+    }
+    if (st == kMMOk && !mm_image_expand_done(x))
+        st = kMMErrCorrupt;
+done:
+    free(x); free(scratch);
+    return st;
+}
+
 void test_dart_expand(void)
 {
-    MMDartExpand *x;
     MMDartHeader  h;
+    MMImageInfo   info;
     uint8_t      *raw, *golden, *volume;
-    uint32_t      len, glen, steps;
-    MemImage      img;
-    MemFile       shadowFile;
-    MMReader      rd;
-    MMBlockIO     io;
+    uint32_t      len, glen, chunks;
 
     if (!fixture_exists("real/Studio8_Program.dart")
         || !fixture_exists("real/Studio8_Program.dart.data"))
@@ -2400,10 +2446,9 @@ void test_dart_expand(void)
 
     raw = fixture_load("real/Studio8_Program.dart", &len);
     golden = fixture_load("real/Studio8_Program.dart.data", &glen);
-    x = (MMDartExpand *)malloc(sizeof(*x));
     volume = (uint8_t *)malloc(glen ? glen : 1u);
-    if (!raw || !golden || !x || !volume) {
-        free(raw); free(golden); free(x); free(volume);
+    if (!raw || !golden || !volume) {
+        free(raw); free(golden); free(volume);
         return;
     }
     memset(volume, 0xEE, glen);
@@ -2414,24 +2459,15 @@ void test_dart_expand(void)
     CHECK_EQ(h.allStored, 0);
     CHECK_EQ(h.volumeBytes, glen);
 
-    img.data = raw; img.len = len; img.reads = 0;
-    mem_reader(&img, &rd);
-    shadowFile.data = volume; shadowFile.len = glen;
-    memfile_blockio(&shadowFile, &io);
+    CHECK_EQ(detect_fixture("real/Studio8_Program.dart", &info,
+                            (uint32_t *)0), kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatDARTFast);
 
-    CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
-
-    /* One block per call, and the count is bounded by the header rather
-       than by the loop running out of patience: a step that stopped
-       advancing would hang a panel, so the test would hang too. */
-    for (steps = 0; steps <= MM_DART_MAX_BLOCKS; steps++) {
-        if (mm_dart_expand_done(x))
-            break;
-        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
-    }
-    CHECK(mm_dart_expand_done(x));
-    CHECK_EQ(x->blocksDone, 40u);
-    CHECK_EQ(steps, 40u);
+    /* One chunk per block, and one step per chunk: a step that stopped
+       advancing would hang a panel, so the helper's loop is bounded. */
+    CHECK_EQ(dart_expand_image(raw, len, &info, volume, glen, &chunks),
+             kMMOk);
+    CHECK_EQ(chunks, 40u);
 
     /* The whole volume, byte for byte.  A map that kept the tags, or a
        table read in bytes, or a stored block taken as compressed, all
@@ -2441,7 +2477,6 @@ void test_dart_expand(void)
     /* And what came out is a thing this program would mount: the same
        raw HFS image the golden is, detected rather than asserted. */
     {
-        MMImageInfo   info;
         MMDetectWork *work = (MMDetectWork *)malloc(sizeof(*work));
         uint8_t      *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
         MemImage      vimg;
@@ -2459,22 +2494,7 @@ void test_dart_expand(void)
         free(work); free(scratch);
     }
 
-    /* ---- A shadow too small is refused before a byte is written. ---- */
-    {
-        MMDartExpand *y = (MMDartExpand *)malloc(sizeof(*y));
-        MemFile       small;
-        MMBlockIO     smallIO;
-
-        if (y) {
-            small.data = volume; small.len = glen - 1u;
-            memfile_blockio(&small, &smallIO);
-            CHECK_EQ(mm_dart_expand_begin(y, &rd, &h, &smallIO),
-                     kMMErrNoSpace);
-            free(y);
-        }
-    }
-
-    free(raw); free(golden); free(x); free(volume);
+    free(raw); free(golden); free(volume);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2522,23 +2542,18 @@ static void dart_best_case(const char *name, uint16_t blocks,
                            uint32_t volBytes, uint32_t expectSum,
                            const char *volName)
 {
-    MMDartExpand *x;
     MMDartHeader  h;
+    MMImageInfo   info;
     uint8_t      *raw, *volume;
-    uint32_t      len, steps;
-    MemImage      img;
-    MemFile       shadowFile;
-    MMReader      rd;
-    MMBlockIO     io;
+    uint32_t      len, chunks;
 
     if (!fixture_exists(name))
         return;
 
     raw = fixture_load(name, &len);
-    x = (MMDartExpand *)malloc(sizeof(*x));
     volume = (uint8_t *)malloc(volBytes);
-    if (!raw || !x || !volume) {
-        free(raw); free(x); free(volume);
+    if (!raw || !volume) {
+        free(raw); free(volume);
         return;
     }
 
@@ -2548,26 +2563,18 @@ static void dart_best_case(const char *name, uint16_t blocks,
     CHECK_EQ(h.volumeBytes, volBytes);
     CHECK_EQ(h.allStored, 0);
 
-    img.data = raw; img.len = len; img.reads = 0;
-    mem_reader(&img, &rd);
-    shadowFile.data = volume; shadowFile.len = volBytes;
-    memfile_blockio(&shadowFile, &io);
-
-    CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
-    for (steps = 0u; steps <= MM_DART_MAX_BLOCKS; steps++) {
-        if (mm_dart_expand_done(x))
-            break;
-        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
-    }
-    CHECK(mm_dart_expand_done(x));
-    CHECK_EQ(x->blocksDone, (uint32_t)blocks);
+    CHECK_EQ(detect_fixture(name, &info, (uint32_t *)0), kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatDARTBest);
+    CHECK_EQ(dart_expand_image(raw, len, &info, volume, volBytes, &chunks),
+             kMMOk);
+    CHECK_EQ(chunks, (uint32_t)blocks);
 
     /* Somebody else's bytes, to the word. */
     CHECK_EQ(dc42_checksum(volume, volBytes), expectSum);
 
     /* And the far end of the volume, twice over. */
     {
-        MMImageInfo   info;
+        MMImageInfo   vinfo;
         MMDetectWork *work = (MMDetectWork *)malloc(sizeof(*work));
         uint8_t      *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
         MemImage      vimg;
@@ -2576,11 +2583,11 @@ static void dart_best_case(const char *name, uint16_t blocks,
         if (work && scratch) {
             vimg.data = volume; vimg.len = volBytes; vimg.reads = 0;
             mem_reader(&vimg, &vrd);
-            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &info),
+            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &vinfo),
                      kMMOk);
-            CHECK_EQ(info.container, kMMContainerRaw);
-            CHECK_EQ(info.fs, kMMFSHFS);
-            CHECK_STR(info.volName, volName);
+            CHECK_EQ(vinfo.container, kMMContainerRaw);
+            CHECK_EQ(vinfo.fs, kMMFSHFS);
+            CHECK_STR(vinfo.volName, volName);
         }
         free(work); free(scratch);
 
@@ -2606,7 +2613,7 @@ static void dart_best_case(const char *name, uint16_t blocks,
                      volume + volBytes - 1024u + 18u, 12u) == 0);
     }
 
-    free(raw); free(x); free(volume);
+    free(raw); free(volume);
 }
 
 void test_dart_expand_lzh(void)
@@ -2644,24 +2651,15 @@ void test_dart_expand_lzh(void)
  */
 void test_dart_expand_wrapped(void)
 {
-    MMDartExpand  *x;
-    MMDartHeader   h;
-    uint8_t       *file, *golden, *volume;
-    uint32_t       len, glen, steps;
-    MemImage       img;
-    MemFile        out;
-    MMReader       rd, arc;
-    MMReaderWindow win;
-    MMBlockIO      io;
-    MMImageInfo    info;
-    uint8_t        head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
+    MMImageInfo info;
+    uint8_t    *file, *golden, *volume;
+    uint32_t    len, glen, chunks;
 
     file   = fixture_load("macbin_dart_800k_fast.bin", &len);
     golden = fixture_load("hfs_800k.img", &glen);
-    x      = (MMDartExpand *)malloc(sizeof(*x));
     volume = (uint8_t *)malloc(glen ? glen : 1u);
-    if (!file || !golden || !x || !volume) {
-        free(file); free(golden); free(x); free(volume);
+    if (!file || !golden || !volume) {
+        free(file); free(golden); free(volume);
         return;
     }
     memset(volume, 0xEE, glen);
@@ -2674,48 +2672,26 @@ void test_dart_expand_wrapped(void)
     CHECK(info.compressedBytes > 0u);
     CHECK(info.compressedAt + info.compressedBytes < len);  /* a fork after */
 
-    img.data = file; img.len = len; img.reads = 0;
-    mem_reader(&img, &rd);
-    mm_reader_window(&win, &rd, info.compressedAt, info.compressedBytes,
-                     &arc);
-    CHECK_EQ(arc.size, info.compressedBytes);
-    CHECK_EQ(arc.read(arc.ctx, 0, head, sizeof head), kMMOk);
-    CHECK_EQ(mm_dart_parse(head, sizeof head, arc.size, &h), kMMOk);
-    CHECK_EQ(h.compression, (uint8_t)kMMDartFast);
-    CHECK_EQ(h.volumeBytes, glen);
-
-    out.data = volume; out.len = glen;
-    memfile_blockio(&out, &io);
-    CHECK_EQ(mm_dart_expand_begin(x, &arc, &h, &io), kMMOk);
-    for (steps = 0; steps <= MM_DART_MAX_BLOCKS; steps++) {
-        if (mm_dart_expand_done(x))
-            break;
-        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
-    }
-    CHECK(mm_dart_expand_done(x));
+    CHECK_EQ(dart_expand_image(file, len, &info, volume, glen, &chunks),
+             kMMOk);
+    CHECK_EQ(chunks, 40u);
     CHECK(memcmp(volume, golden, glen) == 0);
 
-    free(file); free(golden); free(x); free(volume);
+    free(file); free(golden); free(volume);
 }
 
 void test_dart_expand_fixture(void)
 {
-    MMDartExpand *x;
     MMDartHeader  h;
     uint8_t      *arc, *golden, *volume;
-    uint32_t      len, glen, steps;
-    MemImage      img;
-    MemFile       out;
-    MMReader      rd;
-    MMBlockIO     io;
-    MMImageInfo   info;
+    uint32_t      len, glen, chunks;
+    MMImageInfo   info, cut;
 
     arc    = fixture_load("dart_800k_fast.dart", &len);
     golden = fixture_load("hfs_800k.img", &glen);
-    x      = (MMDartExpand *)malloc(sizeof(*x));
     volume = (uint8_t *)malloc(glen ? glen : 1u);
-    if (!arc || !golden || !x || !volume) {
-        free(arc); free(golden); free(x); free(volume);
+    if (!arc || !golden || !volume) {
+        free(arc); free(golden); free(volume);
         return;
     }
     /* Not zero: a step that wrote nothing would leave a buffer that
@@ -2738,19 +2714,9 @@ void test_dart_expand_fixture(void)
     CHECK_EQ(h.allStored, 0);
     CHECK_EQ(h.volumeBytes, glen);
 
-    img.data = arc; img.len = len; img.reads = 0;
-    mem_reader(&img, &rd);
-    out.data = volume; out.len = glen;
-    memfile_blockio(&out, &io);
-
-    CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
-    for (steps = 0; steps <= MM_DART_MAX_BLOCKS; steps++) {
-        if (mm_dart_expand_done(x))
-            break;
-        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
-    }
-    CHECK(mm_dart_expand_done(x));
-    CHECK_EQ(steps, 40u);
+    CHECK_EQ(dart_expand_image(arc, len, &info, volume, glen, &chunks),
+             kMMOk);
+    CHECK_EQ(chunks, 40u);
 
     /* Byte for byte the volume it was built from.  Block 1 is STORED and
        the other thirty-nine are encoded, so both branches of the walk
@@ -2766,14 +2732,15 @@ void test_dart_expand_fixture(void)
         uint8_t      *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
         MemImage      vimg;
         MMReader      vrd;
+        MMImageInfo   vinfo;
 
         if (work && scratch) {
             vimg.data = volume; vimg.len = glen; vimg.reads = 0;
             mem_reader(&vimg, &vrd);
-            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &info),
+            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &vinfo),
                      kMMOk);
-            CHECK_EQ(info.container, kMMContainerRaw);
-            CHECK_EQ(info.fs, kMMFSHFS);
+            CHECK_EQ(vinfo.container, kMMContainerRaw);
+            CHECK_EQ(vinfo.fs, kMMFSHFS);
         }
         free(work); free(scratch);
     }
@@ -2784,29 +2751,33 @@ void test_dart_expand_fixture(void)
      * would leave a file of the right size holding a volume that mounts
      * and reads rubbish from the cut on.  Cut inside the last block, so
      * the table is intact and only the bytes are missing — the case a
-     * length check on the header alone would miss.
+     * length check on the header alone would miss.  The scan sees it,
+     * before anything is written.
      */
+    cut = info;
+    cut.compressedBytes = len - 32u;
+    CHECK_EQ(dart_expand_image(arc, len - 32u, &cut, volume, glen,
+                               (uint32_t *)0), kMMErrTruncated);
+
+    /* And bytes left over after the last block are not the file the table
+       describes either. */
     {
-        MMStatus st = kMMOk;
-        uint32_t i;
+        uint8_t *more = (uint8_t *)malloc(len + 2u);
 
-        memset(volume, 0xEE, glen);
-        img.data = arc; img.len = len - 32u; img.reads = 0;
-        mem_reader(&img, &rd);
-        out.data = volume; out.len = glen;
-        memfile_blockio(&out, &io);
-
-        CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
-        for (i = 0; i <= MM_DART_MAX_BLOCKS; i++) {
-            if (mm_dart_expand_done(x))
-                break;
-            st = mm_dart_expand_step(x);
-            if (st != kMMOk)
-                break;
+        if (more) {
+            memcpy(more, arc, len);
+            more[len] = more[len + 1u] = 0u;
+            cut = info;
+            cut.compressedBytes = len + 2u;
+            CHECK_EQ(dart_expand_image(more, len + 2u, &cut, volume, glen,
+                                       (uint32_t *)0), kMMErrCorrupt);
+            free(more);
         }
-        CHECK_EQ(st, kMMErrTruncated);
-        CHECK(!mm_dart_expand_done(x));
     }
 
-    free(arc); free(golden); free(x); free(volume);
+    /* A destination too small is refused before a byte is written. */
+    CHECK_EQ(dart_expand_image(arc, len, &info, volume, glen - 1u,
+                               (uint32_t *)0), kMMErrNoSpace);
+
+    free(arc); free(golden); free(volume);
 }

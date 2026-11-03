@@ -57,6 +57,93 @@ static MMStatus collect(void *ctx, const MMChunk *c)
     return kMMOk;
 }
 
+/*
+ * A compressed DART's blocks, as chunks: the table in its header says how
+ * long each block is in the archive, and every block is forty sectors of
+ * the volume, so there is nothing else to walk.  The archive begins at
+ * compressedAt, which is 128 bytes in for a MacBinary wrapper, and must
+ * end exactly where the last block does — a file with bytes over is not
+ * the file its table describes.
+ *
+ * WHAT A TABLE ENTRY COUNTS is not the same for the two methods: words
+ * for "fast", bytes for "best", measured rather than assumed
+ * (ARCHAEOLOGY.md).  A stored block is marked either way and is a Raw
+ * chunk of its data half; the tags behind it are skipped by the next
+ * chunk's own offset.
+ */
+static MMStatus scan_dart(MMImageExpand *x, const MMImageInfo *info,
+                          const MMReader *data, uint8_t *head,
+                          uint32_t headLen)
+{
+    MMDartHeader hdr;
+    MMChunk      c;
+    uint32_t     at = info->compressedAt, avail = info->compressedBytes;
+    uint32_t     take, file, i;
+    MMStatus     st;
+
+    if (headLen < MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX)
+        return kMMErrNoSpace;
+    if (avail == 0 || at > data->size || avail > data->size - at)
+        return kMMErrRange;
+    take = (avail < MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX)
+         ? avail : MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX;
+    st = data->read(data->ctx, at, head, take);
+    if (st != kMMOk)
+        return st;
+    st = mm_dart_parse(head, take, avail, &hdr);
+    if (st != kMMOk)
+        return st;
+    if (hdr.blocks == 0u || hdr.blocks > MM_DART_MAX_BLOCKS
+        || hdr.headerBytes < MM_DART_TABLE_OFFSET
+        || (uint32_t)hdr.headerBytes - MM_DART_TABLE_OFFSET
+               < 2u * (uint32_t)hdr.blocks
+        || hdr.headerBytes > take)
+        return kMMErrCorrupt;
+    if (hdr.compression != (uint8_t)kMMDartFast
+        && hdr.compression != (uint8_t)kMMDartBest)
+        return kMMErrCorrupt;
+
+    file = hdr.headerBytes;
+    for (i = 0; i < hdr.blocks; i++) {
+        uint32_t entry = mm_be16(head + MM_DART_TABLE_OFFSET + 2u * i);
+        uint32_t vol   = hdr.volumeBytes - x->volumeBytes;
+
+        if (vol == 0u)
+            return kMMErrCorrupt;          /* more blocks than the disk */
+        if (vol > MM_DART_BLOCK_DATA)
+            vol = MM_DART_BLOCK_DATA;
+
+        c.volOffset  = x->volumeBytes;
+        c.volBytes   = vol;
+        c.fileOffset = at + file;
+        if (entry == MM_DART_STORED || entry == MM_DART_BLOCK_BYTES) {
+            c.kind      = (uint16_t)kMMChunkRaw;
+            c.fileBytes = vol;
+            entry       = MM_DART_BLOCK_BYTES;
+        } else if (entry == 0u) {
+            /* A zero entry inside the disk is a table that stops early,
+               and a volume with a hole in it. */
+            return kMMErrCorrupt;
+        } else if (hdr.compression == (uint8_t)kMMDartFast) {
+            entry      *= 2u;               /* words, not bytes        */
+            c.kind      = (uint16_t)kMMChunkDartFast;
+            c.fileBytes = entry;
+        } else {
+            c.kind      = (uint16_t)kMMChunkDartBest;
+            c.fileBytes = entry;
+        }
+        if (entry > avail - file)
+            return kMMErrTruncated;
+        st = collect(x, &c);
+        if (st != kMMOk)
+            return st;
+        file += entry;
+    }
+    if (file != avail || x->volumeBytes != hdr.volumeBytes)
+        return kMMErrCorrupt;
+    return kMMOk;
+}
+
 MMStatus mm_image_expand_scan(MMImageExpand *x, const MMImageInfo *info,
                               const MMReader *data, const MMReader *rsrc,
                               void *scratch, uint32_t scratchLen)
@@ -134,6 +221,12 @@ MMStatus mm_image_expand_scan(MMImageExpand *x, const MMImageInfo *info,
             return st;
         if (x->volumeBytes != koly.volumeBytes)
             return kMMErrCorrupt;
+
+    } else if (info->refused == kMMFormatDARTFast
+               || info->refused == kMMFormatDARTBest) {
+        st = scan_dart(x, info, data, (uint8_t *)scratch, scratchLen);
+        if (st != kMMOk)
+            return st;
 
     } else {
         return kMMErrParam;
