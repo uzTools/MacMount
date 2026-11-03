@@ -526,24 +526,38 @@ int mm_offer_run(MMOffer *o)
 /* Mounting it compressed                                              */
 /* ------------------------------------------------------------------ */
 
-/* The block's layout: the decoder's state, its code, the deflate tables
-   where the image has deflate chunks, the slots. */
-static void demand_place(const MMOffer *o, uint32_t codeBytes,
-                         MMDemandPlace *at)
+/* The block's layout: the decoder's state, the cache's code, the codecs
+   the image needs, the deflate tables where it has deflate chunks, the
+   slots.  0 where the code it needs is missing. */
+static int demand_place(const MMOffer *o, const MMDemandCode *code,
+                        MMDemandPlace *at)
 {
     uint32_t end;
+    uint16_t i;
 
+    if (code->bytes[0] == 0)
+        return 0;
     at->codeOff   = ((uint32_t)sizeof(MMDemandMac) + 3u) & ~3uL;
-    end           = at->codeOff + codeBytes;
+    end           = at->codeOff + code->bytes[0];
+    for (i = 0; i < MM_DEMAND_CODECS; i++) {
+        at->codecOff[i] = 0;
+        if ((o->codecs & (1u << i)) == 0u)
+            continue;
+        if (code->bytes[1 + i] == 0)
+            return 0;
+        at->codecOff[i] = (end + 3u) & ~3uL;
+        end             = at->codecOff[i] + code->bytes[1 + i];
+    }
     at->tablesOff = 0;
     if ((o->codecs & MM_DEMAND_DEFLATE) != 0u) {
         at->tablesOff = (end + 3u) & ~3uL;
         end           = at->tablesOff + (uint32_t)sizeof(MMInflateTables);
     }
     at->slotOff   = (end + 3u) & ~3uL;
+    return 1;
 }
 
-uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes)
+uint32_t mm_offer_demand_bytes(MMOffer *o, const MMDemandCode *code)
 {
     MMDemandPlace at;
     uint32_t      slotBytes;
@@ -553,11 +567,12 @@ uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes)
     slotBytes = mm_demand_slot_bytes(o->image);
     if (slotBytes == 0)
         return 0;
-    demand_place(o, codeBytes, &at);
+    if (!demand_place(o, code, &at))
+        return 0;
     return at.slotOff + slotBytes;
 }
 
-Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
+Ptr mm_offer_demand(MMOffer *o, const MMDemandCode *code,
                     MMDemandPlace *at)
 {
     MMImageExpand *x   = o->image;
@@ -569,8 +584,7 @@ Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
     uint32_t       fileBytes, whole, slotBytes, i;
     uint16_t       slots;
 
-    if (x == 0 || code == 0 || codeBytes == 0
-        || cap->host.count == 0)
+    if (x == 0 || code == 0 || cap->host.count == 0)
         return 0;
     slotBytes = mm_demand_slot_bytes(x);
     if (slotBytes == 0)
@@ -606,7 +620,8 @@ Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
      * the cache.  Two slots first, then one; neither is the machine's
      * answer that this image is expanded instead (decision 13).
      */
-    demand_place(o, codeBytes, at);
+    if (!demand_place(o, code, at))
+        return 0;
     for (slots = MM_DEMAND_SLOTS; slots > 0; slots--) {
         p = NewPtrSys((Size)(at->slotOff + (uint32_t)slots * slotBytes));
         if (p != 0)
@@ -634,6 +649,10 @@ Ptr mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
         b->ext[i].dataLength = e->dataLength;
         b->ext[i].sectorSkew = e->sectorSkew;
     }
-    BlockMove((Ptr)code, p + at->codeOff, (Size)codeBytes);
+    BlockMove((Ptr)code->code[0], p + at->codeOff, (Size)code->bytes[0]);
+    for (i = 0; i < MM_DEMAND_CODECS; i++)
+        if (at->codecOff[i] != 0)
+            BlockMove((Ptr)code->code[1 + i], p + at->codecOff[i],
+                      (Size)code->bytes[1 + i]);
     return p;
 }

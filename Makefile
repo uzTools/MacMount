@@ -396,30 +396,35 @@ $(M68K_BUILD)/MacMount.capmod: $(CAPMOD_OBJ) mac/module.ld
 
 # THE DECODER, 'MMdc': what a compressed image is mounted through,
 # COPIED by the panel into a system-heap block at Mount and called there
-# by the driver (mac/mm_dcmod.h).  The core whole, of which --gc-sections
-# keeps what the entry reaches: mm_demand, the codecs, the transfer.
+# by the driver (mac/mm_dcmod.h).  Each is the core whole, of which
+# --gc-sections keeps what the entry reaches.
 #
-# ONE PER SET OF CODECS, the set being the resource ID (MM_DEMAND_ADC and
-# the rest): mm_demand.c is compiled once per set with MM_DEMAND_WITH, so
-# each links only its own codecs, and a mount copies the one its image
-# needs.  1 ADC, 2 deflate, 3 both, 4 DART "fast", 8 DART "best".
-DCMOD_SETS = 1 2 3 4 8
-DCMOD_BINS = $(patsubst %,$(M68K_BUILD)/MacMount.dcmod%,$(DCMOD_SETS))
-DCMOD_CORE = $(filter-out $(M68K_BUILD)/mm_demand.o,$(CORE_M68K_OBJ))
-DCMOD_LINK = $(M68K_BUILD)/mm_dcmod.o $(M68K_BUILD)/mm_demand_dc$*.o $(DCMOD_CORE)
+# THE CACHE AND THE CODECS ARE SEPARATE RESOURCES, so that the cache is in
+# the panel's file once and a mount copies only the codecs its image
+# needs: 'MMdc' (0) is mm_demand and the transfer engine, and (1), (2),
+# (4) and (8) are ADC, deflate and DART's two methods, the ID being the
+# codec's MM_DEMAND_ bit — mac/mm_dccodec.c compiled once per codec.
+DCMOD_CODECS = 1 2 4 8
+DCMOD_BINS   = $(M68K_BUILD)/MacMount.dcmod \
+               $(patsubst %,$(M68K_BUILD)/MacMount.dccodec%,$(DCMOD_CODECS))
+DCMOD_OBJ    = $(M68K_BUILD)/mm_dcmod.o $(CORE_M68K_OBJ)
 
 $(M68K_BUILD)/mm_dcmod.o: mac/mm_dcmod.c mac/mm_dcmod.h $(CORE_HDR) \
                           | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
-$(M68K_BUILD)/mm_demand_dc%.o: src/mm_demand.c $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -DMM_DEMAND_WITH=$* \
+$(M68K_BUILD)/MacMount.dcmod: $(DCMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(DCMOD_OBJ),mm_dcmod_start,dcmod)
+
+$(M68K_BUILD)/mm_dccodec%.o: mac/mm_dccodec.c $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -DMM_DC_CODEC=$* \
 	    -c $< -o $@
 
-$(M68K_BUILD)/MacMount.dcmod%: $(M68K_BUILD)/mm_dcmod.o \
-                               $(M68K_BUILD)/mm_demand_dc%.o \
-                               $(DCMOD_CORE) mac/module.ld
-	$(call MODULE_LINK,$(DCMOD_LINK),mm_dcmod_start,dcmod$*)
+DCCODEC_LINK = $(M68K_BUILD)/mm_dccodec$*.o $(CORE_M68K_OBJ)
+
+$(M68K_BUILD)/MacMount.dccodec%: $(M68K_BUILD)/mm_dccodec%.o \
+                                 $(CORE_M68K_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(DCCODEC_LINK),mm_dccodec_entry,dccodec$*)
 
 # THE TEXT MODULE, 'MMtx' (0): the words a row is described in after a
 # capture, and the driver's log, read when a mount has failed

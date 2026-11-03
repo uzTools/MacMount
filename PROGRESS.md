@@ -6036,9 +6036,10 @@ window on the emulated Plus, where expanding it decodes for 88 s
 
 `'MMdc'` is built once per set of codecs, the resource ID being the set
 (`MM_DEMAND_ADC` 1, `MM_DEMAND_DEFLATE` 2, both 3, DART "fast" 4, DART
-"best" 8): `src/mm_demand.c` compiled with `MM_DEMAND_WITH`, each arm of
-its decode only where the set has the codec, and `mm_demand_init`
-refusing an image needing one the build lacks. The panel asks the scan
+"best" 8): `src/mm_demand.c` compiled once per set, each arm of its
+decode only where the set has the codec, and `mm_demand_init` refusing
+an image needing one the build lacks. Superseded by M153, which does not
+repeat the cache's code per set. The panel asks the scan
 which set an image needs (`mm_demand_codecs`) and copies that decoder
 alone. Deflate's tables left `MMDemand` for the block itself, placed
 only where the image has deflate chunks. What a mount copies, against
@@ -6046,3 +6047,21 @@ only where the image has deflate chunks. What a mount copies, against
 DART fast 4358, DART best 6178. The panel's file grows by the five,
 119424 → 142592 bytes, none of it resident. The driver unchanged at
 7616 (`VERIFIED.md`, "One decoder per set of codecs").
+
+## M153 — The cache once, and each codec a resource of its own
+
+M152's five decoders each carried the cache's code, and the panel's file
+grew 23 KB for it. Now `'MMdc'` (0) is the cache alone — `src/mm_demand.c`,
+the transfer engine, the host-disk read — and `'MMdc'` (1), (2), (4) and
+(8) are ADC, deflate and DART's two methods, each a codec as the cache
+calls it (`MMDemandDecode`, `src/mm_demand_codecs.c`) with its entry at
+offset 0 (`mac/mm_dccodec.c`). The panel copies the cache and the codecs
+the image needs into the block and hands the copies' addresses to the
+cache's table; nothing calls by name across the copies, and each codec
+carries the few helpers it uses. A UDIF mixing ADC and deflate gets both
+codecs rather than a decoder of its own. On disk 3294 + 2508 + 6674 +
+1388 + 3226 = 17090 bytes, against 36904 for M152's five and 14092 for
+the one before; the panel's file 142592 → 123136. What a mount copies:
+NDIF 5802, UDZO 9968, DART fast 4682, DART best 6520, against 14092
+before M152. `.MacMount` unchanged at 7616 (`VERIFIED.md`, "The cache
+once, and each codec a resource of its own").

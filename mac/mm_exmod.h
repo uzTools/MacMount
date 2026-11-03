@@ -75,8 +75,8 @@ int      mm_offer_run(MMOffer *o);
 
 /*
  * OR NO EXPANSION AT ALL: after prepare, the system-heap block a
- * compressed NDIF or UDIF is mounted through (mac/mm_dcmod.h), with the
- * decoder's code — `code`, codeBytes long — copied into it and the image
+ * compressed image is mounted through (mac/mm_dcmod.h), with the cache's
+ * code and the codecs the image needs copied into it and the image
  * file's map onto the host disk filled in.  Two cache slots where the
  * heap gives them up, one where it gives up only one; 0 where it gives
  * up neither.  Where the code and the slots landed comes
@@ -85,18 +85,27 @@ int      mm_offer_run(MMOffer *o);
  */
 typedef struct {
     uint32_t codeOff;
+    uint32_t codecOff[MM_DEMAND_CODECS];  /* each codec's copy, or 0 */
     uint32_t tablesOff;      /* the deflate tables, or 0: none needed */
     uint32_t slotOff;
     uint32_t slotBytes;
     uint16_t slots;
 } MMDemandPlace;
 
-Ptr      mm_offer_demand(MMOffer *o, const uint8_t *code, uint32_t codeBytes,
+/* The code that goes into the block: [0] the cache's, 'MMdc' (0), and
+   [1 + n] the codec of bit n, null and 0 bytes where the image does not
+   need it (o->codecs).  Only the sizes matter to mm_offer_demand_bytes. */
+typedef struct {
+    const uint8_t *code[1 + MM_DEMAND_CODECS];
+    uint32_t       bytes[1 + MM_DEMAND_CODECS];
+} MMDemandCode;
+
+Ptr      mm_offer_demand(MMOffer *o, const MMDemandCode *code,
                          MMDemandPlace *at);
 
 /* How big that block is with one slot, or 0 where it cannot be made: what
    a load asks the system heap for and gives straight back. */
-uint32_t mm_offer_demand_bytes(MMOffer *o, uint32_t codeBytes);
+uint32_t mm_offer_demand_bytes(MMOffer *o, const MMDemandCode *code);
 
 typedef struct MMExpandModuleTag {
     /* mm_expand.c — the destination: a file, or a block of memory */
@@ -122,9 +131,9 @@ typedef struct MMExpandModuleTag {
     int      (*offerPrepare)(MMOffer *o);
     MMStatus (*offerFill)(MMOffer *o);
     int      (*offerRun)(MMOffer *o);
-    Ptr      (*offerDemand)(MMOffer *o, const uint8_t *code,
-                            uint32_t codeBytes, MMDemandPlace *at);
-    uint32_t (*offerDemandBytes)(MMOffer *o, uint32_t codeBytes);
+    Ptr      (*offerDemand)(MMOffer *o, const MMDemandCode *code,
+                            MMDemandPlace *at);
+    uint32_t (*offerDemandBytes)(MMOffer *o, const MMDemandCode *code);
 } MMExpandModule;
 
 /*

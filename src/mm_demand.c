@@ -87,52 +87,6 @@ static MMStatus demand_file_read(void *ctx, uint32_t off, void *buf,
     return kMMOk;
 }
 
-#if (MM_DEMAND_WITH) & (MM_DEMAND_ADC | MM_DEMAND_DEFLATE \
-                       | MM_DEMAND_DART_FAST)
-/* The codecs' sink: the slot is their window, so there is nothing to
-   move. */
-static MMStatus demand_keep(void *ctx, const uint8_t *p, uint32_t n)
-{
-    (void)ctx;
-    (void)p;
-    (void)n;
-    return kMMOk;
-}
-#endif
-
-#if (MM_DEMAND_WITH) & MM_DEMAND_DART_BEST
-/*
- * A "best" DART block's sink.  That method decodes through its own 4 KB
- * history and flushes out of it, so its bytes are copied to where the
- * slot wants them, in order; a "fast" one decodes straight into the slot
- * as every other codec here does, and needs no copy.
- */
-static MMStatus demand_put(void *ctx, const uint8_t *p, uint32_t n)
-{
-    MMDemand *d = (MMDemand *)ctx;
-
-    if (n > d->slotBytes - d->fillAt)
-        return kMMErrCorrupt;
-    if (n != 0u)
-        mm_copy_fwd(d->fillTo + d->fillAt, p, n);
-    d->fillAt += n;
-    return kMMOk;
-}
-#endif
-
-/*
- * WHERE THE "BEST" METHOD'S TREE IS: in the slot being decoded into, past
- * the block.  A slot is a power of two, so a DART's is 32 KB for a
- * 20960-byte block, and the tree's nine kilobytes fit in what is left —
- * which is system heap that would otherwise be spent on a field in every
- * compressed mount, a DART or not (decision 34).  It is needed only while
- * one block decodes, and nothing else is in that end of the slot.
- */
-#define DEMAND_LZH_AT  MM_DART_BLOCK_BYTES
-
-typedef char mm_demand_lzh_fits[(DEMAND_LZH_AT + sizeof(MMLzhufWork)
-                                 <= 32768u) ? 1 : -1];
-
 /* ------------------------------------------------------------------ */
 /* Setting up                                                          */
 /* ------------------------------------------------------------------ */
@@ -161,7 +115,7 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x)
         case kMMChunkDartBest:
             /* The whole block, tags and all, and the "best" tree behind
                it: 32 KB either way. */
-            need = DEMAND_LZH_AT + (uint32_t)sizeof(MMLzhufWork);
+            need = MM_DEMAND_LZH_AT + (uint32_t)sizeof(MMLzhufWork);
             break;
         default:
             return 0;
@@ -188,6 +142,19 @@ static uint16_t demand_codec(uint16_t kind)
     case kMMChunkDartBest: return MM_DEMAND_DART_BEST;
     default:               return 0;
     }
+}
+
+/* A compressed kind's place in d->decode: its bit's number. */
+static uint32_t demand_index(uint16_t kind)
+{
+    uint16_t bit = demand_codec(kind);
+    uint32_t i = 0;
+
+    while (bit > 1u) {
+        bit = (uint16_t)(bit >> 1);
+        i++;
+    }
+    return i;
 }
 
 uint16_t mm_demand_codecs(const MMImageExpand *x)
@@ -249,10 +216,11 @@ MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
     if (at != x->volumeBytes || (at % DEMAND_BLOCK) != 0u)
         return kMMErrCorrupt;
 
-    /* A decoder built without a codec these chunks need says so here,
-       rather than at the first read that lands in one. */
-    if ((mm_demand_codecs(x) & ~(uint16_t)(MM_DEMAND_WITH)) != 0u)
-        return kMMErrUnsupported;
+    /* A codec these chunks need and nobody supplied is said here, rather
+       than at the first read that lands in one. */
+    for (i = 0; i < MM_DEMAND_CODECS; i++)
+        if ((mm_demand_codecs(x) & (1u << i)) != 0u && d->decode[i] == 0)
+            return kMMErrUnsupported;
     if ((mm_demand_codecs(x) & MM_DEMAND_DEFLATE) != 0u && tables == 0)
         return kMMErrParam;
 
@@ -321,54 +289,11 @@ static MMStatus demand_slot(MMDemand *d, uint32_t i, uint8_t **out)
             pick = k;
     }
 
+    /* The codec for this kind, through the table: on a Macintosh it is
+       a code resource of its own, copied beside this one only because
+       the image has chunks of its kind (mm_demand_init checked). */
     d->slotChunk[pick] = -1;
-    mm_codec_set_window(&d->codec, d->slot[pick], d->slotBytes);
-    d->codec.inExt    = d->input;
-    d->codec.inExtCap = MM_DEMAND_INPUT;
-    mm_codec_reset(&d->codec, &d->reader, c->fileOffset, c->fileBytes);
-    /* Each arm only where this build has the codec, so that a decoder
-       module built for fewer links none of the others (MM_DEMAND_WITH);
-       mm_demand_init has refused an image needing one that is missing. */
-    switch ((MMChunkKind)c->kind) {
-#if (MM_DEMAND_WITH) & MM_DEMAND_ADC
-    case kMMChunkADC:
-        st = mm_adc_expand(&d->codec, c->volBytes, demand_keep, d);
-        if (st == kMMOk && d->codec.pos != c->volBytes)
-            st = kMMErrCorrupt;
-        break;
-#endif
-#if (MM_DEMAND_WITH) & MM_DEMAND_DEFLATE
-    case kMMChunkDeflate:
-        st = mm_inflate_zlib(&d->codec, d->inflate, c->volBytes,
-                             demand_keep, d);
-        if (st == kMMOk && d->codec.pos != c->volBytes)
-            st = kMMErrCorrupt;
-        break;
-#endif
-#if (MM_DEMAND_WITH) & MM_DEMAND_DART_FAST
-    case kMMChunkDartFast:
-        st = mm_dart_rle_stream(&d->codec, c->fileBytes, MM_DART_BLOCK_BYTES,
-                                demand_keep, d);
-        if (st == kMMOk && d->codec.pos != MM_DART_BLOCK_BYTES)
-            st = kMMErrCorrupt;
-        break;
-#endif
-#if (MM_DEMAND_WITH) & MM_DEMAND_DART_BEST
-    case kMMChunkDartBest:
-        d->fillTo = d->slot[pick];
-        d->fillAt = 0u;
-        st = mm_lzhuf_stream((MMLzhufWork *)(void *)(d->slot[pick]
-                                                     + DEMAND_LZH_AT),
-                             &d->codec, c->fileBytes, MM_DART_BLOCK_BYTES,
-                             demand_put, d);
-        if (st == kMMOk && d->fillAt != MM_DART_BLOCK_BYTES)
-            st = kMMErrCorrupt;
-        break;
-#endif
-    default:
-        st = kMMErrUnsupported;
-        break;
-    }
+    st = d->decode[demand_index(c->kind)](d, c, d->slot[pick]);
     if (st != kMMOk)
         return st;
 

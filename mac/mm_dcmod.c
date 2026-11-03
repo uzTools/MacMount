@@ -50,8 +50,15 @@ static MMStatus dc_file_read(void *ctx, uint32_t firstBlock, uint32_t count,
 __attribute__((section(".text.modentry")))
 MMStatus mm_dcmod_start(MMDemandMac *b, const MMImageExpand *x,
                         uint8_t *slots, uint16_t count, uint32_t slotBytes,
-                        MMInflateTables *tables)
+                        MMInflateTables *tables,
+                        const MMDemandDecode *codecs)
 {
+    uint16_t i;
+
+    /* The codecs' copies, where the panel put them; 0 for one this image
+       does not need, which mm_demand_init holds it to. */
+    for (i = 0; i < MM_DEMAND_CODECS; i++)
+        b->d.decode[i] = codecs[i];
     b->host.ctx         = b;
     b->host.blockSize   = 512;
     /* The host driver polices its own end of the disk. */

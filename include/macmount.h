@@ -2878,7 +2878,31 @@ typedef MMStatus (*MMDemandFileRead)(void *ctx, uint32_t firstBlock,
 #define MM_DEMAND_SLOTS   2u
 #define MM_DEMAND_INPUT   8192u     /* the codecs' refill, as the panel's */
 
-typedef struct {
+/*
+ * A CODEC, as the cache calls it: decode chunk c into `slot`, which is
+ * slotBytes long, exactly c->volBytes of volume coming out at its start
+ * (a DART block's tags may follow).  One per codec, in the order of the
+ * MM_DEMAND_ bits below — and on a Macintosh each is a code resource of
+ * its own, copied into the block beside the cache's code only when the
+ * image needs it (mac/mm_dcmod.h), so the cache reaches it through this
+ * table and never by name.
+ */
+#define MM_DEMAND_CODECS  4u
+
+/*
+ * WHERE THE "BEST" METHOD'S TREE IS: in the slot being decoded into, past
+ * the block.  A slot is a power of two, so a DART's is 32 KB for a
+ * 20960-byte block, and the tree's nine kilobytes fit in what is left —
+ * system heap that would otherwise be a field in every compressed mount,
+ * a DART or not (decision 34).  Needed only while one block decodes.
+ */
+#define MM_DEMAND_LZH_AT  MM_DART_BLOCK_BYTES
+
+struct MMDemandTag;
+typedef MMStatus (*MMDemandDecode)(struct MMDemandTag *d, const MMChunk *c,
+                                   uint8_t *slot);
+
+typedef struct MMDemandTag {
     /* First, because the driver reaches it through the block's address
        alone: MMDevice.readBlocks, with the block as ctx. */
     MMStatus (*read)(void *ctx, uint32_t firstBlock, uint32_t count,
@@ -2895,6 +2919,7 @@ typedef struct {
     uint32_t         slotUsed[MM_DEMAND_SLOTS];   /* when, for LRU     */
     uint32_t         clock;
     uint32_t         decodes;                     /* how many, ever    */
+    MMDemandDecode   decode[MM_DEMAND_CODECS];    /* 0: not here       */
     uint8_t         *fillTo;                      /* a "best" DART     */
     uint32_t         fillAt;                      /* block's way in    */
     MMReader         reader;                      /* the file, through
@@ -2913,11 +2938,11 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x);
 
 /*
  * WHICH CODECS an image's chunks need, as a set of these bits — 0 where
- * none is compressed.  One image needs one or two of the four: an NDIF is
- * ADC, a UDZO deflate, and a DART one method throughout.  So the decoder
- * is built once per set (MM_DEMAND_WITH, below) and a mount copies only
- * the one its image needs: the codecs are most of the code, and the code
- * is system heap for as long as the mount lasts (decision 34).
+ * none is compressed.  One image needs one of the four, or two for a
+ * UDIF mixing ADC and deflate: an NDIF is ADC, a UDZO deflate, and a DART
+ * one method throughout.  So a mount copies only those codecs (decode[],
+ * above): they are most of the code, and the code is system heap for as
+ * long as the mount lasts (decision 34).  Bit n is decode[n].
  */
 #define MM_DEMAND_ADC        0x01u
 #define MM_DEMAND_DEFLATE    0x02u
@@ -2926,17 +2951,20 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x);
 
 uint16_t mm_demand_codecs(const MMImageExpand *x);
 
-/* The codecs this build of mm_demand.c decodes; every one, unless a
-   build of the decoder module asks for fewer.  mm_demand_init refuses an
-   image needing one it has not got, with kMMErrUnsupported. */
-#ifndef MM_DEMAND_WITH
-#define MM_DEMAND_WITH  (MM_DEMAND_ADC | MM_DEMAND_DEFLATE \
-                         | MM_DEMAND_DART_FAST | MM_DEMAND_DART_BEST)
-#endif
+/* The four codecs (src/mm_demand_codecs.c), and all four put in d's
+   table — what a caller that links them, such as the tests, does before
+   mm_demand_init. */
+MMStatus mm_demand_adc(MMDemand *d, const MMChunk *c, uint8_t *slot);
+MMStatus mm_demand_deflate(MMDemand *d, const MMChunk *c, uint8_t *slot);
+MMStatus mm_demand_dart_fast(MMDemand *d, const MMChunk *c, uint8_t *slot);
+MMStatus mm_demand_dart_best(MMDemand *d, const MMChunk *c, uint8_t *slot);
+void     mm_demand_all_codecs(MMDemand *d);
 
 /* Fill d from a scan; `slots` buffers of slotBytes each, at `mem`, and
    the deflate tables where the chunks need them (0 where they do not —
-   two kilobytes an ADC or DART mount does not spend). */
+   two kilobytes an ADC or DART mount does not spend).  d->decode is the
+   caller's, set first, and is not touched: an image needing a codec it
+   has no entry for is kMMErrUnsupported. */
 MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
                         uint16_t slots, uint32_t slotBytes,
                         MMInflateTables *tables, uint32_t fileBytes,

@@ -81,6 +81,8 @@ static void demand_against(const MMImageExpand *x, const uint8_t *file,
     }
     f.data = file;
     f.len  = fileLen;
+    memset(d, 0, sizeof *d);
+    mm_demand_all_codecs(d);
 
     for (slots = 1; slots <= MM_DEMAND_SLOTS; slots++) {
         uint8_t *mem = (uint8_t *)malloc((size_t)slotBytes * slots);
@@ -134,6 +136,27 @@ static void demand_against(const MMImageExpand *x, const uint8_t *file,
         if (slotBytes > sizeof small)
             CHECK_EQ(mm_demand_init(d, x, small, 1, sizeof small, &tables,
                                     fileLen, dem_file_read, &f), kMMErrParam);
+    }
+
+    /* The codec these chunks need missing from the table — on a
+       Macintosh, a codec resource not copied into the block: refused at
+       the start, with every other codec present. */
+    {
+        uint8_t *mem = (uint8_t *)malloc(slotBytes);
+        uint16_t set = mm_demand_codecs(x);
+        uint32_t k;
+
+        for (k = 0; mem && k < MM_DEMAND_CODECS; k++) {
+            if ((set & (1u << k)) == 0u)
+                continue;
+            mm_demand_all_codecs(d);
+            d->decode[k] = (MMDemandDecode)0;
+            CHECK_EQ(mm_demand_init(d, x, mem, 1, slotBytes, &tables,
+                                    fileLen, dem_file_read, &f),
+                     kMMErrUnsupported);
+        }
+        mm_demand_all_codecs(d);
+        free(mem);
     }
 
     /* Deflate chunks and no tables to decode them with: refused at the

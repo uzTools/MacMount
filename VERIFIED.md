@@ -8894,3 +8894,29 @@ the dragging build — one image per decoder:
 | `AppleShare_Client_3.8.smi.bin`, Apple's, 9.4 MB | 1 | `mount 7 19338`, its window: 6 items, 9.1 MB in disk |
 
 Decoder 3 has run on no emulator: no image here mixes ADC and deflate.
+
+### The cache once, and each codec a resource of its own (2026-11-03)
+
+M153: `'MMdc'` (0) the cache, (1) ADC, (2) deflate, (4) DART "fast", (8)
+DART "best"; a mount copies the cache and the codecs its image needs.
+
+| | bytes |
+|---|---|
+| `'MMdc'` (0), the cache | 3294 |
+| (1) ADC | 2508 |
+| (2) deflate | 6674 |
+| (4) DART "fast" | 1388 |
+| (8) DART "best" | 3226 |
+| on disk, all five | **17090** — M152's five decoders were 36904 |
+| the panel's file, `MacMount.bin` | 142592 → **123136** |
+
+What one mount copies: an NDIF 5802 bytes, a UDZO 9968 and its 2.3 KB of
+tables, a DART "fast" 4682, a DART "best" 6520 — M152's figures plus the
+few hundred bytes of helpers each codec now carries for itself.
+
+**On the host** every image of `tests/unit_demand.c` reads back as
+before through a table holding all four codecs, and for each codec an
+image needs, the same table with that one entry empty is refused at the
+start (`kMMErrUnsupported`). 1157649 checks; the 68000 lane the same.
+
+**On the emulator**: not yet run.

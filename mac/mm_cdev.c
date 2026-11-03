@@ -3708,6 +3708,49 @@ static Boolean look_inside(MMPanel *pan, MMOffer *o)
  * will not serve these chunks; the caller then expands instead.
  */
 /*
+ * The code a compressed mount copies (mac/mm_dcmod.h): 'MMdc' (0), the
+ * cache, and the codec resource of each bit in `codecs`.  Locked, because
+ * their addresses are what is handed on; demand_code_done unlocks them.
+ * False if any is missing, with whatever was found already unlocked.
+ */
+static void demand_code_done(Handle got[1 + MM_DEMAND_CODECS], short n)
+{
+    short k;
+
+    for (k = 0; k < n; k++)
+        if (got[k] != 0)
+            HUnlock(got[k]);
+}
+
+static Boolean demand_code(uint16_t codecs, MMDemandCode *dc,
+                           Handle got[1 + MM_DEMAND_CODECS])
+{
+    short k;
+
+    for (k = 0; k <= (short)MM_DEMAND_CODECS; k++) {
+        Handle h = 0;
+
+        dc->code[k]  = 0;
+        dc->bytes[k] = 0;
+        if (k == 0 || (codecs & (1u << (k - 1))) != 0u) {
+            h = GetResource(kMMDemandModuleType,
+                            (short)(k == 0 ? kMMDemandModuleID
+                                           : 1 << (k - 1)));
+            if (h == 0 || *h == 0) {
+                got[k] = 0;
+                demand_code_done(got, k);
+                return false;
+            }
+            HLock(h);
+            dc->code[k]  = (const uint8_t *)*h;
+            dc->bytes[k] = (uint32_t)GetHandleSize(h);
+        }
+        got[k] = h;
+    }
+    return true;
+}
+
+/*
  * COULD THIS IMAGE BE MOUNTED COMPRESSED, here and now: the scan the
  * offer makes, and the block the mount would need asked of the system
  * heap and handed straight back (decision 13 — asked, not predicted).
@@ -3715,8 +3758,10 @@ static Boolean look_inside(MMPanel *pan, MMOffer *o)
  */
 static Boolean demand_fits(MMPanel *pan)
 {
-    Handle   h, code;
-    MMOffer  o;
+    Handle       h;
+    Handle       got[1 + MM_DEMAND_CODECS];
+    MMDemandCode dc;
+    MMOffer      o;
     uint32_t bytes = 0;
     Ptr      probe;
 
@@ -3733,10 +3778,10 @@ static Boolean demand_fits(MMPanel *pan)
     o.why       = pan->expandWhy;
     if (pan->ex.offerPrepare(&o) != 0) {
         /* The decoder for these codecs; none built for them is a no. */
-        code = GetResource(kMMDemandModuleType, (short)o.codecs);
-        if (code != 0)
-            bytes = pan->ex.offerDemandBytes(&o,
-                                             (uint32_t)GetHandleSize(code));
+        if (demand_code(o.codecs, &dc, got)) {
+            bytes = pan->ex.offerDemandBytes(&o, &dc);
+            demand_code_done(got, 1 + MM_DEMAND_CODECS);
+        }
         offer_free(&o);
     }
     HUnlock(h);
@@ -3775,9 +3820,13 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
 
 static Boolean mount_compressed(MMPanel *pan, MMRow *row)
 {
-    Handle        h, code;
+    Handle        h;
+    Handle        got[1 + MM_DEMAND_CODECS];
+    MMDemandCode  dc;
+    MMDemandDecode codecs[MM_DEMAND_CODECS];
     MMOffer       o;
     MMDemandPlace at;
+    short         k;
     Ptr           p;
     MMStatus      st;
     OSErr         err;
@@ -3788,6 +3837,10 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
         Ptr           code;
         MMDemandStart start;
     } entry;
+    union {
+        Ptr            code;
+        MMDemandDecode decode;
+    } cx;
 
     h = load_module(kMMExpandModuleType, &pan->ex);
     if (h == 0)
@@ -3811,18 +3864,15 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
     }
 
     /* The decoder for this image's codecs and no others (mm_dcmod.h). */
-    code = GetResource(kMMDemandModuleType, (short)o.codecs);
-    h    = load_module(kMMExpandModuleType, &pan->ex);
-    if (code == 0 || *code == 0 || h == 0) {
+    h = load_module(kMMExpandModuleType, &pan->ex);
+    if (h == 0 || !demand_code(o.codecs, &dc, got)) {
         if (h != 0)
             HUnlock(h);
         offer_free(&o);
         return false;
     }
-    HLock(code);
-    p = pan->ex.offerDemand(&o, (const uint8_t *)*code,
-                            (uint32_t)GetHandleSize(code), &at);
-    HUnlock(code);
+    p = pan->ex.offerDemand(&o, &dc, &at);
+    demand_code_done(got, 1 + MM_DEMAND_CODECS);
     HUnlock(h);
     if (p == 0) {
         offer_free(&o);
@@ -3835,12 +3885,17 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
         HWPriv(3L, 0L);
         HWPriv(1L, 0L);
     }
+    for (k = 0; k < (short)MM_DEMAND_CODECS; k++) {
+        cx.code   = p + at.codecOff[k];
+        codecs[k] = at.codecOff[k] != 0 ? cx.decode : (MMDemandDecode)0;
+    }
     entry.code  = p + at.codeOff;
     st = entry.start((MMDemandMac *)p, o.image, (uint8_t *)p + at.slotOff,
                      at.slots, at.slotBytes,
                      at.tablesOff != 0
                        ? (MMInflateTables *)(void *)(p + at.tablesOff)
-                       : (MMInflateTables *)0);
+                       : (MMInflateTables *)0,
+                     codecs);
     volumeBytes = o.volumeBytes;
     offer_free(&o);
     if (st != kMMOk) {

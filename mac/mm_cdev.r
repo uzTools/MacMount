@@ -61,23 +61,24 @@ data 'MMcp' (0, "MacMount capture", purgeable) {
  * The decoder (mac/mm_dcmod.h): never run where it is.  The panel copies
  * it into the system-heap block a compressed image is mounted through,
  * and the driver calls the copy.  Purgeable: read once per such mount.
- * One per set of codecs, the ID being the set (mac/mm_dcmod.h), so that
- * a mount carries only the codecs its image needs.
+ * The cache is (0) and each codec a resource of its own, the ID its bit
+ * (mac/mm_dcmod.h), so that a mount carries only the codecs its image
+ * needs and the cache's code is here once.
  */
+data 'MMdc' (0, "MacMount decoder", purgeable) {
+    $$read("MacMount.dcmod")
+};
 data 'MMdc' (1, "MacMount decoder: ADC", purgeable) {
-    $$read("MacMount.dcmod1")
+    $$read("MacMount.dccodec1")
 };
 data 'MMdc' (2, "MacMount decoder: deflate", purgeable) {
-    $$read("MacMount.dcmod2")
-};
-data 'MMdc' (3, "MacMount decoder: ADC and deflate", purgeable) {
-    $$read("MacMount.dcmod3")
+    $$read("MacMount.dccodec2")
 };
 data 'MMdc' (4, "MacMount decoder: DART fast", purgeable) {
-    $$read("MacMount.dcmod4")
+    $$read("MacMount.dccodec4")
 };
 data 'MMdc' (8, "MacMount decoder: DART best", purgeable) {
-    $$read("MacMount.dcmod8")
+    $$read("MacMount.dccodec8")
 };
 
 /*
