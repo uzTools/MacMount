@@ -5977,6 +5977,7 @@ use: the bits are a word with a 1 below them, so one `add.w` gives the
 bit in its carry and the refill in its zero flag; a parent is stored as
 its byte offset; and sixteen 0xFFFF counts after the last let the scan
 for a count's new place skip sixteen at a time. `AUX301_ReadMe_MacSE.dart`
-on the emulated Plus: 13387 → 5497 ticks, 3.7 min → 91.6 s
-(`VERIFIED.md`, "LZH in assembly"). `'MMex'` 19828 → 20530 bytes; the
-driver unchanged.
+on the emulated Plus: 13387 → 5275 ticks, 3.7 min → 87.9 s
+(`VERIFIED.md`, "LZH in assembly"), about four times Apple's own DART on
+the same machine, whose floppy matches ours block for block. `'MMex'`
+19828 → 20604 bytes; the driver unchanged.

@@ -489,7 +489,7 @@ expansion it gets today. The driver only calls through it.
 speed" and "The decoders rewritten"), on an emulated Plus calibrated
 against a known loop: since M147 a 256 KB ADC chunk decodes in about
 1.7 s, a little faster than Apple's own, and a 256 KB zlib chunk in up to 16 s; a
-DART floppy's 20 KB block in 0.13 s (RLE) to 3.5 s (LZH). On a Plus that is the cost of the FIRST
+DART floppy's 20 KB block in 0.13 s (RLE) to 3.4 s (LZH). On a Plus that is the cost of the FIRST
 read into each chunk of a mount decoded on demand — the Finder's opening
 reads alone touch several — so a decode on demand suits machines with
 more than a Plus's speed, or small chunks. It is also what an expansion

@@ -8627,10 +8627,11 @@ every leaf counts 1.
 | M145 | 13387 | 3.7 min |
 | the fast loop in 68000 assembly, the bits a word with a 1 below them, the scan skipping sixteen counts at a time after eight | 5933 | 98.9 s |
 | short branches where the assembler had written word ones | 5663 | 94.4 s |
-| **as committed, parents stored as byte offsets** | **5497** | **91.6 s** |
+| parents stored as byte offsets | 5497 | 91.6 s |
+| **as committed (2026-11-03): the leaf kept in a register and the parents' base in another, the room tested by a literal's own decrement, the first eight scan steps unrolled, both walks unrolled once** | **5275** | **87.9 s** |
 
-The worst block went from 8.8 s to **3.5 s**. That is 2.4× in all, and
-6.6× since before M144's rewrite (21942 ticks, 6.1 min). Instructions
+The worst block went from 8.8 s to **3.4 s**. That is 2.5× in all, and
+6.9× since before M144's rewrite (21942 ticks, 6.1 min). Instructions
 under `qemu-m68k`: 16.2 M → 9.1 M for the first four blocks.
 
 **Every expansion is byte for byte what it was.** Both real LZH DARTs
@@ -8647,10 +8648,12 @@ Through the panel, the dragging build:
 | System 7.0.1, 4 MB | `AUX301_ReadMe_MacSE.dart`, LZH | expanded in memory, mounted, **Read Me** opened: 5 items |
 | System 6.0.8, 1 MB | the same | saved to a file, mounted, **Read Me** opened: 5 items; exit 1 from the script's later Unmount, as before |
 
-**What is left** is the method: about 1800 cycles a symbol, almost all
-of it the two walks, at about 50 and 70 cycles a level. Unrolling a walk
-would save about 2 cycles a level. `'MMex'` 19828 → 20530 bytes; the
-driver unchanged at 7704.
+**What is left** is the method: about 1700 cycles a symbol, almost all
+of it the two walks, at about 50 and 70 cycles a level. The scan is about
+9 % and mostly short steps — 3.2 a swap before the skip begins — which a
+binary search would not beat, so it was not tried. `'MMex'` 19828 →
+20604 bytes; the driver unchanged at 7704. The last row was checked the
+same way, both panel tiers included.
 
 ### Apple's DART on a Plus (2026-11-02)
 
@@ -8664,7 +8667,7 @@ emulated, so to a few seconds.
 |---|---|
 | OK to the tag warning, to "Verifying the destination disk" — decompressing and writing 800K | **about 384 s, 6.4 min** |
 | the verify pass | about 10 s |
-| MacMount's decoding of the same archive (MMTime, above) | **91.6 s** |
+| MacMount's decoding of the same archive (MMTime, above) | **87.9 s** |
 
 So MacMount's LZH is about **four times** Apple's on the same machine.
 DART's figure also holds writing 800K through Mini vMac's floppy driver,

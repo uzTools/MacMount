@@ -178,11 +178,11 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
 deferred-read fault on BIGDISK and three faults in expanding, all fixed
 and run again here; what it left is the fix list there.*
 
-### Session 7b — the fix list, on `MacMount-fix30.bin`
+### Session 7b — the fix list, on `MacMount-fix31.bin`
 
-`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix30
+`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix31
 is fix25 with the decoders rewritten (M144 to M148), so two more lines at
-the end. Delete any decoded fix24 or fix26 to fix29 first. Load **seven or more**
+the end. Delete any decoded fix24 or fix26 to fix30 first. Load **seven or more**
 images so the list scrolls.
 
 - [ ] **Keys.** Up and Down move the selection; a letter selects the
@@ -212,8 +212,8 @@ images so the list scrolls.
       right.
 - [ ] **LZH, timed.** `AUX ReadMe SE.dart`, Mount, the same way: from
       Save to **Read Me** on the desktop, with a watch. On an emulated
-      Plus its decoding takes 92 s, 3.7 min before fix30; the LC
-      should be several times faster than that.
+      Plus its decoding takes 88 s, 3.7 min before fix30, and Apple's
+      own DART takes 6.4 min; the LC should be several times faster.
 
 ## Session 2 — the Plus at 1 MB
 
