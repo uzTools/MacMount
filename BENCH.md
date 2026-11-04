@@ -131,8 +131,8 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
       - `Firmware Restore.dmg` — **expect the ISO 9660 volume**, not
         the HFS+ partition (decision 31). A blank or a refusal is a fault.
 - [x] **The expansions** — each puts up a box AT LOAD: Expand…, Load
-      Compressed, Cancel (decisions 50 and 51; a DART offers only
-      Expand…). Then (C):
+      Compressed, Cancel (decisions 50 and 51; a DART offered only
+      Expand… before fix35). Then (C):
       - `Studio8 Program.dart` — DART's RLE method: Expand…, save it.
       - `AppleShare 3.8.smi.bin` — NDIF, ADC. **Load Compressed** and
         Mount: it mounts as it is, nothing written. Then Unload it, load
@@ -178,11 +178,12 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
 deferred-read fault on BIGDISK and three faults in expanding, all fixed
 and run again here; what it left is the fix list there.*
 
-### Session 7b — the fix list, on `MacMount-fix34.bin`
+### Session 7b — the fix list, on `MacMount-fix35.bin`
 
-`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix34
-is fix25 with the decoders rewritten (M144 to M150), so three more lines at
-the end. Delete any decoded fix24 or fix26 to fix33 first. Load **seven or more**
+`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix35
+is fix25 with the decoders rewritten (M144 to M153), so four more lines at
+the end. Delete any decoded fix24 or fix26 to fix34 first: fix35 is
+**123136** bytes as a `.bin`, fix34 117248. Load **seven or more**
 images so the list scrolls.
 
 - [ ] **Keys.** Up and Down move the selection; a letter selects the
@@ -215,10 +216,17 @@ images so the list scrolls.
       to its window with a watch (13.9 s on an emulated Plus; Apple's own
       took 23 s here). Open its Read Me, then drag the volume onto a disk
       and time the copy.
-- [ ] **LZH, timed.** `AUX ReadMe SE.dart`, Mount, the same way: from
+- [ ] **LZH, timed.** `AUX ReadMe SE.dart`: the box offers Load
+      Compressed now — take **Expand…**, then Mount, the same way: from
       Save to **Read Me** on the desktop, with a watch. On an emulated
       Plus its decoding takes 88 s, 3.7 min before fix30, and Apple's
       own DART takes 6.4 min; the LC should be several times faster.
+- [ ] **LZH compressed, timed.** Unload the expanded one and its
+      archive. Load `AUX ReadMe SE.dart` again, **Load Compressed**,
+      Mount: from Mount to the **Read Me** window, with a watch (12.2 s
+      on an emulated Plus), then open its Read Me (about 18 s there,
+      TeachText launched off the volume). Then `AUX Boot Quadra.dart`,
+      1.4 MB, the same: its window shows the installer's own icon.
 
 ## Session 2 — the Plus at 1 MB
 

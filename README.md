@@ -110,8 +110,8 @@ version number.
 
 Two axes — what is inside the image, and what the image arrives in — and
 no code anywhere selected by either. Anything MacMount will not mount is
-refused *by name*: "DART: LZH-compressed, cannot be mounted", never "not
-a recognised disk image".
+refused *by name*: "Nero image: multisession, cannot be mounted", never
+"not a recognised disk image".
 
 | | meaning |
 |---|---|
@@ -168,13 +168,36 @@ the track alone, with the pregap and the chunk chain in neither — and
 table.
 
 **Three of those rows say "uncompressed" and mean it.** A DART, an NDIF
-or a UDIF whose blocks are stored whole is a map away from a raw image;
-one whose blocks need a codec is refused, by method, because the bytes
-are not in the file until something decodes them and nothing may allocate
-a decoder's buffer in driver context. NDIF's other half is that a Disk
-Copy 6 image writes a disk's FREE space as a chunk with no bytes at all —
-which the extent map now describes as zeroes that live nowhere, and reads
-back as the zeroes the disk had.
+or a UDIF whose blocks are stored whole is a map away from a raw image.
+NDIF's other half is that a Disk Copy 6 image writes a disk's FREE space
+as a chunk with no bytes at all — which the extent map describes as
+zeroes that live nowhere, and reads back as the zeroes the disk had.
+
+**A compressed one is asked about when it is loaded**, in a box: expand
+it into a file you name, which is then loaded and mounted like any other
+image, or load it as it is and mount it compressed — read through a
+decoder the panel puts in memory, each chunk decoded the first time the
+volume asks for a block in it. The second needs room in the system heap,
+and where there is none the box offers only the first.
+
+| compressed | 6.0.8, 1 MB | 7.0.1, 4 MB |
+|---|---|---|
+| DART, "fast" RLE or "best" LZH (1993) | expands | mounts compressed, or expands |
+| NDIF and `.smi`, ADC (1996) | expands | mounts compressed, or expands |
+| UDIF `.dmg`, UDZO deflate (2002) | expands | mounts compressed, or expands |
+
+Those two are what has run on emulators; 7.5.3, 8.1 and 9.2.2 have not,
+past 8.1 putting up the row, and a UDCO — ADC in a `.dmg` — has run only
+in the tests on the host. On real hardware, an LC475 under 7.6.1 has
+expanded a DART and AppleShare 3.8 into files whose contents copied back
+right, with an earlier build; mounting compressed has not met a real
+machine yet. At 1 MB under System 6 the system heap has no room
+for the decoder, so a load there offers the expansion only. On an
+emulated Plus, A/UX's ReadMe floppy — DART's slow LZH method — shows its
+window 12 seconds after Mount compressed, where expanding it decodes for
+88; Apple's AppleShare 3.8 installer, 9.4 MB of ADC, shows its window in
+14 seconds, against Apple's own self-mounting code's 15. Every other
+codec — bzip2, LZFSE, LZMA, NDIF's older kinds — is refused by method.
 
 **And a SEGMENTED image is the NDIF row too.** Disk Copy 6 can cut an
 image into several files, and what it writes is the same image with its
@@ -188,28 +211,26 @@ anything — what they must be is in one folder, on one disk.
 Pick the first segment. Picking a later one gets you told which it is and
 what to pick instead, because a segment that is not the first has no
 block map in it and there is nothing that could be done with it alone.
-Every segmented image anybody published is compressed, so this is for the
-one you cut up yourself.
+Every segmented image anybody published is compressed, and those are
+asked about at load like any other compressed image, above.
 
 **A self-mounting image is the NDIF row, not a row of its own.** An
 `.smi` is that same Disk Copy 6 image sitting in the resource fork of a
 68K application instead of a Disk Copy document — the data fork is the
 disk and begins with it, and the application that mounts the thing is
 entirely in the other fork. So MacMount reads it as what it is, and the
-compressed ones refuse by method exactly as above. It is the one format
+compressed ones are asked about at load, as above. It is the one format
 here worth **more** on the oldest machine than on the newest: an SMI needs
 System 7 to run itself, so on a Macintosh Plus running 6.0.8 the
 application will not launch and mounting it is the only way in. Every SMI
 anybody distributes is compressed, which is what the format is for, so
-what usually happens is the honest refusal rather than a mount.
+what usually happens is the box at load.
 
 **The `.dmg` row is the one most people will meet, and it will usually
-refuse.** Disk Utility writes UDZO — zlib — unless it is told otherwise,
-so a downloaded `.dmg` is compressed and MacMount says so by name and
-says what to do about it: *"Apple .dmg: compressed, not supported.
-Convert it to read/write: Disk Utility can."* What mounts is the
-uncompressed kind the same program writes, UDRW and UDTO, where the
-disk's bytes really are in the file.
+be compressed.** Disk Utility writes UDZO — zlib — unless it is told
+otherwise, so a downloaded `.dmg` gets the box at load. The uncompressed
+kinds the same program writes, UDRW and UDTO, mount as they stand. One
+compressed with bzip2, LZFSE or LZMA is refused by name and by method.
 
 **The orange is not MacMount's to fix.** ISO 9660 and High Sierra volumes are read by an external file
 system, not by the File Manager. Apple's is Foreign File Access and its
@@ -305,15 +326,14 @@ neither column exists on a Macintosh Plus at all, whatever System is
 on it. MountImage reaches further back than MacMount and mounts one
 format.
 
-**◆ — the format can carry compressed blocks, and MacMount mounts only
-the kind that does not.** A DART, an NDIF, an SMI or a `.dmg` whose
-blocks are stored whole is a map away from a raw image; one whose blocks
-need a codec is refused *by method* — "DART: LZH-compressed, cannot be
-mounted", "Apple .dmg: compressed, not supported. Convert it to
-read/write: Disk Utility can." The bytes of the volume are not in the
-file until something decodes them, and nothing may allocate a decoder's
-buffer in driver context. Every other tick in those rows includes the
-compressed kind.
+**◆ — the format can carry compressed blocks.** A DART, an NDIF, an SMI
+or a `.dmg` whose blocks are stored whole is a map away from a raw image.
+One whose blocks are compressed with ADC, deflate or either of DART's
+methods is expanded into a file or mounted compressed, as the user
+chooses at load (above); one compressed any other way — bzip2, LZFSE,
+LZMA — is refused *by method*. MacMount's tick is only System 6.0.8 and
+7.0.1 for the compressed kind, which is what has run. Every other tick
+in those rows includes the compressed kind.
 
 **§ — the CD rows need an external file system on System 6 and 7.0.1**,
 which is what the orange cells above are: Apple's Foreign File Access
