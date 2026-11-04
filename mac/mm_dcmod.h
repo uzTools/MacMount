@@ -65,7 +65,12 @@ MMStatus mm_dcmod_start(MMDemandMac *b, const MMImageExpand *x,
  * (mac/mm_dccodec.c) — an MMDemandDecode, whose copy's address goes in
  * `codecs` above.  Nothing is shared between the copies but that table:
  * each codec carries the helpers it uses, so the cache's code is in the
- * panel's file once and not once per codec.  An NDIF's block holds ADC
+ * panel's file once and not once per codec.  THE HELPERS ARE DUPLICATED
+ * ON PURPOSE — 2558 bytes of disk across the four, and nothing in a
+ * mount, which copies each once.  Reaching one copy through a table
+ * would put an indirect call on the codecs' hottest paths (a match, a
+ * refill), and the maintainer chose the speed (VERIFIED.md, "The cache
+ * once, and each codec a resource of its own").  An NDIF's block holds ADC
  * alone, a DART's one of its two methods, a UDIF mixing ADC and deflate
  * both.
  */
