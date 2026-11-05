@@ -6827,6 +6827,36 @@ opened and closed, which no attribute of ours touches.
 again what `Load` captured, deliberately, because the file may have
 moved. On one drive that is a whole swap pair. On one floppy it is free.
 
+## The four Plus floppies, each booted alone
+
+*Mini vMac, Macintosh Plus, 1 MB, each floppy the ONLY disk in the
+machine, panel `MacMount-fix35.bin`, 2026-11-05.* What `BENCH.md`
+Session 2 has the bench write: Apple's System Tools 6.0.8 floppy with the
+Installer, Monitors and Startup Device off and the panel in its System
+Folder, carrying its own images.
+
+```
+Plus 1  NDIF 800K, NDIF seg 1of3 (3 segments), SMI 800K   mount, stay up
+Plus 2  MFS 56K.img                                       mounts, stays up
+        DART rle.dart                                     the box: not enough
+                                                          memory to mount it
+                                                          compressed; Expand…
+Plus 3  NRG tao.nrg (Foreign + ISO 9660 File Access)      mounts, a CD
+Plus 4  High Sierra.iso (Foreign + High Sierra)           mounts, a CD
+        ISO 9660.iso, no ISO 9660 File Access             -57, "No File Access
+                                                          extension for
+                                                          CD-ROM is installed"
+```
+
+**The first build of Plus 1 mounted NDIF 800K and lost it again** to
+"Please unlock the disk … the desktop file couldn't be created": the
+synthetic images have no Desktop file, and a System 6 Finder puts away a
+read-only volume it cannot write one onto (`MACOS-NOTES.md`). So the
+floppies' images are made out of a volume that a System 6 Finder has
+already written one onto, with the test suite's own builders — and the
+synthetic images in the kit's `3-TestImages` will still do that on a
+System 6 machine.
+
 ## Both floppies in at once: six swaps to load and mount one image
 
 *`tools/vmac/swapcount.py --pattern`, Macintosh Plus, 1 MB, System 6.0.8

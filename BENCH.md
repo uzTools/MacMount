@@ -41,9 +41,8 @@ one wired MAC, so power-cycle it when the cable moves machines.
 ## Before you start
 
 - [x] **MMLog**, and **MMProbe**.
-- [x] **The MacMount carry floppy**, everything unpacked, resource forks
-      intact — no MacBinary decoder needed anywhere. It carries a 400K
-      MFS image so there is always something to mount.
+- [x] **The Plus floppies**, four bootable ones, everything unpacked,
+      each carrying the images its step mounts (Session 2).
 - [x] **Test images**, synthetic and real.
 - [x] **A SCSI terminator and a cable**, for a SCSI hard disk.
 - [x] **Apple CD-ROM 5.1.1**, in the kit's `4-Apple`, for Foreign File
@@ -234,8 +233,8 @@ The primary target, and the only 68000: the first mount on metal, the
 mount-slot count at the memory the program is designed for, and the drag
 sender, which exists for this System alone.
 
-**READ THIS FIRST: DO NOT HOST THE IMAGE ON A FLOPPY IF THERE IS ONE
-DRIVE.** A mount reads the image file through the host disk's driver at
+**READ THIS FIRST: ON ONE DRIVE, THE IMAGE GOES ON THE DISK YOU BOOTED
+FROM.** A mount reads the image file through the host disk's driver at
 absolute block addresses, so the disk holding the image has to stay in
 the drive for as long as the volume is up. On a one-drive Plus you must
 swap disks to reach the System, and before 0.7.0 every read after the
@@ -246,10 +245,11 @@ spent an evening on symptoms of this: "needs minor repairs", then
 "damaged", then an application dying on data it had no reason to
 distrust.
 
-*So the image wants to be somewhere that stays put:* a SCSI hard disk,
-or a second floppy drive on the back port. Everything on one 800K floppy
-does not fit — a System Folder plus the 77 KB panel plus a 400 KB image
-is over the disk.
+*So the image wants to be somewhere that stays put:* the boot floppy
+itself, a second floppy drive on the back port, or a SCSI hard disk.
+On the boot floppy it has to be small — a stripped System Folder and the
+123K panel leave about 130K — which is what the floppies below are built
+around.
 
 **AND WITH ONE DRIVE EVERY SWAP IS A FIGHT — AND IT IS NOT THIS
 PROGRAM.** Measured in emulation against Apple's own System Tools 6.0.8
@@ -275,52 +275,70 @@ sentence that used to be here, about a one-drive Mac, is gone.
 *It is not impossible — the bench got through it* — but every attempt
 costs repeated swapping, which is what "a lot of back and forth" was.
 
-**THE FLOPPY TO CARRY IS ONE DISK WITH EVERYTHING ON IT.** Measured:
+**SO EVERY FLOPPY HERE BOOTS AND CARRIES ITS OWN IMAGES.** Measured:
 System, panel and image on separate floppies is **six swaps** to load and
-mount; all three on ONE floppy is **zero** (`VERIFIED.md`). A stripped
-6.0.8 System Folder — System, Finder, the panel, and nothing else —
-leaves about 200 KB on an 800 KB disk, so the image has to be small: the
-400 KB MFS fixture does not fit and a 184 KB one does. Build that disk
-before the next session on a one-drive machine; a second drive or a SCSI
-disk is what lifts the size limit.
+mount; all three on ONE floppy is **zero** (`VERIFIED.md`). The kit's
+`1-Plus Floppies` holds four, each Apple's System Tools 6.0.8 floppy
+with the Installer, Monitors and Startup Device taken off and the panel
+in its System Folder, and 15 to 50K left free for the Finder. Boot the
+one whose images the step needs; nothing is ever swapped. A second drive
+is not needed, and does no harm.
+
+*The images on them are PRIMED*: a System 6 Finder has written a Desktop
+file onto each volume. One with none is put away again, read-only, with
+"Please unlock the disk … the desktop file couldn't be created", which
+is the Finder and not MacMount (`MACOS-NOTES.md`) — and every synthetic
+image in `3-TestImages` has none. So **an image off the share will do
+that here**; the ones on these floppies will not. The NDIF, UDIF, SMI
+and DART images on them are all one 800K HFS volume, the size of a
+floppy, packed into a few kilobytes because the free space is in no file.
 
 *And a floppy written on the LC475 may not read on the Plus at all*,
-which cost the same evening: the Plus initialised a disk, read back a
-file it wrote itself, and then could not read one small file the LC475
-had written to the same disk — `Duplicate` failed with a disk error.
-Unexplained, one disk, not yet a finding. Write the carry floppy, then
-read it back **on the Plus** before trusting it.
+which cost an evening once: the Plus read back a file it wrote itself
+and then could not read one the LC475 had written to the same disk.
+Unexplained, one disk. Read each floppy back **on the Plus** before
+trusting it.
 
-- [ ] **Write the MacMount floppy to an 800K disk** — the kit's
-      MacMount.image, in the 1-Floppies folder on the share.
-      Double-density, formatted 800K, because the Plus cannot read a
-      1.4 MB disk. It already holds both panels, MMLog, MMProbe and a
-      400K MFS image, so there is nothing to add. **Read it back on the
-      LC475 before you carry it.** *Not `dist/MacMount.dsk` — that is
-      the release floppy and carries the two panels alone.*
-- [ ] Boot System 6.0.8. Install the panel off that floppy — **take
-      `MacMount with dragging`**, not the plain `MacMount`. The next step
-      is the sender and it is not in the plain one.
-- [ ] **Mount an image, open its window, run MMLog.** Write down
-      `open -32 N` — the primary target.
-- [ ] **Drag an image file onto the panel's window.** No Drag Manager
-      here, so this is the sender: two trap patches and a read of the
-      Finder's heap at offsets measured under emulation. Try two files in
-      one drag.
-      **This decides whether the second panel exists.** Then install the
-      plain `MacMount` and drag onto it: **it should do nothing at all.**
-      A sender that is unnecessary and one that is silently not running
-      look identical otherwise.
-- [ ] **Mount an ISO image** with Foreign File Access and its modules
-      in the System Folder — System 6 has none of its own; they are in
-      the kit's `4-Apple`, as Apple CD-ROM 5.1.1. First try it WITHOUT
-      them, once, and photograph the refusal. Expect the
-      volume; without them, the panel's -57 refusal naming the missing
-      kind of extension. Then MMLog: `open -32 N` again, because the
-      translator's reservation comes out of the same system heap.
+- [ ] **Write the four floppies** on the LC475, from the `.image` files in
+      `1-Plus Floppies`, with Disk Copy: double-density media formatted
+      800K, because the Plus cannot read a 1.4 MB disk. Each one booted
+      alone in Mini vMac, a Plus at 1 MB, and mounted off itself.
+- [ ] **Floppy 1, the first mount on metal.** Boot it. Control Panel ▸
+      MacMount ▸ Load Image… ▸ `NDIF 800K` ▸ Mount: expect "Test Volume"
+      on the desktop, padlocked, and its window to open with **Read Me**
+      in it — open that with TeachText, which is on the floppy. Then run
+      **MMLog** and write down `open -32 N`: the primary target's number.
+- [ ] **Floppy 1, the rest of it**, one at a time: `SMI 800K` (an
+      application, mounted rather than run), `NDIF seg 1of3` (expect "3
+      segments" on its row and the same volume), `UDIF 800K.dmg`.
+      Unmount each before the next: they are one volume and the Finder
+      will not show two of the same name.
+- [ ] **Floppy 1, the drag sender.** Leave the panel open, click the
+      desktop to bring the Finder forward, open the floppy's window, and
+      drag `NDIF 800K` and
+      `SMI 800K` together onto the panel's window. No Drag Manager here,
+      so this is the sender: two trap patches and a read of the Finder's
+      heap at offsets measured under emulation. Expect two rows.
+- [ ] **Floppy 2, MFS and the compressed box.** `MFS 56K.img` mounts
+      ("MFS Disk"), which the Plus reads out of ROM. Then `NDIF ADC`,
+      `DART rle.dart` and `UDIF udzo.dmg`: each puts up the box at load.
+      At 1 MB under emulation it said there is not enough memory to mount
+      it compressed and offered Expand… only — photograph what it offers
+      on this machine, and Cancel: the expansion is 800K and the floppy
+      has 50K. `NDIF other codec` is refused by method.
+- [ ] **Floppy 4, an ISO with no translator for it.** Foreign File
+      Access and High Sierra File Access are in its System Folder, ISO
+      9660 File Access is not. Load `ISO 9660.iso`: expect error -57 and
+      "No File Access extension for CD-ROM is installed." Photograph it.
+      Then `High Sierra.iso`: expect it to mount, "MACMOUNT TEST" as a
+      CD. MMLog: `open -32 N` again, because Foreign File Access reserves
+      about 137K of the same system heap at startup.
+- [ ] **Floppy 3, ISO 9660 and Nero.** Foreign File Access and ISO 9660
+      File Access. `ISO 9660.iso` and `NRG tao.nrg` each mount.
 - [ ] **A SCSI hard disk, if you have one.** The only way to get a
       completion from a real interrupt on a 68000 — all three emulators
-      finish every read inside the call.
+      finish every read inside the call — and what lifts the size limit
+      on images: everything in `3-TestImages` then, copied to that disk.
 
 ## Session 3 — the SE/30, only if something disagreed
 
