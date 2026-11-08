@@ -1845,3 +1845,44 @@ run took and processed 94 of 101 files exactly as it did before it
 carried this library, which says the segment was not loaded. That is
 indirect: nothing in the run shows the answer itself. Not run: two
 copies of that program at once, or it beside another host.
+
+### The queue is the program's
+
+*Built 2026-11-08, decided with the maintainer; run that day on
+emulated Macintoshes with the three examples and the program this
+library is built into.*
+
+The drop queue was storage in `fdrop.S`, sized by a number every host
+had to define in a configuration file. It is now memory the program
+hands `fdrop_install` -- `capacity` entries of `FDROP_ENTRY_BYTES`, 42
+since names stopped at 31 -- with an optional `room` function the Drag
+Manager's receive handler calls, in the program's own context, when a
+drag needs more; `fdrop_requeue` hands it a bigger queue. The sender
+cannot do that: it finds the items inside the Finder's drag, where
+nothing can be allocated, so without a Drag Manager the capacity given
+at install is what a drag gets. `fdrop_refused` tells a program that a
+drag released over its window was refused for want of room, which a
+one-file host needs in order to say why the icons went back.
+
+At 32 entries the library's two objects went from 10342 bytes (8474 +
+1868, the queue being 1602 of the second) to 9120 (8838 + 282); the
+queue's bytes are now the host's to place and to size.
+
+| run | received |
+|---|---|
+| 6.0.8, the desk accessory built `-DkDrops=1`, the disk, a folder and DragMe | nothing; "Refused, too many: 1"; the three icons where they were |
+| 6.0.8, the same accessory with 8, the same three | all three |
+| 7.5.3, the application built `-DkQueueMost=1` ("room for 1"), DragMe and the System Folder | both, through `room` |
+| 3.0 on the 64K ROM, a folder holding DragMe | DragMe, directory 0 |
+| 6.0.8, two copies open, each with its own queue | as "Two hosts at once": each drop to the window it was released over |
+| the program's panel at its 512 KB System 4.1 floor | a drop that loaded and mounted |
+
+*How to repeat it:* `DRAGSHELL_DEFS=-DkDrops=1 dragshell.py --system 6
+--item 70,171 --at 458,94 --target 224,170 --front 224,120 --folder
+DragFolder@458,150 --from 474,110 --shift 474,166 --shift 472,45`, and
+without the variable for eight; `DRAGSHELL_DEFS=-DkQueueMost=1
+dragshellapp.py --system 75 --app-icon 110,195 --drag-from 36,195
+--shift 40,100 --target 240,265` -- the target is the strip of the
+application's window below the Finder's, which comes to the front on
+the first click. The 3.0 folder run is "A folder of an MFS disk" above,
+with `--pre 40,104,172,104` on a floppy that shows its System file.

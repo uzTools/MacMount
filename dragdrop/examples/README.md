@@ -51,8 +51,9 @@ came through the Drag Manager or through FinderDrop's own patches.
 What an item is, the program asks the File Manager; each example's
 `what_is()` shows how. A Trash with nothing behind it (System 6 keeps no
 Trash folder) is left out of the drag, and the rest still arrives. A
-drag of more items than `FDROP_MAX_DROPS` is refused whole, and the
-Finder puts the icons back.
+drag of more items than the queue holds is refused whole, and the
+Finder puts the icons back; the desk accessory counts those refusals
+on its first line.
 
 ## Debugging with them
 
@@ -62,8 +63,10 @@ The row of black squares along the bottom — one per item received — is
 for a test harness, which can count them off a screenshot without reading
 text.
 
-Each example's `fdrop_config.h` is the file every program using
-FinderDrop provides: here it says how many items one drag may bring.
+Each example hands FinderDrop a queue of its own: the desk accessory
+and the control panel eight entries inside their state, the
+application one sized from its heap and grown by `room()` when the Drag
+Manager brings a bigger drag.
 `runtime.c` is shared by the desk accessory and the control panel, which
 are code resources and link no C library: it is what the compiler expects
 to find for memory copies and 32-bit arithmetic on a 68000.

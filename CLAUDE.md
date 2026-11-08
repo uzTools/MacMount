@@ -1621,7 +1621,7 @@ expensive.
   repository of its own** (`dragdrop/README.md`; the move is
   `FINDERDROP-SPLIT.md`, which also says why FinderDrop's documents never
   name MacMount), **FinderDrop**: it
-  includes nothing of ours but `mac/fdrop_config.h`, owns the `fdrop`
+  includes nothing of ours (the panel hands it its drop queue), owns the `fdrop`
   file names and the `fdrop_` and `FDROP_` symbols (mm_drag and mmd_
   in older records), and what is learned about the Finder goes in its
   `NOTES.md` rather than in `MACOS-NOTES.md`.

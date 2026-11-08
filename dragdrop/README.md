@@ -138,11 +138,13 @@ make unconditionally:
 
 | call | when |
 |---|---|
-| `fdrop_install(window)` | the window opens |
+| `fdrop_install(window, queue, capacity, room)` | the window opens; the queue is the program's (below) |
 | `fdrop_remove(window)` | the window closes, before the code is unloaded |
 | `fdrop_idle()` | every null event |
 | `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
+| `fdrop_refused(window)` | whether a drag was refused for want of room since last asked, so the program can say why the icons went back |
+| `fdrop_requeue(window, queue, capacity, &old)` | a bigger queue, from the `room` function or the program's own code; the old one comes back to be freed |
 | `fdrop_have_drag_manager()` | which door is in use, asked the same way `fdrop_install` asks |
 | `fdrop_can_drop(window)` | before loading the library, if it lives in a segment of its own: false means no drop can happen here. `static inline` in `fdrop.h`, as `fdrop_have_drag_manager` is, so asking links none of `fdrop.c`. The window is the one `fdrop_install` will be given |
 | `fdrop_diag(words)` | a diagnostic build only: `FDROP_DIAG_WORDS` shorts for a log |
@@ -174,11 +176,18 @@ access, which is immediately.
   declare the Drag Manager. The library declares none of it itself, and
   an older toolchain fails with ten conflicting-type errors
   (`dragdrop/NOTES.md`, on the selectors).
-- **`fdrop_config.h`**, on its own include path, defining `FDROP_MAX_DROPS`
-  — how many files one gesture may bring, which is how many the program
-  can *hold*. Only `#define` in it, because the assembly half includes
-  it. `dragdrop/fdrop_config.example.h` is the template, and it is not
-  called `fdrop_config.h` so that it can never shadow the program's.
+- **The drop queue**, handed to `fdrop_install`: `capacity` entries of
+  `FDROP_ENTRY_BYTES` (42), and the program decides how many. As many as
+  its list holds, or as many as its heap can spare, asked of the heap
+  when the window opens. A drag of more items than there is room for is
+  refused whole, the icons go back, and `fdrop_refused` says so. **It
+  must not move or be freed until `fdrop_remove`** — a pointer, or a
+  locked handle's contents — because the sender writes into it from
+  inside the Finder's drag, where nothing could notice. Without a Drag
+  Manager the capacity is what one drag can bring; with one, the
+  optional `room` function is called in the program's own context when a
+  drag needs more, and may hand over a bigger queue with
+  `fdrop_requeue`. The example application does both.
 - **Both halves built with the same `-D` flags.** `fdrop.S` holds
   every byte of the state `fdrop.c` uses, and a diagnostic flag given
   to one and not the other is a link that fails, or worse, succeeds.

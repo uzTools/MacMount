@@ -326,10 +326,10 @@ typedef char mm_panel_rows_fit[
  * And it is what a single drag may bring, for the same reason one way
  * round and a different one the other: a drop queue deeper than the list
  * would accept files the panel then had to refuse one by one, and one
- * shallower would refuse a gesture the list could have held.
+ * shallower would refuse a gesture the list could have held.  The queue
+ * is the panel's own, MM_PANEL_MAX_IMAGES entries, handed to FinderDrop
+ * at initDev (MMPanel.dropQueue).
  */
-typedef char mm_panel_drops_fit[
-    MM_PANEL_MAX_IMAGES == FDROP_MAX_DROPS ? 1 : -1];
 
 /*
  * One loaded image.
@@ -644,6 +644,12 @@ typedef struct {
     short       holds[3];
     MMMountSpec spec;
     short       depth;           /* a message is running: see the entry */
+    /* FinderDrop's queue, MM_PANEL_MAX_IMAGES entries: a POINTER of its
+       own, not part of this handle, because the drag sender writes into
+       it from inside the Finder's drag, between messages, when this
+       handle is not locked.  Made at initDev, freed at closeDev after
+       fdrop_remove. */
+    Ptr         dropQueue;
 } MMPanel;
 
 typedef MMPanel **MMPanelHandle;
@@ -5606,7 +5612,11 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * one.
          */
         if (!init_failed(made)) {
-            fdrop_install((WindowPtr)dlg);
+            Ptr q = NewPtr((Size)MM_PANEL_MAX_IMAGES * FDROP_ENTRY_BYTES);
+
+            (*(MMPanelHandle)made)->dropQueue = q;
+            fdrop_install((WindowPtr)dlg, q,
+                          (short)(q != 0 ? MM_PANEL_MAX_IMAGES : 0), 0);
             drop_work(*(MMPanelHandle)made);
         }
         return made;
@@ -5729,6 +5739,10 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         if (pan->segs != 0) {
             DisposePtr((Ptr)pan->segs);
             pan->segs = 0;
+        }
+        if (pan->dropQueue != 0) {      /* fdrop_remove has let it go */
+            DisposePtr(pan->dropQueue);
+            pan->dropQueue = 0;
         }
         HUnlock((Handle)h);
         DisposeHandle((Handle)h);

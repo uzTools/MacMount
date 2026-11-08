@@ -24,15 +24,19 @@
  * another panel is chosen or the Control Panel closes.  Between closeDev
  * and the next initDev the code resource may be thrown away.
  *
- * THE FIVE CALLS A HOST MAKES, and the message each belongs to:
+ * THE CALLS A HOST MAKES, and the message each belongs to:
  *
- *   fdrop_install(window)   initDev, once there is state
+ *   fdrop_install(window, queue, n, 0)   initDev, once there is state
  *   fdrop_idle()            nulDev
  *   fdrop_take_drop(...)    nulDev, after fdrop_idle, until it says no
  *   fdrop_remove(window)    closeDev, FIRST
  *   fdrop_have_drag_manager()   only to say which door is open
  *
  * The window is the Control Panel's own -- the dialog it passes in.
+ * The queue FinderDrop keeps the drops in is ours: kDrops entries inside
+ * the state handle, which stays LOCKED from initDev to closeDev because
+ * FinderDrop writes there from inside the Finder's drag, when nothing
+ * could notice that it had moved.
  *
  * WHAT A DROP IS.  Every item arrives as three things: a volume reference
  * number, a directory ID and a name -- an FSSpec in all but type.  A file
@@ -84,12 +88,15 @@
 #define LINE_H      11      /* Geneva 9 */
 #define SQ          10      /* the squares along the bottom */
 
+/* How many items one drag may bring. */
+#define kDrops      8
+
 /* How many items the list shows: fewer in the debugging build, where the
  * diagnostic words need the room. */
 #if FDROP_DIAG
 #define kShown      3
 #else
-#define kShown      FDROP_MAX_DROPS
+#define kShown      kDrops
 #endif
 
 /* Everything the panel keeps, in a handle (no globals). */
@@ -100,6 +107,7 @@ typedef struct {
     unsigned short shown;            /* how many entries hold an item */
     unsigned char  what[kShown][48]; /* "folder  Name" */
     unsigned char  where[kShown][48];/* "   on Volume (-1), directory 2" */
+    unsigned char  queue[kDrops * FDROP_ENTRY_BYTES];   /* FinderDrop's */
 } CdevState;
 
 typedef CdevState **CdevStateH;
@@ -377,7 +385,7 @@ pascal long finderdrop_cdev(short message, short item, short numItems,
         (*h)->dragMgr = fdrop_have_drag_manager();
         /* FinderDrop: once there is state, so that a failed initDev
          * (which gets no closeDev) leaves no patch behind. */
-        fdrop_install((WindowPtr)dlg);
+        fdrop_install((WindowPtr)dlg, (*h)->queue, kDrops, 0);
         return (long)h;                 /* comes back as cdevValue */
     }
 
@@ -405,7 +413,7 @@ pascal long finderdrop_cdev(short message, short item, short numItems,
     case closeDev:
         /* The patches FIRST: they point into this resource, which the
          * Control Panel may throw away the moment this returns. */
-        fdrop_remove((WindowPtr)dlg);
+        fdrop_remove((WindowPtr)dlg);   /* and only then the queue */
         HUnlock((Handle)h);
         DisposeHandle((Handle)h);
         return cdevUnset;

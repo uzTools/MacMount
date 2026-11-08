@@ -18,13 +18,20 @@
  * nothing arrives there.  This file cannot
  * tell which, and does not need to: the calls are the same.
  *
- * THE FIVE CALLS A HOST MAKES, and where this file makes them:
+ * THE CALLS A HOST MAKES, and where this file makes them:
  *
- *   fdrop_install(window)   when the window opens            (da_open)
+ *   fdrop_install(window, queue, n, 0)   when the window opens (da_open)
  *   fdrop_idle()            often: every accRun              (da_control)
  *   fdrop_take_drop(...)    after fdrop_idle, until it says no   (take_drops)
+ *   fdrop_refused(window)   after that, to say a drag did not fit
  *   fdrop_remove(window)    when the window closes, FIRST    (da_close)
  *   fdrop_have_drag_manager()   only to say which door is open
+ *
+ * THE QUEUE IS OURS.  FinderDrop keeps the drops in memory this file
+ * hands it: kDrops entries of FDROP_ENTRY_BYTES, inside the state block,
+ * which is a pointer and so never moves -- the one thing FinderDrop asks
+ * of it, since it writes there from inside the Finder's drag.  A drag of
+ * more than kDrops items is refused whole and the icons go back.
  *
  * WHAT A DROP IS.  Every item arrives as three things: a volume reference
  * number, a directory ID and a name -- an FSSpec in all but type.  A file
@@ -64,6 +71,12 @@
 #define LINE_H  11              /* Geneva 9 */
 #define SQ      12              /* the squares along the bottom */
 
+/* How many items one drag may bring, and how many lines are shown.
+ * -DkDrops=1 builds an accessory that takes one file at a time. */
+#ifndef kDrops
+#define kDrops  8
+#endif
+
 /* The two Control calls the Desk Manager makes. */
 #define accEvent  64            /* an event for our window */
 #define accRun    65            /* periodic time, every drvrDelay ticks */
@@ -73,9 +86,11 @@ typedef struct {
     WindowPtr      win;
     Boolean        dragMgr;          /* which door FinderDrop opened */
     unsigned short drops;            /* items received since it opened */
+    unsigned short refused;          /* drags refused for being too many */
     unsigned short head;             /* the next line to overwrite */
     unsigned short shown;            /* how many lines hold an item */
-    unsigned char  line[FDROP_MAX_DROPS][80];
+    unsigned char  line[kDrops][80];
+    unsigned char  queue[kDrops * FDROP_ENTRY_BYTES];   /* FinderDrop's */
 #if FDROP_DIAG
     short          diag[FDROP_DIAG_WORDS];
 #endif
@@ -230,11 +245,15 @@ static void take_drops(DAState *x)
         put_dec(l, dirID);
 
         /* Wrap without %: a division is a libgcc call (see put_dec). */
-        x->head = (unsigned short)(x->head + 1 == FDROP_MAX_DROPS
+        x->head = (unsigned short)(x->head + 1 == kDrops
                                    ? 0 : x->head + 1);
-        if (x->shown < FDROP_MAX_DROPS)
+        if (x->shown < kDrops)
             x->shown++;
         x->drops++;
+        any = true;
+    }
+    if (fdrop_refused(x->win)) {        /* a drag of more than kDrops */
+        x->refused++;
         any = true;
     }
     if (any) {
@@ -269,22 +288,26 @@ static void draw(DAState *x)
                            : "Following the Finder's drag.  ");
     put_text(s, "Received: ");
     put_dec(s, x->drops);
+    if (x->refused) {
+        put_text(s, "   Refused, too many: ");
+        put_dec(s, x->refused);
+    }
     line_at(row++, s);
     row++;
 
-    /* The most recent FDROP_MAX_DROPS items, oldest first. */
+    /* The most recent kDrops items, oldest first. */
     for (i = 0; i < (short)x->shown; i++) {
         short k = (short)(x->head - x->shown + i);
 
         if (k < 0)
-            k = (short)(k + FDROP_MAX_DROPS);
+            k = (short)(k + kDrops);
         line_at(row++, x->line[k]);
     }
 
 #if FDROP_DIAG
     /* The debugging view: the library's own words, in hex, fourteen to a
      * line.  fdrop.c says what each one holds. */
-    row = (short)(2 + FDROP_MAX_DROPS);
+    row = (short)(2 + kDrops);
     fdrop_diag(x->diag);
     s[0] = 0;
     for (i = 0; i < FDROP_DIAG_WORDS; i++) {
@@ -347,7 +370,7 @@ short da_open(void *pb, DCtlPtr dce)
 
     /* FinderDrop: once there is a window for drops to land on. */
     x->dragMgr = fdrop_have_drag_manager();
-    fdrop_install(x->win);
+    fdrop_install(x->win, x->queue, kDrops, 0);
     return noErr;
 }
 
@@ -413,7 +436,7 @@ short da_close(void *pb, DCtlPtr dce)
     if (x) {
         fdrop_remove(x->win);           /* FIRST: the patches point here */
         DisposeWindow(x->win);
-        DisposePtr((Ptr)x);
+        DisposePtr((Ptr)x);             /* and the queue in it, after */
     }
     dce->dCtlWindow = (WindowPtr)0;
     dce->dCtlStorage = (Handle)0;

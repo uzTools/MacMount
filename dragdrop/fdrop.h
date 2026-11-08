@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  *
- * Seven calls and no state, and three questions a host may ask before
+ * Nine calls and no state, and three questions a host may ask before
  * loading any of it (below).  Everything else is in fdrop.c and
- * fdrop.S, including the storage, which has to live in the code
+ * fdrop.S, including the library's state, which has to live in the code
  * resource because a trap patch has no A5 world to reach a global
- * through.
+ * through.  The drop queue is the one thing it does not hold: the
+ * program owns that, and says where it is at fdrop_install.
  *
  * `fdrop_install` installs no patch where the system has its own Drag
  * Manager (it registers that one's handlers instead), nor where no Finder
@@ -18,69 +19,29 @@
  *
  * This directory is a library on its way to a repository of its own
  * (README.md beside this file), so it includes nothing of the program it
- * is built into except the one file below.
+ * is built into.  What it needs from the program -- where to keep the
+ * drops and how many -- it is handed at fdrop_install.
  */
 #ifndef FDROP_H
 #define FDROP_H
 
 /*
- * The program's settings for this library, and the only file of the
- * program's that this library includes.  The program provides it, on
- * its own include path; fdrop_config.example.h says what goes in it.  Only
- * #define is allowed in it, for the reason given next.
+ * One queued drop, and up here -- outside the C half -- so that fdrop.S
+ * could take it too.  A window (4), a volume (2), a folder (4) and a
+ * name (32: a length and at most 31 bytes, see fdrop_take_drop).
  */
-#include "fdrop_config.h"
-
-#ifndef FDROP_MAX_DROPS
-#error "fdrop_config.h must define FDROP_MAX_DROPS (see fdrop_config.example.h)"
-#endif
+#define FDROP_ENTRY_BYTES 42
 
 /*
- * The drop queue's shape, and it is up here — before the Toolbox
- * headers and outside the C half — because fdrop.S includes this file
- * too.  A `.S` goes through the C preprocessor, so the assembly takes
- * these two numbers rather than repeating them, and the storage cannot
- * end up a different size from what the code writing into it believes.
- *
- * FDROP_MAX_DROPS is how many files one gesture may bring, and it is how
- * many files the program HOLDS rather than how many rows are visible: a
- * list that shows five at a time and scrolls to reach the sixth needs
- * the capacity here, not the five.  It comes from fdrop_config.h, so the
- * program names its own capacity and this library holds no number of
- * its own.  A program whose capacity is defined elsewhere should still
- * assert the two equal, which guards the case a name cannot: a literal
- * written back over one of them.
- *
- * A drag of more files than this is refused whole: the extra ones could
- * not have been loaded whatever the list looked like.
- *
- * IT STAYS EQUAL TO THE LIST, where each thing dropped becomes one row.
- * A gesture that brought fewer files than the list could hold, for a
- * reason the user cannot see, would break the promise this number exists
- * to keep, so it is not split in two.
- *
- * A host that walks a folder itself is not that host: to it a dropped
- * folder or disk is one item, whatever it holds, and its list can be
- * longer than any queue.  Its number is how many ITEMS one gesture may
- * carry, which is a choice about gestures rather than a promise about a
- * list, and it is the host's own limit on what the items expand to that
- * the user has to be told about.  One exception reaches it all the same:
- * a folder on an MFS volume has no directory to name, so it arrives as
- * the files in it, one queue entry each (NOTES.md, "A folder of an MFS
- * disk arrives as the files in it"), and a large one can be refused
- * whole by this number where an HFS folder would not.
- *
  * *WHOSE stack the sender spends.*  Its work runs inside a TRAP PATCH --
  * `_GetMouse`, called by the Finder's own drag -- so the stack it spends
  * is the Finder's, mid-drag, and not the program's own.  The deepest it
- * goes is the first time a drag reaches the program's window, in `resolve_drag` and the File Manager calls it makes; nothing
- * on that path is sized by this number any more, since the files are
- * written straight into the queue as the heap walk finds them.
- * `FDROP_STK` in fdrop.c measures what is left at the bottom, and the
- * README has the figures.  System 7.0.1 is unmeasured because the sender
- * recognises no drag there.
+ * goes is the first time a drag reaches the program's window, in
+ * `resolve_drag` and the File Manager calls it makes; nothing on that
+ * path is sized by the queue, since the files are written straight into
+ * it as the heap walk finds them.  `FDROP_STK` in fdrop.c measures what
+ * is left at the bottom, and the README has the figures.
  */
-#define FDROP_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
 /*
  * And the diagnostic words' count, up here for the same reason: the
@@ -280,6 +241,31 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
  * system's Drag Manager registers handlers per window and does.  One
  * signature serves both, because which of the two runs is not the
  * caller's business.
+ */
+
+/*
+ * ---- the queue is the program's ----
+ *
+ * `queue` is `capacity` entries of FDROP_ENTRY_BYTES, and the PROGRAM
+ * decides both: as many as its list holds, or as much as its heap can
+ * spare, asked of the heap when the window opens.  A drag of more items
+ * than there is room for is refused whole -- the icons go back -- and
+ * fdrop_refused says so afterwards.  Taking some of a user's selection
+ * and not the rest would be a plausible wrong answer.
+ *
+ * IT MUST NOT MOVE OR GO AWAY until fdrop_remove: a pointer, or a locked
+ * handle's contents.  The sender writes into it from inside the Finder's
+ * drag, where nothing could notice that it had.  Free it after
+ * fdrop_remove, not before.
+ *
+ * Without a Drag Manager, the capacity is what a drag gets: the sender
+ * finds the items inside the Finder's drag, where nothing can be
+ * allocated.  With one, `room` may be given: a function of the program's,
+ * called from the receive handler -- in the program's own context, where
+ * allocating is fine -- when a drag needs `needed` entries in all
+ * (those waiting plus the new ones) and the queue holds fewer.  It may
+ * hand over a bigger queue with fdrop_requeue and answer true; false, or
+ * a queue still too small, refuses the drag.  0 for no such function.
  *
  * A desk accessory sets its window's windowKind to its own reference
  * number BEFORE fdrop_install, as it must for its events anyway: without
@@ -287,8 +273,33 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
  * accessory over the Finder from an application started as the shell
  * (fdrop_finder_alongside).
  */
-void    fdrop_install(WindowPtr onto);
+typedef Boolean (*FDropRoomProc)(WindowPtr onto, short needed);
+
+void    fdrop_install(WindowPtr onto, void *queue, short capacity,
+                      FDropRoomProc room);
 void    fdrop_remove(WindowPtr onto);
+
+/*
+ * A different queue for the same window: what is waiting is copied into
+ * `queue`, and the one it replaces is handed back in *old for the
+ * program to free.  False, and nothing changed, if `capacity` is smaller
+ * than what is waiting or `onto` is not the installed window.  Called
+ * from `room`, or at any time the program is running its own code, since
+ * the Finder's drag never runs while it is.
+ */
+Boolean fdrop_requeue(WindowPtr onto, void *queue, short capacity,
+                      void **old);
+
+/*
+ * Whether a drag onto this window was refused for want of room since the
+ * last time this was asked: a desk accessory that takes one file can say
+ * "one at a time" rather than leave the user wondering why the icons
+ * went back.  Released over the window only: a drag that was refused
+ * while passing over it and let go elsewhere was not a drop.  It answers
+ * whether, not how many: the sender stops counting at the first item
+ * that does not fit.
+ */
+Boolean fdrop_refused(WindowPtr onto);
 void    fdrop_idle(void);
 
 /*

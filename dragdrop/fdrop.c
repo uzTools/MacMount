@@ -164,7 +164,12 @@ extern unsigned short FDROP_ROM64_GMW;
 extern long          FDROP_ROMDRAG;
 extern long          FDROP_ROMWRAP;
 extern short         FDROP_ROMMODE;
-extern unsigned char FDROP_RECV[];   /* depth, then one entry per file */
+extern long          FDROP_QUEUE;    /* the program's queue (fdrop_install) */
+extern long          FDROP_ROOM;     /* its room hook, or 0 */
+extern short         FDROP_QCAP;     /* entries the queue holds */
+extern short         FDROP_QN;       /* entries waiting in it */
+extern short         FDROP_REFUSED;  /* a drag refused for room, unasked */
+extern short         FDROP_OVERFLOW; /* the sender ran out of room, this drag */
 extern long          FDROP_WIN;      /* the window drops are kept for */
 
 /* The Finder drag being followed: fdrop.S says what each one is. */
@@ -971,34 +976,34 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
 /* ------------------------------------------------------------------ */
 
 /*
- * The drop queue: how deep it is, and where an entry starts.
- *
- * A QUEUE and not a slot, because one gesture can be several files.  Both
- * numbers come from fdrop.h and fdrop.S takes them from there as
- * well — the blob is an array of bytes with no length on this side, so
- * nothing could catch a storage size that had drifted from what the code
- * writing into it believes, and the answer to that is not to have two
- * numbers.
- *
- * As deep as the program's list HOLDS, which is not how many rows it
- * shows: fdrop.h says why, and fdrop_config.h is where the number comes
- * from, so a list that grows brings the queue with it.  A drag of more
- * files than the list could ever take is refused whole, which is the same
- * answer it has always given to a drag it cannot honour: the icons fly
- * back.
+ * The queue is the PROGRAM'S, handed over at fdrop_install: where it is
+ * and how many entries it holds.  A QUEUE and not a slot, because one
+ * gesture can be several files; its depth and capacity are kept here,
+ * beside the pointer, so that nothing has to agree with a number
+ * compiled into the program.  A drag of more than there is room for is
+ * refused whole, the icons fly back, and fdrop_refused says so.
  */
-#define kMMDropBytes  FDROP_DROP_BYTES
-#define kMMDropQueue  FDROP_MAX_DROPS
+#define kMMDropBytes  FDROP_ENTRY_BYTES
+
+static unsigned char *queue_at(short i)
+{
+    return (unsigned char *)FDROP_QUEUE + (long)i * kMMDropBytes;
+}
 
 static short drops_queued(void)
 {
-    return (short)(((short)FDROP_RECV[0] << 8) | (short)FDROP_RECV[1]);
+    return FDROP_QN;
 }
 
 static void set_drops_queued(short n)
 {
-    FDROP_RECV[0] = (unsigned char)((n >> 8) & 0xFF);
-    FDROP_RECV[1] = (unsigned char)(n & 0xFF);
+    FDROP_QN = n;
+}
+
+/* Entries the queue can hold, 0 when the program gave it none. */
+static short queue_cap(void)
+{
+    return FDROP_QUEUE != 0L && FDROP_QCAP > 0 ? FDROP_QCAP : 0;
 }
 
 /*
@@ -1021,7 +1026,7 @@ static void set_drops_queued(short n)
 static void put_drop(short at, short vol, long dirID,
                      const unsigned char *name)
 {
-    unsigned char *e = &FDROP_RECV[2 + at * kMMDropBytes];
+    unsigned char *e = queue_at(at);
     short          len, i;
 
     set_blob_long(&e[0], FDROP_WIN);
@@ -1062,7 +1067,7 @@ static void record_drop(long window, short vol, long dirID,
 
     if (window != FDROP_WIN || window == 0)
         return;
-    if (n < 0 || n >= kMMDropQueue)
+    if (n < 0 || n >= queue_cap())
         return;
     put_drop(n, vol, dirID, name);
     set_drops_queued((short)(n + 1));
@@ -1072,19 +1077,22 @@ static void record_drop(long window, short vol, long dirID,
  * Take the entry at the front off, which is what makes this a queue.
  *
  * The whole array is shifted down rather than a read index kept beside
- * the count: two numbers that can disagree are how a blob written by a
- * trap patch and read by a control panel goes wrong, and shifting at most
- * five fifty-byte entries costs nothing at the one moment it happens.
+ * the count: two numbers that can disagree are how a queue written by a
+ * trap patch and read by a program goes wrong.  It costs a copy of what
+ * is waiting per file taken, which a program taking files one per load
+ * never notices; one taking thousands at a time would.
  */
 static void drop_pop(void)
 {
-    short n = drops_queued();
-    short i;
+    short          n = drops_queued();
+    unsigned char *q = queue_at(0);
+    long           i, bytes;
 
     if (n <= 0)
         return;
-    for (i = 0; i < (short)((n - 1) * kMMDropBytes); i++)
-        FDROP_RECV[2 + i] = FDROP_RECV[2 + kMMDropBytes + i];
+    bytes = (long)(n - 1) * kMMDropBytes;
+    for (i = 0; i < bytes; i++)
+        q[i] = q[i + kMMDropBytes];
     set_drops_queued((short)(n - 1));
 }
 
@@ -1413,7 +1421,7 @@ static void resolve_drag(void)
     DG(13, vol);
 
     base = drops_queued();
-    room = (short)(kMMDropQueue - base);
+    room = (short)(queue_cap() - base);
     walk = rec_first();
     while ((nm = rec_next(&walk, &h)) != 0) {
         long    c = blob_long(nm + kRecCont);
@@ -1489,7 +1497,7 @@ static void resolve_drag(void)
             return;
         }
         for (k = 0; k < n; k++) {
-            const unsigned char *e = &FDROP_RECV[2 + (base + k) * kMMDropBytes];
+            const unsigned char *e = queue_at((short)(base + k));
 
             if (rec_word(e + 4) == v && blob_long(e + 6) == d
                 && same_pstr(e + 10, nm)) {
@@ -2101,7 +2109,7 @@ static void resolve_rom(void)
     const unsigned char *d;
     long                 cont, h, logical;
     short                base = drops_queued();
-    short                room = (short)(kMMDropQueue - base);
+    short                room = (short)(queue_cap() - base);
     short                n = 0;
     short                lay = 0;
 
@@ -2297,8 +2305,10 @@ static long rom_answer(Point *pt, long ret, long a6)
         FDROP_ACT = 0;
         if (!over_panel())
             return 0;
-        if (FDROP_STATE == 0)
+        if (FDROP_STATE == 0) {
             resolve_rom();
+            FDROP_OVERFLOW = (short)(FDROP_STEP == 99);
+        }
         if (FDROP_STATE == 3)
             return 0;                   /* not the Finder's icons */
         DGINC(11);
@@ -2361,8 +2371,10 @@ long fdrop_answer(Point *pt, long ret, long a6)
         }
         if (!over_panel())
             return 0;
-        if (FDROP_STATE == 0)
+        if (FDROP_STATE == 0) {
             resolve_drag();
+            FDROP_OVERFLOW = (short)(FDROP_STEP == 99);
+        }
         DGINC(11);
         FDROP_FAKED = 1;
         answer_start(pt);
@@ -2474,16 +2486,14 @@ static long hfs_min_bytes(void)
  * drag of several files is now something the panel can honour, so it is
  * no longer refused for being more than one.
  *
- * More than the queue can hold is refused the same way, and that is a
- * fixed property of the drag rather than of the moment: the panel holds
- * six images, so a seventh file in one gesture could never be loaded
- * whatever the list looked like.  Refusing it tells the user so in the
- * system's own idiom: the icons fly back.
+ * More than the queue can hold is refused the same way, unless the
+ * program's room hook makes the queue bigger first (fdrop_receive).
+ * Refusing it tells the user so in the system's own idiom: the icons fly
+ * back, and fdrop_refused tells the program.
  *
- * `out` takes one item reference number per file and must have room for
- * kMMDropQueue of them.
+ * `most` is how many it may carry, at most; more answers 0.
  */
-static short drag_files(MMDragRef drag, unsigned long *out)
+static short drag_files(MMDragRef drag, short most)
 {
     unsigned short items = 0;
     unsigned short i;
@@ -2497,7 +2507,7 @@ static short drag_files(MMDragRef drag, unsigned long *out)
         if (e != noErr)
             return 0;
     }
-    if (items == 0 || items > (unsigned short)kMMDropQueue)
+    if (items == 0 || most <= 0 || items > (unsigned short)most)
         return 0;
     for (i = 1; i <= items; i++) {
         unsigned long item = 0;
@@ -2514,10 +2524,25 @@ static short drag_files(MMDragRef drag, unsigned long *out)
         }
         if (size < hfs_min_bytes())
             return 0;
-        if (out != 0)
-            out[i - 1] = item;
     }
     return (short)items;
+}
+
+/*
+ * The program's room hook, from the receive handler, which runs in the
+ * program's own context: the one place a queue may be made bigger while
+ * a drag is arriving.  A function's address is kept as a long in
+ * fdrop.S, and ISO C has no conversion between the two, hence the union.
+ */
+static Boolean call_room(WindowPtr w, short needed)
+{
+    union {
+        long          addr;
+        FDropRoomProc proc;
+    } r;
+
+    r.addr = FDROP_ROOM;
+    return (Boolean)(r.proc != 0 && r.proc(w, needed));
 }
 
 static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
@@ -2538,7 +2563,12 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
     }
     if (message != kDragTrackingEnterWindow)
         return noErr;
-    if (drag_files(drag, (unsigned long *)0) == 0)
+    /*
+     * Not lit for a drag the queue cannot take, so the user sees that
+     * before letting go -- unless the program can make room when it
+     * arrives, and then the size is its business.
+     */
+    if (drag_files(drag, FDROP_ROOM != 0L ? 0x7FFF : queue_cap()) == 0)
         return noErr;                   /* not for us: no highlight */
 
     /*
@@ -2561,7 +2591,6 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
 
 static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
 {
-    unsigned long item[kMMDropQueue];
     MMDHfsFlavor  hfs;
     short         n, i, before;
 
@@ -2569,7 +2598,7 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
     DGINC(27);
     (void)HideDragHilite(drag);
 
-    n = drag_files(drag, item);
+    n = drag_files(drag, 0x7FFF);
     if (n == 0)
         return dragNotAcceptedErr;
     /*
@@ -2580,10 +2609,17 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
      * between the icons flying back and half a gesture arriving.
      */
     before = drops_queued();
-    if (n > (short)(kMMDropQueue - before))
+    if (n > (short)(queue_cap() - before)
+        && (FDROP_ROOM == 0L || (long)w != FDROP_WIN
+            || !call_room(w, (short)(before + n))
+            || n > (short)(queue_cap() - drops_queued()))) {
+        FDROP_REFUSED = 1;              /* fdrop_refused: no room */
         return dragNotAcceptedErr;
+    }
+    before = drops_queued();
 
     for (i = 0; i < n; i++) {
+        unsigned long  item = 0;
         long           size = (long)sizeof hfs;
         long           nameOff = hfs_min_bytes() - 1;
         unsigned char *p = (unsigned char *)&hfs;
@@ -2597,7 +2633,9 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
         for (j = 0; j < (unsigned short)sizeof hfs; j++)
             p[j] = 0;
 
-        if (GetFlavorData(drag, item[i], flavorTypeHFS, &hfs, &size, 0)
+        if (GetDragItemReferenceNumber(drag, (unsigned short)(i + 1), &item)
+                != noErr
+            || GetFlavorData(drag, item, flavorTypeHFS, &hfs, &size, 0)
                 != noErr
             || size < hfs_min_bytes()
             || (long)hfs.fileSpec.name[0] + 1 > size - nameOff
@@ -2631,14 +2669,27 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
 /* What the panel calls                                                */
 /* ------------------------------------------------------------------ */
 
-void fdrop_install(WindowPtr onto)
+void fdrop_install(WindowPtr onto, void *queue, short capacity,
+                   FDropRoomProc room)
 {
+    union {
+        long          addr;
+        FDropRoomProc proc;
+    } r;
+
     /*
-     * Whose window this is, before either door is opened: `record_drop`
-     * keeps a drop only if it landed here, and both doors go through it.
-     * The queue starts empty: a drop from a previous visit is not a
-     * thing the user is still asking for.
+     * Whose window this is, and where its drops go, before either door
+     * is opened: `record_drop` keeps a drop only if it landed here, and
+     * both doors go through it.  The queue starts empty: a drop from a
+     * previous visit is not a thing the user is still asking for.
      */
+    r.addr = 0L;
+    r.proc = room;
+    FDROP_QUEUE = (long)queue;
+    FDROP_QCAP = queue != 0 && capacity > 0 ? capacity : 0;
+    FDROP_ROOM = r.addr;
+    FDROP_REFUSED = 0;
+    FDROP_OVERFLOW = 0;
     FDROP_WIN = (long)onto;
     set_drops_queued(0);
 
@@ -2714,6 +2765,9 @@ void fdrop_remove(WindowPtr onto)
      */
     FDROP_WIN = 0;
     set_drops_queued(0);
+    FDROP_QUEUE = 0L;                   /* the program may free it now */
+    FDROP_QCAP = 0;
+    FDROP_ROOM = 0L;
 
     /*
      * Symmetric, and it has to be: a handler left registered points into
@@ -2798,6 +2852,16 @@ void fdrop_idle(void)
         }
         FDROP_PEND = 0;
     }
+    /*
+     * A drag the sender refused for want of room, told to the program
+     * only if it was a drop: released over the panel with the Finder's
+     * target ours (the icons going back), by the same two ends as above.
+     */
+    if (FDROP_OVERFLOW && FDROP_FIN != 0) {
+        if (FDROP_ACT && FDROP_OVER && FDROP_FIN == 1)
+            FDROP_REFUSED = 1;
+        FDROP_OVERFLOW = 0;
+    }
 #endif  /* FDROP_SENDER: with no sender there is nothing to do at idle */
 }
 
@@ -2827,7 +2891,7 @@ Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
     short i, len;
 
     while (drops_queued() > 0) {
-        e = &FDROP_RECV[2];
+        e = queue_at(0);
         if (blob_long(&e[0]) != (long)onto) {
             drop_pop();
             continue;
@@ -2848,6 +2912,55 @@ Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
 }
 
 /*
+ * The program's queue, swapped for another: what is waiting and what the
+ * sender has written past it for a drag not yet counted in (FDROP_PEND)
+ * is copied across, so nothing a user dropped is lost in the move.  The
+ * old queue is handed back in *old for the program to free.
+ *
+ * Safe from the program's own code at any time: the sender writes only
+ * inside the Finder's drag, which never runs while the program does, and
+ * the Drag Manager's receive handler calls this only through `room`.
+ */
+Boolean fdrop_requeue(WindowPtr onto, void *queue, short capacity,
+                      void **old)
+{
+    unsigned char *from = (unsigned char *)FDROP_QUEUE;
+    unsigned char *to = (unsigned char *)queue;
+    short          keep = drops_queued();
+    long           i, bytes;
+
+    if ((long)onto != FDROP_WIN || onto == 0 || queue == 0)
+        return false;
+#if FDROP_SENDER
+    if (FDROP_PEND > 0 && FDROP_PENDAT + FDROP_PEND > keep)
+        keep = (short)(FDROP_PENDAT + FDROP_PEND);
+#endif
+    if (capacity < keep)
+        return false;
+    bytes = (long)keep * kMMDropBytes;
+    for (i = 0; i < bytes; i++)
+        to[i] = from[i];
+    FDROP_QUEUE = (long)queue;
+    FDROP_QCAP = capacity;
+    if (old != 0)
+        *old = from;
+    return true;
+}
+
+/*
+ * Whether a drag onto this window was refused for want of room since
+ * this was last asked: set by the receive handler, and by fdrop_idle for
+ * a drag the sender refused and the user let go of over the window.
+ */
+Boolean fdrop_refused(WindowPtr onto)
+{
+    Boolean was = (Boolean)(FDROP_REFUSED != 0 && (long)onto == FDROP_WIN);
+
+    FDROP_REFUSED = 0;
+    return was;
+}
+
+/*
  * Give up whatever is still waiting, and say how much of it was ours.
  *
  * What this is for is the one thing a queue can meet that a slot could
@@ -2864,7 +2977,7 @@ short fdrop_forget_drops(WindowPtr onto)
     short i;
 
     for (i = 0; i < n; i++)
-        if (blob_long(&FDROP_RECV[2 + i * kMMDropBytes]) == (long)onto)
+        if (blob_long(queue_at(i)) == (long)onto)
             mine = (short)(mine + 1);
     set_drops_queued(0);
     return mine;

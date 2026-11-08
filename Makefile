@@ -254,7 +254,7 @@ $(M68K_BUILD)/mm_strings.h $(M68K_BUILD)/mm_strings.r: mac/mm_strings.txt \
 
 # The drag library (dragdrop/README.md), and everything its two halves
 # are built from: its own header, and the configuration MacMount hands it.
-DRAG_HDR = dragdrop/fdrop.h mac/fdrop_config.h include/mm_images.h
+DRAG_HDR = dragdrop/fdrop.h
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) | $(M68K_BUILD)

@@ -51,7 +51,7 @@ MacMount's log. Their opening paragraphs already say so.
 - [x] Pick the name, then rename the namespace in one pass. **Done in
       MacMount on 2026-10-23, before the split, so both sides already
       use it:** FinderDrop, repository `finderdrop`, the files `fdrop.*`
-      and `fdrop_config*.h`, the symbols `fdrop_*` and `FDROP_*` (they
+      (and `fdrop_config*.h` until 2026-11-08), the symbols `fdrop_*` and `FDROP_*` (they
       were `mm_drag.*`, `mmd_*`, `MMD_*` and `MM_DRAG_*`).
 - [x] `LICENSE`: FinderDrop has its own since 2026-10-23, `dragdrop/LICENSE`,
       0BSD in the FinderDrop authors' name, and every file says so. It moves
@@ -93,7 +93,6 @@ what its `VERIFIED.md` sections above rest on.
 
 - [ ] Take `dragdrop/` out, and bring the library in the way the decision
       at the top says.
-- [ ] `mac/fdrop_config.h` stays: it is MacMount's half of the contract.
 - [ ] `LIBRARIES` in `tools/check_docs.py` loses `dragdrop`, and the
       references to `dragdrop/…` in MacMount's documents become references
       to the library's repository by name.
@@ -101,11 +100,11 @@ what its `VERIFIED.md` sections above rest on.
 
 ## Until the split: keeping `dragdrop/` movable
 
-- **The code includes nothing of MacMount's but `fdrop_config.h`.** Not
-  a header, not a symbol, not a constant. A number the library needs from
-  its program goes through that file.
+- **The code includes nothing of MacMount's.** Not a header, not a
+  symbol, not a constant. What the library needs from its program -- the
+  drop queue and its size -- it is handed at `fdrop_install`.
 - **Everything this library owns is in one namespace:** the files
-  `fdrop.*` and `fdrop_config*.h`, and the symbols `fdrop_*` and
+  `fdrop.*`, and the symbols `fdrop_*` and
   `FDROP_*`. Nothing of MacMount's may use those prefixes. (They were
   mm_drag, mmd_, MMD_ and MM_DRAG_ until 2026-10-23, which is the
   name MacMount's older records use.)

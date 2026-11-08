@@ -59,7 +59,12 @@
 	.globl	FDROP_STATE
 	.globl	FDROP_PEND
 	.globl	FDROP_PENDAT
-	.globl	FDROP_RECV
+	.globl	FDROP_QUEUE
+	.globl	FDROP_QCAP
+	.globl	FDROP_QN
+	.globl	FDROP_ROOM
+	.globl	FDROP_REFUSED
+	.globl	FDROP_OVERFLOW
 	.globl	FDROP_WIN
 	.globl	FDROP_LASTN
 	.globl	FDROP_STEP
@@ -71,15 +76,6 @@
 | fdrop_look and fdrop_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
 | window it names are written by the Drag Manager receiver too.
 | FDROP_SENDER's default is in fdrop.h, included above.
-
-	| The drop queue: one entry per file, and as many entries as the
-	| panel can HOLD — five rows are visible and the list scrolls to
-	| reach the rest, so it is the capacity and not what is on screen.
-	| Both numbers come from fdrop.h, which the C half uses too:
-	| storage that disagreed with the code writing into it would be a
-	| write past the end of this blob and into the state below it.
-	.equ	kDrop,  FDROP_DROP_BYTES
-	.equ	kDrops, FDROP_MAX_DROPS
 
 #if FDROP_SENDER
 /*
@@ -310,27 +306,27 @@ FDROP_WIN:
 	.long	0                     | the window drops are being kept FOR
 
 /*
- * What a drop landed on: a window, a volume, a folder and a name, one
- * set of them per file.  Forty bytes for the name because an HFS name is
- * at most 31 characters, which is generous without being a buffer
- * somebody has to think about.
+ * The drop queue is the PROGRAM'S: fdrop_install is handed where it is
+ * and how many entries it holds, and the program decides both -- the
+ * same number as its list, or as much as its heap can spare.  What lives
+ * here is where to find it, so that the sender can reach it from inside
+ * the Finder's drag, PC-relative, like everything else it reaches.
+ * Entries are FDROP_ENTRY_BYTES each (fdrop.h); fdrop.c appends at the
+ * depth and the program pops from the front, one per fdrop_take_drop.
  */
-
-FDROP_RECV:
+	.align	2
+FDROP_QUEUE:
+	.long	0                     | the program's queue, or 0
+FDROP_ROOM:
+	.long	0                     | the program's room hook, or 0
+FDROP_QCAP:
+	.word	0                     | how many entries it holds
+FDROP_QN:
 	.word	0                     | drops QUEUED, not drops seen
-	.space	kDrop * kDrops        | window(4), volume(2), folder(4), name(40)
-
-/*
- * A QUEUE rather than a slot, and the reason is that one gesture can be
- * several files.  The Drag Manager hands a receive handler however many
- * items the user picked up, and a queue of six is what lets all of them
- * arrive: six is the panel's own capacity, so a drag of more images than
- * the list could ever hold is refused whole rather than partly taken.
- *
- * The count is the DEPTH — how many are waiting to be read — where it
- * used to be a running total nobody read.  fdrop.c appends here and
- * the panel pops from the front, one image per load, until it empties.
- */
+FDROP_REFUSED:
+	.word	0                     | a drag refused for room, not yet asked about
+FDROP_OVERFLOW:
+	.word	0                     | the sender found more than fits, this drag
 
 /*
  * The window's TITLE used to be copied here as well, forty bytes of it.

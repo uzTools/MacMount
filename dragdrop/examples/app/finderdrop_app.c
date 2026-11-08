@@ -21,13 +21,23 @@
  * when its icon is pressed, so drop on the part of this window the
  * Finder's windows leave showing.
  *
- * THE FIVE CALLS A HOST MAKES, and where this file makes them:
+ * THE CALLS A HOST MAKES, and where this file makes them:
  *
- *   fdrop_install(window)   after the window is made         (main)
+ *   fdrop_install(window, queue, n, room)  after the window is made (main)
  *   fdrop_idle()            on every pass of the event loop  (main)
  *   fdrop_take_drop(...)    after fdrop_idle, until it says no   (take_drops)
  *   fdrop_remove(window)    before quitting                  (main)
+ *   fdrop_requeue(...)      from room(), to make the queue bigger
  *   fdrop_have_drag_manager()   only to say which door is open
+ *
+ * THE QUEUE IS OURS, and sized by asking the heap.  FinderDrop keeps the
+ * drops in memory this file hands it, and a drag of more items than it
+ * holds is refused whole.  So the queue is a pointer -- it must not move
+ * while FinderDrop is installed -- made when the window is, as big as a
+ * sixteenth of the largest free block allows (queue_size).  Without a
+ * Drag Manager that is what one drag can bring.  With one, room() is
+ * called when a drag needs more, in this application's own context, and
+ * makes a queue big enough for it: as many items as the heap holds.
  *
  * WHAT A DROP IS.  Every item arrives as three things: a volume reference
  * number, a directory ID and a name -- an FSSpec in all but type.  A file
@@ -83,7 +93,55 @@ static Boolean        gDragMgr;            /* which door FinderDrop opened */
 static unsigned short gDrops;              /* items received so far */
 static unsigned short gHead;               /* the next line to overwrite */
 static unsigned short gShown;              /* lines holding an item */
-static unsigned char  gLine[FDROP_MAX_DROPS][96];
+static unsigned char  gLine[8][96];       /* the last eight, shown */
+#define kShown 8
+static Ptr            gQueue;              /* FinderDrop's, made by us */
+static short          gCap;                /* entries it holds */
+
+/*
+ * A queue as large as the heap can spare: a sixteenth of the largest
+ * free block, in whole entries, at least one and at most kQueueMost.
+ * Asked of the heap rather than fixed, so a bigger machine takes bigger
+ * drags.  -DkQueueMost=1 starts it at one entry, which is how a test
+ * makes room() do the growing.
+ */
+#ifndef kQueueMost
+#define kQueueMost 30000L
+#endif
+
+static short queue_size(void)
+{
+    long room = MaxBlock() / 16 / FDROP_ENTRY_BYTES;
+
+    if (room > (long)kQueueMost)
+        room = (long)kQueueMost;
+    return (short)(room < 1 ? 1 : room);
+}
+
+/*
+ * The Drag Manager's door, when a drag needs `needed` entries in all and
+ * the queue holds fewer: a bigger one, if the heap has it.  Called from
+ * FinderDrop's receive handler, in this application's context, where a
+ * NewPtr is fine.  The old queue is freed only once FinderDrop has let go
+ * of it.
+ */
+static Boolean room(WindowPtr onto, short needed)
+{
+    Ptr   bigger = NewPtr((Size)needed * FDROP_ENTRY_BYTES);
+    void *old = 0;
+
+    if (bigger == 0)
+        return false;                   /* no room: the drag is refused */
+    if (!fdrop_requeue(onto, bigger, needed, &old)) {
+        DisposePtr(bigger);
+        return false;
+    }
+    if (old != 0)
+        DisposePtr((Ptr)old);
+    gQueue = bigger;
+    gCap = needed;
+    return true;
+}
 
 /* ------------------------------------------------------------------ */
 /* Text                                                                */
@@ -207,8 +265,8 @@ static void take_drops(void)
         put_text(l, "), directory ");
         put_dec(l, dirID);
 
-        gHead = (unsigned short)((gHead + 1) % FDROP_MAX_DROPS);
-        if (gShown < FDROP_MAX_DROPS)
+        gHead = (unsigned short)((gHead + 1) % kShown);
+        if (gShown < kShown)
             gShown++;
         gDrops++;
         any = true;
@@ -264,13 +322,14 @@ static void draw(void)
         put_text(s, "No Finder to drag from: run this under MultiFinder.  ");
     put_text(s, "Received: ");
     put_dec(s, gDrops);
+    put_text(s, ", room for ");
+    put_dec(s, (unsigned short)gCap);
     line_at(row++, s);
     row++;
 
-    /* The most recent FDROP_MAX_DROPS items, oldest first. */
+    /* The most recent kShown items, oldest first. */
     for (i = 0; i < (short)gShown; i++) {
-        short k = (short)((gHead + FDROP_MAX_DROPS - gShown + i)
-                          % FDROP_MAX_DROPS);
+        short k = (short)((gHead + kShown - gShown + i) % kShown);
         line_at(row++, gLine[k]);
     }
 
@@ -280,7 +339,7 @@ static void draw(void)
          * to a line.  fdrop.c says what each one holds. */
         short diag[FDROP_DIAG_WORDS];
 
-        row = (short)(2 + FDROP_MAX_DROPS);
+        row = (short)(2 + kShown);
         fdrop_diag(diag);
         s[0] = 0;
         for (i = 0; i < FDROP_DIAG_WORDS; i++) {
@@ -329,7 +388,11 @@ int main(void)
 
     /* FinderDrop: once there is a window for drops to land on. */
     gDragMgr = fdrop_have_drag_manager();
-    fdrop_install(gWin);
+    gCap = queue_size();
+    gQueue = NewPtr((Size)gCap * FDROP_ENTRY_BYTES);
+    if (gQueue == 0)
+        gCap = 0;                       /* every drag refused, nothing worse */
+    fdrop_install(gWin, gQueue, gCap, room);
 
     /*
      * GetNextEvent and SystemTask rather than WaitNextEvent: every System
@@ -376,5 +439,7 @@ int main(void)
     }
 
     fdrop_remove(gWin);                 /* before the code goes away */
+    if (gQueue != 0)
+        DisposePtr(gQueue);             /* and the queue after it */
     return 0;
 }
