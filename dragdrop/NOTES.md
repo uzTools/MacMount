@@ -1187,6 +1187,10 @@ restored; the patch chains to the old handler by its decoded ADDRESS, so
 those are kept apart (`FW_OLD`/`GM_OLD` the addresses, `ROM64_FWW`/`GMW`
 the words). `rom64_present`, `rom64_encode` and `rom64_slot` in
 `fdrop.c`; the trampoline is freed at remove, in application context.
+*Since 2026-11-08 every ROM has one* and the table points at it, so that
+a trap patched again after ours can be left a pass-through rather than
+a pointer into an unloaded resource (`patch_install`); that path is
+built and compiled, and no run has yet put a second patch on top.
 
 **Proven live:** with the patch in, a `_GetMouse` the DA made itself
 ran through `FDROP_GM` (`dg52` climbed). The Plus path is unchanged — the 64K branch is only reached when no longword table is
@@ -1681,7 +1685,14 @@ dragging it is its files, and those the File Manager does name. So a
 selected folder arrives as every file whose record's container is the
 folder's handle, each a drop of its own with directory 0 and each
 believed only once `_GetFileInfo` finds it by its file number; a folder
-inside it is opened in turn, eight deep at most (step 69 past that).
+inside it is opened in turn, thirty-two deep at most (step 69 past that).
+*Changed 2026-11-08, not yet run:* this said eight, and the eight was
+the size of a stack of folders still to open, siblings included, so a
+folder holding nine folders was refused at a depth of one. The walk now
+goes up from each file through its containers' handles, one pass over
+the heap, and the limit is the depth (`rom_folder`, `rec_of`). The runs
+below are one folder and one inside another, so none of them reached
+either limit.
 
 **A folder's record**, read off snapshots: kind 8 at +0x00, the kind the
 desktop's root record has too. Finder 5.1's is an ordinary named record

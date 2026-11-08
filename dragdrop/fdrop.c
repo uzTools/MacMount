@@ -102,10 +102,12 @@
  * is here is turning them on and off.
  *
  * The lifetime is the whole safety argument.  The patches are installed
- * when the panel opens and removed when it closes, so the trap table
- * never holds a pointer into this resource while the resource is not
- * loaded and locked.  A patch that outlived its code would be a crash at
- * the next mouse movement, which is immediately.
+ * when the panel opens and removed when it closes, so nothing holds a
+ * pointer into this resource while the resource is not loaded and
+ * locked.  A patch that outlived its code would be a crash at the next
+ * mouse movement, which is immediately.  "Nothing" includes a patch
+ * somebody else put on top of ours, which is why the table points at a
+ * trampoline in the system heap and not at this resource (patch_install).
  *
  * _FindWindow is how the Finder's drag of an icon is recognised, and
  * _GetMouse is how it is made to end where it began when the pointer is
@@ -156,7 +158,7 @@ extern unsigned long FDROP_FW_OLD;
 extern unsigned char FDROP_GM[];
 extern unsigned long FDROP_GM_OLD;
 extern long          FDROP_TOOLTAB;
-extern long          FDROP_ROM64_TRAMP;
+extern long          FDROP_TRAMP;
 extern unsigned short FDROP_ROM64_FWW;
 extern unsigned short FDROP_ROM64_GMW;
 extern long          FDROP_ROMDRAG;
@@ -230,8 +232,9 @@ extern short         FDROP_SEQ;
  * 65 its items found, 66 an item the File Manager does not agree on, 67
  * a selected icon that is none of a file, a folder, a disk or the Trash,
  * 68 a disk the File Manager does not know, 69 folders nested deeper
- * than kRomDepth.  A selected folder there is MFS, and arrives as the
- * files in it; so does the Trash, kind 12.
+ * than kRomDepth, 70 a name longer than kNameMax.  A selected folder
+ * there is MFS, and arrives as the files in it; so does the Trash, kind
+ * 12.
  * `dg24` to `dg29` are the OTHER door: what the two Drag Manager handler
  * installs answered and how often the system called them, because a drag
  * that does nothing looks the same whether the handlers were refused or
@@ -325,9 +328,63 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
 /* Whether a Finder can be running beside this host: fdrop.h,
  * fdrop_finder_alongside. */
 
+/*
+ * THE TRAMPOLINE, on every ROM: a block of two `jmp.l`, _FindWindow's
+ * then _GetMouse's, and the trap table points at it rather than at the
+ * patches themselves.  The 64K ROM needed one for reach (below); the
+ * others need it so that the patch can be TAKEN OUT when something else
+ * patched the same trap after us.
+ *
+ * That something has saved OUR address as the one it chains to, and is
+ * still installed when this code resource is unloaded -- another host
+ * of this library (each copy keeps its own state, so the twice-install
+ * guard cannot see the other), or any program that patches either
+ * trap.  Writing our saved address back into the table would cut it
+ * off, and its next chained call would land in freed memory.  So a
+ * trap whose table entry is still ours is put back as before; a trap
+ * that is not has its `jmp` pointed at what we had replaced, and the
+ * block is left in the heap as a pass-through for as long as the
+ * machine runs -- twelve bytes, and only in that case.
+ *
+ * In the system heap, so that it outlives the application heap a desk
+ * accessory or panel was opened in.  The 64K ROM may fall back to the
+ * application heap for reach, and there a pass-through left behind
+ * lasts only until that heap is reused -- which on that ROM, with no
+ * MultiFinder, is the next launch, when whatever patched after us goes
+ * too unless it is in the system heap.  That one case remains.
+ */
+#define kTrampBytes 12          /* two jmp.l, 6 bytes each */
+#define kTrapHWPriv 0xA198      /* an OS trap: the caches */
+#define kTrapUnimpl 0xA89F
+
+static void set_blob_long(unsigned char *p, long v);   /* below */
+
+static void tramp_write(unsigned char *at, unsigned long to)
+{
+    at[0] = 0x4E;                       /* jmp.l to */
+    at[1] = 0xF9;
+    set_blob_long(at + 2, (long)to);
+}
+
+/*
+ * Code written as data: a 68040's copyback data cache may still hold it,
+ * and its instruction cache what was there before.  As load_module does
+ * in a host that loads code: _HWPriv 3 then 1, where the trap exists;
+ * a machine without it has no cache.  Not on the 64K ROM, which has no
+ * _GetOSTrapAddress to ask and no cache on its 68000.
+ */
+static void tramp_flush(void)
+{
+    if (GetOSTrapAddress(kTrapHWPriv) != GetToolTrapAddress(kTrapUnimpl)) {
+        HWPriv(3L, 0L);                 /* FlushDataCache */
+        HWPriv(1L, 0L);                 /* FlushInstructionCache */
+    }
+}
+
 static void patch_install(void)
 {
     unsigned long *t;
+    unsigned char *tramp;
 
     if (FDROP_FW_OLD != 0UL)              /* already on: do not chain twice */
         return;
@@ -337,16 +394,14 @@ static void patch_install(void)
          * No longword table: the 64K ROM. Its patched traps are a 16-bit
          * offset from a low RAM base, 64 KB of reach -- and the code
          * resource loads far above that, so a trap cannot point at the
-         * patch directly. A trampoline does: a `jmp` to the patch, in a
-         * block allocated low enough to encode, with the trap pointing
-         * at the trampoline. The old table words are saved and restored
+         * patch directly; the trampoline can, if it is allocated low
+         * enough to encode. The old table words are saved and restored
          * raw; nothing here calls _SetTrapAddress, so the ROM's own
          * encoder is never trusted, only its layout.
          */
         unsigned short *fwSlot, *gmSlot;
         unsigned short  fwWord, gmWord;
         Boolean         okf, okg;
-        unsigned char  *tramp;
 
         if (!rom64_present())
             return;
@@ -358,7 +413,7 @@ static void patch_install(void)
          * enough on the measured runs. If neither fits, refuse: better
          * no sender than one that patches a trap to a wild address.
          */
-        tramp = (unsigned char *)NewPtrSys(12);   /* two jmp.l, 6 bytes each */
+        tramp = (unsigned char *)NewPtrSys(kTrampBytes);
         DG(58, (short)((long)tramp >> 4));     /* where each heap offered */
         (void)rom64_encode((unsigned long)tramp, &okf);
         (void)rom64_encode((unsigned long)(tramp + 6), &okg);
@@ -367,7 +422,7 @@ static void patch_install(void)
             tramp = 0;
         }
         if (tramp == 0) {
-            tramp = (unsigned char *)NewPtr(12);
+            tramp = (unsigned char *)NewPtr(kTrampBytes);
             DG(59, (short)((long)tramp >> 4));
             (void)rom64_encode((unsigned long)tramp, &okf);
             (void)rom64_encode((unsigned long)(tramp + 6), &okg);
@@ -380,11 +435,8 @@ static void patch_install(void)
             return;                     /* out of the 64 KB reach: refuse */
         fwWord = rom64_encode((unsigned long)tramp, &okf);
         gmWord = rom64_encode((unsigned long)(tramp + 6), &okg);
-        /* jmp.l FDROP_FW ; jmp.l FDROP_GM  (0x4EF9, then the absolute address) */
-        tramp[0] = 0x4E; tramp[1] = 0xF9;
-        *(unsigned long *)(tramp + 2) = (unsigned long)FDROP_FW;
-        tramp[6] = 0x4E; tramp[7] = 0xF9;
-        *(unsigned long *)(tramp + 8) = (unsigned long)FDROP_GM;
+        tramp_write(tramp, (unsigned long)FDROP_FW);
+        tramp_write(tramp + 6, (unsigned long)FDROP_GM);
 
         FDROP_DRAGFP = 0;
         FDROP_PEND = 0;
@@ -397,46 +449,82 @@ static void patch_install(void)
         FDROP_GM_OLD = trap_addr64(kGetMouse);
         FDROP_ROM64_FWW = *fwSlot;
         FDROP_ROM64_GMW = *gmSlot;
-        FDROP_ROM64_TRAMP = (long)tramp;
+        FDROP_TRAMP = (long)tramp;
         *fwSlot = fwWord;
         *gmSlot = gmWord;
         FDROP_TOOLTAB = kToolTableRom64;
         FDROP_ENABLE = 1;
         return;
     }
+    tramp = (unsigned char *)NewPtrSys(kTrampBytes);
+    if (tramp == 0)
+        return;                         /* no block: no sender, not a bare patch */
+    tramp_write(tramp, (unsigned long)FDROP_FW);
+    tramp_write(tramp + 6, (unsigned long)FDROP_GM);
+    tramp_flush();
     FDROP_DRAGFP = 0;                     /* no Finder drag followed yet */
     FDROP_PEND = 0;
     FDROP_TOOLTAB = (long)t;
+    FDROP_TRAMP = (long)tramp;
     FDROP_FW_OLD = t[kTrapIndex(kFindWindow)];
     FDROP_GM_OLD = t[kTrapIndex(kGetMouse)];
-    t[kTrapIndex(kFindWindow)] = (unsigned long)FDROP_FW;
-    t[kTrapIndex(kGetMouse)] = (unsigned long)FDROP_GM;
+    t[kTrapIndex(kFindWindow)] = (unsigned long)tramp;
+    t[kTrapIndex(kGetMouse)] = (unsigned long)(tramp + 6);
     FDROP_ENABLE = 1;
 }
 
+/*
+ * Each trap separately: put back if the table still points at our
+ * trampoline, made a pass-through to what it replaced if it does not.
+ * The block is freed only when both were put back.
+ */
 static void patch_remove(void)
 {
     unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
+    unsigned char *tramp = (unsigned char *)FDROP_TRAMP;
+    Boolean        kept = false;
 
     FDROP_ENABLE = 0;
     FDROP_ROMDRAG = 0L;
     FDROP_ROMWRAP = 0L;
     FDROP_ROMMODE = 0;
-    if (FDROP_TOOLTAB == kToolTableRom64) {
-        /* The 64K ROM: put the saved table WORDS back, then free the
-         * trampoline (close runs in application context, so DisposePtr
-         * is legal here). */
-        *rom64_slot(kFindWindow) = FDROP_ROM64_FWW;
-        *rom64_slot(kGetMouse) = FDROP_ROM64_GMW;
-        if (FDROP_ROM64_TRAMP != 0L)
-            DisposePtr((Ptr)FDROP_ROM64_TRAMP);
-        FDROP_ROM64_TRAMP = 0L;
-        t = 0;
+    if (tramp != 0 && FDROP_TOOLTAB == kToolTableRom64) {
+        unsigned short *fwSlot = rom64_slot(kFindWindow);
+        unsigned short *gmSlot = rom64_slot(kGetMouse);
+        Boolean         ok;
+
+        if (*fwSlot == rom64_encode((unsigned long)tramp, &ok))
+            *fwSlot = FDROP_ROM64_FWW;
+        else {
+            tramp_write(tramp, FDROP_FW_OLD);
+            kept = true;
+        }
+        if (*gmSlot == rom64_encode((unsigned long)(tramp + 6), &ok))
+            *gmSlot = FDROP_ROM64_GMW;
+        else {
+            tramp_write(tramp + 6, FDROP_GM_OLD);
+            kept = true;
+        }
+    } else if (tramp != 0 && t != 0) {
+        if (t[kTrapIndex(kFindWindow)] == (unsigned long)tramp)
+            t[kTrapIndex(kFindWindow)] = FDROP_FW_OLD;
+        else {
+            tramp_write(tramp, FDROP_FW_OLD);
+            kept = true;
+        }
+        if (t[kTrapIndex(kGetMouse)] == (unsigned long)(tramp + 6))
+            t[kTrapIndex(kGetMouse)] = FDROP_GM_OLD;
+        else {
+            tramp_write(tramp + 6, FDROP_GM_OLD);
+            kept = true;
+        }
+        if (kept)
+            tramp_flush();
     }
-    if (t != 0 && FDROP_FW_OLD != 0UL)
-        t[kTrapIndex(kFindWindow)] = FDROP_FW_OLD;
-    if (t != 0 && FDROP_GM_OLD != 0UL)
-        t[kTrapIndex(kGetMouse)] = FDROP_GM_OLD;
+    /* close runs in application context, so DisposePtr is legal here */
+    if (tramp != 0 && !kept)
+        DisposePtr((Ptr)tramp);
+    FDROP_TRAMP = 0L;
     FDROP_FW_OLD = 0UL;
     FDROP_GM_OLD = 0UL;
     FDROP_TOOLTAB = 0;
@@ -914,6 +1002,16 @@ static void set_drops_queued(short n)
 }
 
 /*
+ * The longest name a drop may carry: a Str31, what fdrop_take_drop hands
+ * back.  HFS names are never longer, but MFS ones are, up to 63, and
+ * an MFS volume reaches both doors -- the ROM sender on Systems 1 to 3,
+ * and the Drag Manager on System 7.  Such a drop is REFUSED, never cut
+ * short: the first 31 bytes of a name are not that file's name, and may
+ * be another file's.  Every writer checks before it calls put_drop.
+ */
+#define kNameMax 31
+
+/*
  * A drop written at a given place in the queue, without the depth being
  * moved: what a drag resolves is written past the depth while the drag
  * is still going, and the depth moves only once the Finder has let go
@@ -931,8 +1029,8 @@ static void put_drop(short at, short vol, long dirID,
     e[5] = (unsigned char)(vol & 0xFF);
     set_blob_long(&e[6], dirID);
     len = (short)name[0];
-    if (len > 38)
-        len = 38;
+    if (len > kNameMax)                 /* never, its callers refuse those: */
+        len = kNameMax;                 /* this only keeps the entry whole  */
     for (i = 0; i <= len; i++)
         e[10 + i] = (i == 0) ? (unsigned char)len : name[i];
 }
@@ -1668,7 +1766,7 @@ void fdrop_dg_site(long ret)
 #define kRomDisk     4
 #define kRomFolder   8        /* a folder (and the desktop, the root one) */
 #define kRomTrash    12       /* the Trash: a folder, as far as this goes */
-#define kRomDepth    8        /* folders within folders, at most */
+#define kRomDepth    32       /* folders within folders, at most */
 #define kRom11Sel    0x0B     /* 1.1g's selected byte: its nameless blocks */
 
 /*
@@ -1898,6 +1996,8 @@ static short rom_file(const unsigned char *d, short k, short base, short *n,
 {
     if (!mfs_file(rec_word(d + kRomVol), d + k, blob_long(d + ROM_NUM(k))))
         return 66;                      /* not a file the volume agrees on */
+    if (d[k] > kNameMax)
+        return 70;                      /* a name a drop cannot carry */
     if (*n >= room)
         return 99;                      /* more than the list can take */
     put_drop((short)(base + *n), rec_word(d + kRomVol), 0L, d + k);
@@ -1906,47 +2006,91 @@ static short rom_file(const unsigned char *d, short k, short base, short *n,
 }
 
 /*
+ * The record a handle names, with its logical size, or 0 if `h` is not
+ * the handle of a relocatable block in this heap.  blk_next's reading
+ * of a block header run backwards, and the check is that it runs back
+ * to the same place: the master pointer is in the heap, its block is in
+ * the heap, is relocatable and of a size that fits, and that block's
+ * own header names `h` as its handle.  A value that is not a live
+ * handle cannot pass all of that, whatever it points at.  24-bit
+ * addresses only: the ROM sender runs on nothing else.
+ */
+static const unsigned char *rec_of(long h, long *logical)
+{
+    const unsigned char *lo = rec_first();
+    const unsigned char *end = heap_end();
+    const unsigned char *mp = (const unsigned char *)h;
+    const unsigned char *p;
+    long size;
+
+    if (mp < lo || mp + 4 > end || (h & 1L) != 0L)
+        return 0;
+    p = (const unsigned char *)(blob_long(mp) & 0x00FFFFFFL) - 8;
+    if (p < lo || p + 8 > end || ((long)p & 1L) != 0L)
+        return 0;
+    size = blob_long(p) & 0x00FFFFFFL;
+    if ((p[0] & 0xC0) != 0x80 || size < 8L || size > (long)(end - p)
+        || (long)heap_start() + blob_long(p + 4) != h)
+        return 0;
+    *logical = size - 8L - (long)(p[0] & 0x0F);
+    return p + 8;
+}
+
+/*
  * A FOLDER of an MFS volume, handed over as the files in it.  An MFS
  * volume has no directories: the folder is the Finder's arrangement, in
  * its Desktop file, and the File Manager has no name for it -- but every
  * file in it is a record whose container is the folder's handle, and
  * each of those the File Manager does know.  So the files go, each as a
- * drop of its own, and a folder within it is opened in turn, up to
+ * drop of its own, and so do the files of folders within it, up to
  * kRomDepth deep.  Finder 1.1g's folder record has no name in it and
  * 5.1's has; neither is needed, only the handle.
+ *
+ * ONE pass over the heap, and each file found is followed UP: its
+ * container, that folder's container, and so on until the dragged folder
+ * or something that is not a folder.  It used to go down instead, with a
+ * stack of the subfolders still to open, and that stack held siblings as
+ * well as ancestors -- so a folder holding nine folders was refused as
+ * "nested too deep" at a depth of one.  Going up, the limit is the depth
+ * itself and nothing is held.  A chain that is still all folders past
+ * kRomDepth refuses the drag: in the dragged folder or not, it cannot be
+ * told without going further, and a loop of folders would never end.
  */
 static short rom_folder(long folder, short base, short *n, short room)
 {
-    long  stack[kRomDepth];
-    short top = 0;
+    const unsigned char *at = rec_first();
+    const unsigned char *d;
+    long h, logical;
 
-    stack[top++] = folder;
-    while (top > 0) {
-        const unsigned char *at = rec_first();
-        const unsigned char *d;
-        long  f = stack[--top], h, logical;
+    while ((d = blk_next(&at, &h, &logical)) != 0) {
+        const unsigned char *f;
+        long  c, fl;
+        short k, step, up;
 
-        while ((d = blk_next(&at, &h, &logical)) != 0) {
-            short k, step;
-
-            if (logical < (long)kRomCont + 4 || blob_long(d + kRomCont) != f)
-                continue;
-            if (rec_word(d + kRomKind) == kRomFolder) {
-                if (top >= kRomDepth)
-                    return 69;          /* folders deeper than that */
-                stack[top++] = h;
-                continue;
-            }
-            k = rom_record(d, logical);
-            if (k == 0)
-                continue;               /* not an item */
-            step = rom_file(d, k, base, n, room);
-            if (step != 0)
-                return step;
+        if (logical < (long)kRomCont + 4 || rec_word(d + kRomKind) == kRomFolder)
+            continue;
+        k = rom_record(d, logical);
+        if (k == 0)
+            continue;                   /* not an item */
+        /* Up through the folders it is in, to the dragged one or not. */
+        c = blob_long(d + kRomCont);
+        for (up = 0; c != folder; up++) {
+            if (up >= kRomDepth)
+                return 69;              /* folders deeper than that */
+            f = rec_of(c, &fl);
+            if (f == 0 || fl < (long)kRomCont + 4
+                || rec_word(f + kRomKind) != kRomFolder)
+                break;                  /* reached something that is no folder */
+            c = blob_long(f + kRomCont);
         }
-        if (at == 0)
-            return 90;                  /* the heap could not be walked */
+        if (c != folder)
+            continue;                   /* in some other folder */
+        step = rom_file(d, k, base, n, room);
+        if (step != 0)
+            return step;
     }
+    if (at == 0)
+        return 90;                      /* the heap could not be walked */
     return 0;
 }
 
@@ -2456,14 +2600,17 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
         if (GetFlavorData(drag, item[i], flavorTypeHFS, &hfs, &size, 0)
                 != noErr
             || size < hfs_min_bytes()
-            || (long)hfs.fileSpec.name[0] + 1 > size - nameOff) {
+            || (long)hfs.fileSpec.name[0] + 1 > size - nameOff
+            || hfs.fileSpec.name[0] > kNameMax) {
             /*
              * Whole or nothing, and this is what makes it whole: the
              * entries only ever go on the end, so putting the depth back
              * where it started un-takes the files already recorded.  It
              * should not be reachable — every item's flavor size was
              * checked above — and a partial drag is exactly the failure
-             * that must not be reachable by accident.
+             * that must not be reachable by accident.  The one way it is
+             * reached on purpose is a name longer than kNameMax, which
+             * only an MFS volume has: the drag flies back whole.
              */
             set_drops_queued(before);
             return dragNotAcceptedErr;
@@ -2550,8 +2697,8 @@ void fdrop_install(WindowPtr onto)
      * dg56/57 DragTheRgn as the trap reported it. */
     DG(53, (FDROP_ENABLE ? 1 : 0) | (FDROP_TOOLTAB == kToolTableRom64 ? 2 : 0)
            | (FDROP_ROMDRAG != 0L ? 4 : 0));
-    DG(54, (short)(FDROP_ROM64_TRAMP >> 16));
-    DG(55, (short)FDROP_ROM64_TRAMP);
+    DG(54, (short)(FDROP_TRAMP >> 16));
+    DG(55, (short)FDROP_TRAMP);
 #endif
 }
 
@@ -2690,8 +2837,8 @@ Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
         *dirID   = blob_long(&e[6]);
 
         len = (short)e[10];
-        if (len > 31)
-            len = 31;
+        if (len > kNameMax)             /* never: put_drop wrote at most this */
+            len = kNameMax;
         for (i = 0; i <= len; i++)
             name[i] = (i == 0) ? (unsigned char)len : e[10 + i];
         drop_pop();

@@ -151,7 +151,8 @@ make unconditionally:
 all but type, and the same through either door. A file or a folder is
 its volume, the directory it is in and its name; a disk is its volume,
 directory 1 and the volume's name; a file on an MFS volume has directory
-0. The program asks the File Manager which it has; the examples'
+0. A name is 1 to 31 bytes: a drag carrying a longer one, which only an
+MFS volume can hold, is refused whole rather than cut short. The program asks the File Manager which it has; the examples'
 `what_is()` shows how. A folder on an MFS volume exists only in the
 Finder's own Desktop file, so the File Manager has no name for it: it
 arrives as the files in it, each a drop of its own, and folders within

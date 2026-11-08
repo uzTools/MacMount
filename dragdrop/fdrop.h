@@ -298,6 +298,12 @@ void    fdrop_diag(short *out);
 /*
  * One file per call, and the caller asks until it says no: a drag of
  * several files is several drops and the panel loads them one at a time.
+ *
+ * `name` is a Str31: 32 bytes are enough, and a name is 1 to 31.  An MFS
+ * volume can hold longer names, up to 63; a drag carrying one is refused
+ * whole, through either door, and the file is reached by Standard File
+ * instead.  A name is never cut short, because the first 31 bytes of
+ * one may be another file's name.
  */
 Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name);

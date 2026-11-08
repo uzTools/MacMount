@@ -38,7 +38,7 @@
 	.globl	FDROP_GM
 	.globl	FDROP_GM_OLD
 	.globl	FDROP_TOOLTAB
-	.globl	FDROP_ROM64_TRAMP
+	.globl	FDROP_TRAMP
 	.globl	FDROP_ROM64_FWW
 	.globl	FDROP_ROM64_GMW
 	.globl	FDROP_ROMDRAG
@@ -222,8 +222,8 @@ FDROP_GM_OLD:
 	.long	0
 FDROP_TOOLTAB:
 	.long	0                     | the tool trap table the two were written into
-FDROP_ROM64_TRAMP:
-	.long	0                     | 64K ROM: the low trampoline block, or 0
+FDROP_TRAMP:
+	.long	0                     | the trampoline block (fdrop.c, patch_install), or 0
 FDROP_ROM64_FWW:
 	.word	0                     | 64K ROM: _FindWindow's saved table word
 FDROP_ROM64_GMW:
