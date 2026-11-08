@@ -1189,8 +1189,9 @@ the words). `rom64_present`, `rom64_encode` and `rom64_slot` in
 `fdrop.c`; the trampoline is freed at remove, in application context.
 *Since 2026-11-08 every ROM has one* and the table points at it, so that
 a trap patched again after ours can be left a pass-through rather than
-a pointer into an unloaded resource (`patch_install`); that path is
-built and compiled, and no run has yet put a second patch on top.
+a pointer into an unloaded resource (`patch_install`). The run is "Two
+hosts at once, the first closed first", at the end of this file; on the
+64K ROM itself, closing with something patched on top has not been run.
 
 **Proven live:** with the patch in, a `_GetMouse` the DA made itself
 ran through `FDROP_GM` (`dg52` climbed). The Plus path is unchanged — the 64K branch is only reached when no longword table is
@@ -1686,13 +1687,12 @@ selected folder arrives as every file whose record's container is the
 folder's handle, each a drop of its own with directory 0 and each
 believed only once `_GetFileInfo` finds it by its file number; a folder
 inside it is opened in turn, thirty-two deep at most (step 69 past that).
-*Changed 2026-11-08, not yet run:* this said eight, and the eight was
-the size of a stack of folders still to open, siblings included, so a
-folder holding nine folders was refused at a depth of one. The walk now
-goes up from each file through its containers' handles, one pass over
-the heap, and the limit is the depth (`rom_folder`, `rec_of`). The runs
-below are one folder and one inside another, so none of them reached
-either limit.
+*Changed 2026-11-08:* this said eight, and the eight was the size of a
+stack of folders still to open, siblings included, so a folder holding
+nine folders was refused at a depth of one. The walk now goes up from
+each file through its containers' handles, one pass over the heap, and
+the limit is the depth (`rom_folder`, `rec_of`). The first two rows of
+the table were run again on the new walk, and the last two rows are new:
 
 **A folder's record**, read off snapshots: kind 8 at +0x00, the kind the
 desktop's root record has too. Finder 5.1's is an ordinary named record
@@ -1707,6 +1707,8 @@ the folder's handle is what its files point at.
 | 3.0: a folder holding a folder holding DragMe | DragMe |
 | 3.0: an empty folder | nothing: refused, step 64, the folder put back |
 | 1.1: Finder 1.1g's "Empty Folder" holding DragMe | DragMe, directory 0 |
+| 3.0, before 2026-11-08: F1 holding DragMe and nine folders | nothing: refused |
+| 3.0, the walk up: the same | DragMe, directory 0 |
 
 *How to repeat it:* `dragshell.py --system 3.0 --machine 512K --item
 70,187 --move 300,150 --pick 55,10,55,28 --pre 110,104,172,104 --at
@@ -1759,3 +1761,38 @@ DragFolder@458,150 --from 474,110 --shift 472,318`, or `--pre
 474,166,472,318 --from 472,300` with `--snap-disk FILE` to read the disk
 afterwards; on 3.0 and 1.1, `--move 224,200 --target 200,300 --pre
 <DragMe>,472,318 --at 456,284` (the Trash's square is v 284 to 316).
+
+### Two hosts at once, the first closed first; and a name longer than 31
+
+*Run on:* System 6.0.8 under MultiFinder, emulated Plus at 1 MB, and
+System 3.0 on a 512K (64K ROM); 2026-11-08, with the example desk
+accessory, each run made twice -- built from the commit before these
+fixes, and after.
+
+**Two copies of the library.** The example accessory merged into the
+System as DRVR 22 `FinderDrop` and DRVR 23 `FinderDropB`, each with its
+own state. A opened, then B (B's patches on top of A's), B moved, A
+closed, DragMe dragged onto B, B closed, then a plain Finder drag and the
+disk opened:
+
+| build | B after A closed | after B closed |
+|---|---|---|
+| before | Received: 0 -- A had put the table back to the ROM | the desktop's icons and menus gone: the table pointed into A's freed code |
+| the trampoline | DragMe, directory 2 | the Finder drag moved DragMe; the disk opened |
+
+**A name longer than 31.** An MFS floppy built with a file named "A file
+whose name is forty-one bytes long" (Finder 5.1 shows it whole), dragged
+onto the accessory:
+
+| build | received |
+|---|---|
+| before | "A file whose name is forty-one" -- 31 bytes, and not that file's name |
+| kNameMax | nothing: refused whole (step 70) |
+
+*How to repeat it:* `dragtwice.py [--mm ROOT]` (System 6), `dragname.py`
+and `dragnine.py --f1 172,110 --dragme 110,110 --others
+"236,110;300,110;364,110;46,172;110,172;172,172;236,172;300,172;364,172"`
+(System 3.0), all beside `dragshell.py`; `--mm` builds the accessory
+from another checkout, a worktree of the older commit for the "before".
+The Drag Manager's half of the name check (System 7 with an MFS volume)
+has not been run.
