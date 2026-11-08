@@ -30,10 +30,10 @@ rm -f "$OUT"/*.o "$OUT"/*.code.bin "$OUT"/*.bin
 
 DEFS="$*"
 APPFLAGS="-c -Os -std=c99 -m68000 --param=min-pagesize=0 \
- -Wall -Wextra -Wno-array-bounds -Wno-pointer-sign -I$HERE -I$LIB $DEFS"
+ -Wall -Wextra -Werror -Wno-pointer-sign -I$HERE -I$LIB $DEFS"
 # The library halves: -mpcrel, one text blob each (no -ffunction-sections).
 LIBFLAGS="-c -Os -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
- -Wall -Wextra -Wno-array-bounds -Wno-pointer-sign -I$HERE -I$LIB $DEFS"
+ --param=min-pagesize=0 -Wall -Wextra -Werror -I$HERE -I$LIB $DEFS"
 
 $CC $APPFLAGS -o "$OUT/finderdrop_app.o" "$HERE/finderdrop_app.c"
 $CC $LIBFLAGS -o "$OUT/fdrop.o" "$LIB/fdrop.c"

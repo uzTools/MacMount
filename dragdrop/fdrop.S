@@ -70,9 +70,7 @@
 | are what would otherwise keep the whole sender alive through
 | fdrop_look and fdrop_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
 | window it names are written by the Drag Manager receiver too.
-#ifndef FDROP_SENDER
-#define FDROP_SENDER 1
-#endif
+| FDROP_SENDER's default is in fdrop.h, included above.
 
 	| The drop queue: one entry per file, and as many entries as the
 	| panel can HOLD — five rows are visible and the list scrolls to

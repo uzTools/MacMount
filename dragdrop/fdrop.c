@@ -72,20 +72,23 @@
  * read of the Finder's own heap at offsets measured on its Finders.
  *
  * So a program can leave it out, and this is the switch it builds
- * with.  Nothing here is `#if`-ed out by hand beyond the three CALLS
- * below: with those gone the sender is unreachable, `-ffunction-sections`
- * put every function in a section of its own, and `--gc-sections` drops
- * the lot.  The trampolines in fdrop.S go the same way and for the
- * same reason -- they are what would otherwise keep `fdrop_look` and
- * `fdrop_answer` alive.
+ * with.  What is `#if`-ed out by hand is the three CALLS below and the
+ * two runs of static functions only they reach -- the trap table and the
+ * patching, and the ROM DragTheRgn matcher -- because a static nothing
+ * calls is a -Wunused-function warning, and -Werror makes that a build
+ * that stops.  The rest of the sender is unreachable once they are gone:
+ * `-ffunction-sections` put every function in a section of its own, and
+ * `--gc-sections` drops the lot.  The trampolines in fdrop.S go the same
+ * way and for the same reason -- they are what would otherwise keep
+ * `fdrop_look` and `fdrop_answer` alive.  A host linked without
+ * `--gc-sections` (the example application) builds with 0 but keeps
+ * that code, unreached.
  *
  * **The receiver stays either way.**  Where the system has a Drag
  * Manager, dragging goes on working: what the option removes is the
  * patching, not the dragging.
  */
-#ifndef FDROP_SENDER
-#define FDROP_SENDER  1
-#endif
+/* FDROP_SENDER's default is in fdrop.h, which the host and fdrop.S read too. */
 
 #define kWindowListAddr  0x09D6L
 
@@ -144,8 +147,8 @@
  * -pedantic is right to refuse.  They are never called from C; only their
  * addresses are written into the trap table.
  */
-#define kFindWindow   0xA92C
-#define kGetMouse     0xA972
+#define kFindWindow   FDROP_TRAP_FINDWINDOW
+#define kGetMouse     FDROP_TRAP_GETMOUSE
 
 extern short         FDROP_ENABLE;
 extern unsigned char FDROP_FW[];
@@ -250,33 +253,11 @@ extern short         FDROP_DG[];
 #define DGINC(i)  ((void)0)
 #endif
 
-#define kToolTable128K  0x0C00L  /* the Plus: 512 Toolbox entries */
-#define kToolTableLater 0x0E00L  /* the SE and the II on: 1024 */
-#define kTrapIndex(t)   ((long)((t) & 0x3FF))
+#define kTrapIndex(t)   FDROP_TRAP_INDEX(t)
 
-static Boolean table_agrees(long base, long entries,
-                            unsigned long fw, unsigned long gm)
-{
-    const unsigned long *t = (const unsigned long *)base;
-
-    return (Boolean)(kTrapIndex(kFindWindow) < entries
-                     && kTrapIndex(kGetMouse) < entries
-                     && t[kTrapIndex(kFindWindow)] == fw
-                     && t[kTrapIndex(kGetMouse)] == gm);
-}
-
-/* The Toolbox dispatch table, or 0 if the machine does not say which. */
-static unsigned long *tool_table(void)
-{
-    unsigned long fw = (unsigned long)GetToolTrapAddress(kFindWindow);
-    unsigned long gm = (unsigned long)GetToolTrapAddress(kGetMouse);
-    Boolean small = table_agrees(kToolTable128K, 512L, fw, gm);
-    Boolean large = table_agrees(kToolTableLater, 1024L, fw, gm);
-
-    if (small == large)
-        return 0;                       /* neither, or both: not a guess */
-    return (unsigned long *)(small ? kToolTable128K : kToolTableLater);
-}
+#if FDROP_SENDER      /* to the end of patch_remove: the sender's alone */
+/* The Toolbox dispatch table, or 0 if the machine does not say which:
+ * fdrop.h, fdrop_probe_table, which the host's own probe uses too. */
 
 /*
  * The 64K ROM is a THIRD dispatch, and tool_table cannot describe it: a
@@ -341,38 +322,8 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
     return (unsigned short)(0x8000U | (unsigned short)((off >> 1) & 0x7FFFUL));
 }
 
-/*
- * Whether a Finder can be running beside this host -- the only thing
- * the sender answers for.  Under MultiFinder one always is, behind every
- * layer; without it, only when the current application IS the shell:
- * a desk accessory or a control panel opened over the Finder.  An
- * application without MultiFinder has replaced the Finder, and so has a
- * desk accessory opened inside one, so there is nothing to drag from and
- * the sender installs nothing -- which also means no patch left pointing
- * into an application heap that ExitToShell reuses.
- *
- * MultiFinder is asked, not a version: before System 7 _OSDispatch
- * ($A88F) is implemented only while it runs, and the 64K ROM, which
- * never ran it, has no longword table to ask.  The shell is FinderName
- * ($02E0), which the boot blocks fill in; "Finder" on every System from
- * 1.1 to 3.2 on the runs measured.
- */
-static Boolean finder_alongside(void)
-{
-    const unsigned char *cur = (const unsigned char *)0x0910L;   /* CurApName */
-    const unsigned char *shell = (const unsigned char *)0x02E0L; /* FinderName */
-    unsigned long *t = tool_table();
-    short i;
-
-    if (t != 0 && t[kTrapIndex(0xA88F)] != t[kTrapIndex(0xA89F)])
-        return true;                    /* MultiFinder: _OSDispatch is in */
-    if (shell[0] == 0 || shell[0] > 15 || cur[0] != shell[0])
-        return false;
-    for (i = 1; i <= (short)shell[0]; i++)
-        if (cur[i] != shell[i])
-            return false;
-    return true;
-}
+/* Whether a Finder can be running beside this host: fdrop.h,
+ * fdrop_finder_alongside. */
 
 static void patch_install(void)
 {
@@ -380,7 +331,7 @@ static void patch_install(void)
 
     if (FDROP_FW_OLD != 0UL)              /* already on: do not chain twice */
         return;
-    t = tool_table();
+    t = fdrop_probe_table();
     if (t == 0) {
         /*
          * No longword table: the 64K ROM. Its patched traps are a 16-bit
@@ -492,6 +443,7 @@ static void patch_remove(void)
     FDROP_DRAGFP = 0;
     FDROP_PEND = 0;
 }
+#endif  /* FDROP_SENDER */
 
 /*
  * FDROP_STK: how close the sender comes to the Finder's heap.
@@ -582,54 +534,10 @@ static void set_blob_long(unsigned char *p, long v)
 }
 
 /*
- * Is there a Drag Manager on this machine?
- *
- * The switch the whole design turns on: where the system has one, an
- * application registers a receive handler and the Finder does the
- * sending, which is smaller, supported, and somebody else's to maintain.
- * All the machinery here is for the systems that have neither.
- *
- * **Probed, not inferred from a version**, and the difference is not
- * academic. System 7.5 ships a Drag Manager; System 7.0 and 7.1 have one
- * only if the user installed Apple's extension. A rule of "System 7 or
- * later uses the official one" is wrong on a stock 7.0.1 — measured here
- * as `absent (-5551)` — and would hand the work to something that is not
- * there.
- *
- * The version IS consulted, for one thing only: `_Gestalt` did not exist
- * before System 6.0.4, so on an older machine it must not be called.
- * `SysVersion` at low memory 0x015A answers that in BCD and needs no
- * trap — which matters, because the trap-table check that would normally
- * guard a call like this got it wrong on System 4.1 and took the whole
- * Control Panel down with an ID = 12.
+ * Is there a Drag Manager on this machine?  fdrop.h, fdrop_have_drag_manager:
+ * it is a static inline there so that a host can ask before loading this
+ * file's code.
  */
-Boolean fdrop_have_drag_manager(void)
-{
-    register long d0 __asm__("d0") = 0x64726167L;   /* 'drag' */
-    register long a0 __asm__("a0");
-    short sysv = *(short *)0x015AL;
-
-    if ((unsigned short)sysv < 0x0604)
-        return false;                   /* no Gestalt to ask */
-
-    /*
-     * D1, D2 and A1 are clobbered too.
-     *
-     * A Toolbox trap may use all of D0-D2 and A0-A1, and declaring only
-     * the two that carry the arguments lets the compiler keep something
-     * live in the others across the trap. It did: adding this call to
-     * patch_install broke the drag on System 7.0.1 — installed, no crash,
-     * simply no drag — while System 7.5.3, which returns before reaching
-     * anything else, was unaffected. A missing clobber does not fail
-     * where it is written.
-     */
-    __asm__ volatile (".short 0xA1AD"
-                      : "=d"(d0), "=a"(a0) : "0"(d0)
-                      : "d1", "d2", "a1", "memory");
-    if ((OSErr)d0 != noErr)
-        return false;
-    return (Boolean)((a0 & 1L) != 0);   /* gestaltDragMgrPresent */
-}
 
 /* ------------------------------------------------------------------ */
 /* The Finder's records                                                */
@@ -1871,6 +1779,7 @@ static long rom_desk(short *lay)
     return 0L;
 }
 
+#if FDROP_SENDER      /* to the end of rom_drag_routine: the sender's alone */
 /* Whether the DragTheRgn at `addr` is the routine the frame is known for:
  * LINK A6,#-20, LEA 22(A6),A0, and _GetMouse at +0x4E and +0xC8. */
 static long rom_body(unsigned long addr)
@@ -1921,6 +1830,7 @@ static long rom_drag_routine(unsigned long addr)
         FDROP_ROMWRAP = (long)addr + 6L + rec_word(p + 6);
     return rom;
 }
+#endif  /* FDROP_SENDER */
 
 #define kRomKept    (-24)     /* System 3's patch: the caller's procedure */
 
@@ -2611,7 +2521,7 @@ void fdrop_install(WindowPtr onto)
         return;
     }
 #if FDROP_SENDER
-    if (!finder_alongside()) {
+    if (!fdrop_finder_alongside()) {
         DG(53, 8);                      /* no Finder to drag from: nothing */
         return;
     }

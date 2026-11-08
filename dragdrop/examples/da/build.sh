@@ -31,7 +31,7 @@ rm -f "$OUT"/*.o "$OUT"/*.elf "$OUT"/*.drvr
 DEFS="$*"
 FLAGS="-c -Os -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
  -ffunction-sections -fdata-sections -fomit-frame-pointer \
- -Wall -Wextra -Werror -Wno-array-bounds --param=min-pagesize=0 \
+ -Wall -Wextra -Werror --param=min-pagesize=0 \
  -I$HERE -I$LIB $DEFS"
 
 $CC $FLAGS -o "$OUT/finderdrop_da.o" "$HERE/finderdrop_da.c"

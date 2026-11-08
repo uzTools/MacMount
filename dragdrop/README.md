@@ -144,6 +144,7 @@ make unconditionally:
 | `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
 | `fdrop_have_drag_manager()` | which door is in use, asked the same way `fdrop_install` asks |
+| `fdrop_can_drop()` | before loading the library, if it lives in a segment of its own: false means no drop can happen here. `static inline` in `fdrop.h`, as `fdrop_have_drag_manager` is, so asking links none of `fdrop.c` |
 | `fdrop_diag(words)` | a diagnostic build only: `FDROP_DIAG_WORDS` shorts for a log |
 
 **What an item is.** A volume, a directory and a name — an FSSpec in
@@ -182,7 +183,11 @@ access, which is immediately.
   to one and not the other is a link that fails, or worse, succeeds.
 - **The flags of a code resource**: `-mpcrel -ffunction-sections
   -fdata-sections`, `--gc-sections` at the link, and nothing in `.data`
-  or `.bss`. A trap patch runs in whatever A5 world the trapping code
+  or `.bss`. And `--param=min-pagesize=0` on every file that includes
+  `fdrop.h`: a low-memory global is a dereference of a literal address,
+  and without that param GCC 12 and later reads each one as an array
+  access out of bounds (49 warnings in `fdrop.c`; none with it). It is
+  the whole of the fix, so the examples pass no `-Wno-array-bounds`. A trap patch runs in whatever A5 world the trapping code
   had, so the state is addressed PC-relative and cannot be anywhere else.
 - **`.text.patch` and `fdrop.o`'s text kept together and early in the
   link**, because the patches reach their state PC-relative and a 16-bit
@@ -198,7 +203,7 @@ access, which is immediately.
 
 | switch | default | what it does |
 |---|---|---|
-| `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it |
+| `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it. Every example builds both ways with `-Werror`. Give the host the same value: `fdrop_can_drop` reads it |
 | `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 

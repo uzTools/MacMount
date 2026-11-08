@@ -573,13 +573,13 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 # the installer carries a build without it and lets the user say which
 # they want (decision 43).
 #
-# Nothing is #if-ed out here beyond three calls: with those gone the
-# sender is unreachable and --gc-sections drops it, which is why this is
-# a second LINK rather than a second implementation.  -Wno-unused-function
-# for this variant only, because a static function nothing calls is
-# exactly what this build is trying to produce; the ordinary build keeps
-# -Werror with no exemption, so a genuinely unused function is still
-# caught there.
+# Nothing is #if-ed out beyond three calls and the static functions only
+# they reach (dragdrop/fdrop.c says which): with those gone the sender is
+# unreachable and --gc-sections drops it, which is why this is a second
+# LINK rather than a second implementation.  No -Wno-unused-function: it
+# used to be here, and a host vendoring the library with -Werror had no
+# such exemption, so the guards went into fdrop.c instead.  The object
+# code is the same either way.
 # HOW CLOSE THE PANEL MAY COME to the end of its PC-relative addressing
 # range before the build stops.  Not a budget -- a tripwire.  A cdev
 # addresses everything as a signed 16-bit displacement, 32767 is the
@@ -608,7 +608,7 @@ $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                      $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) \
-	    -DFDROP_SENDER=0 -Wno-unused-function -c $< -o $@
+	    -DFDROP_SENDER=0 -c $< -o $@
 
 # MAC_DEFS here too, and the stamp with it.  The C half of this variant
 # gets both a rule above; the assembly half did not, so a diagnostic
