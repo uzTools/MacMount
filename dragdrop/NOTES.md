@@ -1835,4 +1835,13 @@ serves has a negative windowKind, a driver's reference number: a desk
 accessory's, and a control panel's, which is the Control Panel's own.
 `fdrop_can_drop` takes that window for the same reason. The two hosts
 measured above set it before `fdrop_install` and still took their
-drops; an application started as the shell has not been run.
+drops.
+
+*And the application, run by the program that found it* (2026-11-08,
+at a863860): emulated 128K, System 1.1 on the 64K ROM, that program
+renamed Finder and started as the shell, asking `fdrop_can_drop` with
+its own window before loading the segment the library is in. Its batch
+run took and processed 94 of 101 files exactly as it did before it
+carried this library, which says the segment was not loaded. That is
+indirect: nothing in the run shows the answer itself. Not run: two
+copies of that program at once, or it beside another host.
