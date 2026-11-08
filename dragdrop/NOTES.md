@@ -1886,3 +1886,13 @@ dragshellapp.py --system 75 --app-icon 110,195 --drag-from 36,195
 application's window below the Finder's, which comes to the front on
 the first click. The 3.0 folder run is "A folder of an MFS disk" above,
 with `--pre 40,104,172,104` on a floppy that shows its System file.
+
+*And in another host, the same day at the same commit:* a program that
+carries this library in an application and two desk accessories ran its
+own suite -- drops onto both accessories on 6.0.8 and 7.5, its
+application's 7.5 folder drop (80 files, the queue sized from
+`MaxBlock` and grown through `room`), four drops under MultiFinder on
+6.0.8 and a 100-file run on System 6, and on a 128K the application
+started as the shell, which again did not load the library. A drag
+refused for room was not among its runs; the one-entry accessory above
+is the evidence for that path.
