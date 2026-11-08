@@ -221,8 +221,18 @@ static inline unsigned long *fdrop_probe_table(void)
  * never ran it, has no longword table to ask.  The shell is FinderName
  * ($02E0), which the boot blocks fill in; "Finder" on every System from
  * 1.1 to 3.2 on the runs measured.
+ *
+ * *And the name alone is not enough*, which is what `onto` is for.
+ * Systems 1.1 to 3.2 launch the shell BY NAME, so an application renamed
+ * Finder and started as the shell matches it too (MacStamp runs that way
+ * on a 128K floppy) -- and is the one case above with no Finder behind
+ * it.  So without MultiFinder a matching name counts only for a desk
+ * accessory's window, which a control panel's is as well: its windowKind
+ * is the driver's reference number, negative, and an application's
+ * window never is.  `onto` 0 is a host that cannot say, and is answered
+ * as an application would be.
  */
-static inline Boolean fdrop_finder_alongside(void)
+static inline Boolean fdrop_finder_alongside(WindowPtr onto)
 {
     const unsigned char *cur = (const unsigned char *)0x0910L;   /* CurApName */
     const unsigned char *shell = (const unsigned char *)0x02E0L; /* FinderName */
@@ -231,6 +241,8 @@ static inline Boolean fdrop_finder_alongside(void)
 
     if (t != 0 && t[FDROP_TRAP_INDEX(0xA88F)] != t[FDROP_TRAP_INDEX(0xA89F)])
         return true;                    /* MultiFinder: _OSDispatch is in */
+    if (onto == 0 || ((WindowPeek)onto)->windowKind >= 0)
+        return false;                   /* not a desk accessory's window */
     if (shell[0] == 0 || shell[0] > 15 || cur[0] != shell[0])
         return false;
     for (i = 1; i <= (short)shell[0]; i++)
@@ -246,15 +258,17 @@ static inline Boolean fdrop_finder_alongside(void)
  * loaded.  True is not a promise: the sender still installs nothing on a
  * machine whose trap table it cannot identify, and nothing on the 64K
  * ROM when neither heap gives it a trampoline the ROM can reach
- * (fdrop.c, patch_install).
+ * (fdrop.c, patch_install).  `onto` is the window fdrop_install would be
+ * given, as in fdrop_finder_alongside.
  */
-static inline Boolean fdrop_can_drop(void)
+static inline Boolean fdrop_can_drop(WindowPtr onto)
 {
     if (fdrop_have_drag_manager())
         return true;
 #if FDROP_SENDER
-    return fdrop_finder_alongside();
+    return fdrop_finder_alongside(onto);
 #else
+    (void)onto;
     return false;
 #endif
 }
@@ -266,6 +280,12 @@ static inline Boolean fdrop_can_drop(void)
  * system's Drag Manager registers handlers per window and does.  One
  * signature serves both, because which of the two runs is not the
  * caller's business.
+ *
+ * A desk accessory sets its window's windowKind to its own reference
+ * number BEFORE fdrop_install, as it must for its events anyway: without
+ * MultiFinder that negative number is how the sender tells a desk
+ * accessory over the Finder from an application started as the shell
+ * (fdrop_finder_alongside).
  */
 void    fdrop_install(WindowPtr onto);
 void    fdrop_remove(WindowPtr onto);

@@ -2668,7 +2668,7 @@ void fdrop_install(WindowPtr onto)
         return;
     }
 #if FDROP_SENDER
-    if (!fdrop_finder_alongside()) {
+    if (!fdrop_finder_alongside(onto)) {
         DG(53, 8);                      /* no Finder to drag from: nothing */
         return;
     }

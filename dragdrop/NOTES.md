@@ -1796,3 +1796,43 @@ and `dragnine.py --f1 172,110 --dragme 110,110 --others
 from another checkout, a worktree of the older commit for the "before".
 The Drag Manager's half of the name check (System 7 with an MFS volume)
 has not been run.
+
+**Both open, each taking its own** (6.0.8 under MultiFinder, the same two
+copies, `dragtwice.py --both`). A opened, then B in front of it and
+moved to the lower left; four drags of DragMe with both open, then B
+closed and one more:
+
+| drag | B (front) | A (behind) |
+|---|---|---|
+| onto B | 1 | 0 |
+| onto A, where it shows above B | 1 | 1 |
+| across A, released on B | 2 | 1 |
+| across B, released on A | 2 | 2 |
+| B closed; onto A | -- | 3 |
+
+Each drop went to the window it was released over and to no other; A
+closed after, a Finder drag and the disk's window were the Finder's.
+
+**The rest of that day's sweep, with the trampoline and the shell test
+below:** System 3.0 on the 64K ROM, a drop, the accessory closed, then a
+Finder drag and the disk opened (`dragname.py --name DragMe --close`);
+System 7.5.3 through the Drag Manager, DragMe received
+(`dragshellapp.py --system 75 --app-icon 110,195 --drag-from 36,195
+--target 240,200`); and the program this library is built into, at its
+512 KB System 4.1 floor, a drop that loaded and mounted, and with its
+panel open a drag to the desktop and one to the Trash, both the
+Finder's own.
+
+### A desk accessory's window is what tells it from an application named Finder
+
+*Read off the code, 2026-11-08, by a program that runs as the shell.*
+Systems 1.1 to 3.2 launch the shell by the name in FinderName, so an
+application renamed Finder and started that way matched the name test
+in `fdrop_finder_alongside` exactly as a desk accessory over the real
+Finder does -- and patched the traps with no Finder to drag from. Without
+MultiFinder a matching name now counts only when the window the library
+serves has a negative windowKind, a driver's reference number: a desk
+accessory's, and a control panel's, which is the Control Panel's own.
+`fdrop_can_drop` takes that window for the same reason. The two hosts
+measured above set it before `fdrop_install` and still took their
+drops; an application started as the shell has not been run.

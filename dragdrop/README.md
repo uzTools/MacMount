@@ -144,7 +144,7 @@ make unconditionally:
 | `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
 | `fdrop_have_drag_manager()` | which door is in use, asked the same way `fdrop_install` asks |
-| `fdrop_can_drop()` | before loading the library, if it lives in a segment of its own: false means no drop can happen here. `static inline` in `fdrop.h`, as `fdrop_have_drag_manager` is, so asking links none of `fdrop.c` |
+| `fdrop_can_drop(window)` | before loading the library, if it lives in a segment of its own: false means no drop can happen here. `static inline` in `fdrop.h`, as `fdrop_have_drag_manager` is, so asking links none of `fdrop.c`. The window is the one `fdrop_install` will be given |
 | `fdrop_diag(words)` | a diagnostic build only: `FDROP_DIAG_WORDS` shorts for a log |
 
 **What an item is.** A volume, a directory and a name — an FSSpec in
@@ -199,6 +199,27 @@ access, which is immediately.
   Finder had, once per drag that reaches the window. The least room left
   at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
   with `FDROP_STK`. It allocates nothing in any heap.
+
+## Beside another copy
+
+Two programs carry two copies of this library, and both may be open at
+once: a control panel and a desk
+accessory on the same System 6 machine. Each copy keeps its own state and
+its own patches, and finds the other only through the trap table. So what
+keeps two copies working together is a set of rules **every revision
+keeps**, whatever else changes:
+
+1. **The table points at a trampoline in the system heap**, never into
+   the program's own code, which is unloaded when it closes.
+2. **On removal, a table entry is written back only if it still holds
+   this copy's own trampoline.** Otherwise something patched on top,
+   and has saved the trampoline's address: the trampoline is made a
+   pass-through to what this copy replaced, and left in the heap.
+3. **A call is answered only for this copy's own window**, and every
+   other call is passed on unchanged, so the copy behind sees what it
+   would have seen alone.
+4. **No copy reads another's state.** There is no shared structure to
+   keep compatible, and nothing to version.
 
 ## Build switches
 
