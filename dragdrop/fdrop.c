@@ -348,8 +348,8 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
  * off, and its next chained call would land in freed memory.  So a
  * trap whose table entry is still ours is put back as before; a trap
  * that is not has its `jmp` pointed at what we had replaced, and the
- * block is left in the heap as a pass-through for as long as the
- * machine runs -- twelve bytes, and only in that case.
+ * block is left in the chain as a pass-through, which the next copy to
+ * install REUSES rather than making another (tramp_reusable, below).
  *
  * In the system heap, so that it outlives the application heap a desk
  * accessory or panel was opened in.  The 64K ROM may fall back to the
@@ -358,11 +358,14 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
  * MultiFinder, is the next launch, when whatever patched after us goes
  * too unless it is in the system heap.  That one case remains.
  */
-#define kTrampBytes 12          /* two jmp.l, 6 bytes each */
+#define kTrampBytes 28          /* two jmp.l, then what follows */
+#define kTrampSig   0x46447472L /* 'FDtr', at +12 */
 #define kTrapHWPriv 0xA198      /* an OS trap: the caches */
 #define kTrapUnimpl 0xA89F
 
 static void set_blob_long(unsigned char *p, long v);   /* below */
+static short rec_word(const unsigned char *p);         /* below */
+static long blob_long(const unsigned char *p);         /* below */
 
 static void tramp_write(unsigned char *at, unsigned long to)
 {
@@ -384,6 +387,75 @@ static void tramp_flush(void)
         HWPriv(3L, 0L);                 /* FlushDataCache */
         HWPriv(1L, 0L);                 /* FlushInstructionCache */
     }
+}
+
+/*
+ * ---- a trampoline is REUSED, and says enough about itself to be ----
+ *
+ * Kept blocks would otherwise pile up: under MultiFinder one is never
+ * freed (patch_remove), and a panel opened and closed fifty times in a
+ * session would leave fifty.  So the block says what it is -- after the
+ * two jumps, the signature, its own address, and the two addresses it
+ * chains to -- and fdrop_install looks for one before it makes one: the
+ * trap table's _GetMouse entry, and down the chain from there through
+ * blocks of ours, to the first that is a PASS-THROUGH, whose jumps lead
+ * where its chain does.  Re-aiming that one inserts this copy at that
+ * point of a chain that already runs through it, and every link below
+ * still ends where it did, so nothing is skipped and nothing loops.  A
+ * block in use by another copy is passed over, not taken; and a block
+ * is believed to be ours only inside the system heap, with both jumps,
+ * the signature and its own address where they should be.
+ *
+ * +0 jmp.l, +6 jmp.l, +12 'FDtr', +16 the block's address, +20 and +24
+ * what its _FindWindow and _GetMouse jumps chain to.
+ */
+static void tramp_mark(unsigned char *b, unsigned long fwNext,
+                       unsigned long gmNext)
+{
+    set_blob_long(b + 12, kTrampSig);
+    set_blob_long(b + 16, (long)b);
+    set_blob_long(b + 20, (long)fwNext);
+    set_blob_long(b + 24, (long)gmNext);
+}
+
+/* The block of ours whose _GetMouse jump is at `gm`, or 0. */
+static unsigned char *tramp_at(unsigned long gm)
+{
+    Zone          *sz = *(Zone **)0x02A6L;          /* SysZone */
+    unsigned long  lo = (unsigned long)&sz->heapData;
+    unsigned long  hi = (unsigned long)sz->bkLim;
+    unsigned char *b;
+
+    if ((gm & 1UL) != 0UL || gm < lo + 6UL || gm - 6UL + kTrampBytes > hi)
+        return 0;
+    b = (unsigned char *)(gm - 6UL);
+    if (rec_word(b) != 0x4EF9 || rec_word(b + 6) != 0x4EF9
+        || blob_long(b + 12) != kTrampSig || blob_long(b + 16) != (long)b)
+        return 0;
+    return b;
+}
+
+static Boolean tramp_passes(const unsigned char *b)
+{
+    return (Boolean)(blob_long(b + 2) == blob_long(b + 20)
+                     && blob_long(b + 8) == blob_long(b + 24));
+}
+
+/* The first pass-through of ours down _GetMouse's chain, or 0. */
+static unsigned char *tramp_reusable(unsigned long gm)
+{
+    short k;
+
+    for (k = 0; k < 16; k++) {          /* a chain is a handful at most */
+        unsigned char *b = tramp_at(gm);
+
+        if (b == 0)
+            return 0;
+        if (tramp_passes(b))
+            return b;
+        gm = (unsigned long)blob_long(b + 24);
+    }
+    return 0;
 }
 
 static void patch_install(void)
@@ -442,6 +514,7 @@ static void patch_install(void)
         gmWord = rom64_encode((unsigned long)(tramp + 6), &okg);
         tramp_write(tramp, (unsigned long)FDROP_FW);
         tramp_write(tramp + 6, (unsigned long)FDROP_GM);
+        tramp_mark(tramp, trap_addr64(kFindWindow), trap_addr64(kGetMouse));
 
         FDROP_DRAGFP = 0;
         FDROP_PEND = 0;
@@ -461,37 +534,52 @@ static void patch_install(void)
         FDROP_ENABLE = 1;
         return;
     }
-    tramp = (unsigned char *)NewPtrSys(kTrampBytes);
-    if (tramp == 0)
-        return;                         /* no block: no sender, not a bare patch */
-    tramp_write(tramp, (unsigned long)FDROP_FW);
-    tramp_write(tramp + 6, (unsigned long)FDROP_GM);
-    tramp_flush();
     FDROP_DRAGFP = 0;                     /* no Finder drag followed yet */
     FDROP_PEND = 0;
     FDROP_TOOLTAB = (long)t;
-    FDROP_TRAMP = (long)tramp;
+    tramp = tramp_reusable(t[kTrapIndex(kGetMouse)]);
+    if (tramp != 0) {
+        /* A pass-through already in the chain: this copy goes where it
+         * is, and chains on to what it chained to. */
+        FDROP_FW_OLD = (unsigned long)blob_long(tramp + 20);
+        FDROP_GM_OLD = (unsigned long)blob_long(tramp + 24);
+        tramp_write(tramp, (unsigned long)FDROP_FW);
+        tramp_write(tramp + 6, (unsigned long)FDROP_GM);
+        tramp_flush();
+        FDROP_TRAMP = (long)tramp;
+        FDROP_ENABLE = 1;
+        return;
+    }
+    tramp = (unsigned char *)NewPtrSys(kTrampBytes);
+    if (tramp == 0) {
+        FDROP_TOOLTAB = 0;
+        return;                         /* no block: no sender, not a bare patch */
+    }
     FDROP_FW_OLD = t[kTrapIndex(kFindWindow)];
     FDROP_GM_OLD = t[kTrapIndex(kGetMouse)];
+    tramp_write(tramp, (unsigned long)FDROP_FW);
+    tramp_write(tramp + 6, (unsigned long)FDROP_GM);
+    tramp_mark(tramp, FDROP_FW_OLD, FDROP_GM_OLD);
+    tramp_flush();
+    FDROP_TRAMP = (long)tramp;
     t[kTrapIndex(kFindWindow)] = (unsigned long)tramp;
     t[kTrapIndex(kGetMouse)] = (unsigned long)(tramp + 6);
     FDROP_ENABLE = 1;
 }
 
 /*
- * Each trap put back if the table still points at our trampoline; the
- * block freed only when both were, and NEVER under MultiFinder.  There
- * the table does not say who chains to it: MultiFinder takes an
- * application's _SetTrapAddress patch out of the table whenever that
- * application is switched out ("written into the trap table" above, and
- * NOTES.md), so a patch made on top of ours by an application in another
- * layer is invisible from here and comes back with that layer, still
- * chaining to this block.  Kept, it costs twelve bytes of system heap per
- * close; freed, it would be the next _GetMouse jumping into freed memory.
- *
- * A kept block is made a pass-through WHOLE: both jumps to what they
- * replaced, whichever trap was put back, so nothing in it can lead into
- * this code resource once it is unloaded.
+ * The block is made a pass-through WHOLE -- both jumps to what they
+ * replaced -- so nothing in it can lead into this code resource once it
+ * is unloaded.  It is taken out of the table and freed only where the
+ * table still points at it and is the whole story, which under
+ * MultiFinder it is not: MultiFinder takes an application's
+ * _SetTrapAddress patch out of the table whenever that application is
+ * switched out ("written into the trap table" above, and NOTES.md), so a
+ * patch made on top of ours from another layer is invisible from here
+ * and comes back with that layer, still chaining to this block.  So
+ * under MultiFinder it stays where it is in the chain, and the next copy
+ * to install reuses it: the blocks a session holds are as many as copies
+ * were ever open at once, not one per close.
  */
 static Boolean multifinder(void)
 {
@@ -529,19 +617,23 @@ static void patch_remove(void)
             tramp_write(tramp + 6, FDROP_GM_OLD);
         }
     } else if (tramp != 0 && t != 0) {
-        kept = multifinder();
-        if (t[kTrapIndex(kFindWindow)] == (unsigned long)tramp)
+        /*
+         * A pass-through first, whatever happens next: its jumps lead
+         * where its chain does.  Then, only where the table is the whole
+         * story -- no MultiFinder -- and it still points at this block
+         * and nothing else does, out of the table and freed.  Otherwise
+         * it STAYS IN THE CHAIN, table untouched, for the next copy to
+         * reuse (tramp_reusable).
+         */
+        tramp_write(tramp, FDROP_FW_OLD);
+        tramp_write(tramp + 6, FDROP_GM_OLD);
+        tramp_flush();
+        kept = (Boolean)(multifinder()
+                || t[kTrapIndex(kFindWindow)] != (unsigned long)tramp
+                || t[kTrapIndex(kGetMouse)] != (unsigned long)(tramp + 6));
+        if (!kept) {
             t[kTrapIndex(kFindWindow)] = FDROP_FW_OLD;
-        else
-            kept = true;
-        if (t[kTrapIndex(kGetMouse)] == (unsigned long)(tramp + 6))
             t[kTrapIndex(kGetMouse)] = FDROP_GM_OLD;
-        else
-            kept = true;
-        if (kept) {
-            tramp_write(tramp, FDROP_FW_OLD);
-            tramp_write(tramp + 6, FDROP_GM_OLD);
-            tramp_flush();
         }
     }
     /* close runs in application context, so DisposePtr is legal here */

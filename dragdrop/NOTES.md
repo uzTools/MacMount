@@ -1964,3 +1964,37 @@ the case it guards.
 | 6.0.8 MultiFinder, the first-opened closed first, a drop on the other | taken; both closed, the Finder unharmed |
 | the program's panel at its 512 KB System 4.1 floor | a drop that loaded and mounted |
 
+### A trampoline is reused, so they do not pile up
+
+*Built and run 2026-11-10, on emulated 6.0.8.*
+
+The rule above -- under MultiFinder a trampoline is never freed -- left
+one block of system heap per close, every program's copy alike: fifty
+visits to a panel, fifty blocks. So a block now carries, after its two
+jumps, a signature, its own address and the two addresses it chains to
+(28 bytes), and `fdrop_install` looks for one before it makes one: from
+the table's `_GetMouse` entry down the chain, past blocks in use, to the
+first that is a pass-through. Re-aiming that one puts the new copy at
+that point of a chain that already runs through it, so nothing below is
+skipped and nothing can loop. Under MultiFinder a closed copy's block
+also stays where it is in the chain rather than being taken out of the
+table, so it cannot become an orphan nothing can find. The blocks a
+session holds are as many as copies were ever open at once.
+
+| run | result |
+|---|---|
+| MultiFinder, one copy opened, closed, opened again | the same block both times (0x28172, the diagnostic build's words 54/55) |
+| MultiFinder, a second copy opened while the first is open | a new block (0x27E5A); both closed, the second reopened: 0x27E5A again |
+| single Finder, A then B over it, A closed (its block kept under B's), A reopened | A walked past B's block to its own; a drop on each, each took its own; both closed, the Finder's drags unharmed |
+
+**A limit of the harness, not the library:** under MultiFinder the
+second of these accessories could not be opened alongside the first
+once one had been opened and closed in that boot -- at 1 MB and at 4
+MB, and with the build from before this change too, so it is the DA
+Handler's heap and not this code; the walk past a block in use was
+measured under the single Finder instead.
+
+*How to repeat it:* `DRAGSHELL_DEFS=-DFDROP_DIAG=1 dragtwice.py --reuse`
+for the addresses, and `dragtwice.py --single --deep --item-a 70,155
+--item-b 70,171` for the walk, beside `dragshell.py`.
+
