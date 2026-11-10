@@ -1920,3 +1920,14 @@ disk's catalog after both runs.
 uses the second host's checkout for its accessory, disk builder and
 samples. MultiFinder, where both open in the DA Handler's layer, has
 not been run with the two.
+
+*And onto the one behind* (`--unfocused`, the same disk and Finder):
+neither window brought forward first. With the accessory in front, the
+image released on the part of the panel showing below it became a row;
+with the Control Panel in front, the zip released on the strip of the
+accessory showing to its left loaded there. Without MultiFinder the
+sender's test is the window list's, front to back, as `_FindWindow`'s
+is: what counts is the window visible at the release, not the active
+one. Under MultiFinder that was already every drop -- the Finder comes
+forward when its icon is pressed -- and it is the content's visible
+region that counts there, not the frame.
