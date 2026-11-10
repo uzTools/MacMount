@@ -1896,3 +1896,27 @@ application's 7.5 folder drop (80 files, the queue sized from
 started as the shell, which again did not load the library. A drag
 refused for room was not among its runs; the one-entry accessory above
 is the evidence for that path.
+
+### Two different hosts open at once
+
+*Run on:* System 6.0.8, the single Finder, emulated Plus at 1 MB;
+2026-11-10, with the library at 81b4c88 in both. One disk, built the way
+the second host's own harness builds its System 6 disk: that host's
+one-file desk accessory merged into the System, the program this
+library is built into as the only control panel, two 800K images and a
+blank zip on the desktop.
+
+| order | both open | the first-opened closed, the other dropped on alone | both closed |
+|---|---|---|---|
+| control panel first | the image a row on the panel; the zip loaded in the accessory and stamped | the accessory took the zip again ("Nothing to change": it was stamped) | a Finder drag, and the disk opened |
+| accessory first | the same | the panel took the second image, a new row | the same |
+
+Each drop went to the window it was released over, with the other
+window open and overlapping it; the zip read back stamped from the
+disk's catalog after both runs.
+
+*How to repeat it:* `pairdrop.py --order cp-first|lite-first --cp-item
+70,107 --lite-title 85,50 --cp-title 380,40`, beside `dragshell.py`; it
+uses the second host's checkout for its accessory, disk builder and
+samples. MultiFinder, where both open in the DA Handler's layer, has
+not been run with the two.
