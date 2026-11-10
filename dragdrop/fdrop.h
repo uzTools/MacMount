@@ -28,9 +28,9 @@
 /*
  * One queued drop, and up here -- outside the C half -- so that fdrop.S
  * could take it too.  A window (4), a volume (2), a folder (4) and a
- * name (32: a length and at most 31 bytes, see fdrop_take_drop).
+ * name (64: a length and at most 63 bytes, see fdrop_take_drop).
  */
-#define FDROP_ENTRY_BYTES 42
+#define FDROP_ENTRY_BYTES 74
 
 /*
  * *WHOSE stack the sender spends.*  Its work runs inside a TRAP PATCH --
@@ -241,6 +241,10 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
  * system's Drag Manager registers handlers per window and does.  One
  * signature serves both, because which of the two runs is not the
  * caller's business.
+ *
+ * One window per copy of the library: fdrop_install again on a second
+ * window, without fdrop_remove on the first, leaves the first window's
+ * Drag Manager handlers registered with nowhere for its drops to go.
  */
 
 /*
@@ -330,11 +334,11 @@ void    fdrop_diag(short *out);
  * One file per call, and the caller asks until it says no: a drag of
  * several files is several drops and the panel loads them one at a time.
  *
- * `name` is a Str31: 32 bytes are enough, and a name is 1 to 31.  An MFS
- * volume can hold longer names, up to 63; a drag carrying one is refused
- * whole, through either door, and the file is reached by Standard File
- * instead.  A name is never cut short, because the first 31 bytes of
- * one may be another file's name.
+ * `name` is a Str63, 64 bytes, as Standard File's names are: an HFS
+ * name is 1 to 31, and an MFS volume's (the 400K floppies of Systems 1
+ * to 3) reach 63.  A name is never cut short -- the front of one may be
+ * another file's name -- so a longer one, which no Finder writes, is
+ * refused with the whole drag.
  */
 Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name);

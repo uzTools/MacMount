@@ -1931,3 +1931,36 @@ is: what counts is the window visible at the release, not the active
 one. Under MultiFinder that was already every drop -- the Finder comes
 forward when its icon is pressed -- and it is the content's visible
 region that counts there, not the frame.
+
+### Names to 63, and a trampoline MultiFinder can hide a patch from
+
+*Built 2026-11-10 after a second review of the library; run that day.*
+
+**Names.** The limit of 31 refused what Standard File would have handed
+the program: an MFS volume's names go to 63, the File Manager opens such
+a file by its whole name, and nothing downstream needs fewer. So a drop
+now carries a Str63 (`kNameMax` 63, entries of 74 bytes,
+`fdrop_take_drop`'s buffer 64 bytes), and only a name past 63 -- which no
+Finder writes -- is refused. The review found the record test of Finders
+5.x and 6.x stopping at 31, which made a longer-named MFS item INVISIBLE
+in a selection rather than refused; it now goes to 63, and the catalog
+lookup that copies such a name (`cat_entry`) has a 64-byte buffer and
+refuses anything longer before copying.
+
+**The trampoline under MultiFinder.** MultiFinder takes an application's
+`_SetTrapAddress` patch out of the table while that application is
+switched out, so a patch made on top of ours from another layer cannot
+be seen from the table when the host closes. Under MultiFinder the block
+is now never freed -- twelve bytes of system heap per close -- and a
+kept block is made a pass-through whole, both jumps, so neither can
+lead into the unloaded host. Not run with a third-party patch; that is
+the case it guards.
+
+| run | result |
+|---|---|
+| 3.0, the 41-byte MFS name ("A file whose name is forty-one bytes long") | received whole, directory 0 |
+| 6.0.8 single Finder, the disk, a folder and DragMe | all three |
+| 6.0.8 MultiFinder, two copies open, drops on each and across | as before; both closed, a Finder drag and the disk opened |
+| 6.0.8 MultiFinder, the first-opened closed first, a drop on the other | taken; both closed, the Finder unharmed |
+| the program's panel at its 512 KB System 4.1 floor | a drop that loaded and mounted |
+

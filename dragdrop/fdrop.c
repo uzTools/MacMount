@@ -479,10 +479,27 @@ static void patch_install(void)
 }
 
 /*
- * Each trap separately: put back if the table still points at our
- * trampoline, made a pass-through to what it replaced if it does not.
- * The block is freed only when both were put back.
+ * Each trap put back if the table still points at our trampoline; the
+ * block freed only when both were, and NEVER under MultiFinder.  There
+ * the table does not say who chains to it: MultiFinder takes an
+ * application's _SetTrapAddress patch out of the table whenever that
+ * application is switched out ("written into the trap table" above, and
+ * NOTES.md), so a patch made on top of ours by an application in another
+ * layer is invisible from here and comes back with that layer, still
+ * chaining to this block.  Kept, it costs twelve bytes of system heap per
+ * close; freed, it would be the next _GetMouse jumping into freed memory.
+ *
+ * A kept block is made a pass-through WHOLE: both jumps to what they
+ * replaced, whichever trap was put back, so nothing in it can lead into
+ * this code resource once it is unloaded.
  */
+static Boolean multifinder(void)
+{
+    unsigned long *t = fdrop_probe_table();
+
+    return (Boolean)(t != 0 && t[kTrapIndex(0xA88F)] != t[kTrapIndex(0xA89F)]);
+}
+
 static void patch_remove(void)
 {
     unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
@@ -498,33 +515,34 @@ static void patch_remove(void)
         unsigned short *gmSlot = rom64_slot(kGetMouse);
         Boolean         ok;
 
+        /* No MultiFinder on this ROM: the table is the whole story. */
         if (*fwSlot == rom64_encode((unsigned long)tramp, &ok))
             *fwSlot = FDROP_ROM64_FWW;
-        else {
-            tramp_write(tramp, FDROP_FW_OLD);
+        else
             kept = true;
-        }
         if (*gmSlot == rom64_encode((unsigned long)(tramp + 6), &ok))
             *gmSlot = FDROP_ROM64_GMW;
-        else {
-            tramp_write(tramp + 6, FDROP_GM_OLD);
+        else
             kept = true;
+        if (kept) {
+            tramp_write(tramp, FDROP_FW_OLD);
+            tramp_write(tramp + 6, FDROP_GM_OLD);
         }
     } else if (tramp != 0 && t != 0) {
+        kept = multifinder();
         if (t[kTrapIndex(kFindWindow)] == (unsigned long)tramp)
             t[kTrapIndex(kFindWindow)] = FDROP_FW_OLD;
-        else {
-            tramp_write(tramp, FDROP_FW_OLD);
+        else
             kept = true;
-        }
         if (t[kTrapIndex(kGetMouse)] == (unsigned long)(tramp + 6))
             t[kTrapIndex(kGetMouse)] = FDROP_GM_OLD;
-        else {
-            tramp_write(tramp + 6, FDROP_GM_OLD);
+        else
             kept = true;
-        }
-        if (kept)
+        if (kept) {
+            tramp_write(tramp, FDROP_FW_OLD);
+            tramp_write(tramp + 6, FDROP_GM_OLD);
             tramp_flush();
+        }
     }
     /* close runs in application context, so DisposePtr is legal here */
     if (tramp != 0 && !kept)
@@ -770,7 +788,7 @@ static const unsigned char *rec_next(const unsigned char **at, long *handle)
     while ((d = blk_next(at, &h, &logical)) != 0) {
         const unsigned char *nm = d + kRecName;
 
-        if (logical >= (long)kRecName + 2 && nm[0] >= 1 && nm[0] <= 31
+        if (logical >= (long)kRecName + 2 && nm[0] >= 1 && nm[0] <= 63
             && logical == (long)kRecName + 1 + nm[0]) {
             *handle = h;
             return nm;
@@ -878,7 +896,7 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
                        Boolean *isDir, long *ownID, unsigned short *flags)
 {
     CInfoPBRec ci;
-    unsigned char nm[32];
+    unsigned char nm[64];               /* a Str63: MFS names reach 63 */
     short i;
     OSErr err;
 
@@ -886,6 +904,8 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
        name, under resolve_drag -- so this is where the low-water mark is
        taken. */
     stk_low();
+    if (name[0] > 63)
+        return bdNamErr;                /* never copied past the buffer */
     for (i = 0; i <= (short)name[0]; i++)
         nm[i] = name[i];
     for (i = 0; i < (short)sizeof(ci); i++)
@@ -1007,14 +1027,16 @@ static short queue_cap(void)
 }
 
 /*
- * The longest name a drop may carry: a Str31, what fdrop_take_drop hands
- * back.  HFS names are never longer, but MFS ones are, up to 63, and
- * an MFS volume reaches both doors -- the ROM sender on Systems 1 to 3,
- * and the Drag Manager on System 7.  Such a drop is REFUSED, never cut
- * short: the first 31 bytes of a name are not that file's name, and may
- * be another file's.  Every writer checks before it calls put_drop.
+ * The longest name a drop may carry: a Str63, what fdrop_take_drop hands
+ * back and what Standard File hands a program too.  HFS names stop at
+ * 31; an MFS volume's go to 63 in every Finder that makes them, and the
+ * File Manager opens such a file by its whole name, so the whole name is
+ * what is queued.  A name longer still (MFS's format would allow it, no
+ * Finder writes one) is REFUSED, never cut short: the front of a name is
+ * not that file's name, and may be another file's.  Every writer checks
+ * before it calls put_drop.
  */
-#define kNameMax 31
+#define kNameMax 63
 
 /*
  * A drop written at a given place in the queue, without the depth being
@@ -2033,8 +2055,17 @@ static const unsigned char *rec_of(long h, long *logical)
 
     if (mp < lo || mp + 4 > end || (h & 1L) != 0L)
         return 0;
-    p = (const unsigned char *)(blob_long(mp) & 0x00FFFFFFL) - 8;
-    if (p < lo || p + 8 > end || ((long)p & 1L) != 0L)
+    {
+        /* The master pointer's value bounded BEFORE 8 is taken off it: a
+           NIL or purged handle holds 0 to 7, which would wrap past zero
+           and pass both bounds below. */
+        unsigned long v = (unsigned long)blob_long(mp) & 0x00FFFFFFUL;
+
+        if (v < (unsigned long)lo + 8UL || v > (unsigned long)end)
+            return 0;
+        p = (const unsigned char *)v - 8;
+    }
+    if (p + 8 > end || ((long)p & 1L) != 0L)
         return 0;
     size = blob_long(p) & 0x00FFFFFFL;
     if ((p[0] & 0xC0) != 0x80 || size < 8L || size > (long)(end - p)
@@ -2646,9 +2677,9 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
              * where it started un-takes the files already recorded.  It
              * should not be reachable — every item's flavor size was
              * checked above — and a partial drag is exactly the failure
-             * that must not be reachable by accident.  The one way it is
-             * reached on purpose is a name longer than kNameMax, which
-             * only an MFS volume has: the drag flies back whole.
+             * that must not be reachable by accident.  A name longer
+             * than kNameMax cannot arrive here either: an FSSpec's name
+             * is a Str63, and the check is kept as the guard.
              */
             set_drops_queued(before);
             return dragNotAcceptedErr;
