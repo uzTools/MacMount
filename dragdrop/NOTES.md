@@ -1998,3 +1998,60 @@ measured under the single Finder instead.
 for the addresses, and `dragtwice.py --single --deep --item-a 70,155
 --item-b 70,171` for the walk, beside `dragshell.py`.
 
+
+### An application launched over an open accessory: the system closes it first
+
+*Run 2026-11-11, emulated Macintosh, the single Finder, the library at
+e93351a; each run again with the examples as this entry's commit leaves
+them (their lines capped), with the same result.* The question came out of a review: the example accessory does
+not set `dNeedGoodbye`, and Inside Macintosh says a driver in the
+application heap is lost when that heap is reinitialized. Without
+MultiFinder the Finder's launch of an application reinitializes it, so
+if nothing closed the accessory, `fdrop_remove` would never run and the
+trampoline would jump into freed memory at the next `_GetMouse`. On
+Systems 1.1 to 3.2 an accessory is the only host there is, so leaving
+one open and launching something would be the ordinary way to use it.
+
+The sequence: the accessory opened over the Finder, a file dropped on
+it, an application double-clicked in the Finder with the accessory
+still open, the mouse moved and clicked in the application, Quit, the
+mouse moved and an icon dragged in the Finder again. RAM was read out
+of the emulator at each stage, and what it said:
+
+| stage | 6.0.8, Plus at 1 MB | 1.1, 512Ke |
+|---|---|---|
+| accessory open | `_FindWindow`/`_GetMouse` at the trampoline, its jumps into the accessory's code in the application heap, the code's bytes intact; DCE open | the same |
+| application running (Font/DA Mover 4.1; Font Mover) | the table holds the entries the trampoline had saved (00AB94 and ROM 410FA0; ROM 4120F6 and 410FA0), the trampoline's block is a pass-through and FREE; the DCE closed, its storage and window zero | the same |
+| back in the Finder, moved and dragged | the same entries; nothing stopped | the same |
+
+The storage and window going to zero, the table going back and the
+block being freed are each written by the accessory's own Close and
+nothing else (`da_close` clears the two fields; `patch_remove`, without
+MultiFinder and with the table still ours, does the rest). So the close ran, with the code still
+there, before the application started: **the system closes an open
+desk accessory before the launch, and no goodbye handler is needed for
+FinderDrop's sake.** Nothing here says which part of the system makes
+that close -- only that it has happened by the time the application
+runs.
+
+The control panel example, in Apple's Control Panel on 6.0.8 (the disk a
+control panel built on the library is tested on: the stock System
+Folder stripped to the Finder and the panel), was dropped on, then an
+application launched with the panel showing: the same three facts, the
+Control Panel's DCE closed. Apple's Control Panel itself sets
+`dNeedGoodbye` (its DCE flags 0x3460), which the example accessory has
+no need to copy.
+
+Not run: the 64K ROM, where the trampoline can be in the application
+heap itself; Systems 2.0 to 4.x for the accessory; the control panel
+on 4.1.
+
+*How to repeat it:* `goodbye.py --system 6 --repo <checkout> --quit
+256,249 --after 474,110,300,200`, `goodbye.py --system 1.1 --machine
+512Ke --repo <checkout> --move 324,150 --dragme 174,85 --app 80,168 --quit
+255,195 --after 80,168,300,120`, and `--host cdev --system 6` with the
+6.0.8 arguments, beside `dragshell.py`; `goodbyecheck.py` reads a
+snapshot on its own. The stock System 6 disk those scripts start from
+boots MultiFinder, and the script deletes MultiFinder, DA Handler and
+Backgrounder from it -- a run that leaves them reports "MultiFinder" and
+is not this question.

@@ -276,6 +276,13 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
  * MultiFinder that negative number is how the sender tells a desk
  * accessory over the Finder from an application started as the shell
  * (fdrop_finder_alongside).
+ *
+ * fdrop_remove when the window closes.  For a desk accessory that is its
+ * Close routine and nothing more: without MultiFinder, launching an
+ * application from the Finder closes an open accessory before its heap
+ * goes, so the close runs while the code is still there -- measured on
+ * System 1.1 and 6.0.8, the accessory open over the Finder; no
+ * goodbye-kiss handler (dNeedGoodbye) is needed (dragdrop/NOTES.md).
  */
 typedef Boolean (*FDropRoomProc)(WindowPtr onto, short needed);
 

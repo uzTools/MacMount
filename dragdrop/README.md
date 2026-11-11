@@ -139,7 +139,7 @@ make unconditionally:
 | call | when |
 |---|---|
 | `fdrop_install(window, queue, capacity, room)` | the window opens; the queue is the program's (below) |
-| `fdrop_remove(window)` | the window closes, before the code is unloaded |
+| `fdrop_remove(window)` | the window closes, before the code is unloaded; for a desk accessory that is its Close routine, which also runs when an application is launched over it (below) |
 | `fdrop_idle()` | every null event |
 | `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
@@ -204,6 +204,19 @@ access, which is immediately.
   link**, because the patches reach their state PC-relative and a 16-bit
   displacement is all there is. The examples' `da.ld` and `cdev.ld` are
   working ones.
+- **A desk accessory's Close routine, and no goodbye kiss.** Without
+  MultiFinder a desk accessory lives in the application heap, which goes
+  when the Finder launches an application. The patches do not outlive
+  it: the system closes an open accessory before the launch, so its
+  Close routine, and `fdrop_remove` in it, run while the code is still
+  there. Measured with the example accessory open over the Finder and
+  an application launched, on System 1.1 (Plus ROM) and 6.0.8: by the
+  time the application ran, the accessory's DCE said closed, its
+  storage and window had been cleared by its own Close, the trap table
+  held its original entries and the trampoline had been freed. The
+  example control panel, in Apple's Control Panel, is the same on
+  6.0.8. So `dNeedGoodbye` is not needed for FinderDrop's sake
+  (`dragdrop/NOTES.md`).
 - **Room on the Finder's stack, not the program's.** The work is done
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
   Finder had, once per drag that reaches the window. The least room left

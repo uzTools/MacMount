@@ -87,13 +87,14 @@
 #define WIN_H  230
 #define LINE_H 11              /* Geneva 9 */
 #define SQ     12              /* the squares along the bottom */
+#define LINE_BYTES 96          /* one line of text, its length byte too */
 
 static WindowPtr      gWin;
 static Boolean        gDragMgr;            /* which door FinderDrop opened */
 static unsigned short gDrops;              /* items received so far */
 static unsigned short gHead;               /* the next line to overwrite */
 static unsigned short gShown;              /* lines holding an item */
-static unsigned char  gLine[8][96];       /* the last eight, shown */
+static unsigned char  gLine[8][LINE_BYTES]; /* the last eight, shown */
 #define kShown 8
 static Ptr            gQueue;              /* FinderDrop's, made by us */
 static short          gCap;                /* entries it holds */
@@ -147,10 +148,13 @@ static Boolean room(WindowPtr onto, short needed)
 /* Text                                                                */
 /* ------------------------------------------------------------------ */
 
-/* Append to a Pascal string, which is what DrawString wants. */
+/* Append to a Pascal string, which is what DrawString wants.  Every
+ * string this file builds is LINE_BYTES long, and a longer one is cut
+ * short: a line holds a name of up to 63 bytes and a volume's of up to
+ * 27 beside its words, which can come to 136. */
 static void put_c(unsigned char *s, char c)
 {
-    if (s[0] < 255)
+    if (s[0] < LINE_BYTES - 1)
         s[++s[0]] = (unsigned char)c;
 }
 
@@ -240,7 +244,10 @@ static void volume_name(short vRefNum, unsigned char *out)
 
 /*
  * Ask until FinderDrop says there is nothing more.  A drag of several
- * icons is several drops, in the order the user picked them up.  Each
+ * icons is several drops, in the order FinderDrop found them: the Drag
+ * Manager's order through it, and without one the order the Finder's
+ * records lie in its heap.  Neither is promised to be the order the
+ * user selected them in, so nothing here depends on the order.  Each
  * one becomes a line: what it is, its name, and where it is.
  */
 static void take_drops(void)
@@ -304,7 +311,7 @@ static void line_at(short row, const unsigned char *s)
 
 static void draw(void)
 {
-    unsigned char s[256];
+    unsigned char s[LINE_BYTES];
     Rect r;
     short i, row = 0;
 

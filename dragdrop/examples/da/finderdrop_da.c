@@ -53,7 +53,10 @@
  *     build.sh links it twice at two addresses and compares the bytes;
  *   - keep the trap patches past close.  They point into this resource,
  *     which the Desk Manager throws away when the DA closes, so
- *     fdrop_remove comes before anything else in da_close.
+ *     fdrop_remove comes before anything else in da_close.  Launching
+ *     an application from the Finder without MultiFinder closes the DA
+ *     first too, before the heap it is in goes, which is why the header
+ *     asks for no goodbye kiss (measured: dragdrop/NOTES.md).
  *
  * The header -- the DRVR's flags, its five entry points and its name --
  * is da_header.S.  build.sh builds FinderDrop.drvr; put it in a System
@@ -81,6 +84,9 @@
 #define accEvent  64            /* an event for our window */
 #define accRun    65            /* periodic time, every drvrDelay ticks */
 
+/* One line of text, its length byte included. */
+#define LINE_BYTES 80
+
 /* Everything the DA keeps, in a block of its own (no globals). */
 typedef struct {
     WindowPtr      win;
@@ -89,7 +95,7 @@ typedef struct {
     unsigned short refused;          /* drags refused for being too many */
     unsigned short head;             /* the next line to overwrite */
     unsigned short shown;            /* how many lines hold an item */
-    unsigned char  line[kDrops][80];
+    unsigned char  line[kDrops][LINE_BYTES];
     unsigned char  queue[kDrops * FDROP_ENTRY_BYTES];   /* FinderDrop's */
 #if FDROP_DIAG
     short          diag[FDROP_DIAG_WORDS];
@@ -105,10 +111,14 @@ short da_close(void *pb, DCtlPtr dce);
 /* Text, without a C library                                           */
 /* ------------------------------------------------------------------ */
 
-/* Append to a Pascal string, which is what DrawString wants. */
+/* Append to a Pascal string, which is what DrawString wants.  Every
+ * string this file builds is LINE_BYTES long, and a longer one is cut
+ * short: a line holds a name of up to 63 bytes and a volume's of up to
+ * 27 beside its words, which can come to 136 -- and the last line is
+ * directly in front of FinderDrop's queue in DAState. */
 static void put_c(unsigned char *s, char c)
 {
-    if (s[0] < 255)
+    if (s[0] < LINE_BYTES - 1)
         s[++s[0]] = (unsigned char)c;
 }
 
@@ -219,7 +229,10 @@ static void volume_name(short vRefNum, unsigned char *out)
 
 /*
  * Ask until FinderDrop says there is nothing more.  A drag of several
- * icons is several drops, in the order the user picked them up.  Each
+ * icons is several drops, in the order FinderDrop found them: the Drag
+ * Manager's order through it, and without one the order the Finder's
+ * records lie in its heap.  Neither is promised to be the order the
+ * user selected them in, so nothing here depends on the order.  Each
  * one becomes a line: what it is, its name, and where it is.
  */
 static void take_drops(DAState *x)
@@ -274,7 +287,7 @@ static void line_at(short row, const unsigned char *s)
 
 static void draw(DAState *x)
 {
-    unsigned char s[256];
+    unsigned char s[LINE_BYTES];
     Rect r;
     short i, row = 0;
 
@@ -338,7 +351,7 @@ short da_open(void *pb, DCtlPtr dce)
 {
     DAState *x;
     Rect r;
-    unsigned char title[16];
+    unsigned char title[LINE_BYTES];
     unsigned long i;
 
     (void)pb;

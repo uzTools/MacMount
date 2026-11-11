@@ -232,7 +232,10 @@ static void volume_name(short vRefNum, unsigned char *out)
 
 /*
  * Ask until FinderDrop says there is nothing more.  A drag of several
- * icons is several drops, in the order the user picked them up.  Each
+ * icons is several drops, in the order FinderDrop found them: the Drag
+ * Manager's order through it, and without one the order the Finder's
+ * records lie in its heap.  Neither is promised to be the order the
+ * user selected them in, so nothing here depends on the order.  Each
  * one becomes two lines: what it is and its name, then where it is.
  * The window is the Control Panel's dialog, which is what was installed.
  */
