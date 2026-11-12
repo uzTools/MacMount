@@ -134,6 +134,7 @@
  * what is being looked at.
  */
 FDROP_FW:
+#if FDROP_OWN_ROUTE   /* else: nothing is recognised here, and it passes on */
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)   | five longs: everything below +20
 #if FDROP_DIAG
 	lea	FDROP_DG+102(%pc),%a1      | dg51: every entry, before any gate
@@ -154,6 +155,7 @@ FDROP_FW:
 	clr.w	(%a1)
 3:
 	movem.l	(%sp)+,%d0-%d2/%a0-%a1
+#endif
 	| The push and the rts cancel, so the arguments are exactly where
 	| the real trap expects them.
 	move.l	FDROP_FW_OLD(%pc),-(%sp)

@@ -82,6 +82,36 @@
 #define FDROP_ROM_ROUTE  1
 #endif
 
+/*
+ * And the other way round, for a host built for the EARLY Finders alone
+ * -- a desk accessory for a Macintosh 128K, where every byte is a
+ * fortieth of a percent of the machine.  Two switches, each 1 unless the
+ * build says 0:
+ *
+ * FDROP_OWN_ROUTE is the sender's route for the Finders that carry a
+ * drag routine of their own, 5.4 to 6.1.8 (Systems 4.0 to 6.0.8): the
+ * recognition at _FindWindow, the HFS catalog's checks, those Finders'
+ * records.  Without it _FindWindow is still patched, so that the
+ * trampoline is the same block in every build, and its patch passes
+ * straight on.
+ *
+ * FDROP_RECEIVER is the Drag Manager's door.  Without it a machine that
+ * has a Drag Manager gets nothing at all: fdrop_install still stands
+ * aside there, and fdrop_can_drop answers false.
+ *
+ * Both 0 with FDROP_ROM_ROUTE 1 is the build for Systems 1.1 to 3.2 and
+ * nothing later.  The sender needs one of its two routes.
+ */
+#ifndef FDROP_OWN_ROUTE
+#define FDROP_OWN_ROUTE  1
+#endif
+#ifndef FDROP_RECEIVER
+#define FDROP_RECEIVER  1
+#endif
+#if FDROP_SENDER && !FDROP_ROM_ROUTE && !FDROP_OWN_ROUTE
+#error "FDROP_SENDER needs FDROP_ROM_ROUTE or FDROP_OWN_ROUTE"
+#endif
+
 /* The two traps the sender patches, and a trap's index in its table. */
 #define FDROP_TRAP_FINDWINDOW  0xA92C
 #define FDROP_TRAP_GETMOUSE    0xA972
@@ -262,7 +292,7 @@ static inline Boolean fdrop_finder_alongside(WindowPtr onto)
 static inline Boolean fdrop_can_drop(WindowPtr onto)
 {
     if (fdrop_have_drag_manager())
-        return true;
+        return (Boolean)(FDROP_RECEIVER != 0);
 #if FDROP_SENDER
     return fdrop_finder_alongside(onto);
 #else

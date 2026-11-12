@@ -132,7 +132,7 @@ the accessory's device control entry read out of RAM afterwards. If
 either leaves the patches in, the accessory needs `dNeedGoodbye` and
 `fdrop_remove` on the goodbye call after all.
 
-## 6. The build without the ROM route has not been run
+## 6. No build with a route or a door left out has been run
 
 `FDROP_ROM_ROUTE=0` leaves out the route for Finders 1.1g to 5.3 and
 gives back 2940 bytes (`dragdrop/NOTES.md`, the entry on the route
@@ -156,3 +156,13 @@ disk's icon, from the example control panel built
 MultiFinder, and the Finder's own window and icon drags with the panel
 open. Then a control panel or application host can build with it off.
 
+**And the build for the early Finders alone**, `FDROP_OWN_ROUTE=0
+FDROP_RECEIVER=0`, which is what a desk accessory for a Macintosh 128K
+would ship (`dragdrop/NOTES.md`, the entry on the other way round): it
+builds, and nothing has dragged onto it. *What closes it:* the example
+accessory built that way, on System 1.1 on the 64K ROM at 128 KB and on
+3.0 on the Plus ROM -- a file out of the window, off the desktop, two in
+one drag and the disk -- and, with `FDROP_DIAG=1 FDROP_STK=1`, the
+low-water mark, which the ROM route has never had measured. Then the
+same accessory opened on 6.0.8 and on a System with a Drag Manager, to
+see that it does nothing there and harms nothing.

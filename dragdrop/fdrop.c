@@ -886,6 +886,15 @@ static const unsigned char *blk_next(const unsigned char **at, long *handle,
     return 0;
 }
 
+/*
+ * FDROP_OWN_ROUTE (fdrop.h): rec_next and same_pstr here, and below
+ * hfs_volume, the catalog's readers, and everything from
+ * finder_drag_call to the end of resolve_drag, are the route for the
+ * Finders that carry a drag routine of their own, 5.4 to 6.1.8.  A host
+ * built for the earlier Finders alone leaves it out.  Guarded by hand:
+ * a static nothing calls stops a -Werror build.
+ */
+#if FDROP_OWN_ROUTE
 static const unsigned char *rec_next(const unsigned char **at, long *handle)
 {
     const unsigned char *d;
@@ -915,6 +924,8 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
     }
     return true;
 }
+
+#endif  /* FDROP_OWN_ROUTE */
 
 /*
  * ---- a volume the Finder names, and whether it may be asked about ----
@@ -964,6 +975,7 @@ static Boolean vol_online(short vRefNum)
     return false;
 }
 
+#if FDROP_OWN_ROUTE
 /*
  * The volume a vRefNum names, if it is mounted, online and HFS, with its
  * name.
@@ -990,6 +1002,8 @@ static Boolean hfs_volume(short vRefNum, unsigned char *name)
     return (Boolean)(pb.volumeParam.ioVSigWord == kSigHFS);
 }
 
+#endif  /* FDROP_OWN_ROUTE */
+
 /*
  * The name of the mounted, online volume `vRefNum` names, on any file
  * system: what a disk's icon is checked against before the volume is
@@ -1012,6 +1026,7 @@ static Boolean vol_name(short vRefNum, unsigned char *name)
     return (Boolean)(vol_online(vRefNum) && PBGetVInfoSync(&pb) == noErr);
 }
 
+#if FDROP_OWN_ROUTE
 /*
  * The startup disk's Trash folder, as the Drag Manager hands a dragged
  * Trash over: a folder at the root of the startup volume (BootDrive,
@@ -1150,6 +1165,8 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
         return 5;                       /* invisible */
     return 0;
 }
+#endif  /* FDROP_OWN_ROUTE */
+
 /* ------------------------------------------------------------------ */
 /* A Finder drag that ends on the panel                                 */
 /* ------------------------------------------------------------------ */
@@ -1221,6 +1238,7 @@ static void put_drop(short at, short vol, long dirID,
         e[10 + i] = (i == 0) ? (unsigned char)len : name[i];
 }
 
+#if FDROP_RECEIVER
 /*
  * A drop, written where the panel will find it.
  *
@@ -1254,6 +1272,8 @@ static void record_drop(long window, short vol, long dirID,
     put_drop(n, vol, dirID, name);
     set_drops_queued((short)(n + 1));
 }
+
+#endif  /* FDROP_RECEIVER */
 
 /*
  * Take the entry at the front off, which is what makes this a queue.
@@ -1431,6 +1451,7 @@ static Point port_origin(GrafPtr port)
 #define kDragFrame    34      /* everything up to and including the result */
 #define kDragSpan     0x100L  /* how far one routine's call sites may lie apart */
 
+#if FDROP_OWN_ROUTE
 static Boolean finder_drag_call(long ret, long a6)
 {
     const unsigned char *r = (const unsigned char *)ret;
@@ -1747,6 +1768,8 @@ static void resolve_drag(void)
     FDROP_STEP = 4;
 }
 
+#endif  /* FDROP_OWN_ROUTE */
+
 /*
  * Called from the _FindWindow patch with the point, the caller's return
  * address and the caller's A6.  Watches; never changes the answer.
@@ -1762,6 +1785,7 @@ void fdrop_look(long packed, long ret, long a6);
 
 void fdrop_look(long packed, long ret, long a6)
 {
+#if FDROP_OWN_ROUTE
     const unsigned char *f = (const unsigned char *)a6;
     long mb;
 
@@ -1794,6 +1818,11 @@ void fdrop_look(long packed, long ret, long a6)
                                            after the release: not this shape */
     }
     FDROP_ACT = (short)(FDROP_FAKED != 0 && packed == FDROP_START && FDROP_FIN == 0);
+#else   /* no route recognised at _FindWindow: fdrop.S does not call this */
+    (void)packed;
+    (void)ret;
+    (void)a6;
+#endif
 }
 
 /*
@@ -2185,6 +2214,9 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
     unsigned char nm[64];
     short         i;
 
+    /* The ROM route's deepest frame, as cat_entry is the other's: the
+       low-water mark is taken here too. */
+    stk_low();
     if (name[0] < 1 || name[0] > 63)
         return false;
     if (!vol_name(vol, nm))             /* a volume, online: see vol_name */
@@ -2550,9 +2582,11 @@ long fdrop_answer(Point *pt, long ret, long a6);
 
 long fdrop_answer(Point *pt, long ret, long a6)
 {
+#if FDROP_OWN_ROUTE
     const unsigned char *f = (const unsigned char *)a6;
     long proc, site, mb;
     Boolean held;
+#endif
 
 #if FDROP_ROM_ROUTE
     if (FDROP_ROMMODE != 0
@@ -2560,6 +2594,7 @@ long fdrop_answer(Point *pt, long ret, long a6)
             && (unsigned long)(ret - FDROP_ROMDRAG) < 0x100UL))
         return rom_answer(pt, ret, a6);
 #endif
+#if FDROP_OWN_ROUTE
     if (blob_long(f + 4) != FDROP_DRAGRET)
         return 0;
     /*
@@ -2630,11 +2665,24 @@ long fdrop_answer(Point *pt, long ret, long a6)
     DGINC(11);
     answer_start(pt);
     return 1;
+#else   /* only the ROM's drag is followed, and that was not one */
+    (void)pt;
+    (void)ret;
+    (void)a6;
+    return 0;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
 /* The other door: the system's own Drag Manager                       */
 /* ------------------------------------------------------------------ */
+
+/*
+ * FDROP_RECEIVER (fdrop.h): this section, and record_drop above, are the
+ * Drag Manager's door, and a host that will only ever run where there
+ * is no Drag Manager builds without it.
+ */
+#if FDROP_RECEIVER
 
 /*
  * Where a Drag Manager exists, everything above is the wrong way to do
@@ -2895,6 +2943,8 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, DragRef drag)
     return noErr;
 }
 
+#endif  /* FDROP_RECEIVER */
+
 /* ------------------------------------------------------------------ */
 /* What the program calls                                              */
 /* ------------------------------------------------------------------ */
@@ -2930,6 +2980,7 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
      * than installing none.
      */
     if (fdrop_have_drag_manager()) {
+#if FDROP_RECEIVER
         if (onto != 0) {
             OSErr te = InstallTrackingHandler(fdrop_tracking, onto,
                                               (void *)0);
@@ -2947,6 +2998,7 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
             (void)te;
             (void)re;
         }
+#endif  /* without the receiver: nothing, and no sender either */
         return;
     }
 #if FDROP_SENDER
@@ -3010,10 +3062,14 @@ void fdrop_remove(WindowPtr onto)
      * hazard a trap patch left installed would be.
      */
     if (fdrop_have_drag_manager()) {
+#if FDROP_RECEIVER
         if (onto != 0) {
             (void)RemoveTrackingHandler(fdrop_tracking, onto);
             (void)RemoveReceiveHandler(fdrop_receive, onto);
         }
+#else
+        (void)onto;
+#endif
         return;
     }
 #if FDROP_SENDER

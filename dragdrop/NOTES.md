@@ -2337,3 +2337,39 @@ a Finder of 5.4 or later runs on that ROM.
 *How to repeat it:* `sh dragdrop/examples/cdev/build.sh
 -DFDROP_ROM_ROUTE=0`, and the same for `da`.
 
+
+### The other way round: a build for Systems 1.1 to 3.2 alone is 3192 bytes smaller
+
+*Built 2026-11-12, not run.* A desk accessory made for a Macintosh 128K
+never meets a Finder of 5.4 or later and never meets a Drag Manager, and
+carries both. Two switches leave them out, each on its own:
+
+| example desk accessory, the `DRVR` | bytes |
+|---|---|
+| everything (the default) | 10622 |
+| `FDROP_OWN_ROUTE=0`: no route for Finders 5.4 to 6.1.8 | 8188 |
+| `FDROP_RECEIVER=0`: no Drag Manager door | 9882 |
+| both: Systems 1.1 to 3.2 and nothing later | 7430 |
+| for comparison, `FDROP_ROM_ROUTE=0` | 7682 |
+| `FDROP_ROM_ROUTE=0 FDROP_RECEIVER=0`: Systems 4.0 to 6.0.8 alone | 6906 |
+
+Without `FDROP_OWN_ROUTE` the `_FindWindow` patch is two instructions
+that pass the call on, and it is still installed: the trampoline is the
+one thing two copies of the library share, and it stays the same block
+in every build. Without `FDROP_RECEIVER`, `fdrop_install` still asks for
+a Drag Manager and still stands aside where there is one, so such a
+build does nothing at all on System 7.5 -- it does not fall back to a
+sender that cannot work there -- and `fdrop_can_drop` answers false. A
+sender with neither route is refused at compile time.
+
+The default build, `FDROP_SENDER=0` and `FDROP_ROM_ROUTE=0` are byte for
+byte what they were before these two existed. All three examples build
+`-Werror` with each switch off alone, both off, both off with
+`FDROP_DIAG=1 FDROP_STK=1`, and the receiver off with each of the other
+two. `FDROP_STK`'s low-water mark is now taken in the ROM route's
+deepest frame as well (`mfs_file`), since a build without the other
+route had nowhere to take it; that changes the `FDROP_STK` build and no
+other.
+
+*How to repeat it:* `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0
+-DFDROP_RECEIVER=0`.
