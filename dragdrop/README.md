@@ -236,7 +236,12 @@ immediately.
   Finder had, once per drag that reaches the window. The least room left
   at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
   with `FDROP_STK` on 2026-10-19 and not since (`dragdrop/NOTES.md`, the
-  entry on the Finder's stack). It allocates nothing in any heap.
+  entry on the Finder's stack). **Under MultiFinder it is less than
+  half that**: 14563 bytes on 6.0.8 at 1 MB with the program's window in
+  the DA Handler's layer, measured on 2026-11-12 (the entry on an
+  ejected disk's icon). That is the one figure there is for MultiFinder,
+  and the smaller number is the one to budget against. It allocates
+  nothing in any heap.
 
 ## Beside another copy
 
