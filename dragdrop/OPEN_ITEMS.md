@@ -40,8 +40,8 @@ because its ROM's `_GetTrapAddress` flushes the instruction cache and
 `tramp_flush` calls it (`dragdrop/NOTES.md`, the entry on a machine
 without `_HWPriv`). Two kinds of machine could not be read:
 
-- **The IIx-family ROM** -- IIx, IIcx and SE/30 -- **on System 6.0.3 or
-  6.0.4.** No image of that ROM is here. 6.0.5 checks whether a `$0178`
+- **The IIx-family ROM** -- IIx, IIcx and SE/30 -- **on a System
+  below 6.0.5.** No image of that ROM is here. 6.0.5 checks whether a `$0178`
   ROM has `_HWPriv` before installing it, which suggests some of them
   do, but that is an inference. If one lacks it, the question is whether
   its `_GetTrapAddress` begins with `jsr ([$06F4])` as the Macintosh II's

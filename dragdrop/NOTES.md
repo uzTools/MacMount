@@ -2138,7 +2138,9 @@ from before the boot:
   `movea.l a3,a0` (`a3` = `$600000`, RAM before the overlay is switched
   off), `moveq #-1,d1`, `$20000` longs of `move.l d1,(a0)+`. Nothing in
   the ROM refers to `$015A` afterwards (no absolute reference anywhere
-  in it). The System's patch for this ROM then writes it: every System
+  in it: the word occurs four times, at `$400966` and `$4009C6` as the
+  immediates of `suba.w`/`adda.w #$015A,sp`, and at `$404506` and
+  `$40DB8A` as `bsr.w` displacements). The System's patch for this ROM then writes it: every System
   file from 1.1 to 3.2 holds `move.w (d16,PC),$015A.w` (`31FA xxxx
   015A`), whose source word is that patch's version, directly behind
   `'PTCH' $0069` (`$69` being this ROM's version byte) in 3.0, 3.1 and 3.2:
@@ -2232,7 +2234,12 @@ vMac emulates no cache.*
   ([$06F4]); move.l (sp)+,d1`. A third is the start of `_BlockMove`
   (`+$EEA2`, before any byte is moved, for any count above zero), and
   *Memory* 4-10 documents that `_BlockMove` flushes the instruction
-  cache -- so the vector is a flush. `tramp_flush` asks
+  cache -- so the vector is a flush. It is more than inferred: `$06F4`
+  is `$0400 + $BD × 4`, the OS trap table's own cell for `_CacheFlush`,
+  so `jCacheFlush` holds whatever the table build put in that entry --
+  the `movec` routine at `+$65F2` below -- and nothing in the ROM writes
+  `$06F4` by its address (its seven `$06F4` words are the six `jsr`s and
+  one branch displacement). `tramp_flush` asks
   `GetOSTrapAddress(_HWPriv)` after both jumps are written, at all three
   places that rewrite a trampoline, so on that ROM the question flushes
   the cache before the answer comes back "no". No System from 4.1 to
