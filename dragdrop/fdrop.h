@@ -115,6 +115,21 @@
 #ifndef FDROP_RECEIVER
 #define FDROP_RECEIVER  1
 #endif
+
+/*
+ * And one switch that is about the MACHINE and not the era, because the
+ * code has a seam there: FDROP_ROM64K, 1 unless the build says 0.  The
+ * 64K ROM of the Macintosh 128K and 512K keeps its traps in a table of
+ * its own shape, and patching it is a path of its own through install
+ * and remove (fdrop.c, patch_install).  A host that never runs on that
+ * ROM -- one whose floor is a 512Ke or a Plus -- builds without it.  On
+ * a 64K ROM such a build finds no table it knows and installs nothing,
+ * which is what any build does on a machine it cannot identify.  It
+ * means nothing without the sender.
+ */
+#ifndef FDROP_ROM64K
+#define FDROP_ROM64K  1
+#endif
 #if FDROP_ROM_ROUTE || FDROP_OWN_ROUTE
 #define FDROP_SENDER  1
 #else

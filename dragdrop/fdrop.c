@@ -283,6 +283,10 @@ extern short         FDROP_DG[];
 #define kRom64RamBase    0x02B2L /* [.] is the base RAM-patched offsets  */
                                  /*     are measured from               */
 
+/* FDROP_ROM64K (fdrop.h): from here to rom64_encode, the first half of
+ * patch_install and the first branch of patch_remove are that ROM's
+ * alone, and a host that never runs on it builds without them. */
+#if FDROP_ROM64K
 static unsigned long trap_addr64(unsigned short trap)
 {
     register unsigned short d0 __asm__("d0") = trap;
@@ -333,6 +337,7 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
     *ok = (Boolean)(addr >= base && off < 0x10000UL && (off & 1UL) == 0UL);
     return (unsigned short)(0x8000U | (unsigned short)((off >> 1) & 0x7FFFUL));
 }
+#endif  /* FDROP_ROM64K */
 
 /* Whether a Finder can be running beside this host: fdrop.h,
  * fdrop_finder_alongside. */
@@ -476,6 +481,7 @@ static void patch_install(void)
         return;
     t = fdrop_probe_table();
     if (t == 0) {
+#if FDROP_ROM64K
         /*
          * No longword table: the 64K ROM. Its patched traps are a 16-bit
          * offset from a low RAM base, 64 KB of reach -- and the code
@@ -541,6 +547,7 @@ static void patch_install(void)
         *gmSlot = gmWord;
         FDROP_TOOLTAB = kToolTableRom64;
         FDROP_ENABLE = 1;
+#endif  /* without FDROP_ROM64K: no table this build knows, no sender */
         return;
     }
     FDROP_DRAGFP = 0;                     /* no Finder drag followed yet */
@@ -607,6 +614,7 @@ static void patch_remove(void)
     FDROP_ROMDRAG = 0L;
     FDROP_ROMWRAP = 0L;
     FDROP_ROMMODE = 0;
+#if FDROP_ROM64K
     if (tramp != 0 && FDROP_TOOLTAB == kToolTableRom64) {
         unsigned short *fwSlot = rom64_slot(kFindWindow);
         unsigned short *gmSlot = rom64_slot(kGetMouse);
@@ -625,7 +633,9 @@ static void patch_remove(void)
             tramp_write(tramp, FDROP_FW_OLD);
             tramp_write(tramp + 6, FDROP_GM_OLD);
         }
-    } else if (tramp != 0 && t != 0) {
+    } else
+#endif
+    if (tramp != 0 && t != 0) {
         /*
          * A pass-through first, whatever happens next: its jumps lead
          * where its chain does.  Then, only where the table is the whole
@@ -3040,9 +3050,13 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
     FDROP_ROMMODE = 0;
 #if FDROP_ROM_ROUTE
     if (FDROP_ENABLE) {
+#if FDROP_ROM64K
         unsigned long dt = (FDROP_TOOLTAB == kToolTableRom64)
                            ? trap_addr64(0xA926)
                            : (unsigned long)GetToolTrapAddress(0xA926);
+#else
+        unsigned long dt = (unsigned long)GetToolTrapAddress(0xA926);
+#endif
 
         FDROP_ROMDRAG = rom_drag_routine(dt);
         DG(56, (short)(dt >> 16));

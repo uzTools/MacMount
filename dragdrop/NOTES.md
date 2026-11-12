@@ -2549,3 +2549,39 @@ Not run: the Drag Manager alone as it is built now, and all three off
 
 *How to repeat it:* `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0
 -DFDROP_OWN_ROUTE=0`, and the same for `da` and `cdev`.
+
+
+### The 64K ROM's trap table is 514 bytes, and has a switch of its own
+
+*Built 2026-11-12, not run.* Beside the three switches for the eras
+there is one seam in the code that is about the machine: the 64K ROM
+keeps its traps as a table of word offsets, and patching it is a path of
+its own -- `trap_addr64`, `rom64_present`, `rom64_encode`, the first
+half of `patch_install` and the first branch of `patch_remove`.
+`FDROP_ROM64K=0` leaves it out. A host whose floor is a 512Ke or a Plus
+can never reach it; on a 64K ROM a build without it finds no table it
+knows and installs nothing.
+
+| example, as a code resource | with | `FDROP_ROM64K=0` |
+|---|---|---|
+| desk accessory, everything else in | 10622 | 10108 |
+| control panel, `FDROP_ROM_ROUTE=0` | 7360 | 6868 |
+| desk accessory, Systems 4.0 to 6.0.8 alone | 6906 | 6416 |
+
+With the switch at its default every configuration compared is byte for
+byte what it was: the default, `FDROP_ROM_ROUTE=0`, the build for
+Systems 1.1 to 3.2, the Drag Manager alone and the diagnostic build, in
+all three examples.
+
+Two other switches were considered and not made. The opposite one --
+leaving out the LATER ROMs' table for a build that only ever runs on a
+128K -- would take the trampoline's reuse and the cache flush with it,
+which are what keep two copies of the library safe beside each other,
+for a few hundred bytes. And switches for what a drag may carry
+(folders, disks, the Trash) would not leave code out so much as change
+what is refused, which is behaviour to decide and run, not a seam to
+cut along.
+
+*How to repeat it:* `sh dragdrop/examples/cdev/build.sh
+-DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0`.
+

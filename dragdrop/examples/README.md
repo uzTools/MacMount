@@ -42,7 +42,7 @@ switches) work on any of them:
 | for | build with |
 |---|---|
 | a Macintosh 128K: Systems 1.1 to 3.2 and nothing later | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
-| a control panel, which cannot exist before System 4.0 | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` |
+| a control panel, which cannot exist before System 4.0 | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` (and `-DFDROP_ROM64K=0` if it never runs on a 64K ROM) |
 | the Drag Manager alone, patching nothing | `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0` |
 
 An example built without the door a machine needs opens, says which door

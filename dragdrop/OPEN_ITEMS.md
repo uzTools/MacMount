@@ -140,9 +140,10 @@ have each been dragged onto, on the Systems they are for and on the ones
 they are not (`dragdrop/NOTES.md`, the entry on the trimmed builds,
 run). What that left:
 
-- **Not decided:** whether the 64K ROM's half of `patch_install` can go
-  under `FDROP_ROM_ROUTE`. It can if no Finder of 5.4 or later runs on
-  that ROM, which has not been checked.
+- **`FDROP_ROM64K=0` has not been run.** The 64K ROM's half of install
+  and remove has a switch of its own since 2026-11-12, and a build with
+  it off has not had a drag made onto it; nor has such a build been
+  opened on a 64K ROM, where it should install nothing.
 - **The Drag Manager alone, as it is built now, has not been run.**
   `FDROP_ROM_ROUTE=0 FDROP_OWN_ROUTE=0` replaced `FDROP_SENDER=0` on
   2026-11-12 and leaves the sender out at compile time. The source of
@@ -159,6 +160,8 @@ run). What that left:
   walked deeper (`rom_folder`), and that has not been measured; nor has
   any System between 1.1 and 3.0 at 128 KB.
 
-**What closes it:** a check of which Finders the 64K ROM can run; a
+**What closes it:** a drop from the example control panel built
+`-DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0` on 4.1 and 6.0.8, and the example
+accessory built `-DFDROP_ROM64K=0` opened on a Macintosh 128K; a
 drop on each of the three unrun combinations, on 6.0.8 and on 7.5; and
 the entry's stack run with a folder holding a file in the drag.
