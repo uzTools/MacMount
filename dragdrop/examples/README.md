@@ -5,7 +5,7 @@ does nothing but be dropped on: drag files, folders or disks from the
 Finder onto its window and it lists each one — what it is, its name, the
 volume it is on and the directory it is in. Each is the smallest complete
 use of the library in its form, and is meant to be read: the comment at
-the top of each source file explains the form and the five calls.
+the top of each source file explains the form and the calls it makes.
 
 | example | form | runs on | build |
 |---|---|---|---|
@@ -59,9 +59,9 @@ on its first line.
 
 Build any of them with `-DFDROP_DIAG=1` and the window also shows the
 library's diagnostic words, in hex: `fdrop.c` says what each one holds.
-The row of black squares along the bottom — one per item received — is
-for a test harness, which can count them off a screenshot without reading
-text.
+The row of black squares along the bottom — one per item received, in
+every build — is for a test harness, which can count them off a
+screenshot without reading text.
 
 Each example hands FinderDrop a queue of its own: the desk accessory
 and the control panel eight entries inside their state, the

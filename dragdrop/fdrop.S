@@ -13,21 +13,24 @@
  *
  * ---- why the state lives here ----
  *
- * A cdev has no A5 world and so no globals, and these patches are called
- * from whatever context the Toolbox was called in, where there is no
- * telling what A5 holds.  So the state is part of the code, addressed
- * PC-relative, and travels with it.  The resource is `locked`, so it does
- * not move while the panel is open, which is the whole of why a pointer
- * into it is safe to leave in the trap table.
+ * A code resource -- a desk accessory, a control panel -- has no A5
+ * world and so no globals, and these patches are called from whatever
+ * context the Toolbox was called in, where there is no telling what A5
+ * holds.  So the state is part of the code, addressed PC-relative, and
+ * travels with it.  The trap table points at a trampoline in the system
+ * heap, and the trampoline jumps in here, so the program keeps the
+ * resource loaded and locked from fdrop_install to fdrop_remove; after
+ * that the trampoline is a pass-through and leads nowhere near this code
+ * (fdrop.c, patch_remove).
  *
  * There used to be a third patch, on _HFSDispatch, watching the Finder
  * read folders so that a window could be paired with the directory it
  * shows.  The Finder's own record for a window's folder says that, and
  * fdrop.c reads it there (the Finder's records).
  */
-/* The drop queue's depth and stride, so that one number serves both
-   halves — see fdrop.h, whose C declarations are guarded out of
-   this file by __ASSEMBLER__. */
+/* fdrop.h's numbers -- FDROP_SENDER's default and the diagnostic words'
+   count -- so that one number serves both halves; its C declarations
+   are guarded out of this file by __ASSEMBLER__. */
 #include "fdrop.h"
 
 	.section .text.patch,"ax",@progbits
@@ -341,14 +344,14 @@ FDROP_OVERFLOW:
 
 	.align	2
 FDROP_ENABLE:
-	.word	0                     | 0 until the panel turns it on
+	.word	0                     | 0 until fdrop_install turns it on
 
 /*
  * Diagnostic words, in a diagnostic build only.  The C half writes
- * what a drag saw on its way through resolve_drag, and the panel logs
- * them at the next null event through fdrop_diag -- the only
- * window there is into a trap patch.  FDROP_DIAG is the panel's
- * flag, and the Makefile passes it to both halves of the sender.
+ * what a drag saw on its way through resolve_drag, and the program reads
+ * them through fdrop_diag, at its next null event or whenever it likes
+ * -- the only window there is into a trap patch.  FDROP_DIAG is the
+ * build's flag, and it must be given to both halves of the sender.
  */
 #if FDROP_DIAG
 	.globl	FDROP_DG

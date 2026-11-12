@@ -47,7 +47,9 @@ caller cannot tell which door an item came in by.
   (`dragdrop/NOTES.md`, the entry on System 1.1). And **every System
   from 1.1 to 3.2** — 2.0 with either of its Finders, 2.1, 3.0, 3.1
   and 3.2 — on the 64K ROM and the Plus ROM, the same, out of the window
-  and off the desktop (the entry on every System from 1.1 to 3.2).
+  and off the desktop (the entry on every System from 1.1 to 3.2); and
+  System 3.4, whose Finder 6.1 drags with its own routine, on a 512Ke
+  (the entry on System 3.4). Not System 3.3.
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -61,7 +63,7 @@ it.
 ## Which Finders the sender supports
 
 **Every Finder from 5.4 to 6.1.8**, which is System 4.0 to 6.0.8 and
-6.0.8L, and so every System this library's floor allows. It recognises
+6.0.8L, and System 3.4, which ships Finder 6.1. It recognises
 the Finder's drag by twelve bytes at one call site and by the shape of
 the routine around it, and both are the same in every one of those
 Finders, read out of their own code: one recognition, no table per
@@ -96,6 +98,14 @@ System 2.0's Finders 1.1 and 4.1 keep 1.1g's records, and Finders 5.0
 to 5.3 (Systems 2.1 to 3.2) a third layout of their own — and on the
 Plus ROM, Systems 3.0 to 3.2 put a patch in front of the routine, which
 is recognised and followed. All of them are supported.
+
+**On the 64K ROM, one copy, and nothing else on `_GetMouse`.** That
+ROM's trap table is recognised by `_GetMouse`'s entry decoding to the
+ROM address the trap reports, so once anything has patched `_GetMouse`
+in RAM before `fdrop_install` — a second copy of this library, or any
+other program — the table is not recognised and the sender installs
+nothing. The program is not told why: the drop simply does not happen,
+and a diagnostic build's `dg53` reads 0 (`dragdrop/fdrop.c`, `rom64_present`).
 
 **MultiFinder is supported**, and was first run on 6.0.8, at 4 MB and
 at 1 MB, with the program's window in the DA Handler's layer,
@@ -146,8 +156,9 @@ make unconditionally:
 | `fdrop_refused(window)` | whether a drag was refused for want of room since last asked, so the program can say why the icons went back |
 | `fdrop_requeue(window, queue, capacity, &old)` | a bigger queue, from the `room` function or the program's own code; the old one comes back to be freed |
 | `fdrop_have_drag_manager()` | which door is in use, asked the same way `fdrop_install` asks |
+| `fdrop_finder_alongside(window)` | whether a Finder can be running beside the program to drag from: the sender's half of `fdrop_can_drop`, `static inline` too |
 | `fdrop_can_drop(window)` | before loading the library, if it lives in a segment of its own: false means no drop can happen here. `static inline` in `fdrop.h`, as `fdrop_have_drag_manager` is, so asking links none of `fdrop.c`. The window is the one `fdrop_install` will be given |
-| `fdrop_diag(words)` | a diagnostic build only: `FDROP_DIAG_WORDS` shorts for a log |
+| `fdrop_diag(words)` | for a log: eleven words in any build, and `FDROP_DG`'s behind them in a diagnostic one; the buffer is `FDROP_DIAG_WORDS` shorts either way |
 
 **What an item is.** A volume, a directory and a name — an FSSpec in
 all but type, and the same through either door. A file or a folder is
@@ -166,10 +177,11 @@ Finder keeps no Trash folder) it is left out, and the rest of the drag
 still arrives.
 
 **The patches' lifetime is the whole safety argument.** The trap table
-holds a pointer into the code resource from `fdrop_install` to
-`fdrop_remove`, so the resource must stay loaded and locked for exactly
-that long. A patch that outlives its code is a crash at the next disk
-access, which is immediately.
+points at a trampoline in the system heap, and from `fdrop_install` to
+`fdrop_remove` the trampoline jumps into the code resource, so the
+resource must stay loaded and locked for exactly that long. A patch
+that outlives its code is a crash at the next mouse movement, which is
+immediately.
 
 ## What a program provides
 
@@ -178,7 +190,7 @@ access, which is immediately.
   an older toolchain fails with ten conflicting-type errors
   (`dragdrop/NOTES.md`, on the selectors).
 - **The drop queue**, handed to `fdrop_install`: `capacity` entries of
-  `FDROP_ENTRY_BYTES` (42), and the program decides how many. As many as
+  `FDROP_ENTRY_BYTES` (74), and the program decides how many. As many as
   its list holds, or as many as its heap can spare, asked of the heap
   when the window opens. A drag of more items than there is room for is
   refused whole, the icons go back, and `fdrop_refused` says so. **It
@@ -197,7 +209,8 @@ access, which is immediately.
   or `.bss`. And `--param=min-pagesize=0` on every file that includes
   `fdrop.h`: a low-memory global is a dereference of a literal address,
   and without that param GCC 12 and later reads each one as an array
-  access out of bounds (49 warnings in `fdrop.c`; none with it). It is
+  access out of bounds (every such read in `fdrop.c` warns; none does
+  with it). It is
   the whole of the fix, so the examples pass no `-Wno-array-bounds`. A trap patch runs in whatever A5 world the trapping code
   had, so the state is addressed PC-relative and cannot be anywhere else.
 - **`.text.patch` and `fdrop.o`'s text kept together and early in the
@@ -228,21 +241,40 @@ access, which is immediately.
 Two programs carry two copies of this library, and both may be open at
 once: a control panel and a desk
 accessory on the same System 6 machine. Each copy keeps its own state and
-its own patches, and finds the other only through the trap table. So what
-keeps two copies working together is a set of rules **every revision
-keeps**, whatever else changes:
+its own patches, and finds the other only through the trap table and
+the trampolines it leads to. So what keeps two copies working together
+is a set of rules **every revision keeps**, whatever else changes
+(`dragdrop/fdrop.c`, above `tramp_mark` and `patch_remove`):
 
-1. **The table points at a trampoline in the system heap**, never into
-   the program's own code, which is unloaded when it closes.
-2. **On removal, a table entry is written back only if it still holds
-   this copy's own trampoline.** Otherwise something patched on top,
-   and has saved the trampoline's address: the trampoline is made a
-   pass-through to what this copy replaced, and left in the heap.
-3. **A call is answered only for this copy's own window**, and every
+1. **The table points at a trampoline**, never into the program's own
+   code, which is unloaded when it closes. The trampoline is in the
+   system heap — on the 64K ROM, in whichever heap is within reach of
+   that ROM's 16-bit trap offsets, the system heap first and the
+   application heap after it.
+2. **On removal, the trampoline becomes a pass-through first**: both its
+   jumps lead to what this copy replaced, so nothing in it can lead into
+   the unloaded code. It is then written back out of the table and freed
+   only where the table is the whole story — no MultiFinder, and both
+   entries still hold this copy's own trampoline. Otherwise it stays in
+   the chain: something patched on top and saved its address, or, under
+   MultiFinder, may have from a layer that is switched out and cannot be
+   seen. Under MultiFinder a trampoline is therefore never freed.
+3. **A pass-through is reused.** A copy that installs looks down
+   `_GetMouse`'s chain, through trampolines of this library in the
+   system heap, for the first pass-through, and takes that one over
+   rather than allocating another: a session holds as many trampolines
+   as copies were ever open at once, not one per close. Not on the 64K
+   ROM, where a second copy installs no sender at all (above).
+4. **A call is answered only for this copy's own window**, and every
    other call is passed on unchanged, so the copy behind sees what it
    would have seen alone.
-4. **No copy reads another's state.** There is no shared structure to
-   keep compatible, and nothing to version.
+5. **No copy reads another's state, and the trampoline's layout is the
+   one thing they share.** 28 bytes: a `jmp.l` for `_FindWindow` at +0
+   and one for `_GetMouse` at +6, the signature `'FDtr'` at +12, the
+   block's own address at +16, and what the two jumps chain to at +20
+   and +24. A revision that changes it changes the signature too, so
+   that an older copy beside it passes the block over rather than
+   misreading it.
 
 ## Build switches
 

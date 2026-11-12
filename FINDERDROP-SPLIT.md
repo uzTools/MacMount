@@ -63,9 +63,15 @@ MacMount's log. Their opening paragraphs already say so.
       way MacMount is. The constraints that bind this code are in
       `dragdrop/README.md` and in the head of `dragdrop/fdrop.c`, not
       in MacMount's.
-- [ ] Rewrite "MacMount's decision N" in the comments as the sentence the
+- [x] Rewrite "MacMount's decision N" in the comments as the sentence the
       decision says, since the reader of the new repository will not
-      have that list. Each one is already explained where it is cited.
+      have that list. **Done 2026-11-12**: the last citation was in
+      `fdrop.c`'s `drag_files`.
+- [x] The host's names out of the code. **Done 2026-11-12**: the
+      three identifiers that carried its prefix, and the comments that
+      named its functions, its Load button, its test disk, its harness
+      or "a sibling project". `fdrop.c` now says once, at
+      its head, that "the panel" is the program's window.
 
 ## 3. Take the evidence or point at it
 

@@ -304,11 +304,11 @@ $(M68K_BUILD)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
 
-# The include paths, because the assembly takes the drop queue's shape
-# from dragdrop/fdrop.h rather than repeating it: a .S file goes
-# through the C preprocessor, and the header's C half is guarded with
-# __ASSEMBLER__.  One number, in one place, for a queue whose depth is
-# the panel's capacity and will move when that does.
+# The include paths, because the assembly takes FDROP_SENDER's default
+# and the diagnostic words' count from dragdrop/fdrop.h rather than
+# repeating them: a .S file goes through the C preprocessor, and the
+# header's C half is guarded with __ASSEMBLER__.  One number, in one
+# place, for both halves.
 $(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
                              $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude -c $< -o $@

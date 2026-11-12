@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  *
- * Nine calls and no state, and three questions a host may ask before
- * loading any of it (below).  Everything else is in fdrop.c and
+ * Eight calls and no state, and three questions a host may ask before
+ * loading any of it -- fdrop_have_drag_manager, fdrop_finder_alongside
+ * and fdrop_can_drop, static inline below.  Everything else is in fdrop.c and
  * fdrop.S, including the library's state, which has to live in the code
  * resource because a trap patch has no A5 world to reach a global
  * through.  The drop queue is the one thing it does not hold: the
@@ -45,11 +46,9 @@
 
 /*
  * And the diagnostic words' count, up here for the same reason: the
- * storage is in fdrop.S, the C half fills it, and the panel's buffer
+ * storage is in fdrop.S, the C half fills it, and the program's buffer
  * has to be as long as both.  FDROP_DIAG_WORDS is the most fdrop_diag will
- * write and the only number a caller needs; it was three separate
- * literals,
- * and the fourth copy — this header's prose — was stale.
+ * write and the only number a caller needs.
  */
 #define FDROP_DG_WORDS   72
 #define FDROP_DIAG_WORDS (11 + FDROP_DG_WORDS)
@@ -82,8 +81,8 @@
  * piece of its own can ask whether a drop is possible at all without
  * loading it to find out -- and asks the same code fdrop_install asks,
  * because this IS that code: fdrop.c calls these and keeps no copy.
- * fdrop_probe_agrees and fdrop_probe_table are the probe's own parts and
- * no host needs them.
+ * fdrop_probe_agrees, fdrop_probe_table and fdrop_shell_is_current are the
+ * probe's own parts, and no host needs them.
  */
 /*
  * Whether the system has a Drag Manager of its own.
@@ -236,8 +235,11 @@ static inline Boolean fdrop_finder_alongside(WindowPtr onto)
  * loaded.  True is not a promise: the sender still installs nothing on a
  * machine whose trap table it cannot identify, and nothing on the 64K
  * ROM when neither heap gives it a trampoline the ROM can reach
- * (fdrop.c, patch_install).  `onto` is the window fdrop_install would be
- * given, as in fdrop_finder_alongside.
+ * (fdrop.c, patch_install), nor there when _GetMouse is already patched
+ * in RAM -- by another copy of the library or anything else -- since the
+ * 64K ROM's table is recognised by _GetMouse's ROM entry (fdrop.c,
+ * rom64_present).  `onto` is the window fdrop_install would be given, as
+ * in fdrop_finder_alongside.
  */
 static inline Boolean fdrop_can_drop(WindowPtr onto)
 {
@@ -252,7 +254,7 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
 }
 
 /*
- * `onto` is the panel's own window, and it is what a drop is aimed at —
+ * `onto` is the program's own window, and it is what a drop is aimed at —
  * here and in fdrop_take_drop and fdrop_forget_drops below.  The sender
  * resolves a drop by walking the window list and needs no argument; the
  * system's Drag Manager registers handlers per window and does.  One
@@ -356,7 +358,8 @@ void    fdrop_diag(short *out);
 
 /*
  * One file per call, and the caller asks until it says no: a drag of
- * several files is several drops and the panel loads them one at a time.
+ * several files is several drops and the program takes them one at a
+ * time.
  *
  * `name` is a Str63, 64 bytes, as Standard File's names are: an HFS
  * name is 1 to 31, and an MFS volume's (the 400K floppies of Systems 1
@@ -368,9 +371,10 @@ Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name);
 
 /*
- * Throw away what is still waiting — the panel filling up part-way
- * through a drag — and answer how many of them were this window's, so
- * that the panel can say what happened with a number in it.
+ * Throw away what is still waiting — the program's own list filling up
+ * part-way through a drag — and answer how many of them were this
+ * window's, so that the program can say what happened with a number in
+ * it.
  */
 short   fdrop_forget_drops(WindowPtr onto);
 

@@ -752,7 +752,8 @@ procedure was disassembled:
 
 So **one recognition covers every Finder the sender is for**, with no
 per-version table, and recognises nothing on System 7, where a stock 7.0
-or 7.1 therefore has no drag onto the panel and the Load button, as
+or 7.1 therefore has no drag onto the panel, and the panel's own Open
+command is the way in, as
 `dragdrop/PARKED.md` says. Finders 5.1 to 5.3 match the call site but drag
 through the ROM's `_DragGrayRgn`, whose frame is not this one; they are
 below the floor and nothing has been run on them. Six Finder 6.1.x

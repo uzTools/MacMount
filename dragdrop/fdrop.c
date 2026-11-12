@@ -36,14 +36,16 @@
  * and every name checked with the File Manager before it is believed --
  * "The Finder's records" below.
  *
- * The whole of it was worked out and measured in a sibling project on
- * System 4.1, 6.0.8, 7.0.1 and 7.5.3; that is where the evidence for
- * every constant here lives.
+ * "The panel", here and below, is the program's window that files are
+ * dropped on: the library was first built into a control panel.  The
+ * evidence for every constant here is in dragdrop/NOTES.md, and for the
+ * System 7 sender that was taken out, in dragdrop/PARKED.md.
  *
  * ---- the rules this obeys ----
  *
- * It is part of a cdev, so: no globals, no absolute addresses, nothing
- * in .data or .bss.  Every piece of state lives in the code resource
+ * It is built into code resources -- a desk accessory, a control panel
+ * -- so: no globals, no absolute addresses, nothing in .data or .bss.
+ * Every piece of state lives in the code resource
  * itself, in fdrop.S, addressed PC-relative — which is also the only
  * way a trap patch can reach it, since a patch runs in whatever A5 world
  * the trapping code had.
@@ -142,7 +144,8 @@
  * GetToolTrapAddress answers for them.  Two different ROM routines at the
  * two right slots of a table that is not the dispatch table cannot
  * happen by accident, and a machine where neither table, or both, agree
- * gets no sender: the Load button is the way in, as it is on System 7.
+ * gets no sender: the program's own Open command is the way in, as it is
+ * on System 7.
  *
  * The patches are declared as BYTES rather than as functions, so that
  * nothing here converts a function pointer to an object pointer, which
@@ -200,7 +203,7 @@ extern short         FDROP_SEQ;
 
 /*
  * Diagnostic words, FDROP_DIAG only: what a drag saw on its way
- * through resolve_drag, read back by fdrop_diag and logged by the panel.
+ * through resolve_drag, read back by fdrop_diag for the program to show.
  * Nothing in an ordinary build.
  *
  * `dg00`/`dg01` are the press, in the coordinates its icon is drawn in
@@ -381,8 +384,8 @@ static void tramp_write(unsigned char *at, unsigned long to)
 
 /*
  * Code written as data: a 68040's copyback data cache may still hold it,
- * and its instruction cache what was there before.  As load_module does
- * in a host that loads code: _HWPriv 3 then 1, where the trap exists.
+ * and its instruction cache what was there before.  So the flush any
+ * program that writes code makes: _HWPriv 3 then 1, where the trap exists.
  * A machine without it is not a machine without a cache: a Macintosh II
  * on System 4.1 to 6.0.4 has a 68020 and no _HWPriv, and is covered
  * because its ROM's _GetTrapAddress flushes the instruction cache on
@@ -675,7 +678,8 @@ static void patch_remove(void)
  * bottom.  A long in two words because a 4 MB machine's answer does not
  * fit in one, and 0 means "never taken".
  *
- * Measured rather than painted, unlike the panel's probe.  A paint needs
+ * Measured rather than painted, as a program's probe of its own stack
+ * can be.  A paint needs
  * the room below to stay untouched while the work runs, and the work here
  * is inside an interactive drag: the Finder holds the CPU for as long as
  * the user's hand takes, with interrupts landing on this very stack, so what
@@ -1158,11 +1162,11 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
  * compiled into the program.  A drag of more than there is room for is
  * refused whole, the icons fly back, and fdrop_refused says so.
  */
-#define kMMDropBytes  FDROP_ENTRY_BYTES
+#define kDropBytes  FDROP_ENTRY_BYTES
 
 static unsigned char *queue_at(short i)
 {
-    return (unsigned char *)FDROP_QUEUE + (long)i * kMMDropBytes;
+    return (unsigned char *)FDROP_QUEUE + (long)i * kDropBytes;
 }
 
 static short drops_queued(void)
@@ -1228,8 +1232,9 @@ static void put_drop(short at, short vol, long dirID,
  *
  * It APPENDS, and it drops what will not fit rather than overwriting what
  * is already waiting: the panel reads from the front, so overwriting
- * would lose the file the user dropped first and keep the last, which is
- * the plausible wrong answer this program refuses.  The caller checks the
+ * would lose the file the user dropped first and keep the last: a
+ * plausible wrong answer, which is worse than a refusal.  The caller
+ * checks the
  * room before it starts, so a full queue here means the check was not
  * made and nothing partial gets through it either.
  *
@@ -1256,7 +1261,7 @@ static void record_drop(long window, short vol, long dirID,
  * The whole array is shifted down rather than a read index kept beside
  * the count: two numbers that can disagree are how a queue written by a
  * trap patch and read by a program goes wrong.  It costs a copy of what
- * is waiting per file taken, which a program taking files one per load
+ * is waiting per file taken, which a program taking files one at a time
  * never notices; one taking thousands at a time would.
  */
 static void drop_pop(void)
@@ -1267,9 +1272,9 @@ static void drop_pop(void)
 
     if (n <= 0)
         return;
-    bytes = (long)(n - 1) * kMMDropBytes;
+    bytes = (long)(n - 1) * kDropBytes;
     for (i = 0; i < bytes; i++)
-        q[i] = q[i + kMMDropBytes];
+        q[i] = q[i + kDropBytes];
     set_drops_queued((short)(n - 1));
 }
 
@@ -1820,9 +1825,9 @@ static void answer_start(Point *pt)
  * of its low memory, so the Finder's holds the Finder's windows and
  * nothing else; measured, window_at never found the panel and no drop was
  * ever taken.  What MultiFinder does keep is every window's visRgn,
- * clipped by every window in front of it in any layer: with MMTest's
+ * clipped by every window in front of it in any layer: with a disk's
  * window over the top of the panel, the panel's visRgn was exactly the
- * strip of its content below MMTest's.  So it is over the panel when no
+ * strip of its content below that window.  So it is over the panel when no
  * window of the Finder's is there and the point is in what is visible of
  * the panel's content.  The frame and title bar are not in a visRgn, and
  * a release there is the Finder's, which is the safe direction.
@@ -2639,21 +2644,19 @@ long fdrop_answer(Point *pt, long ret, long a6)
  * this file's object byte for byte, so the inlines it generates are the
  * ones that ran on a Macintosh.
  */
-typedef DragRef MMDragRef;
 
 /*
  * `flavorTypeHFS` data: what the Finder puts in a drag when what is being
- * dragged is a file.  A struct rather than byte-wise parsing, and that is
- * not a violation of the rule the core lives under: this is a Toolbox
- * structure the Drag Manager fills in for us, exactly like a
- * `CInfoPBRec`, and not somebody's file on a disk.
+ * dragged is a file.  A struct rather than byte-wise parsing, which is
+ * safe here: this is a Toolbox structure the Drag Manager fills in for
+ * us, exactly like a `CInfoPBRec`, and not somebody's file on a disk.
  */
 typedef struct {
     OSType         fileType;
     OSType         fileCreator;
     unsigned short fdFlags;
     FSSpec         fileSpec;
-} MMDHfsFlavor;
+} FDropHfsFlavor;
 
 /*
  * The smallest `hfs ` flavor that still says which file it is.
@@ -2665,8 +2668,7 @@ typedef struct {
  * handlers installed, the tracking handler called five thousand times
  * and the drop delivered to the receive handler, all of which said the
  * door was open. Mac OS 8.1 sends the whole structure and never showed
- * it. Measured: `dg28 1001`, `dg29 1028`, `panel.py --system 7.5
- * --drop`.
+ * it. Measured on emulated System 7.5.3: `dg28 1001`, `dg29 1028`.
  *
  * So the minimum is everything up to and including the name's LENGTH
  * byte, and how much name arrived is checked against what the flavor
@@ -2675,7 +2677,7 @@ typedef struct {
  */
 static long hfs_min_bytes(void)
 {
-    MMDHfsFlavor shape;
+    FDropHfsFlavor shape;
 
     return (long)((unsigned char *)shape.fileSpec.name
                   - (unsigned char *)&shape) + 1;
@@ -2691,8 +2693,9 @@ static long hfs_min_bytes(void)
  * EVERY item has to be a file, and a drag holding one thing that is not
  * is refused whole rather than partly taken.  That is the same rule the
  * one-file version had and the reason has not changed: taking two of a
- * user's three files is a plausible wrong answer, and the kind this
- * program refuses (decisions 22 and 30a).  What HAS changed is that a
+ * user's three files is a plausible wrong answer, and a wrong answer
+ * that looks right is worse than a refusal the user can see.  What HAS
+ * changed is that a
  * drag of several files is now something the panel can honour, so it is
  * no longer refused for being more than one.
  *
@@ -2703,7 +2706,7 @@ static long hfs_min_bytes(void)
  *
  * `most` is how many it may carry, at most; more answers 0.
  */
-static short drag_files(MMDragRef drag, short most)
+static short drag_files(DragRef drag, short most)
 {
     unsigned short items = 0;
     unsigned short i;
@@ -2756,7 +2759,7 @@ static Boolean call_room(WindowPtr w, short needed)
 }
 
 static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
-                                 MMDragRef drag)
+                                 DragRef drag)
 {
     GrafPtr   save;
     RgnHandle rgn;
@@ -2803,9 +2806,9 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
     return noErr;
 }
 
-static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
+static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, DragRef drag)
 {
-    MMDHfsFlavor  hfs;
+    FDropHfsFlavor  hfs;
     short         n, i, before;
 
     (void)refCon;
@@ -2869,8 +2872,8 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
         }
         /*
          * An FSSpec is a volume, a parent DIRECTORY and a name, which is
-         * exactly the three things `load_file` takes — so the file loads
-         * through the same call a file chosen in Standard File does, and
+         * exactly the three things fdrop_take_drop hands back -- so the
+         * program opens a dropped file the way it opens any other, and
          * nothing downstream knows the difference.
          */
         record_drop((long)w, hfs.fileSpec.vRefNum, hfs.fileSpec.parID,
@@ -2880,7 +2883,7 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
 }
 
 /* ------------------------------------------------------------------ */
-/* What the panel calls                                                */
+/* What the program calls                                              */
 /* ------------------------------------------------------------------ */
 
 void fdrop_install(WindowPtr onto, void *queue, short capacity,
@@ -2920,10 +2923,11 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
             OSErr re = InstallReceiveHandler(fdrop_receive, onto, (void *)0);
 
             /*
-             * 1 rather than 0 for noErr, because the panel logs a
-             * diagnostic word when it CHANGES: a slot left at zero and a
-             * slot holding noErr would read the same, and the difference
-             * between them is the whole question.
+             * 1 rather than 0 for noErr, because a slot left at zero and
+             * a slot holding noErr would read the same, to a program that
+             * logs a diagnostic word when it changes and to anyone reading
+             * the words, and the difference between them is the whole
+             * question.
              */
             DG(24, te == noErr ? 1 : te);
             DG(25, re == noErr ? 1 : re);
@@ -3075,7 +3079,7 @@ void fdrop_idle(void)
             if (at < FDROP_PENDAT) {
                 unsigned char *to = queue_at(at);
                 unsigned char *from = queue_at(FDROP_PENDAT);
-                long           i, bytes = (long)FDROP_PEND * kMMDropBytes;
+                long           i, bytes = (long)FDROP_PEND * kDropBytes;
 
                 for (i = 0; i < bytes; i++)
                     to[i] = from[i];
@@ -3102,16 +3106,16 @@ void fdrop_idle(void)
 /*
  * Take the next file dropped on this window, if there is one.
  *
- * The three things handed back are exactly what `do_load` passes on:
- * a volume reference number, a directory and a name.  Nothing after that
+ * The three things handed back are an FSSpec in all but type: a volume
+ * reference number, a directory and a name.  Nothing after that
  * point knows or cares that the file arrived by being dragged, which is
  * the whole reason this is worth having as a second door rather than as
  * a second implementation.
  *
- * ONE file per call, and the caller asks again: a drag of six images is
- * six of these, and the panel loading them one at a time is what makes a
- * multiple drop the same thing as six loads rather than a second way of
- * loading.
+ * ONE file per call, and the caller asks again: a drag of six files is
+ * six of these, and the program taking them one at a time is what makes
+ * a multiple drop the same thing as six opens rather than a second way
+ * of opening.
  *
  * An entry for some other window is thrown away rather than skipped over,
  * because a drop somewhere else is not going to become ours later — which
@@ -3171,7 +3175,7 @@ Boolean fdrop_requeue(WindowPtr onto, void *queue, short capacity,
 #endif
     if (capacity < keep)
         return false;
-    bytes = (long)keep * kMMDropBytes;
+    bytes = (long)keep * kDropBytes;
     for (i = 0; i < bytes; i++)
         to[i] = from[i];
     FDROP_QUEUE = (long)queue;
