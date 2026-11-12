@@ -54,7 +54,7 @@
 #define FDROP_DIAG_WORDS (11 + FDROP_DG_WORDS)
 
 /*
- * ---- what is built: three switches, one for each era ----
+ * ---- what is built: a switch for each era ----
  *
  * A drop reaches a program three ways, each for its own run of Systems,
  * and each is a switch: 1 unless the build says 0.  A host builds the
@@ -78,7 +78,11 @@
  *
  * What each leaves out is left out at COMPILE time, not left for the
  * linker to find unreached, so a host linked without --gc-sections is as
- * small as one linked with it.
+ * small as one linked with it.  And ALL of it is left out: a build holds
+ * no function, no state word, no store and no call that belongs to a
+ * switch that is off (examples/check_switches.sh checks the names).  The
+ * switches further down -- FDROP_FINDER5 within the first route, and the
+ * two for which ROM's trap table is known -- keep the same rule.
  *
  * Who needs which.  A control panel cannot exist before System 4.0 and
  * the sender installs for an application only under MultiFinder, which
@@ -106,11 +110,54 @@
 #ifdef FDROP_SENDER
 #error "FDROP_SENDER is derived now: use -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 for no sender"
 #endif
+
+/*
+ * ONE switch for the library a developer would have written in 1984,
+ * who knew the Macintosh 128K and 512K, their 64K ROM and the Finder
+ * they shipped with, and nothing that came after: -DFDROP_1984.  It
+ * turns OFF everything later -- the records of the Finders of 1985 and
+ * 1986, the route for Finders 5.4 and later, the Drag Manager, every
+ * ROM but the first -- and what is left is the route through that ROM's
+ * DragTheRgn, Finder 1.1g's records, and one patch on _GetMouse.  It
+ * runs on Systems 1.1 and 2.0 on a 64K ROM and takes nothing anywhere
+ * else.  It only moves the defaults below: a switch passed beside it
+ * still means what it says.
+ */
+#ifdef FDROP_1984
+#ifndef FDROP_FINDER5
+#define FDROP_FINDER5    0
+#endif
+#ifndef FDROP_OWN_ROUTE
+#define FDROP_OWN_ROUTE  0
+#endif
+#ifndef FDROP_RECEIVER
+#define FDROP_RECEIVER   0
+#endif
+#ifndef FDROP_ROMPLUS
+#define FDROP_ROMPLUS    0
+#endif
+#endif
 #ifndef FDROP_ROM_ROUTE
 #define FDROP_ROM_ROUTE  1
 #endif
 #ifndef FDROP_OWN_ROUTE
 #define FDROP_OWN_ROUTE  1
+#endif
+
+/*
+ * Within the route through the ROM, the YEAR: FDROP_FINDER5, 1 unless
+ * the build says 0.  Finder 1.1g (System 1.1) and the Finders 1.1 and
+ * 4.1 of System 2.0 keep one record for an icon; Finders 5.0 to 5.3
+ * (Systems 2.1 to 3.2) moved the name, the selected bit and the file
+ * number, gave a disk's record a name, and on the Plus ROM their System
+ * puts a patch in front of DragTheRgn.  All of that is FDROP_FINDER5,
+ * and a build without it reads the first record and nothing else: it
+ * takes a drop on Systems 1.1 and 2.0, and on 2.1 to 3.2 it finds no
+ * record it knows and leaves the drag to the Finder.  It means nothing
+ * without FDROP_ROM_ROUTE.
+ */
+#ifndef FDROP_FINDER5
+#define FDROP_FINDER5  1
 #endif
 #ifndef FDROP_RECEIVER
 #define FDROP_RECEIVER  1
@@ -151,6 +198,32 @@
 #define FDROP_SENDER  1
 #else
 #define FDROP_SENDER  0
+#endif
+
+/*
+ * Two more that are worked out, not passed.
+ *
+ * FDROP_PATCH_FW: whether _FindWindow is patched at all.  Only
+ * FDROP_OWN_ROUTE looks at it, but a build for the later ROMs patches it
+ * regardless, because there its trampoline may be taken over by another
+ * copy of the library that does want it (fdrop.c, the trampoline).  On
+ * the 64K ROM there is never a second copy, so a build with neither has
+ * one patch, on _GetMouse, and a trampoline of one jump.
+ *
+ * FDROP_ASK_DRAGMGR: whether the machine is asked for a Drag Manager.
+ * The receiver needs the answer, and so does a sender that could find
+ * itself beside one, to stand aside.  A build for the 64K ROM alone
+ * with no receiver cannot, and does not ask.
+ */
+#if FDROP_SENDER && (FDROP_OWN_ROUTE || FDROP_ROMPLUS)
+#define FDROP_PATCH_FW  1
+#else
+#define FDROP_PATCH_FW  0
+#endif
+#if FDROP_RECEIVER || (FDROP_SENDER && FDROP_ROMPLUS)
+#define FDROP_ASK_DRAGMGR  1
+#else
+#define FDROP_ASK_DRAGMGR  0
 #endif
 
 /* The two traps the sender patches, and a trap's index in its table. */
@@ -308,10 +381,12 @@ static inline Boolean fdrop_shell_is_current(void)
  */
 static inline Boolean fdrop_finder_alongside(WindowPtr onto)
 {
+#if FDROP_ROMPLUS       /* a 64K ROM has no such table and no MultiFinder */
     unsigned long *t = fdrop_probe_table();
 
     if (t != 0 && t[FDROP_TRAP_INDEX(0xA88F)] != t[FDROP_TRAP_INDEX(0xA89F)])
         return true;                    /* MultiFinder: _OSDispatch is in */
+#endif
     if (onto == 0 || ((WindowPeek)onto)->windowKind >= 0)
         return false;                   /* not a desk accessory's window */
     return fdrop_shell_is_current();
@@ -332,8 +407,10 @@ static inline Boolean fdrop_finder_alongside(WindowPtr onto)
  */
 static inline Boolean fdrop_can_drop(WindowPtr onto)
 {
+#if FDROP_ASK_DRAGMGR
     if (fdrop_have_drag_manager())
         return (Boolean)(FDROP_RECEIVER != 0);
+#endif
 #if FDROP_SENDER
     return fdrop_finder_alongside(onto);
 #else

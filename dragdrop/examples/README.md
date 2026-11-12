@@ -36,18 +36,25 @@ MacBinary file; `FinderDropApp.bin`, the application as a MacBinary file.
 ## Building for some machines and not others
 
 Every `build.sh` passes its arguments to both halves of the library and
-to the example, so the three switches in `dragdrop/README.md` (Build
-switches) work on any of them:
+to the example, so the switches in `dragdrop/README.md` (Build switches)
+work on any of them:
 
 | for | build with |
 |---|---|
-| Systems 1.1 to 3.2 and nothing later, on any Macintosh | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
-| the Macintosh 128K and 512K alone, the smallest sender | the same with `-DFDROP_ROMPLUS=0` |
-| a control panel, which cannot exist before System 4.0 | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` (and `-DFDROP_ROM64K=0` if it never runs on a 64K ROM) |
+| a Macintosh 128K or 512K as it was in 1984: Systems 1.1 and 2.0, the smallest sender | `sh dragdrop/examples/da/build.sh -DFDROP_1984` |
+| the same machines up to System 3.2 | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` |
+| Systems 1.1 to 3.2 on any Macintosh | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
+| a control panel, which cannot exist before System 4.0 or on a 64K ROM | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0` |
 | the Drag Manager alone, patching nothing | `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0` |
 
-An example built without the door a machine needs opens, says which door
-it thinks is open, and receives nothing.
+An example built without the door a machine needs opens and receives
+nothing. The accessory leaves out what its own build cannot need as the
+library does: without a door that can hand it a folder it makes no
+catalog call to ask what an item is.
+
+`sh dragdrop/examples/check_switches.sh` compiles the library with each
+switch off and fails if a function or a state word of that switch is
+still in it.
 
 ## What a drop is
 

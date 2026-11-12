@@ -187,12 +187,22 @@ static void put_hex(unsigned char *s, unsigned short v)
  */
 static const char *what_is(short vRefNum, long dirID, const unsigned char *name)
 {
+#if FDROP_OWN_ROUTE || FDROP_RECEIVER
     CInfoPBRec ci;
     unsigned char nm[64];
     short i;
+#endif
 
     if (dirID == 1L)
         return "disk";
+#if !(FDROP_OWN_ROUTE || FDROP_RECEIVER)
+    /* Built for the Finders that drag through the ROM alone: everything
+     * that is not a disk comes off an MFS volume, where it is a file, and
+     * the catalog call below is one this build can never need. */
+    (void)vRefNum;
+    (void)name;
+    return "file";
+#else
     if (dirID == 0L)
         return "file";
     for (i = 0; i <= (short)name[0] && i < (short)sizeof nm; i++)
@@ -205,6 +215,7 @@ static const char *what_is(short vRefNum, long dirID, const unsigned char *name)
     if (PBGetCatInfoSync(&ci) != noErr)
         return "gone";                  /* moved or deleted since */
     return (ci.hFileInfo.ioFlAttrib & 0x10) ? "folder" : "file";
+#endif
 }
 
 /* The name of the volume a vRefNum names, for the list. */
@@ -297,8 +308,12 @@ static void draw(DAState *x)
     EraseRect(&r);
 
     s[0] = 0;
+#if FDROP_RECEIVER
     put_text(s, x->dragMgr ? "Through the Drag Manager.  "
                            : "Following the Finder's drag.  ");
+#else   /* no Drag Manager door in this build, whatever the machine has */
+    put_text(s, "Following the Finder's drag.  ");
+#endif
     put_text(s, "Received: ");
     put_dec(s, x->drops);
     if (x->refused) {
@@ -382,7 +397,9 @@ short da_open(void *pb, DCtlPtr dce)
     dce->dCtlWindow = x->win;
 
     /* FinderDrop: once there is a window for drops to land on. */
+#if FDROP_RECEIVER
     x->dragMgr = fdrop_have_drag_manager();
+#endif
     fdrop_install(x->win, x->queue, kDrops, 0);
     return noErr;
 }

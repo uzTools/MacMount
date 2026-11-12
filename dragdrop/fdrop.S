@@ -75,9 +75,9 @@
 
 | Whether the two patches below are assembled at all: only when one of
 | the sender's two routes is built (fdrop.h works FDROP_SENDER out from
-| FDROP_ROM_ROUTE and FDROP_OWN_ROUTE).  THE STATE BLOCK IS NOT GUARDED --
-| the drop queue and the window it names are written by the Drag Manager
-| receiver too.
+| FDROP_ROM_ROUTE and FDROP_OWN_ROUTE).  THE STATE BLOCK is guarded word by
+| word: each word is assembled only in a build that has the switch it
+| belongs to, and the queue's own words in every build.
 
 #if FDROP_SENDER
 /*
@@ -132,6 +132,7 @@
  * does not arise.  A6 is never touched: it is the caller's, and it is
  * what is being looked at.
  */
+#if FDROP_PATCH_FW    /* not patched at all in a build for the 64K ROM's route alone */
 FDROP_FW:
 #if FDROP_OWN_ROUTE   /* else: nothing is recognised here, and it passes on */
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)   | five longs: everything below +20
@@ -159,6 +160,7 @@ FDROP_FW:
 	| the real trap expects them.
 	move.l	FDROP_FW_OLD(%pc),-(%sp)
 	rts
+#endif  /* FDROP_PATCH_FW */
 
 FDROP_GM:
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)
@@ -220,28 +222,55 @@ FDROP_GM:
 #endif  /* FDROP_SENDER */
 
 	.align	2
+#if FDROP_PATCH_FW
 FDROP_FW_OLD:
 	.long	0
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_GM_OLD:
 	.long	0
+#endif
+	.align	2
+#if FDROP_SENDER && FDROP_ROMPLUS
 FDROP_TOOLTAB:
 	.long	0                     | the tool trap table the two were written into
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_TRAMP:
 	.long	0                     | the trampoline block (fdrop.c, patch_install), or 0
+#endif
+	.align	2
+#if FDROP_PATCH_FW && FDROP_ROM64K
 FDROP_ROM64_FWW:
 	.word	0                     | 64K ROM: _FindWindow's saved table word
+#endif
+	.align	2
+#if FDROP_SENDER && FDROP_ROM64K
 FDROP_ROM64_GMW:
 	.word	0                     | 64K ROM: _GetMouse's saved table word
+#endif
 	.align	2
+#if FDROP_ROM_ROUTE
 FDROP_ROMDRAG:
 	.long	0                     | the ROM's DragTheRgn, if install found it whole
+#endif
+	.align	2
+#if FDROP_ROM_ROUTE && FDROP_ROMPLUS && FDROP_FINDER5
 FDROP_ROMWRAP:
 	.long	0                     | System 3's action wrapper in front of it, or 0
+#endif
+	.align	2
+#if FDROP_ROM_ROUTE
 FDROP_ROMMODE:
 	.word	0                     | a drag through it is being followed
+#endif
 
+#if FDROP_SENDER
 FDROP_BUSY:
 	.word	0                     | inside fdrop_look or fdrop_answer already
+#endif
 
 /*
  * The Finder drag being followed, written by fdrop_look when it recognises
@@ -259,34 +288,75 @@ FDROP_BUSY:
  * final one is any other the drag routine makes once that is known.
  */
 	.align	2
+#if FDROP_SENDER
 FDROP_DRAGFP:
 	.long	0                     | A6 of the Finder's drag routine
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_DRAGRET:
 	.long	0                     | ...that frame's return address
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_START:
 	.long	0                     | ...its startPt, global, v then h
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_GEST:
 	.long	0                     | MBTicks of the press it was made of
+#endif
+	.align	2
+#if FDROP_OWN_ROUTE
 FDROP_FWRET:
 	.long	0                     | where the action proc's _FindWindow returns
+#endif
+	.align	2
+#if FDROP_OWN_ROUTE
 FDROP_OUTSITE:
 	.long	0                     | where the outline's _GetMouse returns, once learned
+#endif
+	.align	2
+#if FDROP_OWN_ROUTE
 FDROP_LASTGM:
 	.long	0                     | the drag routine's last _GetMouse since the action proc's
+#endif
+	.align	2
+#if FDROP_OWN_ROUTE
 FDROP_FAKED:
 	.word	0                     | the action procedure's last _GetMouse was answered
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_ACT:
 	.word	0                     | ...and its _FindWindow was asked about that point
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_OVER:
 	.word	0                     | the release was over us
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_FIN:
 	.word	0                     | 0 going, 1 the final _GetMouse seen, 2 not understood
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_STATE:
 	.word	0                     | 0 not yet asked, 1 files held, 2 refused
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_PEND:
 	.word	0                     | files written past the queue's depth
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_PENDAT:
 	.word	0                     | ...and the depth they were written at
+#endif
 
 /*
  * What the Finder's own record for an item says about it is WRITTEN DOWN
@@ -296,12 +366,20 @@ FDROP_PENDAT:
  * PARKED.md.
  */
 	.align	2
+#if FDROP_SENDER
 FDROP_LASTN:
 	.word	0                     | files the last gesture carried
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_STEP:
 	.word	0                     | how far the last drag got
+#endif
+	.align	2
+#if FDROP_SENDER
 FDROP_SEQ:
 	.word	0                     | Finder drags recognised
+#endif
 
 
 /*
@@ -325,16 +403,20 @@ FDROP_WIN:
 	.align	2
 FDROP_QUEUE:
 	.long	0                     | the program's queue, or 0
+#if FDROP_RECEIVER
 FDROP_ROOM:
 	.long	0                     | the program's room hook, or 0
+#endif
 FDROP_QCAP:
 	.word	0                     | how many entries it holds
 FDROP_QN:
 	.word	0                     | drops QUEUED, not drops seen
 FDROP_REFUSED:
 	.word	0                     | a drag refused for room, not yet asked about
+#if FDROP_SENDER
 FDROP_OVERFLOW:
 	.word	0                     | the sender found more than fits, this drag
+#endif
 
 /*
  * The window's TITLE used to be copied here as well, forty bytes of it.
@@ -348,8 +430,10 @@ FDROP_OVERFLOW:
 
 
 	.align	2
+#if FDROP_SENDER
 FDROP_ENABLE:
 	.word	0                     | 0 until fdrop_install turns it on
+#endif
 
 /*
  * Diagnostic words, in a diagnostic build only.  The C half writes

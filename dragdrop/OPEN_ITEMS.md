@@ -132,41 +132,31 @@ the accessory's device control entry read out of RAM afterwards. If
 either leaves the patches in, the accessory needs `dNeedGoodbye` and
 `fdrop_remove` on the goodbye call after all.
 
-## 6. The trimmed builds: what the runs left
+## 6. The trimmed builds: what has not been run
 
-A build without the route through the ROM (`FDROP_ROM_ROUTE=0`) and the
-build for the early Finders alone (`FDROP_OWN_ROUTE=0 FDROP_RECEIVER=0`)
-have each been dragged onto, on the Systems they are for and on the ones
-they are not (`dragdrop/NOTES.md`, the entry on the trimmed builds,
-run). What that left:
+Every build in the README's table but one has taken its drops as it is
+built now (`dragdrop/NOTES.md`, the entry on a build that holds nothing
+of a switch that is off). What that left:
 
-- **`FDROP_ROM64K=0` has not been run.** The 64K ROM's half of install
-  and remove has a switch of its own since 2026-11-12, and a build with
-  it off has not had a drag made onto it; nor has such a build been
-  opened on a 64K ROM, where it should install nothing.
-- **The build for the 64K ROM alone has met one machine and one
-  System.** `FDROP_ROMPLUS=0` with the early route took its drops on
-  System 1.1 at 128 KB (`dragdrop/NOTES.md`, the entry on a build for
-  the 64K ROM alone). Not run: a Macintosh 512K, Systems 2.0 to 3.2 on
-  that ROM, and a folder, the Trash or an ejected disk in the drag.
-- **The Drag Manager alone, as it is built now, has not been run.**
-  `FDROP_ROM_ROUTE=0 FDROP_OWN_ROUTE=0` replaced `FDROP_SENDER=0` on
-  2026-11-12 and leaves the sender out at compile time. The source of
-  what remains is the same, but the example accessory came out 46 bytes
-  smaller (one function inlined into its one remaining caller), so it is
-  not the image earlier runs were made with. Nor has the build with all
-  three off, which should take nothing anywhere.
-- **Not run:** `FDROP_RECEIVER=0` alone, `FDROP_OWN_ROUTE=0` alone, and
-  `FDROP_ROM_ROUTE=0 FDROP_RECEIVER=0`; the example application with any
-  of the three off. Each builds.
-- **The stack on a Macintosh 128K is one kind of drag.** The least room
-  left on the route through the ROM is 6705 bytes of the Finder's 8592
-  under System 1.1, with files in the drag. A folder in the drag is
-  walked deeper (`rom_folder`), and that has not been measured; nor has
-  any System between 1.1 and 3.0 at 128 KB.
+- **`-DFDROP_1984` has met System 1.1 and not System 2.0**, the other
+  System it is for, whose Finders 1.1 and 4.1 keep Finder 1.1g's
+  records by the earlier entries; and a Macintosh 128K but not a 512K
+  under 1.1.
+- **Systems 4.0 to 6.0.8 alone** (`FDROP_ROM_ROUTE`, `FDROP_RECEIVER`
+  and `FDROP_ROM64K` off) builds and has not been run; nor has any
+  switch off on its own but `FDROP_ROM_ROUTE`, nor the example
+  application with any switch off, nor the build with every switch off.
+- **In the 64K ROM builds:** a folder, the Trash or an ejected disk in
+  the drag; Systems 2.0, 2.1, 3.1 and 3.2.
+- **The stack on a Macintosh 128K is one kind of drag.** 6715 bytes of
+  the Finder's 8592 are left at the lowest under System 1.1 with files
+  in the drag. A folder is walked deeper (`rom_folder`) and has not
+  been measured.
+- **The Finder's own drags with a trimmed host open** were run for the
+  builds of the entry before, not again for the images as they are now.
 
-**What closes it:** a drop from the example control panel built
-`-DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0` on 4.1 and 6.0.8, and the example
-accessory built `-DFDROP_ROM64K=0` opened on a Macintosh 128K; a
-drop on each of the three unrun combinations, on 6.0.8 and on 7.5; and
-the entry's stack run with a folder holding a file in the drag.
+**What closes it:** `-DFDROP_1984` on System 2.0 at 128 KB and on 1.1 on
+a 512K; a drop on 6.0.8 from the accessory built for 4.0 to 6.0.8
+alone; a folder holding a file dragged onto the 1984 build with
+`-DFDROP_DIAG=1 -DFDROP_STK=1`; and the entry's Finder-drag runs
+repeated with the 1984 build and the control panel's build.

@@ -288,39 +288,64 @@ is a set of rules **every revision keeps**, whatever else changes
 
 ## Build switches
 
-| switch | default | what it does |
+A drop reaches a program differently in each era, and each era is a
+switch: a host builds the ones for the machines it means to run on. All
+default to 1, any combination builds, and **a build holds nothing of a
+switch that is off** -- not its functions, not its state words, not a
+store or a call made on its behalf. `dragdrop/examples/check_switches.sh`
+checks that by name, switch by switch, and fails a build that leaves
+one behind. Give the host the same values as the library's two halves.
+
+| switch | what it is | bytes it adds to the example accessory |
 |---|---|---|
-| `FDROP_ROM_ROUTE` | 1 | **Systems 1.1 to 3.2.** The sender's route for Finders 1.1g to 5.3, which drag through the ROM. 0 leaves it out: 2940 bytes less in each code-resource example. A control panel and an application can never reach it; a desk accessory for a Macintosh 128K needs this one alone |
-| `FDROP_OWN_ROUTE` | 1 | **Systems 4.0 to 6.0.8.** The sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own. 0 leaves it out: 2434 bytes less in the example accessory |
-| `FDROP_RECEIVER` | 1 | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door. 0 leaves it out, 740 bytes; a machine with a Drag Manager then gets nothing, and `fdrop_can_drop` says so |
-| `FDROP_ROM64K` | 1 | **The machine, not the era:** the 64K ROM of the Macintosh 128K and 512K, whose trap table has a path of its own through install and remove. 0 leaves it out, 514 bytes, for a host whose floor is a 512Ke or a Plus; on a 64K ROM such a build installs nothing. **Not yet run with it off** |
-| `FDROP_ROMPLUS` | 1 | **The machine again:** the Plus ROM and every later one -- the longword trap table, and with it the trampoline's reuse, the MultiFinder test and the cache flush, none of which a 64K ROM machine can use. 0 leaves them out, 542 bytes, for a desk accessory made for the Macintosh 128K and 512K alone; such a build takes nothing on a 512Ke or a Plus. Run on System 1.1 at 128 KB |
-| `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
-| `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
+| `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2994 |
+| `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 530 |
+| `FDROP_OWN_ROUTE` | **Systems 4.0 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2490 |
+| `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 844 |
+| `FDROP_ROM64K` | the machine: the 64K ROM of the Macintosh 128K and 512K, whose trap table is patched by a path of its own | 518 |
+| `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1230 |
+| `FDROP_DIAG` | off unless given: `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes | |
+| `FDROP_STK` | off unless given, with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap | |
 
-One switch for each era and two for which ROM's trap table is known, and a host builds
-the ones for the machines it means to run on. Any combination builds, the unusual ones included, and
-what a switch leaves out is left out at compile time, so a host linked
-without `--gc-sections` is as small as one linked with it. Give the host
-the same values as the library's two halves: `fdrop_can_drop` reads
-them. With both routes off nothing is patched. The example accessory,
-as a `DRVR`:
+**`-DFDROP_1984`** is one flag for the library a developer would have
+written that year, knowing the Macintosh 128K and 512K, their ROM and
+the Finder they shipped with, and nothing that came after. It turns off
+`FDROP_FINDER5`, `FDROP_OWN_ROUTE`, `FDROP_RECEIVER` and `FDROP_ROMPLUS`.
+What is left follows a drag through that ROM, reads Finder 1.1g's
+records, and patches one trap, `_GetMouse`, through a trampoline of six
+bytes. It takes a drop on Systems 1.1 and 2.0 on a 64K ROM, and nothing
+anywhere else.
 
-| built for | switches turned off | bytes |
+The example accessory, as a `DRVR`, of which about 1.5 KB is the
+example and not the library:
+
+| built for | flags | bytes |
 |---|---|---|
 | everything | none | 10622 |
-| Systems 1.1 to 3.2 alone, on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` | 7430 |
-| the same on the 64K ROM alone (a Macintosh 128K or 512K) | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` | 6888 |
-| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` | 6906 |
-| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` | 7682 |
-| the same, never on a 64K ROM | `FDROP_ROM_ROUTE` `FDROP_ROM64K` | 7190 |
-| the Drag Manager alone | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` | 3094 |
+| a Macintosh 128K or 512K in 1984 | `-DFDROP_1984` | 5476 |
+| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5698 |
+| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7126 |
+| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6252 |
+| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7126 |
+| the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3004 |
 
-Which of these have been run, and on what, is in `dragdrop/NOTES.md`
-(the entries on the trimmed builds) and what has not in
-`dragdrop/OPEN_ITEMS.md`. `FDROP_SENDER` was a switch until 2026-11-12
-and is now worked out from the two routes; a build that still passes it
-stops with an error saying what to pass instead.
+Each of those has taken its drops on an emulated Macintosh as built
+here, except Systems 4.0 to 6.0.8 alone (`dragdrop/NOTES.md`, the entry
+on a build that holds nothing of a switch that is off; what has not
+been run is in `dragdrop/OPEN_ITEMS.md`). On a System or a ROM whose
+switch is off nothing happens: the drag is the Finder's alone.
+
+Two things a build still holds that no switch asked for, said so that
+they are not found as faults. A build for the later ROMs patches
+`_FindWindow` even without `FDROP_OWN_ROUTE`, because there its
+trampoline may be taken over by another copy of the library that wants
+it. And three words of what the last drag did (`fdrop_diag`'s) are kept
+in every build with a sender: they are how a result is read out of the
+image that ships, not only out of a diagnostic one.
+
+`FDROP_SENDER` was a switch until 2026-11-12 and is now worked out from
+the two routes; a build that still passes it stops with an error saying
+what to pass instead.
 
 ## The examples
 

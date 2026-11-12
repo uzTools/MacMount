@@ -367,7 +367,18 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
  * MultiFinder, is the next launch, when whatever patched after us goes
  * too unless it is in the system heap.  That one case remains.
  */
+#if FDROP_ROMPLUS
 #define kTrampBytes 28          /* two jmp.l, then what follows */
+#elif FDROP_PATCH_FW
+#define kTrampBytes 12          /* two jmp.l, and nothing reuses it */
+#else
+#define kTrampBytes 6           /* _GetMouse's jmp.l alone */
+#endif
+#if FDROP_PATCH_FW
+#define kTrampGM    6           /* _GetMouse's jump, after _FindWindow's */
+#else
+#define kTrampGM    0
+#endif
 #define kTrampSig   0x46447472L /* 'FDtr', at +12 */
 #define kTrapHWPriv 0xA198      /* an OS trap: the caches */
 #define kTrapUnimpl 0xA89F
@@ -435,7 +446,7 @@ static void tramp_flush(void)
  * +0 jmp.l, +6 jmp.l, +12 'FDtr', +16 the block's address, +20 and +24
  * what its _FindWindow and _GetMouse jumps chain to.
  */
-#if FDROP_ROM64K || FDROP_ROMPLUS       /* a sender built for some ROM */
+#if FDROP_ROMPLUS       /* what the next copy finds a block by: reuse */
 static void tramp_mark(unsigned char *b, unsigned long fwNext,
                        unsigned long gmNext)
 {
@@ -493,7 +504,11 @@ static void patch_install(void)
     unsigned long *t;
     unsigned char *tramp;
 
+#if FDROP_PATCH_FW
     if (FDROP_FW_OLD != 0UL)              /* already on: do not chain twice */
+#else
+    if (FDROP_GM_OLD != 0UL)              /* already on: do not chain twice */
+#endif
         return;
 #if FDROP_ROMPLUS
     t = fdrop_probe_table();
@@ -514,9 +529,16 @@ static void patch_install(void)
          * raw; nothing here calls _SetTrapAddress, so the ROM's own
          * encoder is never trusted, only its layout.
          */
+#if FDROP_PATCH_FW
         unsigned short *fwSlot, *gmSlot;
         unsigned short  fwWord, gmWord;
         Boolean         okf, okg;
+#else   /* one patch, on _GetMouse: fdrop.h, FDROP_PATCH_FW */
+        unsigned short *gmSlot;
+        unsigned short  gmWord;
+        Boolean         okg;
+#define okf okg
+#endif
 
         if (!rom64_present())
             return;
@@ -530,8 +552,10 @@ static void patch_install(void)
          */
         tramp = (unsigned char *)NewPtrSys(kTrampBytes);
         DG(58, (short)((long)tramp >> 4));     /* where each heap offered */
+#if FDROP_PATCH_FW
         (void)rom64_encode((unsigned long)tramp, &okf);
-        (void)rom64_encode((unsigned long)(tramp + 6), &okg);
+#endif
+        (void)rom64_encode((unsigned long)(tramp + kTrampGM), &okg);
         if (tramp != 0 && (!okf || !okg)) {
             DisposePtr((Ptr)tramp);
             tramp = 0;
@@ -539,8 +563,10 @@ static void patch_install(void)
         if (tramp == 0) {
             tramp = (unsigned char *)NewPtr(kTrampBytes);
             DG(59, (short)((long)tramp >> 4));
+#if FDROP_PATCH_FW
             (void)rom64_encode((unsigned long)tramp, &okf);
-            (void)rom64_encode((unsigned long)(tramp + 6), &okg);
+#endif
+            (void)rom64_encode((unsigned long)(tramp + kTrampGM), &okg);
             if (tramp != 0 && (!okf || !okg)) {
                 DisposePtr((Ptr)tramp);
                 tramp = 0;
@@ -548,28 +574,45 @@ static void patch_install(void)
         }
         if (tramp == 0)
             return;                     /* out of the 64 KB reach: refuse */
+#if FDROP_PATCH_FW
         fwWord = rom64_encode((unsigned long)tramp, &okf);
-        gmWord = rom64_encode((unsigned long)(tramp + 6), &okg);
+#endif
+        gmWord = rom64_encode((unsigned long)(tramp + kTrampGM), &okg);
+#if FDROP_PATCH_FW
         tramp_write(tramp, (unsigned long)FDROP_FW);
-        tramp_write(tramp + 6, (unsigned long)FDROP_GM);
+#endif
+        tramp_write(tramp + kTrampGM, (unsigned long)FDROP_GM);
+#if FDROP_ROMPLUS       /* marked for a reuse only later ROMs' path makes */
         tramp_mark(tramp, trap_addr64(kFindWindow), trap_addr64(kGetMouse));
+#endif
 
         FDROP_DRAGFP = 0;
         FDROP_PEND = 0;
+#if FDROP_PATCH_FW
         fwSlot = rom64_slot(kFindWindow);
+#endif
         gmSlot = rom64_slot(kGetMouse);
         /* The patch chains to the OLD handler by address, so FW_OLD and
          * GM_OLD hold the decoded addresses (the trap reports them); the
          * raw table words, which restore needs, are kept apart. */
+#if FDROP_PATCH_FW
         FDROP_FW_OLD = trap_addr64(kFindWindow);
+#endif
         FDROP_GM_OLD = trap_addr64(kGetMouse);
+#if FDROP_PATCH_FW
         FDROP_ROM64_FWW = *fwSlot;
+#endif
         FDROP_ROM64_GMW = *gmSlot;
         FDROP_TRAMP = (long)tramp;
+#if FDROP_PATCH_FW
         *fwSlot = fwWord;
+#endif
         *gmSlot = gmWord;
+#if FDROP_ROMPLUS       /* which table: only a build that knows two asks */
         FDROP_TOOLTAB = kToolTableRom64;
+#endif
         FDROP_ENABLE = 1;
+#undef okf
 #endif  /* without FDROP_ROM64K: no table this build knows, no sender */
         return;
     }
@@ -640,27 +683,41 @@ static void patch_remove(void)
     Boolean        kept = false;
 
     FDROP_ENABLE = 0;
+#if FDROP_ROM_ROUTE
     FDROP_ROMDRAG = 0L;
+#if FDROP_ROMPLUS && FDROP_FINDER5
     FDROP_ROMWRAP = 0L;
+#endif
     FDROP_ROMMODE = 0;
+#endif
 #if FDROP_ROM64K
+#if FDROP_ROMPLUS
     if (tramp != 0 && FDROP_TOOLTAB == kToolTableRom64) {
+#else
+    if (tramp != 0) {
+#endif
+#if FDROP_PATCH_FW
         unsigned short *fwSlot = rom64_slot(kFindWindow);
+#endif
         unsigned short *gmSlot = rom64_slot(kGetMouse);
         Boolean         ok;
 
         /* No MultiFinder on this ROM: the table is the whole story. */
+#if FDROP_PATCH_FW
         if (*fwSlot == rom64_encode((unsigned long)tramp, &ok))
             *fwSlot = FDROP_ROM64_FWW;
         else
             kept = true;
-        if (*gmSlot == rom64_encode((unsigned long)(tramp + 6), &ok))
+#endif
+        if (*gmSlot == rom64_encode((unsigned long)(tramp + kTrampGM), &ok))
             *gmSlot = FDROP_ROM64_GMW;
         else
             kept = true;
         if (kept) {
+#if FDROP_PATCH_FW
             tramp_write(tramp, FDROP_FW_OLD);
-            tramp_write(tramp + 6, FDROP_GM_OLD);
+#endif
+            tramp_write(tramp + kTrampGM, FDROP_GM_OLD);
         }
     } else
 #endif
@@ -693,9 +750,13 @@ static void patch_remove(void)
     if (tramp != 0 && !kept)
         DisposePtr((Ptr)tramp);
     FDROP_TRAMP = 0L;
+#if FDROP_PATCH_FW
     FDROP_FW_OLD = 0UL;
+#endif
     FDROP_GM_OLD = 0UL;
+#if FDROP_ROMPLUS
     FDROP_TOOLTAB = 0;
+#endif
     FDROP_DRAGFP = 0;
     FDROP_PEND = 0;
 }
@@ -1402,6 +1463,7 @@ static Point port_origin(GrafPtr port)
     const BitMap *b = &port->portBits;
     Point         o;
 
+#if FDROP_ROMPLUS       /* no Color QuickDraw on a 64K ROM machine */
     if (((unsigned short)b->rowBytes & 0xC000U) == 0xC000U) {
         PixMapHandle pm = (PixMapHandle)b->baseAddr;
 
@@ -1409,6 +1471,7 @@ static Point port_origin(GrafPtr port)
         o.h = (**pm).bounds.left;
         return o;
     }
+#endif
     o.v = b->bounds.top;
     o.h = b->bounds.left;
     return o;
@@ -1854,8 +1917,10 @@ void fdrop_look(long packed, long ret, long a6)
     /* A drag through the ROM's DragTheRgn is followed from its own end
      * (rom_answer); Finder 5.1 has this anchor too, and two followers of
      * one drag would each undo what the other decided. */
+#if FDROP_ROM_ROUTE
     if (FDROP_ROMMODE != 0)
         return;
+#endif
     if (!finder_drag_call(ret, a6))
         return;
     mb = *(long *)kMBTicksAddr;
@@ -1926,6 +1991,7 @@ static void answer_start(Point *pt)
  * `dg40` says which of the two answered yes: 1 the window list, 2 the
  * visible region.
  */
+#if FDROP_ROMPLUS       /* another layer's window list: MultiFinder's alone */
 static Boolean listed(WindowPeek want)
 {
     WindowPeek w;
@@ -1937,13 +2003,16 @@ static Boolean listed(WindowPeek want)
     }
     return false;
 }
+#endif
 
 static Boolean over_panel(void)
 {
     long       packed = *(long *)kMouseCooked;
     WindowPeek panel = (WindowPeek)FDROP_WIN;
     WindowPeek w;
+#if FDROP_ROMPLUS
     Point      p, org;
+#endif
 
     if (panel == 0)
         return false;
@@ -1952,6 +2021,9 @@ static Boolean over_panel(void)
         DG(40, 1);
         return true;
     }
+#if !FDROP_ROMPLUS
+    return false;                       /* no MultiFinder: the list is all */
+#else
     if (w != 0 || listed(panel) || !panel->visible
         || panel->port.visRgn == 0)
         return false;
@@ -1962,6 +2034,7 @@ static Boolean over_panel(void)
         return false;
     DG(40, 2);
     return true;
+#endif
 }
 
 /*
@@ -2077,9 +2150,17 @@ void fdrop_dg_site(long ret)
 #define kRom11Name   0x3E     /* Finder 1.1g: the name */
 #define kRom51Name   0x5E     /* Finder 5.1: the name */
 /* bit 1 of this byte: selected */
+#if FDROP_FINDER5
 #define ROM_SEL(nm)  ((nm) == kRom11Name ? 0x0B : 0x15)
+#else                /* one record, Finder 1.1g's: fdrop.h, FDROP_FINDER5 */
+#define ROM_SEL(nm)  0x0B
+#endif
 /* the MFS file number, long */
+#if FDROP_FINDER5
 #define ROM_NUM(nm)  ((nm) == kRom11Name ? 0x38 : 0x3C)
+#else
+#define ROM_NUM(nm)  0x38
+#endif
 #define kFinderWKind 16       /* a Finder window, as its own hit test asks */
 #define kRomIcon     32       /* an icon's square, in pixels */
 #define kRomKind     0x00     /* a word saying what the icon is: 4, a disk */
@@ -2108,10 +2189,15 @@ static Boolean rom_disk(const unsigned char *d, long logical, short k,
     v = rec_word(d + kRomVol);
     if (!vol_name(v, name))
         return false;
+#if FDROP_FINDER5       /* only Finder 5.1's disk record carries a name */
     if (k != 0)                         /* a named record: the same name */
         for (i = 0; i <= (short)name[0]; i++)
             if (d[k + i] != name[i])
                 return false;
+#else
+    (void)k;
+    (void)i;
+#endif
     return true;
 }
 
@@ -2126,9 +2212,13 @@ static short rom_record(const unsigned char *d, long logical)
         if (logical >= (long)off + 2 && nm[0] >= 1 && nm[0] <= 63
             && logical == (long)off + 1 + nm[0])
             return off;
+#if FDROP_FINDER5
         if (off == kRom51Name)
             return 0;
         off = kRom51Name;
+#else
+        return 0;                       /* the one layout this build reads */
+#endif
     }
 }
 
@@ -2236,6 +2326,16 @@ static long rom_drag_routine(unsigned long addr)
 
     if (addr == 0UL || (addr & 1UL) != 0UL)
         return 0L;
+#if !(FDROP_ROMPLUS && FDROP_FINDER5)
+    /* That patch is System 3's, on the Plus ROM: without both, never there.
+     * No System puts it in front of the 64K ROM's routine: its
+     * table entry is the ROM's own on every System from 1.1 to 3.2
+     * (NOTES.md, the entry on the smallest sender).  So the routine is
+     * the trap's, or it is not followed. */
+    (void)p;
+    (void)rom;
+    return rom_body(addr);
+#else
     if (rec_word(p) != 0x4E56 || rec_word(p + 2) != (short)0xFFE8
         || rec_word(p + 4) != 0x41FA
         || rec_word(p + 8) != 0x2D6E || rec_word(p + 10) != 0x0008
@@ -2247,6 +2347,7 @@ static long rom_drag_routine(unsigned long addr)
     if (rom != 0L)
         FDROP_ROMWRAP = (long)addr + 6L + rec_word(p + 6);
     return rom;
+#endif
 }
 #endif  /* FDROP_SENDER */
 
@@ -2257,8 +2358,10 @@ static long rom_proc(const unsigned char *f)
 {
     long proc = blob_long(f + kDragAction);
 
+#if FDROP_ROMPLUS && FDROP_FINDER5      /* System 3's wrapper, on the Plus ROM */
     if (FDROP_ROMWRAP != 0L && proc == FDROP_ROMWRAP)
         proc = blob_long(f + kRomKept);
+#endif
     return proc;
 }
 
@@ -2552,12 +2655,16 @@ static void rom_arm(long a6, long mb)
     FDROP_DRAGRET = caller;
     FDROP_START   = blob_long(f + kDragStart);
     FDROP_GEST    = mb;
+#if FDROP_OWN_ROUTE      /* the other route's words, left as it expects them */
     FDROP_FWRET   = 0;
     FDROP_OUTSITE = FDROP_ROMDRAG + kRomLoopRet;
     FDROP_LASTGM  = 0;
+#endif
     FDROP_STATE   = 0;
     FDROP_PEND    = 0;
+#if FDROP_OWN_ROUTE
     FDROP_FAKED   = 0;
+#endif
     FDROP_ACT     = 0;
     FDROP_OVER    = 0;
     FDROP_FIN     = 0;
@@ -2619,7 +2726,9 @@ static long rom_answer(Point *pt, long ret, long a6)
          * from the target -- and not answering lets the real one stand,
          * which is why FDROP_ACT is decided here every time.
          */
+#if FDROP_OWN_ROUTE
         FDROP_FAKED = 0;
+#endif
         FDROP_ACT = 0;
         if (!over_panel())
             return 0;
@@ -2630,7 +2739,9 @@ static long rom_answer(Point *pt, long ret, long a6)
         if (FDROP_STATE == 3)
             return 0;                   /* not the Finder's icons */
         DGINC(11);
+#if FDROP_OWN_ROUTE
         FDROP_FAKED = 1;
+#endif
         FDROP_ACT = 1;
         answer_start(pt);
         return 1;
@@ -3015,10 +3126,14 @@ static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, DragRef drag)
 void fdrop_install(WindowPtr onto, void *queue, short capacity,
                    FDropRoomProc room)
 {
+#if FDROP_RECEIVER
     union {
         long          addr;
         FDropRoomProc proc;
     } r;
+#else
+    (void)room;                         /* the Drag Manager's door asks it */
+#endif
 
     /*
      * Whose window this is, and where its drops go, before either door
@@ -3026,13 +3141,19 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
      * both doors go through it.  The queue starts empty: a drop from a
      * previous visit is not a thing the user is still asking for.
      */
+#if FDROP_RECEIVER
     r.addr = 0L;
     r.proc = room;
+#endif
     FDROP_QUEUE = (long)queue;
     FDROP_QCAP = queue != 0 && capacity > 0 ? capacity : 0;
+#if FDROP_RECEIVER
     FDROP_ROOM = r.addr;
+#endif
     FDROP_REFUSED = 0;
+#if FDROP_SENDER
     FDROP_OVERFLOW = 0;
+#endif
     FDROP_WIN = (long)onto;
     set_drops_queued(0);
 
@@ -3042,6 +3163,7 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
      * made by asking the machine.  Installing two senders would be worse
      * than installing none.
      */
+#if FDROP_ASK_DRAGMGR
     if (fdrop_have_drag_manager()) {
 #if FDROP_RECEIVER
         if (onto != 0) {
@@ -3064,6 +3186,7 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
 #endif  /* without the receiver: nothing, and no sender either */
         return;
     }
+#endif  /* FDROP_ASK_DRAGMGR */
 #if FDROP_SENDER
     if (!fdrop_finder_alongside(onto)) {
         DG(53, 8);                      /* no Finder to drag from: nothing */
@@ -3079,10 +3202,12 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
      * without FDROP_ROM_ROUTE it is never looked for, so it stays 0
      * and the _GetMouse patch has no test for it at all (fdrop.S).
      */
-    FDROP_ROMDRAG = 0L;
-    FDROP_ROMWRAP = 0L;
-    FDROP_ROMMODE = 0;
 #if FDROP_ROM_ROUTE
+    FDROP_ROMDRAG = 0L;
+#if FDROP_ROMPLUS && FDROP_FINDER5
+    FDROP_ROMWRAP = 0L;
+#endif
+    FDROP_ROMMODE = 0;
     if (FDROP_ENABLE) {
 #if FDROP_ROM64K && FDROP_ROMPLUS
         unsigned long dt = (FDROP_TOOLTAB == kToolTableRom64)
@@ -3102,8 +3227,20 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
     /* dg53 what install did: 1 patched, 2 through the 64K ROM's
      * trampoline, 4 the ROM DragTheRgn found; dg54/55 the trampoline,
      * dg56/57 DragTheRgn as the trap reported it. */
-    DG(53, (FDROP_ENABLE ? 1 : 0) | (FDROP_TOOLTAB == kToolTableRom64 ? 2 : 0)
-           | (FDROP_ROMDRAG != 0L ? 4 : 0));
+#if FDROP_ROM_ROUTE
+#define kDgRomFound (FDROP_ROMDRAG != 0L ? 4 : 0)
+#else
+#define kDgRomFound 0
+#endif
+#if FDROP_ROM64K && FDROP_ROMPLUS
+#define kDgRom64 (FDROP_TOOLTAB == kToolTableRom64 ? 2 : 0)
+#elif FDROP_ROM64K
+#define kDgRom64 (FDROP_ENABLE ? 2 : 0)
+#else
+#define kDgRom64 0
+#endif
+    DG(53, (FDROP_ENABLE ? 1 : 0) | kDgRom64
+           | kDgRomFound);
     DG(54, (short)(FDROP_TRAMP >> 16));
     DG(55, (short)FDROP_TRAMP);
 #endif
@@ -3123,13 +3260,16 @@ void fdrop_remove(WindowPtr onto)
     set_drops_queued(0);
     FDROP_QUEUE = 0L;                   /* the program may free it now */
     FDROP_QCAP = 0;
+#if FDROP_RECEIVER
     FDROP_ROOM = 0L;
+#endif
 
     /*
      * Symmetric, and it has to be: a handler left registered points into
      * a code resource that is about to be unloaded, which is the same
      * hazard a trap patch left installed would be.
      */
+#if FDROP_ASK_DRAGMGR
     if (fdrop_have_drag_manager()) {
 #if FDROP_RECEIVER
         if (onto != 0) {
@@ -3141,6 +3281,9 @@ void fdrop_remove(WindowPtr onto)
 #endif
         return;
     }
+#else
+    (void)onto;
+#endif
 #if FDROP_SENDER
     patch_remove();
 #endif
@@ -3158,8 +3301,13 @@ void fdrop_diag(short *out)
     out[0] = kRecPos;
     out[1] = 0;
     out[2] = kSelOff;
+#if FDROP_SENDER
     out[3] = FDROP_LASTN;
     out[4] = (short)(FDROP_SEQ * 100 + FDROP_STEP);
+#else   /* the sender's words: nothing counts them in a build without it */
+    out[3] = 0;
+    out[4] = 0;
+#endif
     out[5] = 0;
     out[6] = 0;
     out[7] = 0;
