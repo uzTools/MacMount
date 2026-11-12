@@ -307,6 +307,35 @@ one behind. Give the host the same values as the library's two halves.
 | `FDROP_DIAG` | off unless given: `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes | |
 | `FDROP_STK` | off unless given, with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap | |
 
+### Which switches a machine needs
+
+**A switch only adds support.** None takes anything away from another,
+so a program that wants every machine turns them all on -- which is what
+a build that passes no flag already is. The flags exist to leave things
+out, for a host that knows where it will never run. The full build asks
+the machine which case it is in and takes that one path, the same path
+the build made for that machine alone takes.
+
+A machine needs one switch for its ROM and one or two for its Finder:
+
+| ROM | Finder (System) | switches |
+|---|---|---|
+| 64K ROM (Macintosh 128K, 512K) | 1.1g (1.1); 1.1 and 4.1 (2.0) | `FDROP_ROM64K` `FDROP_ROM_ROUTE` |
+| 64K ROM | 5.0 to 5.3 (2.1 to 3.2) | `FDROP_ROM64K` `FDROP_ROM_ROUTE` `FDROP_FINDER5` |
+| Plus ROM or later (512Ke, Plus, SE, II and on) | 1.1g (1.1); 1.1 and 4.1 (2.0) | `FDROP_ROMPLUS` `FDROP_ROM_ROUTE` |
+| Plus ROM or later | 5.0 to 5.3 (2.1 to 3.2) | `FDROP_ROMPLUS` `FDROP_ROM_ROUTE` `FDROP_FINDER5` |
+| Plus ROM or later | 5.4 to 6.1.8 (4.0 to 6.0.8) | `FDROP_ROMPLUS` `FDROP_OWN_ROUTE` |
+| Plus ROM or later | System 7.0 or 7.1 with no Drag Manager | none: nothing takes a drop there |
+| any | System 7.5 and later, or 7.0 and 7.1 with Apple's Drag and Drop extension | `FDROP_RECEIVER` alone |
+
+The two ROM switches matter only to the sender: a build with
+`FDROP_RECEIVER` alone patches nothing and needs neither. MultiFinder
+needs nothing of its own; it comes with `FDROP_ROMPLUS`. On the Plus
+ROM, `FDROP_FINDER5` is also the patch Systems 3.0 to 3.2 put in front
+of the ROM's drag routine. Whether any Finder of 5.4 or later runs on
+the 64K ROM has not been checked, so that pairing is not in the table
+and has never been run.
+
 **`-DFDROP_1984`** is one flag for the library a developer would have
 written that year, knowing the Macintosh 128K and 512K, their ROM and
 the Finder they shipped with, and nothing that came after. It turns off
