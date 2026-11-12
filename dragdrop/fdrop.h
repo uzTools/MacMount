@@ -111,7 +111,10 @@
  * `SysVersion` at low memory 0x015A answers that in BCD and needs no
  * trap — which matters, because the trap-table check that would normally
  * guard a call like this got it wrong on System 4.1 and took the whole
- * Control Panel down with an ID = 12.
+ * Control Panel down with an ID = 12.  Below 4.1 the word is not left
+ * over from anything: the Plus ROM clears it at boot, and on the 64K ROM
+ * the System's own patch writes its version there, $0014 to $0018 --
+ * below 0x0604 either way (NOTES.md, "SysVersion before System 4.1").
  */
 static inline Boolean fdrop_have_drag_manager(void)
 {

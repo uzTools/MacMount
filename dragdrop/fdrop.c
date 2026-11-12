@@ -382,8 +382,13 @@ static void tramp_write(unsigned char *at, unsigned long to)
 /*
  * Code written as data: a 68040's copyback data cache may still hold it,
  * and its instruction cache what was there before.  As load_module does
- * in a host that loads code: _HWPriv 3 then 1, where the trap exists;
- * a machine without it has no cache.  Not on the 64K ROM, which has no
+ * in a host that loads code: _HWPriv 3 then 1, where the trap exists.
+ * A machine without it is not a machine without a cache: a Macintosh II
+ * on System 4.1 to 6.0.4 has a 68020 and no _HWPriv, and is covered
+ * because its ROM's _GetTrapAddress flushes the instruction cache on
+ * entry, so the probe below has already done it.  A 68000-ROM machine
+ * with an accelerator below 6.0.5 is not covered (NOTES.md, "A machine
+ * without _HWPriv").  Not on the 64K ROM, which has no
  * _GetOSTrapAddress to ask and no cache on its 68000.
  */
 static void tramp_flush(void)

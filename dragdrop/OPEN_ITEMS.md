@@ -31,3 +31,28 @@ from 1.1 to 3.2). What is still missing:
 
 **What closes it:** a System 4.0 that boots under emulation, and a disk
 of 3.3.
+
+## 2. A cache with no `_HWPriv` and no flush, on machines that could not be read here
+
+`tramp_flush` flushes through `_HWPriv` where the trap exists. Where it
+does not, a Macintosh II on Systems 4.1 to 6.0.4 is covered after all,
+because its ROM's `_GetTrapAddress` flushes the instruction cache and
+`tramp_flush` calls it (`dragdrop/NOTES.md`, the entry on a machine
+without `_HWPriv`). Two kinds of machine could not be read:
+
+- **The IIx-family ROM** -- IIx, IIcx and SE/30 -- **on System 6.0.3 or
+  6.0.4.** No image of that ROM is here. 6.0.5 checks whether a `$0178`
+  ROM has `_HWPriv` before installing it, which suggests some of them
+  do, but that is an inference. If one lacks it, the question is whether
+  its `_GetTrapAddress` begins with `jsr ([$06F4])` as the Macintosh II's
+  does.
+- **A 68000-ROM machine with a 68020 or 68030 accelerator below 6.0.5.**
+  Apple installs `_HWPriv` there only from 6.0.5 and `_CacheFlush`
+  never; whether the cache is on at all is up to the accelerator.
+
+**What closes it:** decode an SE/30 or IIx ROM with the decoder the
+entry describes -- whether OS `$98` is implemented, and the first
+instructions of OS `$46`. Then, on a real SE/30 or IIx on 6.0.4, open a
+host, close it, open it again and drag, twenty times, with the cache on.
+For an accelerated Plus there is no Apple answer to read, so that one is
+a bench run or a sentence saying it is unsupported.

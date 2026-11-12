@@ -2120,3 +2120,135 @@ command of "Folders and disks are handed over" above, without
 --dump`. The stack run is the first with
 `DRAGSHELL_DEFS="-DFDROP_DIAG=1 -DFDROP_STK=1"`; the Mac II attempt is
 `--emu <mv-II256>/minivmac --rom <MacII.ROM> --menu --wait 200`.
+
+### SysVersion before System 4.1: the Plus ROM clears it, and on the 64K ROM the System's patch writes its own version there
+
+*Read out of the ROMs and the System files 2026-11-12, and checked
+against 294 RAM snapshots from 66 earlier emulator runs.*
+
+`fdrop_have_drag_manager` calls `_Gestalt` only where the word at
+`$015A` is at least `$0604`. `SysVersion` is documented from System 4.1,
+so the question was whether below that the word is whatever was left in
+RAM. **It is not, on either ROM**, and an emulator that starts with zeroed
+RAM shows the same value a real machine does, because nothing reaches it
+from before the boot:
+
+- **64K ROM** (`Mac128K.ROM`, checksum `$28BA61CE`). After its RAM test
+  the reset code fills all of RAM with `$FFFFFFFF` -- ROM `$40026C`:
+  `movea.l a3,a0` (`a3` = `$600000`, RAM before the overlay is switched
+  off), `moveq #-1,d1`, `$20000` longs of `move.l d1,(a0)+`. Nothing in
+  the ROM refers to `$015A` afterwards (no absolute reference anywhere
+  in it). The System's patch for this ROM then writes it: every System
+  file from 1.1 to 3.2 holds `move.w (d16,PC),$015A.w` (`31FA xxxx
+  015A`), whose source word is that patch's version, directly behind
+  `'PTCH' $0069` (`$69` being this ROM's version byte) in 3.0, 3.1 and 3.2:
+
+  | System file | instruction at | word | in RAM, from snapshots |
+  |---|---|---|---|
+  | 1.1 | `$2D746` | `$0014` | `$0014` |
+  | 2.0, both Finders | `$15346`, `$20B46` | `$0014` | `$0014` |
+  | 2.1 | `$56F6C` | `$0014` | `$0014` |
+  | 3.0 | `$3A93A` | `$0017` | `$0017` |
+  | 3.1 | `$109B8` | `$0017` | `$0017` |
+  | 3.2 | `$34662` | `$0018` | `$0018` |
+
+  Offsets are into the 400K disk images the shell boots; the next
+  instruction in each is `move.l $2A6,$2B2`, the same one that follows
+  the Plus ROM's clear.
+
+- **Plus ROM** (`vMac.ROM`, `$4D1F8172`). `clr.w $015A` at ROM `$400642`,
+  on the straight path from building the trap tables (`$400516`) with
+  only the CPU probe and the expansion-ROM hook at `$400628` before it.
+  No System from 1.1 to 3.4 writes it on this ROM: every snapshot taken
+  on it under those Systems reads `$0000`.
+
+- **From 4.1** the System's patch loader writes the version: 6.0.5's
+  `PTCH 0` has `move.w #$0605,$015A` at `+$E8`. 6.0.8's snapshots read
+  `$0607`, not `$0608`: that System reports itself as 6.0.7 there.
+
+So the test is safe as written on every System the library supports,
+and rests on two things that cannot change: a fixed ROM and Apple's own
+System files. A third-party System patch writing `$015A` below 4.1 is
+the only way round it, and none is known.
+
+*How to repeat it:* the snapshots are the `ram-*.bin` files beside
+the drag shell's evidence; the word is at offset `$15A`, and `ROM85`
+(`$28E`) says which ROM (`$FFFF` the 64K ROM, `$7FFF` the Plus).
+
+### A machine without `_HWPriv` can still have a cache: a Macintosh II below 6.0.5, covered by its own `_GetTrapAddress`
+
+*Read out of the ROMs and the System files 2026-11-12. Not run: Mini
+vMac emulates no cache.*
+
+`tramp_flush` used to say that a machine without `_HWPriv` has no cache.
+**That is false of the Macintosh II.** What was found:
+
+- **The Macintosh II ROM does not implement `_HWPriv`** (`MacII.ROM`,
+  version `$0178`, checksum `$9779D2C4`). Its trap tables are built at
+  ROM `+$D0A` the same way as the Plus ROM's (fill with the handler at
+  `+$D98`, `moveq #12,d0`; then the delta stream whose offset is the long
+  at ROM `+$22`; 1024 Toolbox entries, then 256 OS). Decoded: 719
+  Toolbox and 201 OS traps; `$A198` unimplemented. The decode agrees with
+  what is known of the machine: `_StripAddress` and `_DTInstall`
+  present, `_Gestalt` and `_SysEnvirons` absent. The Plus ROM decodes,
+  by the same code, to 144 OS and 482 Toolbox traps, `$A198` and `$A0BD`
+  both unimplemented.
+
+- **`_HWPriv` reaches a Macintosh II with System 6.0.5**, as `ptch 38`
+  (150 bytes, byte-identical in 6.0.5, 6.0.7 and 6.0.8): selectors 0 to
+  3 -- swap and flush the instruction cache, swap and flush the data
+  cache -- by `movec` on CACR, `-502` for any other, one install entry
+  for `$A098`. It uses `bfextu`, so it is 68020-only. `PTCH 376`, the
+  patch for ROM `$0178`, loads it at `+$9622` only where the ROM lacks
+  the trap: `moveq #-104,d0` (`$98`), `_GetOSTrapAddress`, compared with
+  `_Unimplemented`, and `ptch 38` if they are equal. In 6.0.4 nothing
+  loads a `ptch 38` and none exists; Systems 4.1 to 6.0.4 have no CACR
+  instruction anywhere in their `PTCH 376`. The Plus's `PTCH 117` and the
+  SE's `PTCH 630` load the same `ptch 38` from 6.0.5 where `CPUFlag`
+  (`$12F`) is at least 2, which is an accelerator. System 7.0.1 and
+  later were not read: their patches are `dcmp`-compressed.
+
+  So on a Macintosh II, Systems 4.1 to 6.0.4 have no `_HWPriv`; from
+  6.0.5 they have.
+
+- **The supported flush that needs no `_HWPriv` is `_CacheFlush`**,
+  `$A0BD`: *Inside Macintosh: Memory* (1992), page 4-29, says to check
+  that `_HWPriv` is implemented before calling any of its routines,
+  "the only exception is the FlushCodeCache procedure, which is
+  available whenever the processor has a cache that can be flushed"; on
+  4-31, its trap macro is `_CacheFlush`, and on a copy-back processor it
+  flushes the data cache first. In the Macintosh II ROM, OS `$BD` is
+  ROM `+$65F2`: `movec cacr,d1; bset #3,d1; movec d1,cacr; rts` (bit 3
+  clears the 68020's instruction cache). **It is not in the Plus ROM**,
+  and nothing in 6.0.5's `PTCH 117` or `PTCH 630` installs it, so an
+  accelerated 68000-ROM machine has `_HWPriv` from 6.0.5 and no
+  `_CacheFlush` from Apple. Neither trap covers both kinds of machine.
+
+- **Why the exposure is closed on a Macintosh II anyway.** The ROM
+  calls the cache flush vector `jCacheFlush` (`$06F4`), as `jsr
+  ([$06F4])`, at six places, and two of them are the first instructions
+  of `_SetTrapAddress` (OS `$47`, ROM `+$6568`) and of
+  `_GetTrapAddress` (OS `$46`, ROM `+$65C2`): `move.l d1,-(sp); jsr
+  ([$06F4]); move.l (sp)+,d1`. A third is the start of `_BlockMove`
+  (`+$EEA2`, before any byte is moved, for any count above zero), and
+  *Memory* 4-10 documents that `_BlockMove` flushes the instruction
+  cache -- so the vector is a flush. `tramp_flush` asks
+  `GetOSTrapAddress(_HWPriv)` after both jumps are written, at all three
+  places that rewrite a trampoline, so on that ROM the question flushes
+  the cache before the answer comes back "no". No System from 4.1 to
+  6.0.4 replaces `_GetTrapAddress` on this ROM: no `PTCH 376` installs a
+  patch for trap `$46`, and no `ptch` table names it.
+
+  This rests on how a ROM is written and not on anything documented,
+  but the ROM cannot change, and a machine whose ROM has `_HWPriv` does
+  not need it. Without it the exposure would be real but narrow: the
+  68020's cache is 256 bytes, direct-mapped by address bits 2 to 7, and
+  not updated by data writes, so a stale jump survives only until an
+  instruction fetched from an address with the same low bits evicts it.
+  Any 256 bytes of straight-line code do that, and a trap call is longer
+  than that. That makes a stale jump unlikely, not impossible, and the
+  case where it matters -- `patch_remove`, with the old target about to
+  be unloaded -- is not one to settle on likelihood.
+
+What remains open is machines that could not be read here:
+`dragdrop/OPEN_ITEMS.md`.
