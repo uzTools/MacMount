@@ -54,62 +54,71 @@
 #define FDROP_DIAG_WORDS (11 + FDROP_DG_WORDS)
 
 /*
- * Whether the SENDER is built: 1 unless the build says 0 (fdrop.c, and
- * the README's build switches).  Up here because all three readers need
- * the same value -- fdrop.c, fdrop.S, and the host, whose
- * fdrop_can_drop below answers differently without it -- so a host is
- * built with the same -D flags as the library's two halves.
+ * ---- what is built: three switches, one for each era ----
+ *
+ * A drop reaches a program three ways, each for its own run of Systems,
+ * and each is a switch: 1 unless the build says 0.  A host builds the
+ * ones for the machines it means to run on, and any combination builds
+ * -- including the ones that are unusual, and none at all, which is a
+ * library that takes nothing anywhere.
+ *
+ *   FDROP_ROM_ROUTE   Systems 1.1 to 3.2: Finders 1.1g to 5.3, which
+ *                     drag an icon with the ROM's own _DragGrayRgn and
+ *                     keep their records two older ways.  The sender
+ *                     follows them from inside the ROM routine.
+ *
+ *   FDROP_OWN_ROUTE   Systems 4.0 to 6.0.8: Finders 5.4 to 6.1.8, which
+ *                     carry a drag routine of their own.  The sender
+ *                     recognises it at _FindWindow and checks every
+ *                     name against the HFS catalog.
+ *
+ *   FDROP_RECEIVER    System 7.5 and later, and 7.0 or 7.1 with Apple's
+ *                     Drag and Drop extension: the system's own Drag
+ *                     Manager, and two handlers registered with it.
+ *
+ * What each leaves out is left out at COMPILE time, not left for the
+ * linker to find unreached, so a host linked without --gc-sections is as
+ * small as one linked with it.
+ *
+ * Who needs which.  A control panel cannot exist before System 4.0 and
+ * the sender installs for an application only under MultiFinder, which
+ * is 4.2 and later, so neither can reach FDROP_ROM_ROUTE.  A desk
+ * accessory for a Macintosh 128K needs that one alone.  A program that
+ * only wants System 7.5 and later needs FDROP_RECEIVER alone, which
+ * patches nothing.
+ *
+ * On a System whose switch is off nothing happens: a drag is the
+ * Finder's alone, and fdrop_can_drop says so where it can tell.  With
+ * FDROP_RECEIVER off a machine that has a Drag Manager gets nothing at
+ * all -- fdrop_install still stands aside there, because the sender
+ * cannot work beside one.  With FDROP_OWN_ROUTE off and FDROP_ROM_ROUTE
+ * on, _FindWindow is still patched and passes straight on, so that the
+ * trampoline is the same block in every build that patches.
+ *
+ * The same three values go to fdrop.c, to fdrop.S and to the host, which
+ * is why they are up here.  (The name is not FDROP_ROMDRAG because that
+ * is one of the state words in fdrop.S.)
+ *
+ * FDROP_SENDER is not a switch any more: it is what the two routes add
+ * up to, the trap-patching half, and it is worked out below.  A build
+ * that still passes it is stopped, not quietly obeyed or ignored.
  */
-#ifndef FDROP_SENDER
-#define FDROP_SENDER  1
+#ifdef FDROP_SENDER
+#error "FDROP_SENDER is derived now: use -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 for no sender"
 #endif
-
-/*
- * Whether the sender's ROUTE THROUGH THE ROM is built: 1 unless the
- * build says 0.  The Finders of Systems 1.1 to 3.2 (1.1g to 5.3) drag an
- * icon with the ROM's own _DragGrayRgn and keep their records two older
- * ways, and following them is a route of its own beside the one for
- * Finders 5.4 to 6.1.8.  A host that never runs below System 4.0 cannot
- * reach it and may leave it out: a control panel always (there are no
- * cdevs before 4.0), an application always (the sender installs for one
- * only under MultiFinder, which is 4.2 and later), and a desk accessory
- * that does not want those Systems.  Without it a drag on them is the
- * Finder's alone, as on System 7.  Nothing else changes, and the same
- * value goes to both halves.  The name is not FDROP_ROMDRAG because that
- * is one of the state words in fdrop.S.
- */
 #ifndef FDROP_ROM_ROUTE
 #define FDROP_ROM_ROUTE  1
 #endif
-
-/*
- * And the other way round, for a host built for the EARLY Finders alone
- * -- a desk accessory for a Macintosh 128K, where every byte is a
- * fortieth of a percent of the machine.  Two switches, each 1 unless the
- * build says 0:
- *
- * FDROP_OWN_ROUTE is the sender's route for the Finders that carry a
- * drag routine of their own, 5.4 to 6.1.8 (Systems 4.0 to 6.0.8): the
- * recognition at _FindWindow, the HFS catalog's checks, those Finders'
- * records.  Without it _FindWindow is still patched, so that the
- * trampoline is the same block in every build, and its patch passes
- * straight on.
- *
- * FDROP_RECEIVER is the Drag Manager's door.  Without it a machine that
- * has a Drag Manager gets nothing at all: fdrop_install still stands
- * aside there, and fdrop_can_drop answers false.
- *
- * Both 0 with FDROP_ROM_ROUTE 1 is the build for Systems 1.1 to 3.2 and
- * nothing later.  The sender needs one of its two routes.
- */
 #ifndef FDROP_OWN_ROUTE
 #define FDROP_OWN_ROUTE  1
 #endif
 #ifndef FDROP_RECEIVER
 #define FDROP_RECEIVER  1
 #endif
-#if FDROP_SENDER && !FDROP_ROM_ROUTE && !FDROP_OWN_ROUTE
-#error "FDROP_SENDER needs FDROP_ROM_ROUTE or FDROP_OWN_ROUTE"
+#if FDROP_ROM_ROUTE || FDROP_OWN_ROUTE
+#define FDROP_SENDER  1
+#else
+#define FDROP_SENDER  0
 #endif
 
 /* The two traps the sender patches, and a trap's index in its table. */

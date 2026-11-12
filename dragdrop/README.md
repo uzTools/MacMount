@@ -290,12 +290,33 @@ is a set of rules **every revision keeps**, whatever else changes
 
 | switch | default | what it does |
 |---|---|---|
-| `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it. Every example builds both ways with `-Werror`. Give the host the same value: `fdrop_can_drop` reads it |
-| `FDROP_ROM_ROUTE` | 1 | 0 leaves out the sender's route for the Finders that drag through the ROM, 1.1g to 5.3 (Systems 1.1 to 3.2): 2940 bytes less in each code-resource example. For a host that never runs below System 4.0 -- a control panel and an application always, a desk accessory that does not want those Systems. Built both ways with `-Werror`. Run with it off on emulated System 4.1 and 6.0.8, with and without MultiFinder: drops arrive, and the Finder's own icon and window drags are the default build's (`dragdrop/NOTES.md`, the entry on the trimmed builds) |
-| `FDROP_OWN_ROUTE` | 1 | 0 leaves out the sender's route for the Finders with a drag routine of their own, 5.4 to 6.1.8 (Systems 4.0 to 6.0.8): 2434 bytes less in the example accessory. `_FindWindow` is still patched and passes straight on. Needs `FDROP_ROM_ROUTE`. Run only together with `FDROP_RECEIVER=0`, not alone |
-| `FDROP_RECEIVER` | 1 | 0 leaves out the Drag Manager's door, 740 bytes; a machine with a Drag Manager then gets nothing, and `fdrop_can_drop` says so. With `FDROP_OWN_ROUTE=0` it is the build for Systems 1.1 to 3.2 alone -- a desk accessory for a Macintosh 128K -- at 7430 bytes of example accessory against 10622. That build has been run on emulated System 1.1 at 128 KB and 3.0, where it takes what the default takes, and on 6.0.8 and 7.5, where it takes nothing and the Finder's drags are its own (`dragdrop/NOTES.md`); `FDROP_RECEIVER=0` alone has not |
+| `FDROP_ROM_ROUTE` | 1 | **Systems 1.1 to 3.2.** The sender's route for Finders 1.1g to 5.3, which drag through the ROM. 0 leaves it out: 2940 bytes less in each code-resource example. A control panel and an application can never reach it; a desk accessory for a Macintosh 128K needs this one alone |
+| `FDROP_OWN_ROUTE` | 1 | **Systems 4.0 to 6.0.8.** The sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own. 0 leaves it out: 2434 bytes less in the example accessory |
+| `FDROP_RECEIVER` | 1 | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door. 0 leaves it out, 740 bytes; a machine with a Drag Manager then gets nothing, and `fdrop_can_drop` says so |
 | `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
+
+One switch for each era, and a host builds the ones for the machines it
+means to run on. Any combination builds, the unusual ones included, and
+what a switch leaves out is left out at compile time, so a host linked
+without `--gc-sections` is as small as one linked with it. Give the host
+the same values as the library's two halves: `fdrop_can_drop` reads
+them. With both routes off nothing is patched. The example accessory,
+as a `DRVR`:
+
+| built for | switches turned off | bytes |
+|---|---|---|
+| everything | none | 10622 |
+| Systems 1.1 to 3.2 alone (a Macintosh 128K) | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` | 7430 |
+| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` | 6906 |
+| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` | 7682 |
+| the Drag Manager alone | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` | 3094 |
+
+Which of these have been run, and on what, is in `dragdrop/NOTES.md`
+(the entries on the trimmed builds) and what has not in
+`dragdrop/OPEN_ITEMS.md`. `FDROP_SENDER` was a switch until 2026-11-12
+and is now worked out from the two routes; a build that still passes it
+stops with an error saying what to pass instead.
 
 ## The examples
 

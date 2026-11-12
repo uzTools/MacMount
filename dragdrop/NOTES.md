@@ -2511,3 +2511,41 @@ panel harness that is not part of FinderDrop, with its drop, two-file,
 desktop and Finder-drag runs; `trimpanel.py`, beside `dragshell.py`, adds the two title-bar
 drags (260,40 to 290,60 and 200,50 to 220,88) after the Trash is
 emptied.
+
+
+### Three switches, one for each era, and what is left out is left out at compile time
+
+*Built 2026-11-12; nothing new run.* The switches had grown as four --
+`FDROP_SENDER` and, under it, the two routes and the receiver -- with a
+combination that was refused. They are three now, one for each way a
+drop arrives, and any combination builds: `FDROP_ROM_ROUTE` (Systems 1.1
+to 3.2), `FDROP_OWN_ROUTE` (4.0 to 6.0.8) and `FDROP_RECEIVER` (the Drag
+Manager, 7.5 and later). `FDROP_SENDER` is worked out from the first
+two, and a build that still passes it stops with an error.
+
+What changed in the code is where the sender's shared half goes when
+both routes are off. It used to be left for `--gc-sections` to drop,
+which a host linked without that option did not get; it is now under
+`#if`, with the helpers only the sender reaches.
+
+| | before | now |
+|---|---|---|
+| example application's `fdrop.o`, Drag Manager alone | 11308 | 3524 |
+| the application, as a MacBinary file | 24832 | 19072 |
+| example accessory, Drag Manager alone | 3140 | 3094 |
+| example control panel, Drag Manager alone | 2818 | 2772 |
+| example accessory, all three off | did not build | 2196 |
+
+The 46 bytes off the two code resources are `put_drop` inlined into the
+receive handler, its one caller left. Every other configuration is byte
+for byte what it was, compared image against image for the accessory and
+the control panel and object against object for the application: the
+default, each switch off alone, the build for Systems 1.1 to 3.2, the
+build for 4.0 to 6.0.8, and the three diagnostic builds. So the runs of
+the entry above still describe the builds they were made with.
+
+Not run: the Drag Manager alone as it is built now, and all three off
+(`dragdrop/OPEN_ITEMS.md`).
+
+*How to repeat it:* `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0
+-DFDROP_OWN_ROUTE=0`, and the same for `da` and `cdev`.

@@ -33,6 +33,21 @@ MacBinary file; `FinderDropApp.bin`, the application as a MacBinary file.
   MultiFinder: without it, launching an application quits the Finder and
   there is nothing to drag from — the window says so.
 
+## Building for some machines and not others
+
+Every `build.sh` passes its arguments to both halves of the library and
+to the example, so the three switches in `dragdrop/README.md` (Build
+switches) work on any of them:
+
+| for | build with |
+|---|---|
+| a Macintosh 128K: Systems 1.1 to 3.2 and nothing later | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
+| a control panel, which cannot exist before System 4.0 | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` |
+| the Drag Manager alone, patching nothing | `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0` |
+
+An example built without the door a machine needs opens, says which door
+it thinks is open, and receives nothing.
+
 ## What a drop is
 
 Every item arrives as three things: a volume reference number, a

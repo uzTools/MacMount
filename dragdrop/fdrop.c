@@ -66,31 +66,27 @@
 #include "fdrop.h"
 
 /*
- * ---- whether the SENDER is built at all ----
+ * ---- what is built ----
  *
- * The half of this file that patches traps exists for machines with no
- * Drag Manager, which is System 6 and a stock 7.0 or 7.1.  It is also the
- * most invasive thing a program using it does: two trap patches and a
- * read of the Finder's own heap at offsets measured on its Finders.
+ * Three switches in fdrop.h, one for each way a drop arrives:
+ * FDROP_ROM_ROUTE and FDROP_OWN_ROUTE are the sender's two routes, for
+ * the Finders of Systems 1.1 to 3.2 and of 4.0 to 6.0.8, and
+ * FDROP_RECEIVER is the Drag Manager's door.  FDROP_SENDER is worked out
+ * there from the first two: the trap patches, the trampoline and the
+ * reading of the Finder's heap, which either route needs and nothing
+ * else does.
  *
- * So a program can leave it out, and this is the switch it builds
- * with.  What is `#if`-ed out by hand is the three CALLS below and the
- * two runs of static functions only they reach -- the trap table and the
- * patching, and the ROM DragTheRgn matcher -- because a static nothing
- * calls is a -Wunused-function warning, and -Werror makes that a build
- * that stops.  The rest of the sender is unreachable once they are gone:
- * `-ffunction-sections` put every function in a section of its own, and
- * `--gc-sections` drops the lot.  The trampolines in fdrop.S go the same
- * way and for the same reason -- they are what would otherwise keep
- * `fdrop_look` and `fdrop_answer` alive.  A host linked without
- * `--gc-sections` (the example application) builds with 0 but keeps
- * that code, unreached.
+ * The sender is the most invasive thing a program using this does --
+ * two trap patches and a read of the Finder's own heap at offsets
+ * measured on its Finders -- and a program that leaves both routes out
+ * patches nothing.
  *
- * **The receiver stays either way.**  Where the system has a Drag
- * Manager, dragging goes on working: what the option removes is the
- * patching, not the dragging.
+ * Everything a switch leaves out is `#if`-ed out by hand, here and in
+ * fdrop.S, and not left for `--gc-sections` to find unreached: a static
+ * nothing calls stops a -Werror build, and a host linked without
+ * `--gc-sections` (the example application) would otherwise carry code
+ * it can never run.
  */
-/* FDROP_SENDER's default is in fdrop.h, which the host and fdrop.S read too. */
 
 #define kWindowListAddr  0x09D6L
 
@@ -693,7 +689,7 @@ static void patch_remove(void)
  * is comfortable; a tight one wants the arithmetic doing before anything
  * is moved.
  */
-#if FDROP_STK && FDROP_DIAG
+#if FDROP_STK && FDROP_DIAG && FDROP_SENDER
 #define kStkRoomHi  16
 #define kStkRoomLo  17
 #define kStkLowHi   18
@@ -742,6 +738,7 @@ static long blob_long(const unsigned char *p)
            | ((long)p[2] << 8) | (long)p[3];
 }
 
+#if FDROP_SENDER || FDROP_RECEIVER    /* nothing else writes an entry */
 static void set_blob_long(unsigned char *p, long v)
 {
     p[0] = (unsigned char)((v >> 24) & 0xFF);
@@ -749,6 +746,7 @@ static void set_blob_long(unsigned char *p, long v)
     p[2] = (unsigned char)((v >> 8) & 0xFF);
     p[3] = (unsigned char)(v & 0xFF);
 }
+#endif
 
 /*
  * Is there a Drag Manager on this machine?  fdrop.h, fdrop_have_drag_manager:
@@ -818,6 +816,13 @@ static void set_blob_long(unsigned char *p, long v)
 #define kRootParID 1L          /* the root's parent: what names a volume */
 #define kSigHFS    0x4244      /* 'BD', an HFS volume */
 
+/*
+ * From here to the queue: reading the Finder's heap and asking the File
+ * Manager about what is found there, which only the sender does.  Left
+ * out at compile time with both of its routes (fdrop.h), by hand, since
+ * a static nothing calls stops a -Werror build.
+ */
+#if FDROP_SENDER
 static const unsigned char *heap_start(void)
 {
     return (const unsigned char *)(*(Zone **)0x02AAL);
@@ -1166,6 +1171,7 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
     return 0;
 }
 #endif  /* FDROP_OWN_ROUTE */
+#endif  /* FDROP_SENDER */
 
 /* ------------------------------------------------------------------ */
 /* A Finder drag that ends on the panel                                 */
@@ -1196,11 +1202,15 @@ static void set_drops_queued(short n)
     FDROP_QN = n;
 }
 
-/* Entries the queue can hold, 0 when the program gave it none. */
+/* Entries the queue can hold, 0 when the program gave it none.  With
+ * neither the sender nor the receiver built nothing ever writes to the
+ * queue, so this and put_drop below are not built either. */
+#if FDROP_SENDER || FDROP_RECEIVER
 static short queue_cap(void)
 {
     return FDROP_QUEUE != 0L && FDROP_QCAP > 0 ? FDROP_QCAP : 0;
 }
+#endif
 
 /*
  * The longest name a drop may carry: a Str63, what fdrop_take_drop hands
@@ -1221,6 +1231,7 @@ static short queue_cap(void)
  * over the panel (fdrop_idle).  record_drop is the same thing at the depth,
  * and moving it, which is what the Drag Manager's receiver does.
  */
+#if FDROP_SENDER || FDROP_RECEIVER
 static void put_drop(short at, short vol, long dirID,
                      const unsigned char *name)
 {
@@ -1237,6 +1248,7 @@ static void put_drop(short at, short vol, long dirID,
     for (i = 0; i <= len; i++)
         e[10 + i] = (i == 0) ? (unsigned char)len : name[i];
 }
+#endif  /* FDROP_SENDER || FDROP_RECEIVER */
 
 #if FDROP_RECEIVER
 /*
@@ -1298,6 +1310,12 @@ static void drop_pop(void)
     set_drops_queued((short)(n - 1));
 }
 
+/*
+ * From here to the end of fdrop_answer: following a Finder's drag, which
+ * only the sender does.  Left out at compile time with both of its
+ * routes.
+ */
+#if FDROP_SENDER
 /*
  * The window a global point is in, front to back, by the same test the
  * real _FindWindow makes: the first visible window whose structure region
@@ -2672,6 +2690,7 @@ long fdrop_answer(Point *pt, long ret, long a6)
     return 0;
 #endif
 }
+#endif  /* FDROP_SENDER */
 
 /* ------------------------------------------------------------------ */
 /* The other door: the system's own Drag Manager                       */

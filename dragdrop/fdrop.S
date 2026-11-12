@@ -28,7 +28,7 @@
  * shows.  The Finder's own record for a window's folder says that, and
  * fdrop.c reads it there (the Finder's records).
  */
-/* fdrop.h's numbers -- FDROP_SENDER's default and the diagnostic words'
+/* fdrop.h's numbers -- the three build switches and the diagnostic words'
    count -- so that one number serves both halves; its C declarations
    are guarded out of this file by __ASSEMBLER__. */
 #include "fdrop.h"
@@ -73,12 +73,11 @@
 	.globl	FDROP_STEP
 	.globl	FDROP_SEQ
 
-| Whether the trampolines below are assembled at all.  See fdrop.c:
-| a program can build a version that patches nothing, and these two
-| are what would otherwise keep the whole sender alive through
-| fdrop_look and fdrop_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
-| window it names are written by the Drag Manager receiver too.
-| FDROP_SENDER's default is in fdrop.h, included above.
+| Whether the two patches below are assembled at all: only when one of
+| the sender's two routes is built (fdrop.h works FDROP_SENDER out from
+| FDROP_ROM_ROUTE and FDROP_OWN_ROUTE).  THE STATE BLOCK IS NOT GUARDED --
+| the drop queue and the window it names are written by the Drag Manager
+| receiver too.
 
 #if FDROP_SENDER
 /*

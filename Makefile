@@ -304,7 +304,7 @@ $(M68K_BUILD)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
 
-# The include paths, because the assembly takes FDROP_SENDER's default
+# The include paths, because the assembly takes the three switches' defaults
 # and the diagnostic words' count from dragdrop/fdrop.h rather than
 # repeating them: a .S file goes through the C preprocessor, and the
 # header's C half is guarded with __ASSEMBLER__.  One number, in one
@@ -608,7 +608,7 @@ $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                      $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) \
-	    -DFDROP_SENDER=0 -c $< -o $@
+	    -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 -c $< -o $@
 
 # MAC_DEFS here too, and the stamp with it.  The C half of this variant
 # gets both a rule above; the assembly half did not, so a diagnostic
@@ -619,8 +619,8 @@ $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
 $(NODRAG)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude -DFDROP_SENDER=0 \
-	    -c $< -o $@
+	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude \
+	    -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 -c $< -o $@
 
 NODRAG_OBJ = $(patsubst $(M68K_BUILD)/fdrop.o,$(NODRAG)/fdrop.o,\
              $(patsubst $(M68K_BUILD)/fdrop_asm.o,$(NODRAG)/fdrop_asm.o,\

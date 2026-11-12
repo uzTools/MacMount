@@ -143,6 +143,13 @@ run). What that left:
 - **Not decided:** whether the 64K ROM's half of `patch_install` can go
   under `FDROP_ROM_ROUTE`. It can if no Finder of 5.4 or later runs on
   that ROM, which has not been checked.
+- **The Drag Manager alone, as it is built now, has not been run.**
+  `FDROP_ROM_ROUTE=0 FDROP_OWN_ROUTE=0` replaced `FDROP_SENDER=0` on
+  2026-11-12 and leaves the sender out at compile time. The source of
+  what remains is the same, but the example accessory came out 46 bytes
+  smaller (one function inlined into its one remaining caller), so it is
+  not the image earlier runs were made with. Nor has the build with all
+  three off, which should take nothing anywhere.
 - **Not run:** `FDROP_RECEIVER=0` alone, `FDROP_OWN_ROUTE=0` alone, and
   `FDROP_ROM_ROUTE=0 FDROP_RECEIVER=0`; the example application with any
   of the three off. Each builds.
