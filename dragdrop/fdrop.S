@@ -170,6 +170,7 @@ FDROP_GM:
 #endif
 	cmpa.l	FDROP_DRAGFP(%pc),%a6   | the Finder's drag being followed
 	beq	1f
+#if FDROP_ROM_ROUTE
 	/*
 	 * A drag made by the ROM's own DragTheRgn -- Finder 1.1g calls
 	 * _DragGrayRgn, where 5.4 and later carry a copy.  Its two _GetMouse
@@ -187,6 +188,9 @@ FDROP_GM:
 	bcs	1f                    | a _GetMouse from inside DragTheRgn
 	move.w	FDROP_ROMMODE(%pc),%d0  | a ROM drag being followed: C decides
 	beq	3f                    | whose _GetMouse this is; otherwise not ours
+#else
+	bra	3f                    | no ROM route built: not the frame, not ours
+#endif
 1:
 	move.w	FDROP_ENABLE(%pc),%d0
 	beq	3f

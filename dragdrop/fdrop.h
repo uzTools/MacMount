@@ -64,6 +64,24 @@
 #define FDROP_SENDER  1
 #endif
 
+/*
+ * Whether the sender's ROUTE THROUGH THE ROM is built: 1 unless the
+ * build says 0.  The Finders of Systems 1.1 to 3.2 (1.1g to 5.3) drag an
+ * icon with the ROM's own _DragGrayRgn and keep their records two older
+ * ways, and following them is a route of its own beside the one for
+ * Finders 5.4 to 6.1.8.  A host that never runs below System 4.0 cannot
+ * reach it and may leave it out: a control panel always (there are no
+ * cdevs before 4.0), an application always (the sender installs for one
+ * only under MultiFinder, which is 4.2 and later), and a desk accessory
+ * that does not want those Systems.  Without it a drag on them is the
+ * Finder's alone, as on System 7.  Nothing else changes, and the same
+ * value goes to both halves.  The name is not FDROP_ROMDRAG because that
+ * is one of the state words in fdrop.S.
+ */
+#ifndef FDROP_ROM_ROUTE
+#define FDROP_ROM_ROUTE  1
+#endif
+
 /* The two traps the sender patches, and a trap's index in its table. */
 #define FDROP_TRAP_FINDWINDOW  0xA92C
 #define FDROP_TRAP_GETMOUSE    0xA972

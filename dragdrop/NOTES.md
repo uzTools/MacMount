@@ -2305,3 +2305,35 @@ only physical Macintosh this library has met. It says nothing about the
 sender: 7.6.1 has a Drag Manager, `fdrop_install` registers its handlers
 and returns before `patch_install`, so a build with the sender would
 have done exactly the same. The sender has never run on hardware.
+
+
+### The route through the ROM is 2940 bytes, and a host above System 4.0 can leave it out
+
+*Built 2026-11-12, not run.* The sender follows a Finder's drag two
+ways: Finders 5.4 to 6.1.8 by their own drag routine, and Finders 1.1g
+to 5.3 through the ROM's `DragTheRgn`, with two older record layouts and
+MFS's file numbers. The second is reachable only on Systems 1.1 to 3.2.
+A control panel cannot exist there, and the sender installs for an
+application only under MultiFinder, so two of the three host forms carry
+it for nothing. `FDROP_ROM_ROUTE=0` leaves it out: its functions, the
+lookup at install, the dispatch in `fdrop_answer`, and the test in the
+`_GetMouse` patch that sent every call from inside `DragTheRgn` into C.
+
+| example, as a code resource | default | `FDROP_ROM_ROUTE=0` |
+|---|---|---|
+| desk accessory | 10622 | 7682 |
+| control panel | 10300 | 7360 |
+
+With the switch at its default, and with `FDROP_SENDER=0`, the two code
+resources and the application's two library objects are byte for byte
+what they were before the switch existed. Built with it off and
+`-Werror`: alone, with `FDROP_SENDER=0`, and with `FDROP_DIAG=1
+FDROP_STK=1`; no symbol of the route is left in the linked image.
+
+What it does not take out is the 64K ROM's trap table and trampoline in
+`patch_install`, which is a separate question: whether any System with
+a Finder of 5.4 or later runs on that ROM.
+
+*How to repeat it:* `sh dragdrop/examples/cdev/build.sh
+-DFDROP_ROM_ROUTE=0`, and the same for `da`.
+

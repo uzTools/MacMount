@@ -1938,6 +1938,15 @@ void fdrop_dg_site(long ret)
 /* ------------------------------------------------------------------ */
 
 /*
+ * FDROP_ROM_ROUTE (fdrop.h): all of this section, to just above
+ * fdrop_answer, is the route for the Finders that drag through the ROM,
+ * 1.1g to 5.3, and a host that never runs below System 4.0 builds
+ * without it.  Guarded by hand, like the sender's own statics and for
+ * the same reason: a static nothing calls stops a -Werror build.
+ */
+#if FDROP_ROM_ROUTE
+
+/*
  * Finder 1.1g does not carry a drag routine of its own: it calls the
  * ROM's _DragGrayRgn, whose DragTheRgn has the frame the Finders from 5.4
  * copied -- action procedure at A6+8, start point at +22, result at +30 --
@@ -2535,6 +2544,8 @@ static long rom_answer(Point *pt, long ret, long a6)
     return 0;
 }
 
+#endif  /* FDROP_ROM_ROUTE */
+
 long fdrop_answer(Point *pt, long ret, long a6);
 
 long fdrop_answer(Point *pt, long ret, long a6)
@@ -2543,10 +2554,12 @@ long fdrop_answer(Point *pt, long ret, long a6)
     long proc, site, mb;
     Boolean held;
 
+#if FDROP_ROM_ROUTE
     if (FDROP_ROMMODE != 0
         || (FDROP_ROMDRAG != 0L
             && (unsigned long)(ret - FDROP_ROMDRAG) < 0x100UL))
         return rom_answer(pt, ret, a6);
+#endif
     if (blob_long(f + 4) != FDROP_DRAGRET)
         return 0;
     /*
@@ -2947,11 +2960,14 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
      * found by asking for the trap and believed only if it is the routine
      * the frame is known for, byte for byte -- or System 3's patch in
      * front of it, which is followed to it.  Any other patch, or a
-     * different routine, leaves this 0 and that path off.
+     * different routine, leaves this 0 and that path off.  Built
+     * without FDROP_ROM_ROUTE it is never looked for, so it stays 0
+     * and the _GetMouse patch has no test for it at all (fdrop.S).
      */
     FDROP_ROMDRAG = 0L;
     FDROP_ROMWRAP = 0L;
     FDROP_ROMMODE = 0;
+#if FDROP_ROM_ROUTE
     if (FDROP_ENABLE) {
         unsigned long dt = (FDROP_TOOLTAB == kToolTableRom64)
                            ? trap_addr64(0xA926)
@@ -2961,6 +2977,7 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
         DG(56, (short)(dt >> 16));
         DG(57, (short)dt);
     }
+#endif
     /* dg53 what install did: 1 patched, 2 through the 64K ROM's
      * trampoline, 4 the ROM DragTheRgn found; dg54/55 the trampoline,
      * dg56/57 DragTheRgn as the trap reported it. */

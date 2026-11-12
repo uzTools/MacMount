@@ -288,6 +288,7 @@ is a set of rules **every revision keeps**, whatever else changes
 | switch | default | what it does |
 |---|---|---|
 | `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it. Every example builds both ways with `-Werror`. Give the host the same value: `fdrop_can_drop` reads it |
+| `FDROP_ROM_ROUTE` | 1 | 0 leaves out the sender's route for the Finders that drag through the ROM, 1.1g to 5.3 (Systems 1.1 to 3.2): 2940 bytes less in each code-resource example. For a host that never runs below System 4.0 -- a control panel and an application always, a desk accessory that does not want those Systems. Built both ways with `-Werror`; **not yet run with it off** (`dragdrop/OPEN_ITEMS.md`) |
 | `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 

@@ -131,3 +131,28 @@ Option over an application, the application quit, and the trampoline and
 the accessory's device control entry read out of RAM afterwards. If
 either leaves the patches in, the accessory needs `dNeedGoodbye` and
 `fdrop_remove` on the goodbye call after all.
+
+## 6. The build without the ROM route has not been run
+
+`FDROP_ROM_ROUTE=0` leaves out the route for Finders 1.1g to 5.3 and
+gives back 2940 bytes (`dragdrop/NOTES.md`, the entry on the route
+through the ROM). It builds, and the default build is byte for byte
+unchanged, but no drag has been made with it off, and no host is built
+that way yet.
+
+- **Not run:** a drop on Systems 4.1 and 6.0.8, with and without
+  MultiFinder, from a host built with it off. On a Plus under 6.0.8 the
+  default build finds the ROM routine behind the System's patch and
+  tests every `_GetMouse` made inside it; the build without the route
+  has no such test, so a window dragged with the host open is part of
+  the run.
+- **Not decided:** whether the 64K ROM's half of `patch_install` can go
+  under the same switch. It can if no Finder of 5.4 or later runs on
+  that ROM, which has not been checked.
+
+**What closes it:** the regression drops of the entry on an ejected
+disk's icon, from the example control panel built
+`-DFDROP_ROM_ROUTE=0`, on 4.1 at 512 KB and on 6.0.8 with and without
+MultiFinder, and the Finder's own window and icon drags with the panel
+open. Then a control panel or application host can build with it off.
+
