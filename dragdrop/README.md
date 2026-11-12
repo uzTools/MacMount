@@ -336,22 +336,13 @@ of the ROM's drag routine. Whether any Finder of 5.4 or later runs on
 the 64K ROM has not been checked, so that pairing is not in the table
 and has never been run.
 
-**`-DFDROP_1984`** is one flag for the library a developer would have
-written that year, knowing the Macintosh 128K and 512K, their ROM and
-the Finder they shipped with, and nothing that came after. It turns off
-`FDROP_FINDER5`, `FDROP_OWN_ROUTE`, `FDROP_RECEIVER` and `FDROP_ROMPLUS`.
-What is left follows a drag through that ROM, reads Finder 1.1g's
-records, and patches one trap, `_GetMouse`, through a trampoline of six
-bytes. It takes a drop on Systems 1.1 and 2.0 on a 64K ROM, and nothing
-anywhere else.
-
 The example accessory, as a `DRVR`, of which about 1.5 KB is the
 example and not the library:
 
 | built for | flags | bytes |
 |---|---|---|
 | everything | none | 10622 |
-| a Macintosh 128K or 512K in 1984 | `-DFDROP_1984` | 5476 |
+| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5476 |
 | the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5698 |
 | Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7126 |
 | Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6252 |

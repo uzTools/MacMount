@@ -2638,7 +2638,7 @@ trimmed builds, run, and its `--system 3.0 --machine 512Ke` command for
 the last row.
 
 
-### A build holds nothing of a switch that is off, and the 1984 build is 5476 bytes
+### A build holds nothing of a switch that is off, and the smallest sender is 5476 bytes
 
 *Run 2026-11-12 on emulated Macintoshes; every image named here is byte
 for byte the one committed with this entry.* Two rules were applied to
@@ -2673,13 +2673,13 @@ from a 64K ROM machine -- Systems 1.1, 2.0, 2.1, 3.0, 3.1 and 3.2, at
 
 **`FDROP_FINDER5`** is the records of Finders 5.0 to 5.3 and that
 System 3 patch: Systems 2.1 to 3.2. Without it the route through the ROM
-reads Finder 1.1g's record alone. **`-DFDROP_1984`** turns off that,
+reads Finder 1.1g's record alone. **The smallest sender** turns off that,
 `FDROP_OWN_ROUTE`, `FDROP_RECEIVER` and `FDROP_ROMPLUS`.
 
 | example accessory | bytes |
 |---|---|
 | everything (unchanged, byte for byte) | 10622 |
-| `-DFDROP_1984` | 5476 |
+| the smallest sender: the 64K ROM, Finder 1.1g's records | 5476 |
 | the 64K ROM, Systems 1.1 to 3.2 | 5698 |
 | Systems 1.1 to 3.2 on any ROM | 7126 |
 | without the ROM route | 7628 |
@@ -2693,10 +2693,10 @@ run again:
 
 | build | machine | result |
 |---|---|---|
-| `-DFDROP_1984` (5476) | System 1.1, 128 KB, 64K ROM | a file out of the window, a file off the desktop, two files in one drag, the disk: each received (step 5; one, one, two and one item) |
+| the smallest sender (5476) | System 1.1, 128 KB, 64K ROM | a file out of the window, a file off the desktop, two files in one drag, the disk: each received (step 5; one, one, two and one item) |
 | the same with `FDROP_DIAG=1 FDROP_STK=1` (6308) | the same | two files off the desktop received; room at first look 6933, low water 6715 |
-| `-DFDROP_1984` | System 3.0, 512K, 64K ROM | installed; the drag recognised and left to the Finder (step 64, state 3: no record it knows); nothing taken |
-| `-DFDROP_1984` | System 3.0, 512Ke, Plus ROM | nothing installed, nothing taken |
+| the smallest sender | System 3.0, 512K, 64K ROM | installed; the drag recognised and left to the Finder (step 64, state 3: no record it knows); nothing taken |
+| the smallest sender | System 3.0, 512Ke, Plus ROM | nothing installed, nothing taken |
 | the 64K ROM, 1.1 to 3.2 (5698) | System 1.1 at 128 KB; System 3.0 on a 512K | a file out of the window received on each |
 | 1.1 to 3.2 on any ROM (7126) | System 1.1 at 128 KB; System 3.0 on a 512Ke | a file received on each; two in one drag on 3.0 |
 | accessory without the ROM route (7628) | 6.0.8, under MultiFinder and under the single Finder | a disk, a folder and a file off the desktop in one drag, then a file out of the window: four squares, each way |
@@ -2710,10 +2710,15 @@ earlier entries did not have, and it is also what says the System 3
 patch is not missed on that ROM: the build without its recogniser took
 the drop there.
 
+Those runs were made with a single flag, `-DFDROP_1984`, that set those
+four switches off at once. The flag was taken out the same day; the
+four switches passed by hand build the same image, byte for byte.
+
 Not run: `dragdrop/OPEN_ITEMS.md` section 6.
 
 *How to repeat it:* `sh dragdrop/examples/check_switches.sh`;
-`DRAGSHELL_DEFS="-DFDROP_1984"` with the System 1.1 commands of the
+`DRAGSHELL_DEFS="-DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0
+-DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0"` with the System 1.1 commands of the
 entry on the trimmed builds, run, and `--system 3.0 --machine 512K
 --item 70,187 --move 300,150 --target 300,310 --dump --at 28,88` for the
 512K; the other rows are that entry's commands with the flags of the

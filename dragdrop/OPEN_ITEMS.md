@@ -138,7 +138,7 @@ Every build in the README's table but one has taken its drops as it is
 built now (`dragdrop/NOTES.md`, the entry on a build that holds nothing
 of a switch that is off). What that left:
 
-- **`-DFDROP_1984` has met System 1.1 and not System 2.0**, the other
+- **The smallest sender has met System 1.1 and not System 2.0**, the other
   System it is for, whose Finders 1.1 and 4.1 keep Finder 1.1g's
   records by the earlier entries; and a Macintosh 128K but not a 512K
   under 1.1.
@@ -155,8 +155,9 @@ of a switch that is off). What that left:
 - **The Finder's own drags with a trimmed host open** were run for the
   builds of the entry before, not again for the images as they are now.
 
-**What closes it:** `-DFDROP_1984` on System 2.0 at 128 KB and on 1.1 on
+**What closes it:** the smallest sender (the 64K ROM with Finder 1.1g's
+records alone, the README's second build) on System 2.0 at 128 KB and on 1.1 on
 a 512K; a drop on 6.0.8 from the accessory built for 4.0 to 6.0.8
-alone; a folder holding a file dragged onto the 1984 build with
+alone; a folder holding a file dragged onto that build with
 `-DFDROP_DIAG=1 -DFDROP_STK=1`; and the entry's Finder-drag runs
-repeated with the 1984 build and the control panel's build.
+repeated with it and with the control panel's build.

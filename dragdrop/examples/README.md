@@ -41,7 +41,7 @@ work on any of them:
 
 | for | build with |
 |---|---|
-| a Macintosh 128K or 512K as it was in 1984: Systems 1.1 and 2.0, the smallest sender | `sh dragdrop/examples/da/build.sh -DFDROP_1984` |
+| a Macintosh 128K or 512K on Systems 1.1 and 2.0: the smallest sender | `sh dragdrop/examples/da/build.sh -DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` |
 | the same machines up to System 3.2 | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` |
 | Systems 1.1 to 3.2 on any Macintosh | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
 | a control panel, which cannot exist before System 4.0 or on a 64K ROM | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0` |

@@ -111,32 +111,6 @@
 #error "FDROP_SENDER is derived now: use -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 for no sender"
 #endif
 
-/*
- * ONE switch for the library a developer would have written in 1984,
- * who knew the Macintosh 128K and 512K, their 64K ROM and the Finder
- * they shipped with, and nothing that came after: -DFDROP_1984.  It
- * turns OFF everything later -- the records of the Finders of 1985 and
- * 1986, the route for Finders 5.4 and later, the Drag Manager, every
- * ROM but the first -- and what is left is the route through that ROM's
- * DragTheRgn, Finder 1.1g's records, and one patch on _GetMouse.  It
- * runs on Systems 1.1 and 2.0 on a 64K ROM and takes nothing anywhere
- * else.  It only moves the defaults below: a switch passed beside it
- * still means what it says.
- */
-#ifdef FDROP_1984
-#ifndef FDROP_FINDER5
-#define FDROP_FINDER5    0
-#endif
-#ifndef FDROP_OWN_ROUTE
-#define FDROP_OWN_ROUTE  0
-#endif
-#ifndef FDROP_RECEIVER
-#define FDROP_RECEIVER   0
-#endif
-#ifndef FDROP_ROMPLUS
-#define FDROP_ROMPLUS    0
-#endif
-#endif
 #ifndef FDROP_ROM_ROUTE
 #define FDROP_ROM_ROUTE  1
 #endif
