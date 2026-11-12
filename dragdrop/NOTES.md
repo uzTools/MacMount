@@ -2724,3 +2724,50 @@ entry on the trimmed builds, run, and `--system 3.0 --machine 512K
 512K; the other rows are that entry's commands with the flags of the
 table.
 
+
+
+### A control panel without the ROM route or the 64K ROM, through every drag and the Finder's own
+
+*Run 2026-11-12 on an emulated Macintosh Plus.* A control panel built
+on the library, larger than the example and with a list its drops load
+into, was built with `-DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0` given to
+both halves of the library and to the host, and run beside the same
+panel built with no flag. Compiled as that host compiles it (`-Os
+-mpcrel -ffunction-sections`), `fdrop.o` is 5944 bytes of text against
+9542 and `fdrop.S`'s object 240 against 282; the panel's code resource
+is 3496 bytes smaller. `-DFDROP_FINDER5=0` beside `-DFDROP_ROM_ROUTE=0`
+changes no byte of either object, and nor does `-DFDROP_ROM64K=0` in a
+build with both routes off.
+
+| drag onto the panel | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8, MultiFinder |
+|---|---|---|---|
+| a file out of a window | received | received | received |
+| two files out of a window in one drag | both | both | both |
+| a file off the desktop | received, and still on the desktop | the same | the same |
+
+On System 7.5.3 a file out of a window arrived through the Drag
+Manager. On System 7.0.1, which has none, nothing arrived and the file
+stayed where it was.
+
+| the Finder's own, panel open | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8, MultiFinder |
+|---|---|---|---|
+| a file to the desktop; a file to the Trash, the Trash emptied | done | done | done |
+| the panel's window by its title bar | moved | moved | brought forward by the first press, moved by the second |
+| the Finder's window by its title bar | moved | moved | not pressed |
+| an icon moved inside the Finder's window | not run | moved, nothing received | not run |
+
+The panel built with no flag was put through the same Finder drags and
+title-bar drags on all three: every frame up to and after each gesture,
+the two taken with the button down included, is the same file as the
+trimmed build's, byte for byte, except those that show a disk's free
+space. The icon moved inside a window has no such control run.
+
+Not run: a folder, a disk, the Trash, a file of a second volume or of
+an MFS volume in the drag; a real machine.
+
+*How to repeat it:* a control panel harness that is not part of
+FinderDrop, with its drop, two-file, desktop and Finder-drag runs;
+`trimpanel.py`, beside `dragshell.py`, adds the two title-bar drags
+(260,40 to 290,60 and 200,50 to 220,88) after the Trash is emptied, and
+the icon's move (200,180 to 300,150) once the Finder's window is in
+front.

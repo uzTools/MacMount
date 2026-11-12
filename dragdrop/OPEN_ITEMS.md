@@ -152,12 +152,13 @@ of a switch that is off). What that left:
   the Finder's 8592 are left at the lowest under System 1.1 with files
   in the drag. A folder is walked deeper (`rom_folder`) and has not
   been measured.
-- **The Finder's own drags with a trimmed host open** were run for the
-  builds of the entry before, not again for the images as they are now.
+- **The Finder's own drags with a trimmed accessory open** were run for
+  the builds of the entry before, not again for the images as they are
+  now.
 
 **What closes it:** the smallest sender (the 64K ROM with Finder 1.1g's
 records alone, the README's second build) on System 2.0 at 128 KB and on 1.1 on
 a 512K; a drop on 6.0.8 from the accessory built for 4.0 to 6.0.8
 alone; a folder holding a file dragged onto that build with
 `-DFDROP_DIAG=1 -DFDROP_STK=1`; and the entry's Finder-drag runs
-repeated with it and with the control panel's build.
+repeated with it.

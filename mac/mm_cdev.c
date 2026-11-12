@@ -572,7 +572,7 @@ typedef struct {
      * anything about the machine, which is what decision 28 is about.
      */
     Boolean     restorePending;
-#ifdef FDROP_DIAG
+#if FDROP_DIAG
     short       diag[FDROP_DIAG_WORDS];  /* the sender's state, last logged */
 #endif
 
@@ -5303,7 +5303,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
          * follows it.
          */
         fdrop_idle();
-    #ifdef FDROP_DIAG
+    #if FDROP_DIAG
         {
             /*
              * A switch and not a table of pointers: an array of

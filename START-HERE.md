@@ -120,7 +120,7 @@ a machine stops with nothing on the screen.
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
 | MFS | M25, M54, M55, M66, M67 |
 | the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57, M68 |
-| dragging a file onto the panel | M58, M59, M60 |
+| dragging a file onto the panel | M58, M59, M60, M154 |
 | the icon a mounted volume is drawn with | M102, M103 |
 | cue sheets and mixed-mode discs | M21, M23, M68 |
 | the log ring and MMLog | M15, M17, M55 |

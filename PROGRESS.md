@@ -6065,3 +6065,23 @@ the one before; the panel's file 142592 → 123136. What a mount copies:
 NDIF 5802, UDZO 9968, DART fast 4682, DART best 6520, against 14092
 before M152. `.MacMount` unchanged at 7616 (`VERIFIED.md`, "The cache
 once, and each codec a resource of its own").
+
+## M154 — The panel builds the drag library for the machines it runs on
+
+FinderDrop gained a build switch for each era and each ROM
+(`dragdrop/README.md`, "Build switches"), and the panel built all of
+them. It now passes `-DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0`: the route
+for Systems 1.1 to 3.2, whose Finders drag through the ROM, and the
+64K ROM's trap table, neither of which a control panel whose floor is
+System 4.1 on a Plus ROM can reach. One variable in the `Makefile`,
+`DRAG_DEFS`, hands the values to the library's two halves and to
+`mac/mm_cdev.c`, which includes the library's header; `NODRAG_DEFS`
+does the same for the panel without the sender, which now compiles its
+own `mm_cdev.o` so that each panel's host is built with its own
+library's values. The dragging panel's code resource 27482 → 23986
+bytes, its file 123136 → 119680, its addressing margin 10029 → 13525;
+`fdrop.o` 9542 → 5944 bytes of text. The panel without the sender is
+unchanged at 19864, and `.MacMount` at 7616, byte for byte. The floor
+still answers six slots, and every drag that arrived before arrives
+(`VERIFIED.md`, "The panel without the library's two oldest paths").
+`dist/` was not rebuilt and is behind the source by this change.

@@ -8973,3 +8973,75 @@ stubs, the per-codec start and alignment; the panel's code +230 and
 `'MMex'` +294, for gathering the pieces and laying out the block; four
 more resources in the map, about 150. The duplication is disk only: a
 mount copies one codec, which needs its helpers once either way.
+
+### The panel without the library's two oldest paths (2026-11-12)
+
+M154: the dragging panel builds FinderDrop with `-DFDROP_ROM_ROUTE=0
+-DFDROP_ROM64K=0` — no route for Systems 1.1 to 3.2 and no 64K ROM
+trap table, neither of which a control panel can reach. Measured from
+two clean builds of one commit, with the flags and without:
+
+| | before | after |
+|---|---|---|
+| the dragging panel's code resource, `MacMount.cdev` | 27482 | **23986** |
+| its file, `MacMount.bin` | 123136 | 119680 |
+| its addressing margin (`CDEV_MARGIN_FLOOR` 512) | 10029 | 13525 |
+| under `CDEV_CODE_CEILING` (75000) | 47518 | 51014 |
+| `fdrop.o`, text | 9542 | **5944** |
+| `fdrop_asm.o`, text | 282 | 240 |
+| the panel without the sender, `MacMount-nodrag.cdev` | 19864 | 19864, the same bytes |
+| `.MacMount` | 7616 | 7616, the same bytes |
+
+`mm_cdev.o` is the same bytes with either set of values, since
+`mac/mm_cdev.c` calls none of the header's inline functions; the four
+modules are the same bytes too. `FDROP_FINDER5=0` beside
+`FDROP_ROM_ROUTE=0`, and `FDROP_ROM64K=0` in the panel without the
+sender, each change no byte of either library object, and neither is
+passed. `sh dragdrop/examples/check_switches.sh` passes.
+
+**On Mini vMac's Plus**, `tools/vmac/panel.py --panel` given the
+23986-byte panel in every row but the one that says before; each run's
+log line names the 119680-byte file it booted. Loaded and mounted are
+the driver's ring (`loaded`, `mount 7 1600`), which the harness fails a
+drop run for lacking; the frames named were looked at.
+
+| tier | run | result |
+|---|---|---|
+| System 4.1, 512 KB, the panel as built before | `--system 4` | `open -32 6`; two images loaded through Standard File and mounted in turn |
+| System 4.1, 512 KB | `--system 4` | **`open -32 6`**, the same 24 log lines; every frame the same file as the run before's but the three that show the boot disk, 734K in disk where that one has 737K |
+| System 4.1, 512 KB | `--drop` | a file out of a window: the row, `mount 7 1600`, its window |
+| System 4.1, 512 KB | `--drop-many` | two files in one drag: `loaded 1`, `loaded 2`, both rows (`-11-two-in-the-list`) |
+| System 4.1, 512 KB | `--drop-desktop` | a file off the desktop: loaded and mounted, and still on the desktop (`fdFlags 0x0101`, read off the host) |
+| System 6.0.8, 1 MB | `--drop`, `--drop-many`, `--drop-desktop` | the same three: mounted; both rows; mounted and still on the desktop. `open -32 8` |
+| System 6.0.8, 1 MB, MultiFinder | `--multifinder --ring-log` with each of the three | mounted; both rows (the frame: two loads leave too little in the ring for `--ring-log`); mounted and still on the desktop |
+| System 7.5.3, 4 MB | `--system 7.5 --drop` | through the Drag Manager: the Finder's own outline and the highlight in the mid-drag frame, the row, `mount 7 1600` |
+| System 7.0.1, 4 MB | `--system 7` | the panel opens, two images load through Standard File and mount, `open -32 8` |
+| System 7.0.1, 4 MB | `--system 7 --drop` | nothing arrives, as before (`dragdrop/PARKED.md`): the list empty after the drop, the file where it was, and the harness fails the run for having no mount |
+
+**The Finder's own drags with the panel open**, which is where this
+build differs from the one before on a Plus: the full library finds the
+ROM's drag routine and tests every `_GetMouse` made inside it, and this
+one has no such test. `--finder-drag`, and after it two title-bar drags
+of our own (260,40 to 290,60 and 200,50 to 220,88):
+
+| gesture, panel open | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8, MultiFinder |
+|---|---|---|---|
+| a file to the desktop | there, `fdFlags 0x0101` | the same | the same |
+| a file to the Trash, the Trash emptied | gone from the volume | gone | gone |
+| the Control Panel's window by its title bar | moved | moved | brought forward by the first press, moved by the second |
+| the Finder's window by its title bar | moved | moved | not pressed: the second drag was the panel's |
+| an icon moved inside the Finder's window | not run | moved (200,180 to 300,150), nothing loaded; the drop after it loaded and mounted | not run |
+
+The panel as built before was put through the same `--finder-drag`
+runs and the same two title-bar drags on all three, the same day: every
+frame up to and after each gesture, the two taken with the button down
+included, is the same file as this build's, byte for byte; the only
+frames that differ are the ones that show the boot disk's free space.
+The icon moved inside a window has no such control run.
+
+**Not run:** Mac OS 8.1 and 9.2.2, whose door is the Drag Manager's as
+on 7.5.3; a folder, a disk or the Trash in a drag, a file of a second
+volume, a file of an MFS volume, and a folder's own window, on any
+System; System 4.2, 4.3 and the 6.0.x between; the panel without the
+sender on any machine, its bytes being the ones it had. Nothing here is
+a real Macintosh. `dist/` was not rebuilt.

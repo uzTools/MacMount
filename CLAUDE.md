@@ -1320,7 +1320,7 @@ and what tells you when a new situation is the same shape.
     panel pays that 4096 and nothing else, where Apple's are resident
     from startup because a translator has to be in front of the File
     Manager before a disc appears. The driver's own **18418 bytes** of
-    system heap arrive when the panel installs it, and the panel's 61850
+    system heap arrive when the panel installs it, and the panel's 23986
     are not system heap at all (decision 43).
 
     *And the step that is not a copy*, for the same reason: there is one

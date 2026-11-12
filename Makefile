@@ -256,6 +256,31 @@ $(M68K_BUILD)/mm_strings.h $(M68K_BUILD)/mm_strings.r: mac/mm_strings.txt \
 # are built from: its own header, and the configuration MacMount hands it.
 DRAG_HDR = dragdrop/fdrop.h
 
+# WHICH OF THE LIBRARY IS BUILT, said once and handed to everything that
+# reads it: the library's two halves, and mac/mm_cdev.c, because
+# dragdrop/fdrop.h has static inline functions that read the same
+# switches (fdrop_can_drop is one) and a host built with other values is
+# asking about a library it was not linked with.
+#
+# The panel leaves out what a control panel can never reach
+# (dragdrop/README.md, "Build switches"):
+#
+#   FDROP_ROM_ROUTE=0   Systems 1.1 to 3.2, whose Finders drag through
+#                       the ROM.  There is no cdev before System 4.0.
+#   FDROP_ROM64K=0      the 64K ROM of the Macintosh 128K and 512K.  The
+#                       floor is System 4.1 on a Plus ROM.
+#
+# FDROP_FINDER5 is not passed: it means nothing without FDROP_ROM_ROUTE,
+# and with that off the objects are the same bytes either way.  What is
+# left is the route for Systems 4.0 to 6.0.8, the Drag Manager's door,
+# and the Plus ROM and later -- everything the panel ran on before.
+#
+# NODRAG_DEFS is the other panel's: no sender at all.  FDROP_ROM64K
+# belongs to the sender, so with both routes off it changes no byte and
+# is not passed.
+DRAG_DEFS   = -DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0
+NODRAG_DEFS = -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0
+
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
@@ -291,7 +316,8 @@ $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
                          driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
                          | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(DRAG_DEFS) \
+	    $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
@@ -302,7 +328,8 @@ $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 # through, so there is nowhere else it could live.
 $(M68K_BUILD)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(DRAG_DEFS) \
+	    $(MAC_INC) -c $< -o $@
 
 # The include paths, because the assembly takes the three switches' defaults
 # and the diagnostic words' count from dragdrop/fdrop.h rather than
@@ -311,7 +338,8 @@ $(M68K_BUILD)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
 # place, for both halves.
 $(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
                              $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude -c $< -o $@
+	$(M68K_CC) $(MAC_DEFS) $(DRAG_DEFS) -Idragdrop -Imac -Iinclude \
+	    -c $< -o $@
 
 # mm_log.o is pulled to the FRONT of the core objects, and that is not
 # cosmetic: it is what makes this link.
@@ -607,8 +635,8 @@ NODRAG = $(M68K_BUILD)/nodrag
 $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                      $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) \
-	    -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(NODRAG_DEFS) \
+	    $(MAC_INC) -c $< -o $@
 
 # MAC_DEFS here too, and the stamp with it.  The C half of this variant
 # gets both a rule above; the assembly half did not, so a diagnostic
@@ -619,12 +647,30 @@ $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
 $(NODRAG)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude \
-	    -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 -c $< -o $@
+	$(M68K_CC) $(MAC_DEFS) $(NODRAG_DEFS) -Idragdrop -Imac -Iinclude \
+	    -c $< -o $@
+
+# And the host's own object, a third time over: mac/mm_cdev.c includes
+# dragdrop/fdrop.h, whose inline functions read the switches, so this
+# panel's copy is compiled with this panel's values.  It calls none of
+# them today and the two objects come out the same bytes; the rule is
+# here so that the day it calls one, each panel asks about the library
+# it is linked with.  Same prerequisites as the rule it shadows.
+$(NODRAG)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
+                     mac/mm_hsmod.h \
+                     mac/mm_exmod.h mac/mm_txmod.h $(DRAG_HDR) \
+                     mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \
+                     driver/mm_drvr.h \
+                     $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
+                     | $(M68K_BUILD)
+	@mkdir -p $(NODRAG)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(NODRAG_DEFS) \
+	    $(MAC_INC) -c $< -o $@
 
 NODRAG_OBJ = $(patsubst $(M68K_BUILD)/fdrop.o,$(NODRAG)/fdrop.o,\
              $(patsubst $(M68K_BUILD)/fdrop_asm.o,$(NODRAG)/fdrop_asm.o,\
-             $(CDEV_OBJ)))
+             $(patsubst $(M68K_BUILD)/mm_cdev.o,$(NODRAG)/mm_cdev.o,\
+             $(CDEV_OBJ))))
 
 $(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) $(CDEV_LD)
 	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0 --gc-sections \
