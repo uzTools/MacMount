@@ -294,10 +294,11 @@ is a set of rules **every revision keeps**, whatever else changes
 | `FDROP_OWN_ROUTE` | 1 | **Systems 4.0 to 6.0.8.** The sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own. 0 leaves it out: 2434 bytes less in the example accessory |
 | `FDROP_RECEIVER` | 1 | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door. 0 leaves it out, 740 bytes; a machine with a Drag Manager then gets nothing, and `fdrop_can_drop` says so |
 | `FDROP_ROM64K` | 1 | **The machine, not the era:** the 64K ROM of the Macintosh 128K and 512K, whose trap table has a path of its own through install and remove. 0 leaves it out, 514 bytes, for a host whose floor is a 512Ke or a Plus; on a 64K ROM such a build installs nothing. **Not yet run with it off** |
+| `FDROP_ROMPLUS` | 1 | **The machine again:** the Plus ROM and every later one -- the longword trap table, and with it the trampoline's reuse, the MultiFinder test and the cache flush, none of which a 64K ROM machine can use. 0 leaves them out, 542 bytes, for a desk accessory made for the Macintosh 128K and 512K alone; such a build takes nothing on a 512Ke or a Plus. Run on System 1.1 at 128 KB |
 | `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 
-One switch for each era and one for the oldest ROM, and a host builds
+One switch for each era and two for which ROM's trap table is known, and a host builds
 the ones for the machines it means to run on. Any combination builds, the unusual ones included, and
 what a switch leaves out is left out at compile time, so a host linked
 without `--gc-sections` is as small as one linked with it. Give the host
@@ -308,7 +309,8 @@ as a `DRVR`:
 | built for | switches turned off | bytes |
 |---|---|---|
 | everything | none | 10622 |
-| Systems 1.1 to 3.2 alone (a Macintosh 128K) | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` | 7430 |
+| Systems 1.1 to 3.2 alone, on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` | 7430 |
+| the same on the 64K ROM alone (a Macintosh 128K or 512K) | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` | 6888 |
 | Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` | 6906 |
 | System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` | 7682 |
 | the same, never on a 64K ROM | `FDROP_ROM_ROUTE` `FDROP_ROM64K` | 7190 |

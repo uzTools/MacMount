@@ -144,6 +144,11 @@ run). What that left:
   and remove has a switch of its own since 2026-11-12, and a build with
   it off has not had a drag made onto it; nor has such a build been
   opened on a 64K ROM, where it should install nothing.
+- **The build for the 64K ROM alone has met one machine and one
+  System.** `FDROP_ROMPLUS=0` with the early route took its drops on
+  System 1.1 at 128 KB (`dragdrop/NOTES.md`, the entry on a build for
+  the 64K ROM alone). Not run: a Macintosh 512K, Systems 2.0 to 3.2 on
+  that ROM, and a folder, the Trash or an ejected disk in the drag.
 - **The Drag Manager alone, as it is built now, has not been run.**
   `FDROP_ROM_ROUTE=0 FDROP_OWN_ROUTE=0` replaced `FDROP_SENDER=0` on
   2026-11-12 and leaves the sender out at compile time. The source of

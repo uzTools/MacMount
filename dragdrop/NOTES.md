@@ -2573,15 +2573,67 @@ byte what it was: the default, `FDROP_ROM_ROUTE=0`, the build for
 Systems 1.1 to 3.2, the Drag Manager alone and the diagnostic build, in
 all three examples.
 
-Two other switches were considered and not made. The opposite one --
-leaving out the LATER ROMs' table for a build that only ever runs on a
-128K -- would take the trampoline's reuse and the cache flush with it,
-which are what keep two copies of the library safe beside each other,
-for a few hundred bytes. And switches for what a drag may carry
-(folders, disks, the Trash) would not leave code out so much as change
-what is refused, which is behaviour to decide and run, not a seam to
-cut along.
+One other kind of switch was considered and not made: for what a drag
+may carry (folders, disks, the Trash). It would not leave code out so
+much as change what is refused, which is behaviour to decide and run,
+not a seam to cut along. The opposite switch to this one was first
+refused here and then made: the next entry.
 
 *How to repeat it:* `sh dragdrop/examples/cdev/build.sh
 -DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0`.
+
+
+### A build for the 64K ROM alone: 6888 bytes, and it takes its drops on a Macintosh 128K
+
+*Run 2026-11-12, emulated Macintosh 128K (64K ROM, 128 KB), System 1.1,
+the example accessory built `-DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0
+-DFDROP_ROMPLUS=0`.* `FDROP_ROMPLUS=0` leaves out the trap-table path of
+the Plus ROM and every later one, and what only those machines have:
+the reuse of a trampoline (`tramp_at`, `tramp_reusable`), the MultiFinder
+test, the cache flush, the second half of `patch_install` and the second
+branch of `patch_remove`. None of it runs on a 64K ROM in any build --
+that ROM's path makes its own block, there is no MultiFinder to hide a
+patch and no cache -- so a build for that ROM alone gives nothing up.
+It was first written off in the entry above as costing what keeps two
+copies safe; on the machine it is for there is never a second copy to
+be safe beside.
+
+| example desk accessory | bytes |
+|---|---|
+| everything | 10622 |
+| Systems 1.1 to 3.2 on any ROM | 7430 |
+| the same, 64K ROM alone | 6888 |
+
+| drag, System 1.1 at 128 KB, the 6888-byte image | result |
+|---|---|
+| a file out of the disk's window | received (step 5, one item) |
+| a file off the desktop | received |
+| two files out of the window in one drag | both, DragMe and DragTwo, directory 0, read off the window |
+| the disk | received |
+| two files off the desktop, built `FDROP_DIAG=1 FDROP_STK=1` (7742 bytes) | both; room at first look 6933, low water 6705 |
+| a file out of the window on System 3.0, a 512Ke (the Plus ROM) | nothing installed (`FDROP_ENABLE` 0), nothing taken |
+
+Each result is the library's state words read out of a RAM snapshot,
+with the image in RAM checked against the image as built; the two-file
+run was also read off the screen. The stack figures are the ones the
+build with the later ROMs' path gave, to the byte, which is as it should
+be: nothing on the drag's path changed. The last row is the switch doing
+what it says: on a Plus ROM this build knows no table and patches
+nothing.
+
+With `FDROP_ROMPLUS` at its default every configuration compared is byte
+for byte what it was (the default, Systems 1.1 to 3.2 on any ROM, the
+control panel's two switches, the Drag Manager alone, the diagnostic
+build), in all three examples. Twelve configurations build `-Werror`,
+among them a sender with both ROM switches off, which installs nothing
+anywhere.
+
+Not run: this build on a Macintosh 512K, the other machine it is for; on
+Systems 2.0 to 3.2 on the 64K ROM; with a folder, the Trash or an
+ejected disk in the drag.
+
+*How to repeat it:* `DRAGSHELL_DEFS="-DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0
+-DFDROP_ROMPLUS=0"` with the System 1.1 commands of the entry on the
+trimmed builds, run, and its `--system 3.0 --machine 512Ke` command for
+the last row.
 

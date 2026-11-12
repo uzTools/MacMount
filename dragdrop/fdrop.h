@@ -117,18 +117,35 @@
 #endif
 
 /*
- * And one switch that is about the MACHINE and not the era, because the
- * code has a seam there: FDROP_ROM64K, 1 unless the build says 0.  The
- * 64K ROM of the Macintosh 128K and 512K keeps its traps in a table of
- * its own shape, and patching it is a path of its own through install
- * and remove (fdrop.c, patch_install).  A host that never runs on that
- * ROM -- one whose floor is a 512Ke or a Plus -- builds without it.  On
- * a 64K ROM such a build finds no table it knows and installs nothing,
- * which is what any build does on a machine it cannot identify.  It
- * means nothing without the sender.
+ * And two switches that are about the MACHINE and not the era, because
+ * the code has a seam there: which ROM's trap table the sender knows how
+ * to patch.  Each 1 unless the build says 0, and they mean nothing
+ * without the sender.
+ *
+ *   FDROP_ROM64K    the 64K ROM of the Macintosh 128K and 512K, which
+ *                   keeps its traps as a table of word offsets and is
+ *                   patched by a path of its own (fdrop.c, patch_install).
+ *                   A host whose floor is a 512Ke or a Plus builds
+ *                   without it.
+ *
+ *   FDROP_ROMPLUS   the Plus ROM and every later one: the longword
+ *                   table, and with it what only those machines have --
+ *                   MultiFinder, a second copy of the library beside
+ *                   this one and the trampoline it reuses, a processor
+ *                   with a cache to flush.  A desk accessory for the
+ *                   Macintosh 128K and nothing else builds without it,
+ *                   and loses nothing that machine could have used.
+ *
+ * On a ROM whose switch is off the sender finds no table it knows and
+ * installs nothing, which is what any build does on a machine it cannot
+ * identify.  So a build without FDROP_ROMPLUS takes nothing on a 512Ke
+ * or a Plus, even under System 1.1.
  */
 #ifndef FDROP_ROM64K
 #define FDROP_ROM64K  1
+#endif
+#ifndef FDROP_ROMPLUS
+#define FDROP_ROMPLUS  1
 #endif
 #if FDROP_ROM_ROUTE || FDROP_OWN_ROUTE
 #define FDROP_SENDER  1

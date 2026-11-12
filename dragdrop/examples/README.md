@@ -41,7 +41,8 @@ switches) work on any of them:
 
 | for | build with |
 |---|---|
-| a Macintosh 128K: Systems 1.1 to 3.2 and nothing later | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
+| Systems 1.1 to 3.2 and nothing later, on any Macintosh | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
+| the Macintosh 128K and 512K alone, the smallest sender | the same with `-DFDROP_ROMPLUS=0` |
 | a control panel, which cannot exist before System 4.0 | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` (and `-DFDROP_ROM64K=0` if it never runs on a 64K ROM) |
 | the Drag Manager alone, patching nothing | `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0` |
 

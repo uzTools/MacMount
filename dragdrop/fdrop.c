@@ -376,13 +376,24 @@ static void set_blob_long(unsigned char *p, long v);   /* below */
 static short rec_word(const unsigned char *p);         /* below */
 static long blob_long(const unsigned char *p);         /* below */
 
+#if FDROP_ROM64K || FDROP_ROMPLUS       /* a sender built for some ROM */
 static void tramp_write(unsigned char *at, unsigned long to)
 {
     at[0] = 0x4E;                       /* jmp.l to */
     at[1] = 0xF9;
     set_blob_long(at + 2, (long)to);
 }
+#endif
 
+/*
+ * FDROP_ROMPLUS (fdrop.h): the flush below, the reuse of a trampoline,
+ * the second half of patch_install and the second branch of patch_remove
+ * are for the Plus ROM and every later one -- the longword trap table,
+ * MultiFinder, a second copy beside this one, a processor with a cache.
+ * None of them exists on the 64K ROM, and a build for that ROM alone
+ * leaves them out.
+ */
+#if FDROP_ROMPLUS
 /*
  * Code written as data: a 68040's copyback data cache may still hold it,
  * and its instruction cache what was there before.  So the flush any
@@ -402,6 +413,7 @@ static void tramp_flush(void)
         HWPriv(1L, 0L);                 /* FlushInstructionCache */
     }
 }
+#endif  /* FDROP_ROMPLUS */
 
 /*
  * ---- a trampoline is REUSED, and says enough about itself to be ----
@@ -423,6 +435,7 @@ static void tramp_flush(void)
  * +0 jmp.l, +6 jmp.l, +12 'FDtr', +16 the block's address, +20 and +24
  * what its _FindWindow and _GetMouse jumps chain to.
  */
+#if FDROP_ROM64K || FDROP_ROMPLUS       /* a sender built for some ROM */
 static void tramp_mark(unsigned char *b, unsigned long fwNext,
                        unsigned long gmNext)
 {
@@ -431,7 +444,9 @@ static void tramp_mark(unsigned char *b, unsigned long fwNext,
     set_blob_long(b + 20, (long)fwNext);
     set_blob_long(b + 24, (long)gmNext);
 }
+#endif
 
+#if FDROP_ROMPLUS
 /* The block of ours whose _GetMouse jump is at `gm`, or 0. */
 static unsigned char *tramp_at(unsigned long gm)
 {
@@ -471,6 +486,7 @@ static unsigned char *tramp_reusable(unsigned long gm)
     }
     return 0;
 }
+#endif  /* FDROP_ROMPLUS */
 
 static void patch_install(void)
 {
@@ -479,7 +495,14 @@ static void patch_install(void)
 
     if (FDROP_FW_OLD != 0UL)              /* already on: do not chain twice */
         return;
+#if FDROP_ROMPLUS
     t = fdrop_probe_table();
+#else
+    t = 0;                              /* this build asks for no other table */
+#endif
+#if !FDROP_ROM64K && !FDROP_ROMPLUS
+    (void)tramp;                        /* built for no ROM: installs nothing */
+#endif
     if (t == 0) {
 #if FDROP_ROM64K
         /*
@@ -550,6 +573,7 @@ static void patch_install(void)
 #endif  /* without FDROP_ROM64K: no table this build knows, no sender */
         return;
     }
+#if FDROP_ROMPLUS
     FDROP_DRAGFP = 0;                     /* no Finder drag followed yet */
     FDROP_PEND = 0;
     FDROP_TOOLTAB = (long)t;
@@ -581,6 +605,7 @@ static void patch_install(void)
     t[kTrapIndex(kFindWindow)] = (unsigned long)tramp;
     t[kTrapIndex(kGetMouse)] = (unsigned long)(tramp + 6);
     FDROP_ENABLE = 1;
+#endif  /* FDROP_ROMPLUS */
 }
 
 /*
@@ -597,16 +622,20 @@ static void patch_install(void)
  * to install reuses it: the blocks a session holds are as many as copies
  * were ever open at once, not one per close.
  */
+#if FDROP_ROMPLUS
 static Boolean multifinder(void)
 {
     unsigned long *t = fdrop_probe_table();
 
     return (Boolean)(t != 0 && t[kTrapIndex(0xA88F)] != t[kTrapIndex(0xA89F)]);
 }
+#endif  /* FDROP_ROMPLUS */
 
 static void patch_remove(void)
 {
+#if FDROP_ROMPLUS
     unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
+#endif
     unsigned char *tramp = (unsigned char *)FDROP_TRAMP;
     Boolean        kept = false;
 
@@ -635,6 +664,7 @@ static void patch_remove(void)
         }
     } else
 #endif
+#if FDROP_ROMPLUS
     if (tramp != 0 && t != 0) {
         /*
          * A pass-through first, whatever happens next: its jumps lead
@@ -655,6 +685,10 @@ static void patch_remove(void)
             t[kTrapIndex(kGetMouse)] = FDROP_GM_OLD;
         }
     }
+#else
+    {
+    }
+#endif
     /* close runs in application context, so DisposePtr is legal here */
     if (tramp != 0 && !kept)
         DisposePtr((Ptr)tramp);
@@ -3050,10 +3084,12 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
     FDROP_ROMMODE = 0;
 #if FDROP_ROM_ROUTE
     if (FDROP_ENABLE) {
-#if FDROP_ROM64K
+#if FDROP_ROM64K && FDROP_ROMPLUS
         unsigned long dt = (FDROP_TOOLTAB == kToolTableRom64)
                            ? trap_addr64(0xA926)
                            : (unsigned long)GetToolTrapAddress(0xA926);
+#elif FDROP_ROM64K
+        unsigned long dt = trap_addr64(0xA926);
 #else
         unsigned long dt = (unsigned long)GetToolTrapAddress(0xA926);
 #endif
