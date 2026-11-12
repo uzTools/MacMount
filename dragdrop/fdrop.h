@@ -103,13 +103,9 @@
  * is why they are up here.  (The name is not FDROP_ROMDRAG because that
  * is one of the state words in fdrop.S.)
  *
- * FDROP_SENDER is not a switch any more: it is what the two routes add
- * up to, the trap-patching half, and it is worked out below.  A build
- * that still passes it is stopped, not quietly obeyed or ignored.
+ * FDROP_SENDER is not a switch: it is what the two routes add up to,
+ * the trap-patching half, and it is worked out below.
  */
-#ifdef FDROP_SENDER
-#error "FDROP_SENDER is derived now: use -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0 for no sender"
-#endif
 
 #ifndef FDROP_ROM_ROUTE
 #define FDROP_ROM_ROUTE  1

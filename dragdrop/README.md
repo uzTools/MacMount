@@ -363,10 +363,6 @@ it. And three words of what the last drag did (`fdrop_diag`'s) are kept
 in every build with a sender: they are how a result is read out of the
 image that ships, not only out of a diagnostic one.
 
-`FDROP_SENDER` was a switch until 2026-11-12 and is now worked out from
-the two routes; a build that still passes it stops with an error saying
-what to pass instead.
-
 ## The examples
 
 `dragdrop/examples/` holds three programs that do nothing but be dropped
