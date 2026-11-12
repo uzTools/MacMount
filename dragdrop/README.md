@@ -24,7 +24,8 @@ caller cannot tell which door an item came in by.
 
 - **The receiver**, through the system's own Drag Manager: emulated
   System 7.5.3, Mac OS 8.1 and 9.2.2, and **a real LC475 under System
-  7.6.1**, which is the only physical Macintosh this library has met.
+  7.6.1**, which is the only physical Macintosh this library has met
+  (`dragdrop/NOTES.md`, the entry on the LC475).
 - **The sender**, with no Drag Manager, in a control panel built on the
   library: emulated System 4.1 to 6.0.8 on a Macintosh Plus (below), one
   file and several in one gesture, out of
@@ -234,7 +235,8 @@ immediately.
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
   Finder had, once per drag that reaches the window. The least room left
   at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
-  with `FDROP_STK`. It allocates nothing in any heap.
+  with `FDROP_STK` on 2026-10-19 and not since (`dragdrop/NOTES.md`, the
+  entry on the Finder's stack). It allocates nothing in any heap.
 
 ## Beside another copy
 

@@ -756,7 +756,9 @@ or 7.1 therefore has no drag onto the panel, and the panel's own Open
 command is the way in, as
 `dragdrop/PARKED.md` says. Finders 5.1 to 5.3 match the call site but drag
 through the ROM's `_DragGrayRgn`, whose frame is not this one; they are
-below the floor and nothing has been run on them. Six Finder 6.1.x
+below the floor and nothing has been run on them. *(Since overtaken: the
+ROM path takes a drop on every System from 1.1 to 3.2 -- the entries
+from "System 1.1 takes a drop" on.)* Six Finder 6.1.x
 versions share one CODE byte for byte, and 6.1 in four Systems another.
 No Finder contains `_DragTheRgn` (A926); only 5.1 to 5.3 contain
 `_DragGrayRgn` (A905), as a real call.
@@ -2260,3 +2262,46 @@ vMac emulates no cache.*
 
 What remains open is machines that could not be read here:
 `dragdrop/OPEN_ITEMS.md`.
+
+### The Finder's stack under the sender: about 31 KB left at the deepest, on System 4.1 and 6.0.8
+
+*Run 2026-10-19 in a control panel built on the library, on emulated
+System 4.1 and 6.0.8 on a Macintosh Plus, built `-DFDROP_DIAG=1
+-DFDROP_STK=1`, after the heap walk had replaced the folder pairing.
+Brought here from that program's records on 2026-11-12, where the run
+was written down; the README's figures are this table's last row.*
+
+The sender runs inside `_GetMouse`, called by the Finder's drag, so the
+stack it spends is the Finder's. `dg16`/`dg17` is the room left when a
+drag first reaches the window and its files are looked for, at
+`resolve_drag`; `dg18`/`dg19` the low-water mark, taken in `cat_entry`,
+the parameter block every File Manager question on the drag path goes
+through. Both high words were 0.
+
+| run | room at `resolve_drag`, 4.1 | low water, 4.1 | room, 6.0.8 | low water, 6.0.8 |
+|---|---|---|---|---|
+| one file out of a window | 31584 | 31341 | 31398 | 31155 |
+| several files off the desktop | 31544 | 31301 | 31358 | 31115 |
+
+243 bytes from `resolve_drag` to the bottom on both Systems and both
+paths, which is what says the figure is the code's and not the
+machine's. The desktop drag starts 40 bytes deeper because the Finder
+calls its drag routine from deeper for a desktop icon. Neither figure
+counts what the File Manager spends below `PBGetCatInfo`, which no probe
+here can see.
+
+*Not since re-run.* Names to 63, the trampolines and the ejected-disk
+checks all came later; the accessory under MultiFinder measured 14563
+bytes in a different arrangement (the entry on an ejected disk's icon).
+
+### The receiver on a real Macintosh: an LC475 under System 7.6.1
+
+*2026-09-28, in a control panel built on the library with
+`-DFDROP_SENDER=0`. Brought here from that program's records on
+2026-11-12.*
+
+Files dragged out of the Finder onto the panel's window were taken. The
+only physical Macintosh this library has met. It says nothing about the
+sender: 7.6.1 has a Drag Manager, `fdrop_install` registers its handlers
+and returns before `patch_install`, so a build with the sender would
+have done exactly the same. The sender has never run on hardware.

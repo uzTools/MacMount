@@ -56,6 +56,10 @@ MacMount's log. Their opening paragraphs already say so.
 - [x] `LICENSE`: FinderDrop has its own since 2026-10-23, `dragdrop/LICENSE`,
       0BSD in the FinderDrop authors' name, and every file says so. It moves
       with the rest. (Until then MacMount's, the same 0BSD text, covered it.)
+- [ ] The "how to repeat it" lines in `dragdrop/NOTES.md` drive a harness
+      that is not in either repository, and some pass it an MM_ROOT variable or
+      an --mm flag, which name MacMount. Rename them where the harness lives, or
+      say in the new repository what they are.
 - [ ] A `Makefile` of its own: the flags are in `dragdrop/README.md`
       § What a program provides, and MacMount's rules for `fdrop.o`,
       `fdrop_asm.o` and the `nodrag` variant are the working example.
@@ -84,6 +88,9 @@ are what the library's claims rest on:
   the drag sender, on two tiers"; and "Drag and drop on the LC475 —
   with the build that has no sender".
 - **`PROGRESS.md`** M58 to M65 and M70 to M74.
+
+Two figures the README states are already copied into `dragdrop/NOTES.md`
+(2026-11-12): the Finder's stack at the deepest, and the LC475 run.
 
 **The harness is the three examples** (decided 2026-10-23):
 `dragdrop/examples/` holds a desk accessory, a control panel and an
