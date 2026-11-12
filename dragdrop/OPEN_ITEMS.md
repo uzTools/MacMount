@@ -132,37 +132,26 @@ the accessory's device control entry read out of RAM afterwards. If
 either leaves the patches in, the accessory needs `dNeedGoodbye` and
 `fdrop_remove` on the goodbye call after all.
 
-## 6. No build with a route or a door left out has been run
+## 6. The trimmed builds: what the runs left
 
-`FDROP_ROM_ROUTE=0` leaves out the route for Finders 1.1g to 5.3 and
-gives back 2940 bytes (`dragdrop/NOTES.md`, the entry on the route
-through the ROM). It builds, and the default build is byte for byte
-unchanged, but no drag has been made with it off, and no host is built
-that way yet.
+A build without the route through the ROM (`FDROP_ROM_ROUTE=0`) and the
+build for the early Finders alone (`FDROP_OWN_ROUTE=0 FDROP_RECEIVER=0`)
+have each been dragged onto, on the Systems they are for and on the ones
+they are not (`dragdrop/NOTES.md`, the entry on the trimmed builds,
+run). What that left:
 
-- **Not run:** a drop on Systems 4.1 and 6.0.8, with and without
-  MultiFinder, from a host built with it off. On a Plus under 6.0.8 the
-  default build finds the ROM routine behind the System's patch and
-  tests every `_GetMouse` made inside it; the build without the route
-  has no such test, so a window dragged with the host open is part of
-  the run.
 - **Not decided:** whether the 64K ROM's half of `patch_install` can go
-  under the same switch. It can if no Finder of 5.4 or later runs on
+  under `FDROP_ROM_ROUTE`. It can if no Finder of 5.4 or later runs on
   that ROM, which has not been checked.
+- **Not run:** `FDROP_RECEIVER=0` alone, `FDROP_OWN_ROUTE=0` alone, and
+  `FDROP_ROM_ROUTE=0 FDROP_RECEIVER=0`; the example application with any
+  of the three off. Each builds.
+- **The stack on a Macintosh 128K is one kind of drag.** The least room
+  left on the route through the ROM is 6705 bytes of the Finder's 8592
+  under System 1.1, with files in the drag. A folder in the drag is
+  walked deeper (`rom_folder`), and that has not been measured; nor has
+  any System between 1.1 and 3.0 at 128 KB.
 
-**What closes it:** the regression drops of the entry on an ejected
-disk's icon, from the example control panel built
-`-DFDROP_ROM_ROUTE=0`, on 4.1 at 512 KB and on 6.0.8 with and without
-MultiFinder, and the Finder's own window and icon drags with the panel
-open. Then a control panel or application host can build with it off.
-
-**And the build for the early Finders alone**, `FDROP_OWN_ROUTE=0
-FDROP_RECEIVER=0`, which is what a desk accessory for a Macintosh 128K
-would ship (`dragdrop/NOTES.md`, the entry on the other way round): it
-builds, and nothing has dragged onto it. *What closes it:* the example
-accessory built that way, on System 1.1 on the 64K ROM at 128 KB and on
-3.0 on the Plus ROM -- a file out of the window, off the desktop, two in
-one drag and the disk -- and, with `FDROP_DIAG=1 FDROP_STK=1`, the
-low-water mark, which the ROM route has never had measured. Then the
-same accessory opened on 6.0.8 and on a System with a Drag Manager, to
-see that it does nothing there and harms nothing.
+**What closes it:** a check of which Finders the 64K ROM can run; a
+drop on each of the three unrun combinations, on 6.0.8 and on 7.5; and
+the entry's stack run with a folder holding a file in the drag.

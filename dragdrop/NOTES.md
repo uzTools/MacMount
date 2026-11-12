@@ -2309,7 +2309,7 @@ have done exactly the same. The sender has never run on hardware.
 
 ### The route through the ROM is 2940 bytes, and a host above System 4.0 can leave it out
 
-*Built 2026-11-12, not run.* The sender follows a Finder's drag two
+*Built 2026-11-12; run later the same day, the last entry.* The sender follows a Finder's drag two
 ways: Finders 5.4 to 6.1.8 by their own drag routine, and Finders 1.1g
 to 5.3 through the ROM's `DragTheRgn`, with two older record layouts and
 MFS's file numbers. The second is reachable only on Systems 1.1 to 3.2.
@@ -2340,7 +2340,7 @@ a Finder of 5.4 or later runs on that ROM.
 
 ### The other way round: a build for Systems 1.1 to 3.2 alone is 3192 bytes smaller
 
-*Built 2026-11-12, not run.* A desk accessory made for a Macintosh 128K
+*Built 2026-11-12; run later the same day, the last entry.* A desk accessory made for a Macintosh 128K
 never meets a Finder of 5.4 or later and never meets a Drag Manager, and
 carries both. Two switches leave them out, each on its own:
 
@@ -2373,3 +2373,141 @@ other.
 
 *How to repeat it:* `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0
 -DFDROP_RECEIVER=0`.
+
+
+### The trimmed builds, run: each takes what the default takes on its Systems, and nothing on the others
+
+*Run 2026-11-12 on emulated machines, with the example desk accessory
+and the example control panel built from this commit's source. Each
+image was checked for its size before it was booted (7430, 7682 and
+7360 bytes), and the default build was run beside it the same day with
+the same gestures wherever a row says "as the default".*
+
+**The build for the early Finders alone**, the accessory built
+`-DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0`, 7430 bytes. System 1.1 on the
+64K ROM at 128 KB, and System 3.0 on the Plus ROM (512Ke):
+
+| drag | 1.1, 128 KB | 3.0, Plus ROM |
+|---|---|---|
+| a file out of the disk's window | DragMe, directory 0; the icon stays | the same |
+| the file moved to the desktop, then dragged from there | DragMe, directory 0; stays on the desktop | the same |
+| two files in one drag, out of the window | DragMe and DragTwo | DragMe and DragTwo |
+| two files in one drag, off the desktop | DragMe and DragTwo | not run |
+| the disk | "Early", volume −1, directory 1 | the same |
+
+Every row ended at step 5 with the count the window shows, read out of
+RAM after the release as well as off the screen. The default build, run
+through the same nine gestures, ended each at step 5 with the same
+count, read out of RAM; its screens were not read one by one.
+
+**The stack on the route through the ROM**, the same build with
+`-DFDROP_DIAG=1 -DFDROP_STK=1` (8240 bytes), which had never been
+measured anywhere:
+
+| run | room at the first look (`dg16`/`dg17`) | low water (`dg18`/`dg19`) |
+|---|---|---|
+| 1.1, 128 KB: one file out of the window | 7087 | 6859 |
+| 1.1, 128 KB: two files off the desktop | 6933 | **6705** |
+| 1.1, 128 KB: the disk | 6933 | not taken: a disk is never asked of `mfs_file` |
+| 3.0, Plus ROM, 512Ke: two files out of the window | 31573 | 31345 |
+
+228 bytes from the first look to the bottom in all three, on both ROMs,
+so that part is the code's. What is small on the 128K is the stack
+itself: the Finder's is 8592 bytes there, from `HeapEnd` ($179F4) to
+`CurStackBase` ($19B84), and its own drag is 1.5 to 1.7 KB deep when
+the sender first looks. `ApplLimit` is 238 bytes above `HeapEnd`, so the
+least there could be is 6467. As on the other route, nothing here counts
+what the File Manager spends below `_GetFileInfo`.
+
+**The same 7430-byte accessory where it has no route**, System 6.0.8 on
+a Plus at 1 MB. For "the Finder alone" the accessory was also built
+`-DFDROP_SENDER=0`, which patches nothing, and put through the same
+gestures; the frames at the drop are the same file, byte for byte.
+
+| gesture, accessory open | single Finder | MultiFinder |
+|---|---|---|
+| a file and a folder off the desktop onto its window | Received: 0; both icons leave where they were, the Finder's own move, as with no sender | Received: 0; both stay where they were, as with no sender |
+| a file out of the disk's window onto it | not taken; it leaves the window, the Finder's own move | not taken; stays in the window |
+| a folder dragged inside the disk's window | moved | moved |
+| the disk's window dragged by its title bar | moved | moved |
+| the accessory's window dragged by its title bar | moved | brought forward, not moved: the press changed layers, in the default build too |
+
+**And on System 7.5**, which has a Drag Manager, as a desk accessory
+file in Apple Menu Items on a Plus at 4 MB: a file dragged out of the
+disk's window onto it gives `Received: 0` and stays where it was, where
+the default build in the same run gives `Received: 1` through the Drag
+Manager. An icon dragged inside the Finder's window and the window
+dragged by its title bar both moved, in both builds (and a folder's
+window opened behind, in both: the harness's clicks, not looked into).
+The example still
+writes "Through the Drag Manager." above the zero: it prints what
+`fdrop_install` found on the machine, not what the build can do.
+
+**The build without the route through the ROM**, `-DFDROP_ROM_ROUTE=0`:
+the control panel (7360 bytes of code resource) on System 4.1 at 512 KB
+and on 6.0.8 at 1 MB with and without MultiFinder, and the accessory
+(7682 bytes) on 6.0.8 both ways.
+
+| run | 4.1, 512 KB | 6.0.8 | 6.0.8, MultiFinder |
+|---|---|---|---|
+| control panel: a file out of a window | received | received | received |
+| control panel: two files out of a window in one drag | both | both | both |
+| control panel: two files off the desktop in one drag | both | both | both |
+| control panel open: a file to the desktop, a file to the Trash, the Trash emptied | the Finder's, done | done | done |
+| control panel open: its own window and the Finder's dragged by their title bars | both moved | both moved | the panel's moved; the first press only brought it forward |
+| accessory: a disk, a folder and a file off the desktop in one drag | — | all three | all three |
+| accessory: then a file out of the disk's window | — | received, four in all | received, four in all |
+| accessory open: a folder dragged inside a window; the disk's window by its title bar | — | both moved | both moved |
+| accessory open: its own window by its title bar | — | moved | brought forward, not moved |
+
+The window drags are the rows this build could have changed: on a Plus
+under 6.0.8 the default finds the ROM's drag routine behind the System's
+patch and tests every `_GetMouse` made inside it, and this build has no
+such test. The default control panel was run through the same Finder
+drags and window drags on all three Systems, and the default accessory
+through the whole 6.0.8 sequence both ways: every frame after a gesture
+is the same file as the trimmed build's, byte for byte, where the disk's
+free space is not in the picture; where it is, the last frames were
+looked at and show the same windows in the same places.
+
+**Not run:**
+
+- `FDROP_RECEIVER=0` or `FDROP_OWN_ROUTE=0` each on its own, and
+  `FDROP_ROM_ROUTE=0 FDROP_RECEIVER=0`: built only.
+- The accessory built `-DFDROP_ROM_ROUTE=0` on System 4.1, which the
+  accessory's harness does not boot; the control panel stands for it
+  there. The example application with any switch off.
+- Under MultiFinder, the Finder's own window dragged with the control
+  panel open (the accessory run has it), and a second press on the
+  accessory's title bar, which would have moved it.
+- Two files off the desktop on 3.0, an ejected disk, a folder of an MFS
+  disk and the Trash in the 7430-byte build: the walk is the default's
+  code, and these were not repeated.
+- The stack with a folder in the drag, which goes deeper than a file
+  does (`rom_folder`), and on the 512K with the 64K ROM.
+- Nothing here is a real machine.
+
+*How to repeat it:* `DRAGSHELL_DEFS="-DFDROP_OWN_ROUTE=0
+-DFDROP_RECEIVER=0" dragshell.py --system 1.1 --machine 128K --item
+70,170 --move 300,150 --target 290,250 --dump --at 154,72`, with
+`--desk 50,290`; with `--at 282,72 --two 170,88`; with `--two 40,300
+--pre 298,88,40,300 --pre 170,88,90,260 --at 74,244`; and with `--at
+456,29` alone for the disk. On 3.0, `--system 3.0 --machine 512Ke --item
+70,123 --move 300,150 --target 300,310 --dump --at 28,88`, with `--desk
+50,290`, `--two 176,108`, or `--at 456,29`. The icons are not where the
+earlier entries' commands press: look at the `disk-open` frame first.
+`trimcheck.py <run> <elf> <drvr>`, beside `dragshell.py`, finds the
+accessory in each RAM snapshot by its own bytes and prints the state
+words and `dg16` to `dg19`. On 6.0.8, `--system 6 --item 70,171 --at
+458,94 --target 224,170 --folder DragFolder@458,150 --from 474,110
+--shift 474,166 [--shift 472,45] --after c:300,330 --after d:468,45
+--after w:3 --after 330,110,224,268 --after 74,160,250,185 --after
+100,52,130,90 --after 100,50,360,280`, with and without `--single`. On
+7.5, `drag75da.py --item 80,169 --move 300,220 --from 78,190 --target
+300,290 --after 112,100,240,180 --after 60,37,80,50`, which wraps the
+`DRVR` as a desk accessory file with Rez. The control panel is
+`sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` in a control
+panel harness that is not part of FinderDrop, with its drop, two-file,
+desktop and Finder-drag runs; `trimpanel.py`, beside `dragshell.py`, adds the two title-bar
+drags (260,40 to 290,60 and 200,50 to 220,88) after the Trash is
+emptied.

@@ -240,7 +240,10 @@ immediately.
   half that**: 14563 bytes on 6.0.8 at 1 MB with the program's window in
   the DA Handler's layer, measured on 2026-11-12 (the entry on an
   ejected disk's icon). That is the one figure there is for MultiFinder,
-  and the smaller number is the one to budget against. It allocates
+  and the smaller number is the one to budget against. On the route
+  through the ROM the least is 6705 bytes of the 8592 a Macintosh 128K's
+  Finder has under System 1.1, and 31345 on a 512Ke under 3.0, measured
+  on 2026-11-12 (the entry on the trimmed builds). It allocates
   nothing in any heap.
 
 ## Beside another copy
@@ -288,9 +291,9 @@ is a set of rules **every revision keeps**, whatever else changes
 | switch | default | what it does |
 |---|---|---|
 | `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it. Every example builds both ways with `-Werror`. Give the host the same value: `fdrop_can_drop` reads it |
-| `FDROP_ROM_ROUTE` | 1 | 0 leaves out the sender's route for the Finders that drag through the ROM, 1.1g to 5.3 (Systems 1.1 to 3.2): 2940 bytes less in each code-resource example. For a host that never runs below System 4.0 -- a control panel and an application always, a desk accessory that does not want those Systems. Built both ways with `-Werror`; **not yet run with it off** (`dragdrop/OPEN_ITEMS.md`) |
-| `FDROP_OWN_ROUTE` | 1 | 0 leaves out the sender's route for the Finders with a drag routine of their own, 5.4 to 6.1.8 (Systems 4.0 to 6.0.8): 2434 bytes less in the example accessory. `_FindWindow` is still patched and passes straight on. Needs `FDROP_ROM_ROUTE`; **not yet run** |
-| `FDROP_RECEIVER` | 1 | 0 leaves out the Drag Manager's door, 740 bytes; a machine with a Drag Manager then gets nothing, and `fdrop_can_drop` says so. With `FDROP_OWN_ROUTE=0` it is the build for Systems 1.1 to 3.2 alone -- a desk accessory for a Macintosh 128K -- at 7430 bytes of example accessory against 10622. **Not yet run** |
+| `FDROP_ROM_ROUTE` | 1 | 0 leaves out the sender's route for the Finders that drag through the ROM, 1.1g to 5.3 (Systems 1.1 to 3.2): 2940 bytes less in each code-resource example. For a host that never runs below System 4.0 -- a control panel and an application always, a desk accessory that does not want those Systems. Built both ways with `-Werror`. Run with it off on emulated System 4.1 and 6.0.8, with and without MultiFinder: drops arrive, and the Finder's own icon and window drags are the default build's (`dragdrop/NOTES.md`, the entry on the trimmed builds) |
+| `FDROP_OWN_ROUTE` | 1 | 0 leaves out the sender's route for the Finders with a drag routine of their own, 5.4 to 6.1.8 (Systems 4.0 to 6.0.8): 2434 bytes less in the example accessory. `_FindWindow` is still patched and passes straight on. Needs `FDROP_ROM_ROUTE`. Run only together with `FDROP_RECEIVER=0`, not alone |
+| `FDROP_RECEIVER` | 1 | 0 leaves out the Drag Manager's door, 740 bytes; a machine with a Drag Manager then gets nothing, and `fdrop_can_drop` says so. With `FDROP_OWN_ROUTE=0` it is the build for Systems 1.1 to 3.2 alone -- a desk accessory for a Macintosh 128K -- at 7430 bytes of example accessory against 10622. That build has been run on emulated System 1.1 at 128 KB and 3.0, where it takes what the default takes, and on 6.0.8 and 7.5, where it takes nothing and the Finder's drags are its own (`dragdrop/NOTES.md`); `FDROP_RECEIVER=0` alone has not |
 | `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 
