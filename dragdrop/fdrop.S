@@ -350,7 +350,7 @@ FDROP_ENABLE:
  * window there is into a trap patch.  FDROP_DIAG is the panel's
  * flag, and the Makefile passes it to both halves of the sender.
  */
-#ifdef FDROP_DIAG
+#if FDROP_DIAG
 	.globl	FDROP_DG
 	.align	2
 FDROP_DG:

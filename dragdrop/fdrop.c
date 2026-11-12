@@ -251,7 +251,7 @@ extern short         FDROP_SEQ;
  * numbers, and a word that changed meaning would make those wrong
  * without making them look wrong.
  */
-#ifdef FDROP_DIAG
+#if FDROP_DIAG
 extern short         FDROP_DG[];
 #define kDgWords  FDROP_DG_WORDS
 #define DG(i, v)  (FDROP_DG[(i)] = (short)(v))
@@ -288,7 +288,12 @@ static unsigned long trap_addr64(unsigned short trap)
 {
     register unsigned short d0 __asm__("d0") = trap;
     register unsigned long  a0 __asm__("a0");
-    __asm__ volatile(".short 0xA146" : "=a"(a0) : "d"(d0));  /* _GetTrapAddress */
+
+    /* _GetTrapAddress.  D0 goes in and does not come back as it
+       went (an OS trap returns in it), so it is an output as well as an input: declared as input
+       only, the compiler may assume it still holds `trap` afterwards --
+       fdrop.h's Gestalt call is what an undeclared clobber costs. */
+    __asm__ volatile(".short 0xA146" : "+d"(d0), "=a"(a0) : : "cc");
     return a0;
 }
 
@@ -679,7 +684,7 @@ static void patch_remove(void)
  * is comfortable; a tight one wants the arithmetic doing before anything
  * is moved.
  */
-#if defined(FDROP_STK) && defined(FDROP_DIAG)
+#if FDROP_STK && FDROP_DIAG
 #define kStkRoomHi  16
 #define kStkRoomLo  17
 #define kStkLowHi   18
@@ -903,7 +908,56 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
 }
 
 /*
- * The volume a vRefNum names, if it is mounted and HFS, with its name.
+ * ---- a volume the Finder names, and whether it may be asked about ----
+ *
+ * Every volume the sender asks the File Manager about comes out of the
+ * Finder's records, and an EJECTED disk is still there: its icon is
+ * dimmed, its VCB is kept, and _GetVolInfo answers for it from the VCB
+ * alone.  Anything that then reads the volume -- PBGetCatInfo,
+ * PBGetFInfo -- puts up the disk-switch alert asking for it back, and
+ * here that would be inside the _GetMouse patch in the middle of the
+ * Finder's drag.  So a volume is refused before anything reads it if
+ * ioVDrvInfo, the drive it is in, is 0: "If the value returned in
+ * ioVDrvInfo is 0, the volume is either offline or ejected" (Inside
+ * Macintosh: Files, 2-47), where an online volume's is always above 0.
+ * And a vRefNum that is not negative is not a volume reference number:
+ * 0 would be the DEFAULT volume, which no Finder record means.
+ *
+ * It is read off the VCB, vcbDrvNum, because that is the one place every
+ * ROM has it: ioVDrvInfo comes back from PBHGetVInfo only, which the
+ * 64K ROM has not got, and _GetVolInfo's block stops short of it.  One
+ * way on every machine.  vol_name, hfs_volume and startup_trash ask it;
+ * every path that reaches a catalog or a file's information from a
+ * record goes through one of them or through mfs_file, which asks it too.
+ *
+ * The VCB queue's header is VCBQHdr ($0356), its head at $0358, and the
+ * offsets are a VCB's, the same in an MFS and an HFS one (Inside
+ * Macintosh: Files, 2-77, "Volume Control Blocks").  The walk is
+ * bounded, so a queue that does not end cannot hold the Finder's drag.
+ */
+#define kVCBQHead     0x0358L
+#define kVcbDrvNum    72
+#define kVcbVRefNum   78
+#define kVcbMost      64
+
+static Boolean vol_online(short vRefNum)
+{
+    const unsigned char *v = *(const unsigned char **)kVCBQHead;
+    short                k;
+
+    if (vRefNum >= 0)
+        return false;                   /* not a volume reference number */
+    for (k = 0; v != 0 && k < kVcbMost; k++) {
+        if (*(const short *)(v + kVcbVRefNum) == vRefNum)
+            return (Boolean)(*(const short *)(v + kVcbDrvNum) > 0);
+        v = *(const unsigned char * const *)v;
+    }
+    return false;
+}
+
+/*
+ * The volume a vRefNum names, if it is mounted, online and HFS, with its
+ * name.
  *
  * An MFS volume is refused BY DESIGN, in a window and on the desktop
  * alike: what the sender believes about a name it believes because
@@ -922,14 +976,17 @@ static Boolean hfs_volume(short vRefNum, unsigned char *name)
     pb.volumeParam.ioNamePtr  = name;
     pb.volumeParam.ioVRefNum  = vRefNum;
     pb.volumeParam.ioVolIndex = 0;
-    if (PBHGetVInfoSync(&pb) != noErr)
+    if (!vol_online(vRefNum) || PBHGetVInfoSync(&pb) != noErr)
         return false;
     return (Boolean)(pb.volumeParam.ioVSigWord == kSigHFS);
 }
 
 /*
- * The name of the mounted volume `vRefNum` names, on any file system:
- * what a disk's icon is checked against before the volume is delivered.
+ * The name of the mounted, online volume `vRefNum` names, on any file
+ * system: what a disk's icon is checked against before the volume is
+ * delivered.  An ejected disk's icon is refused like any other volume
+ * nothing may read: what it would be handed to is a program that then
+ * asks the File Manager about it.
  */
 static Boolean vol_name(short vRefNum, unsigned char *name)
 {
@@ -943,7 +1000,7 @@ static Boolean vol_name(short vRefNum, unsigned char *name)
     pb.volumeParam.ioNamePtr  = name;
     pb.volumeParam.ioVRefNum  = vRefNum;
     pb.volumeParam.ioVolIndex = 0;
-    return (Boolean)(PBGetVInfoSync(&pb) == noErr);
+    return (Boolean)(vol_online(vRefNum) && PBGetVInfoSync(&pb) == noErr);
 }
 
 /*
@@ -972,7 +1029,8 @@ static Boolean startup_trash(const unsigned char *name, short *vol)
     pb.volumeParam.ioVRefNum  = *(short *)0x0210L;      /* BootDrive */
     pb.volumeParam.ioVolIndex = 0;
     if (PBHGetVInfoSync(&pb) != noErr
-        || pb.volumeParam.ioVSigWord != kSigHFS)
+        || pb.volumeParam.ioVSigWord != kSigHFS
+        || !vol_online(pb.volumeParam.ioVRefNum))
         return false;
     *vol = pb.volumeParam.ioVRefNum;
     return (Boolean)(cat_entry(name, *vol, kRootDirID, &isDir, &own, &fl)
@@ -1237,6 +1295,34 @@ static WindowPeek window_at(long packed)
 }
 
 /*
+ * The top left of a port's bounds: what a global point is offset by to
+ * be in that port's coordinates.  A port may be a CGrafPort, and there
+ * the eight bytes at portBits.bounds are grafVars, chExtra and pnLocHFrac;
+ * the bounds are in the PixMap.  A CGrafPort says what it is by the top
+ * two bits of the word where a GrafPort's rowBytes is (portVersion), and
+ * the long before it is then the PixMap's handle -- read, not asked, so
+ * nothing here calls a Color QuickDraw trap, and on a machine without
+ * one no BitMap's rowBytes reaches 0x4000.  One helper, so the three
+ * places a port's origin is wanted cannot disagree.
+ */
+static Point port_origin(GrafPtr port)
+{
+    const BitMap *b = &port->portBits;
+    Point         o;
+
+    if (((unsigned short)b->rowBytes & 0xC000U) == 0xC000U) {
+        PixMapHandle pm = (PixMapHandle)b->baseAddr;
+
+        o.v = (**pm).bounds.top;
+        o.h = (**pm).bounds.left;
+        return o;
+    }
+    o.v = b->bounds.top;
+    o.h = b->bounds.left;
+    return o;
+}
+
+/*
  * Mouse, the Event Manager's copy of the pointer: what the real
  * _GetMouse reads before it converts to the current port.  The sender
  * answers _GetMouse for the Finder's drag and has to decide from the same
@@ -1480,7 +1566,7 @@ static const unsigned char *rec_by_handle(long want)
 static void resolve_drag(void)
 {
     WindowPeek w;
-    Point      start, at;
+    Point      start, at, org;
     const unsigned char *pos, *nm, *walk;
     unsigned char vn[32];
     long       cont, desk, dirID = 0, h;
@@ -1516,8 +1602,9 @@ static void resolve_drag(void)
         }
         onDesk = false;
         cont = w->refCon;
-        at.h = (short)(start.h + w->port.portBits.bounds.left);
-        at.v = (short)(start.v + w->port.portBits.bounds.top);
+        org = port_origin(&w->port);
+        at.h = (short)(start.h + org.h);
+        at.v = (short)(start.v + org.v);
         if (!PtInRect(at, &w->port.portRect)) {
             FDROP_STEP = 91;
             return;
@@ -1706,11 +1793,12 @@ void fdrop_look(long packed, long ret, long a6)
 static void answer_start(Point *pt)
 {
     GrafPtr port;
+    Point   org;
 
     GetPort(&port);
-    pt->v = (short)(((FDROP_START >> 16) & 0xFFFFL)
-                    + port->portBits.bounds.top);
-    pt->h = (short)((FDROP_START & 0xFFFFL) + port->portBits.bounds.left);
+    org = port_origin(port);
+    pt->v = (short)(((FDROP_START >> 16) & 0xFFFFL) + org.v);
+    pt->h = (short)((FDROP_START & 0xFFFFL) + org.h);
 }
 
 /*
@@ -1754,7 +1842,7 @@ static Boolean over_panel(void)
     long       packed = *(long *)kMouseCooked;
     WindowPeek panel = (WindowPeek)FDROP_WIN;
     WindowPeek w;
-    Point      p;
+    Point      p, org;
 
     if (panel == 0)
         return false;
@@ -1766,9 +1854,9 @@ static Boolean over_panel(void)
     if (w != 0 || listed(panel) || !panel->visible
         || panel->port.visRgn == 0)
         return false;
-    p.v = (short)(((packed >> 16) & 0xFFFFL)
-                  + panel->port.portBits.bounds.top);
-    p.h = (short)((packed & 0xFFFFL) + panel->port.portBits.bounds.left);
+    org = port_origin(&panel->port);
+    p.v = (short)(((packed >> 16) & 0xFFFFL) + org.v);
+    p.h = (short)((packed & 0xFFFFL) + org.h);
     if (!PtInRgn(p, panel->port.visRgn))
         return false;
     DG(40, 2);
@@ -2064,14 +2152,6 @@ static long rom_proc(const unsigned char *f)
     return proc;
 }
 
-/* CurApName, the application whose heap the records are in. */
-static Boolean rom_is_finder(void)
-{
-    const unsigned char *n = (const unsigned char *)0x0910L;
-
-    return (Boolean)(n[0] == 6 && n[1] == 'F' && n[2] == 'i' && n[3] == 'n'
-                     && n[4] == 'd' && n[5] == 'e' && n[6] == 'r');
-}
 
 /*
  * A name believed only when the File Manager finds that file on that
@@ -2087,6 +2167,8 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
     short         i;
 
     if (name[0] < 1 || name[0] > 63)
+        return false;
+    if (!vol_name(vol, nm))             /* a volume, online: see vol_name */
         return false;
     for (i = 0; i <= (short)name[0]; i++)
         nm[i] = name[i];
@@ -2352,7 +2434,7 @@ static void rom_arm(long a6, long mb)
     if (caller < (long)heap_start() || caller >= (long)heap_end()
         || proc < (long)heap_start() || proc >= (long)heap_end()
         || (*(unsigned char *)kMBStateAddr & 0x80) != 0
-        || !rom_is_finder())
+        || !fdrop_shell_is_current())
         return;
     FDROP_DRAGRET = caller;
     FDROP_START   = blob_long(f + kDragStart);
@@ -2689,9 +2771,13 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
     /*
      * Not lit for a drag the queue cannot take, so the user sees that
      * before letting go -- unless the program can make room when it
-     * arrives, and then the size is its business.
+     * arrives, and then the size is its business.  The room is what is
+     * FREE, by the same sum fdrop_receive refuses on: lit against the
+     * queue's whole size, a window would light up for a drag it then
+     * refused.
      */
-    if (drag_files(drag, FDROP_ROOM != 0L ? 0x7FFF : queue_cap()) == 0)
+    if (drag_files(drag, FDROP_ROOM != 0L ? 0x7FFF
+                         : (short)(queue_cap() - drops_queued())) == 0)
         return noErr;                   /* not for us: no highlight */
 
     /*
@@ -2929,7 +3015,7 @@ void fdrop_diag(short *out)
     out[8] = 0;
     out[9] = 0;
     out[10] = 0;
-#ifdef FDROP_DIAG
+#if FDROP_DIAG
     {
         short k;
 
@@ -2965,11 +3051,31 @@ void fdrop_idle(void)
      * with the target ours, the Finder puts the icons back; on the panel
      * with the target the Finder's, the Finder has moved them.
      */
+    /*
+     * The depth may have moved DOWN since the drag was resolved: the
+     * program took or forgot what was waiting before this ran (or
+     * without calling this first at all).  Neither touches what lies past
+     * the depth, so the drag is still whole where it was written, and it
+     * is moved down to the depth before it is counted in -- a finished
+     * drag is not thrown away for the order of two calls.  Only a depth
+     * that has moved UP, past where the drag begins, means something was
+     * written over it, and that drag is refused whole.
+     */
     if (FDROP_PEND > 0) {
+        short at = drops_queued();
+
         DG(10, (short)(FDROP_ACT * 10 + FDROP_OVER));
         if (FDROP_ACT && FDROP_OVER && FDROP_FIN == 1
-            && drops_queued() == FDROP_PENDAT) {
-            set_drops_queued((short)(FDROP_PENDAT + FDROP_PEND));
+            && at >= 0 && at <= FDROP_PENDAT) {
+            if (at < FDROP_PENDAT) {
+                unsigned char *to = queue_at(at);
+                unsigned char *from = queue_at(FDROP_PENDAT);
+                long           i, bytes = (long)FDROP_PEND * kMMDropBytes;
+
+                for (i = 0; i < bytes; i++)
+                    to[i] = from[i];
+            }
+            set_drops_queued((short)(at + FDROP_PEND));
             FDROP_LASTN = FDROP_PEND;
             FDROP_STEP = 5;
         }

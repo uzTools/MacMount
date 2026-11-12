@@ -2055,3 +2055,68 @@ snapshot on its own. The stock System 6 disk those scripts start from
 boots MultiFinder, and the script deletes MultiFinder, DA Handler and
 Backgrounder from it -- a run that leaves them reports "MultiFinder" and
 is not this question.
+
+
+### An ejected disk's icon is refused before the File Manager is asked
+
+*Run on:* emulated Macintosh Plus, 1 MB, System 6.0.8 under MultiFinder,
+2026-11-12, with the example desk accessory built as committed, once
+from the commit before this change and once from this change.
+
+A Finder keeps an ejected disk's VCB, dims its icons and goes on drawing
+them, and `_GetVolInfo` answers for it from the VCB alone -- so the sender
+believed the volume and asked the catalog, from inside the `_GetMouse`
+patch, and the File Manager put up its disk-switch alert in the middle of
+the Finder's drag. A floppy in the second drive, its window opened, its one
+file selected, the disk ejected with Command-E, and the dimmed file
+dragged onto the accessory's window:
+
+| build | result |
+|---|---|
+| before | "Please insert the disk: Floppy" as the drag reaches the window; still up in the last frame |
+| after | no alert; the outline follows the pointer, the drag is refused, the icon stays where it was |
+
+What refuses it is the VCB's `vcbDrvNum`: 0 for a volume that is offline
+or ejected (Inside Macintosh: Files, 2-47 and 2-77), read off the VCB
+queue because the 64K ROM has no `PBHGetVInfo` and `_GetVolInfo`'s block
+stops before `ioVDrvInfo`. `vol_name`, `hfs_volume`, `startup_trash` and
+the ROM path's `mfs_file` all ask it, and `mfs_file` now refuses a vRefNum
+that is not negative, which the others already did. Not run: the ROM path
+(Systems 1.1 to 3.2) with an ejected disk, and a network volume -- an
+AppleShare volume's drive number has not been looked at, and if it is 0
+such a volume is now refused.
+
+*The other changes of the same commit, run as a regression:* 6.0.8 under
+MultiFinder and under the single Finder, a disk, a folder and a file off
+the desktop in one drag (three received) and then a file out of the
+disk's icon-view window (taken, put back); under MultiFinder one file off
+the desktop alone; System 3.0 on the 512K, DragMe out of the window, off
+the desktop, and DragMe with DragTwo in one drag -- each received as
+before, directory 0.
+
+*The stack:* the three-item desktop drag under MultiFinder, built
+`-DFDROP_DIAG=1 -DFDROP_STK=1`, leaves a low-water mark (dg18/dg19) of
+0x38E3, 14563 bytes, before the change and after it -- the same number.
+That is the accessory in the DA Handler's layer at 1 MB, which is not the
+arrangement the README's 31115 was measured in.
+
+*A colour port, not run.* `port_origin` reads a port's bounds from its
+PixMap when the top two bits of the rowBytes word say CGrafPort, and the
+three places that wanted a port's origin use it. Every sender run has
+been on a Plus; Mini vMac's Mac II build (`mv-II256` on `MacII.ROM`)
+stops at "Welcome to Macintosh" with this System 6 disk, at 60 and at 200
+seconds, so System 6 with a colour Finder window is still unexercised and
+the fix is by construction.
+
+*How to repeat it:* `dragshell.py --system 6 --item 70,171 --at 458,200
+--target 224,268 --floppy Gone --step d:474,110 --step w:3 --step
+c:110,105 --step K:e --step w:4 --step s:ejected --from 110,105`, with
+`MM_ROOT=<checkout>` for the build to test; the regression is the 6.0.8
+command of "Folders and disks are handed over" above, without
+`--front`, with `--after c:300,330 --after d:468,45
+--after w:3 --after 330,110,224,268`, with and without `--single`, and
+`--system 3.0 --machine 512K --item 70,187 --move 300,150 --at 28,88
+--target 300,310` with nothing, `--desk 50,290`, or `--two 176,108
+--dump`. The stack run is the first with
+`DRAGSHELL_DEFS="-DFDROP_DIAG=1 -DFDROP_STK=1"`; the Mac II attempt is
+`--emu <mv-II256>/minivmac --rom <MacII.ROM> --menu --wait 200`.

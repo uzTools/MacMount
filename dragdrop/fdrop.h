@@ -168,6 +168,28 @@ static inline unsigned long *fdrop_probe_table(void)
 }
 
 /*
+ * Whether the current application (CurApName, $0910) is the shell
+ * (FinderName, $02E0): the one test for "the Finder is running", here
+ * and in the sender's ROM-drag path (fdrop.c, rom_arm), so the two
+ * cannot disagree.  The name the system launched the shell by, rather
+ * than the word "Finder": the two agree on every System measured, and
+ * where they would not, FinderName is the one the system went by.
+ */
+static inline Boolean fdrop_shell_is_current(void)
+{
+    const unsigned char *cur = (const unsigned char *)0x0910L;   /* CurApName */
+    const unsigned char *shell = (const unsigned char *)0x02E0L; /* FinderName */
+    short i;
+
+    if (shell[0] == 0 || shell[0] > 15 || cur[0] != shell[0])
+        return false;
+    for (i = 1; i <= (short)shell[0]; i++)
+        if (cur[i] != shell[i])
+            return false;
+    return true;
+}
+
+/*
  * Whether a Finder can be running beside this host -- the only thing
  * the sender answers for, and the second half of fdrop_can_drop.  Under MultiFinder one always is, behind every
  * layer; without it, only when the current application IS the shell:
@@ -195,21 +217,13 @@ static inline unsigned long *fdrop_probe_table(void)
  */
 static inline Boolean fdrop_finder_alongside(WindowPtr onto)
 {
-    const unsigned char *cur = (const unsigned char *)0x0910L;   /* CurApName */
-    const unsigned char *shell = (const unsigned char *)0x02E0L; /* FinderName */
     unsigned long *t = fdrop_probe_table();
-    short i;
 
     if (t != 0 && t[FDROP_TRAP_INDEX(0xA88F)] != t[FDROP_TRAP_INDEX(0xA89F)])
         return true;                    /* MultiFinder: _OSDispatch is in */
     if (onto == 0 || ((WindowPeek)onto)->windowKind >= 0)
         return false;                   /* not a desk accessory's window */
-    if (shell[0] == 0 || shell[0] > 15 || cur[0] != shell[0])
-        return false;
-    for (i = 1; i <= (short)shell[0]; i++)
-        if (cur[i] != shell[i])
-            return false;
-    return true;
+    return fdrop_shell_is_current();
 }
 
 /*
