@@ -20,6 +20,26 @@ desktop, and every one is checked with the File Manager. Which of the
 two doors runs is chosen by `Gestalt('drag')` and nothing else, and the
 caller cannot tell which door an item came in by.
 
+## The three kinds of program
+
+A desk accessory, a control panel and an application all make the same
+calls. What differs is where each can exist, and so which of the
+library's build switches (below, "Build switches") it can never use and
+may leave out:
+
+| program | switches it can never use | why |
+|---|---|---|
+| a desk accessory | none | it opens over the Finder on every System from 1.1 on, so every route can reach it |
+| a control panel | `FDROP_ROM_ROUTE`, `FDROP_FINDER5` | there is no control panel before System 4.0, and those two are for Systems 1.1 to 3.2 |
+| an application | `FDROP_ROM_ROUTE`, `FDROP_FINDER5`, `FDROP_ROM64K` | nothing can be dropped on an application before MultiFinder: without it, launching one quits the Finder, and there is nothing to drag from. MultiFinder begins with System 4.2, after those Finders, and the library looks for it in a trap table the 64K ROM has not got |
+
+`FDROP_FINDER5` means nothing once `FDROP_ROM_ROUTE` is off, so turning
+off the route is enough. Where there is a Drag Manager all three take a
+drop through it, with `FDROP_RECEIVER`. A control panel may leave out `FDROP_ROM64K` as well if
+it is never to run on a Macintosh 128K or 512K; whether any System with
+control panels runs on that ROM has not been checked, so the table does
+not say it cannot.
+
 ## Where it has run
 
 - **The receiver**, through the system's own Drag Manager: emulated
