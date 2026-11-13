@@ -44,6 +44,7 @@ work on any of them:
 | a Macintosh 128K or 512K on Systems 1.1 and 2.0: the smallest sender | `sh dragdrop/examples/da/build.sh -DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` |
 | the same machines up to System 3.2 | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` |
 | Systems 1.1 to 3.2 on any Macintosh | `sh dragdrop/examples/da/build.sh -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0` |
+| a Macintosh 512K on Systems 3.3 and 4.1, which take a drop only from an HFS volume: on that machine, with Apple's `Hard Disk 20` file | `sh dragdrop/examples/da/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_FINDER5=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` |
 | a control panel, which cannot exist before System 4.0 | `sh dragdrop/examples/cdev/build.sh -DFDROP_ROM_ROUTE=0` (and `-DFDROP_ROM64K=0` if it is never to run on a 64K ROM) |
 | the Drag Manager alone, patching nothing | `sh dragdrop/examples/app/build.sh -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0` |
 

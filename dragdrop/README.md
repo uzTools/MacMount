@@ -36,9 +36,10 @@ may leave out:
 `FDROP_FINDER5` means nothing once `FDROP_ROM_ROUTE` is off, so turning
 off the route is enough. Where there is a Drag Manager all three take a
 drop through it, with `FDROP_RECEIVER`. A control panel may leave out `FDROP_ROM64K` as well if
-it is never to run on a Macintosh 128K or 512K; whether any System with
-control panels runs on that ROM has not been checked, so the table does
-not say it cannot.
+it is never to run on a Macintosh 128K or 512K. System 4.1, which has
+control panels, boots on that ROM in a 512K and the sender takes drops
+there (below, "Which Finders the sender supports"); no control panel has
+been run there, so the table does not say it cannot.
 
 ## Where it has run
 
@@ -70,7 +71,11 @@ not say it cannot.
   and 3.2 — on the 64K ROM and the Plus ROM, the same, out of the window
   and off the desktop (the entry on every System from 1.1 to 3.2); and
   System 3.4, whose Finder 6.1 drags with its own routine, on a 512Ke
-  (the entry on System 3.4). Not System 3.3.
+  (the entry on System 3.4). And **Systems 3.3 and 4.1 on the 64K ROM**,
+  a Macintosh 512K, through the Finder's own drag routine: a file out of
+  an HFS disk's window, two in one gesture, and a file off the desktop,
+  each taken and put back by the Finder (the entry on Finders 5.4 and 5.5
+  on the 64K ROM).
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -84,7 +89,7 @@ it.
 ## Which Finders the sender supports
 
 **Every Finder from 5.4 to 6.1.8**, which is System 4.0 to 6.0.8 and
-6.0.8L, and System 3.4, which ships Finder 6.1. It recognises
+6.0.8L, and Systems 3.3 and 3.4, which ship Finders 5.5 and 6.1. It recognises
 the Finder's drag by twelve bytes at one call site and by the shape of
 the routine around it, and both are the same in every one of those
 Finders, read out of their own code: one recognition, no table per
@@ -97,9 +102,31 @@ own drags with the panel open, on every one of those Systems; a drop
 out of a folder's window and out of a window nobody arranged, names of
 1 to 31 bytes, desktop files of two volumes and the refused selections
 on every one of those Systems too; and the drop out of a window and off
-the desktop at 512 KB on every one. Not run: 5.4 (System 4.0, whose
-disk freezes under emulation),
-6.1.6 (the 6.0.6 that was withdrawn) and 6.0.8L.
+the desktop at 512 KB on every one. Finder 5.4 has been run, but not
+on a Plus and not under its own System: System 4.0 stops with the
+pointer frozen once its desktop is drawn, on a 512Ke, a Plus and a 512K
+alike, and on the 512K with Finder 5.5 too, so Finder 5.4 was run under Systems 3.3
+and 4.1 instead, on the 64K ROM (below). Not run: 6.1.6 (the 6.0.6 that
+was withdrawn) and 6.0.8L.
+
+**On the 64K ROM too, Finders 5.4 and 5.5, where there is an HFS
+volume.** A Macintosh 512K boots System 3.3, whose disk carries Finder
+5.5, and System 4.1, read off their screens; in each, Finder 5.5 and
+Finder 5.4 took a drop out of a window, two files in one drag and a file
+off the desktop, with the full build and with the smallest one for that
+machine (`FDROP_ROM64K` and `FDROP_OWN_ROUTE` alone), and the Finder's
+own drags to the desktop and to the Trash still moved the file with the
+accessory open. That ROM has no HFS of its own: the volume came from
+Apple's `Hard Disk 20` file, which loads the HFS File Manager at
+startup, with an 800K HFS disk standing in for the drive. **Without an
+HFS volume mounted, nothing is taken**, and that is the rule below
+reached sooner: the sender finds the desktop through a disk's record
+whose parent is the root's parent, 1, and Finder 5.5 gives an MFS disk
+and everything on it a parent of 0, so with only MFS disks there is no
+desktop to find and every drag is refused whole (`dragdrop/NOTES.md`,
+the entry on Finders 5.4 and 5.5 on the 64K ROM). Not run: a real
+512K, the `Hard Disk 20` file's own floppy driver, System 4.1's System
+file as Apple shipped it, and System 4.0, which does not boot here.
 
 **Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
 way and the call site is not in it, so the patches recognise nothing,
@@ -320,7 +347,7 @@ one behind. Give the host the same values as the library's two halves.
 |---|---|---|
 | `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2994 |
 | `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 530 |
-| `FDROP_OWN_ROUTE` | **Systems 4.0 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2490 |
+| `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2490 |
 | `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 844 |
 | `FDROP_ROM64K` | the machine: the 64K ROM of the Macintosh 128K and 512K, whose trap table is patched by a path of its own | 518 |
 | `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1230 |
@@ -342,6 +369,7 @@ A machine needs one switch for its ROM and one or two for its Finder:
 |---|---|---|
 | 64K ROM (Macintosh 128K, 512K) | 1.1g (1.1); 1.1 and 4.1 (2.0) | `FDROP_ROM64K` `FDROP_ROM_ROUTE` |
 | 64K ROM | 5.0 to 5.3 (2.1 to 3.2) | `FDROP_ROM64K` `FDROP_ROM_ROUTE` `FDROP_FINDER5` |
+| 64K ROM, with the `Hard Disk 20` file | 5.4 and 5.5 (3.3, 4.1) | `FDROP_ROM64K` `FDROP_OWN_ROUTE`; HFS volumes only |
 | Plus ROM or later (512Ke, Plus, SE, II and on) | 1.1g (1.1); 1.1 and 4.1 (2.0) | `FDROP_ROMPLUS` `FDROP_ROM_ROUTE` |
 | Plus ROM or later | 5.0 to 5.3 (2.1 to 3.2) | `FDROP_ROMPLUS` `FDROP_ROM_ROUTE` `FDROP_FINDER5` |
 | Plus ROM or later | 5.4 to 6.1.8 (4.0 to 6.0.8) | `FDROP_ROMPLUS` `FDROP_OWN_ROUTE` |
@@ -352,9 +380,10 @@ The two ROM switches matter only to the sender: a build with
 `FDROP_RECEIVER` alone patches nothing and needs neither. MultiFinder
 needs nothing of its own; it comes with `FDROP_ROMPLUS`. On the Plus
 ROM, `FDROP_FINDER5` is also the patch Systems 3.0 to 3.2 put in front
-of the ROM's drag routine. Whether any Finder of 5.4 or later runs on
-the 64K ROM has not been checked, so that pairing is not in the table
-and has never been run.
+of the ROM's drag routine. On the 64K ROM, Finders 5.4 and 5.5 take a
+drop only from an HFS volume, and that ROM has HFS only where the
+`Hard Disk 20` file has loaded it: with MFS disks alone, the same build
+takes nothing.
 
 The example accessory, as a `DRVR`, of which about 1.5 KB is the
 example and not the library:
@@ -364,6 +393,7 @@ example and not the library:
 | everything | none | 10622 |
 | the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5476 |
 | the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5698 |
+| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5810 |
 | Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7126 |
 | Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6252 |
 | System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7126 |

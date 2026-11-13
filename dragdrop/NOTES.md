@@ -2771,3 +2771,86 @@ FinderDrop, with its drop, two-file, desktop and Finder-drag runs;
 (260,40 to 290,60 and 200,50 to 220,88) after the Trash is emptied, and
 the icon's move (200,180 to 300,150) once the Finder's window is in
 front.
+
+### Finders 5.4 and 5.5 on the 64K ROM: drops from an HFS volume are taken, and with MFS disks alone the desktop is not found
+
+*Run 2026-11-12 and 13, emulated Macintosh 512K (64K ROM, 512 KB) in
+Mini vMac, with the example accessory merged into the System file.*
+What booted, read off the disks and then off the screen ("About the
+Finder"):
+
+| System, as its `STR ` 0 says | Finder | on the 64K ROM |
+|---|---|---|
+| 3.3 (12-Jan-87), Apple's 400K MFS "Work Station Installer" disk | 5.5 | boots, runs |
+| 4.0 (15-Jan-87), Apple's 400K MFS "System Software" disk | 5.4 | the desktop draws and the pointer never moves again: the disk untouched, with the accessory, and with Finder 5.5 in place of its own |
+| 4.1, off Apple's 800K HFS "System Tools" disk | 5.5 | boots, runs |
+| 3.3 and 4.1, with 4.0's Finder | 5.4 | boots, runs |
+
+So System 3.3's Finder is 5.5, byte for byte 4.1's, and not 5.4; and the
+4.0 freeze is the System file's, on the 64K ROM as on the 512Ke and the
+Plus (`dragdrop/OPEN_ITEMS.md`). Each System carries `PTCH` 105, the
+64K ROM's patches. A 64K ROM boots only an MFS floppy, and 4.1's System
+file (318 KB) does not fit on one beside its Finder, so the copy run here
+leaves out the patches for the other ROMs (`PTCH` 117, 376 and 630) and
+the 18- to 24-point fonts; nothing else of it was changed.
+
+**HFS, on a ROM that has none.** Apple's `Hard Disk 20` file, in the
+boot floppy's folder, loads the HFS File Manager at startup; Mini vMac
+has no HD20, so an 800K HFS disk in the second drive stands in for it.
+The file's third patch, a floppy driver, hangs the emulated 512K and was
+left out; its other two loaded under 3.3 and 4.1 and the HFS disk
+mounted.
+
+| System, Finder | build | volume | out of the window | two in one drag | off the desktop | the Finder's, accessory open |
+|---|---|---|---|---|---|---|
+| 4.1, 5.5 | everything (10622 bytes) | HFS | received | both | received | to the desktop, to the Trash: done |
+| 4.1, 5.5 | the smallest (5810) | HFS | received | both | received | done |
+| 3.3, 5.5 | everything | HFS | received | both | received | done |
+| 3.3, 5.5 | the smallest | HFS | received | both | received | done |
+| 4.1, 5.4 | everything | HFS | received | both | received | done |
+| 4.1, 5.4 | the smallest | HFS | received | both | received | done |
+| 3.3, 5.4 | everything | HFS | received | both | received | done |
+| 3.3, 5.4 | the smallest | HFS | received | both | received | done |
+| 4.1, 5.5 | everything | MFS alone | refused | refused | refused | done |
+| 4.1, 5.5 | the smallest | MFS alone | refused | refused | refused | done |
+| 3.3, 5.5 | everything | MFS alone | refused | refused | refused | done |
+| 3.3, 5.5 | the smallest | MFS alone | refused | refused | refused | done |
+| 4.1, 5.5 | everything | an MFS file, HFS mounted | refused (step 96) | | refused (step 88) | |
+
+"The smallest" is `-DFDROP_ROM_ROUTE=0 -DFDROP_FINDER5=0
+-DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0`, which leaves `FDROP_ROM64K` and
+`FDROP_OWN_ROUTE`. Each received item was read off the accessory's
+window -- `DragMe`, then `DragMe` and `DragTwo`, on Work, volume −2,
+directory 2 -- with the Finder's icons back where they were, and each
+drag's state words out of a RAM snapshot with the button down and
+after it: step 4 held, step 5 after, `LASTN` 1, 2 and 1, `ROMMODE` 0
+(−1 in the smallest build, which has no ROM route). The Finder's own
+drags moved the file to the desktop and into the Trash, which bulged.
+Each run is one boot from a fresh disk; no frame was compared across
+runs.
+
+**Why MFS alone takes nothing, and where.** Every refused drag stopped
+at step 90, which is `resolve_drag` finding no desktop, before any
+item is looked at. The desktop is found as the container of the disks'
+records, and a disk's record is the one whose parent is 1. Read out of
+RAM mid-drag under Finder 5.5: the MFS disk `Early` and every file on
+it have parent 0; with the HFS disk mounted, `Work` has parent 1 and its
+files parent 2. So on a machine with only MFS disks no record says
+"disk" in the way the sender reads, and every drag is refused whole and
+put back by the Finder. With an HFS disk mounted the desktop is found,
+and a file of the MFS disk is refused where the Plus ROM refused one:
+out of its window at step 96, where `container_dir` asks `hfs_volume`
+about the window's disk, and off the desktop at step 88, where the item's
+own volume is asked the same. Taking an
+MFS file on these Finders would want a check other than the catalog's,
+as Finder 1.1g's route has, and that is not a few lines; not done.
+
+Not run: a real 512K, or an HD20 and the `Hard Disk 20` file's own
+floppy driver; System 4.1's System file whole; System 4.0, which does
+not boot; a folder, a disk, the Trash or a second HFS volume in the
+drag; the Finder's stack under `FDROP_STK` on this ROM; a control
+panel, though System 4.1 lists the Control Panel here.
+
+*How to repeat it:* `dragown64.py` and `own64seq.sh` beside
+`dragshell.py`: `own64seq.sh NAME 4.1 "DEFS" --hd20` for the HFS rows
+(`--finder 4.0` for Finder 5.4), and without `--hd20` for the MFS ones.

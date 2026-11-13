@@ -12,25 +12,28 @@ library asks.
 
 ---
 
-## 1. The floor: every System from 1.1 to 3.4 but 3.3 takes a drop; 3.3 and 4.0 have not been run
+## 1. The floor: System 4.0 does not boot under emulation, and 3.3 has run on the 64K ROM only
 
 **Done, and not repeated here:** a desk accessory on Systems 1.1, 2.0,
 2.1, 3.0, 3.1 and 3.2 takes a drop on the 64K ROM and on the Plus ROM,
-out of the disk's window and off the desktop (`dragdrop/NOTES.md`, the
-entries on the 64K ROM, on System 1.1, on System 3.0 and on every System
-from 1.1 to 3.2). What is still missing:
+out of the disk's window and off the desktop; on System 3.4 on a 512Ke;
+and on Systems 3.3 and 4.1 on the 64K ROM, with Finder 5.5 and with
+Finder 5.4, from an HFS volume (`dragdrop/NOTES.md`, the entries on the
+64K ROM, on System 1.1, on System 3.0, on every System from 1.1 to 3.2,
+on System 3.4 and on Finders 5.4 and 5.5 on the 64K ROM). What is still
+missing:
 
-- **Systems 3.3 and 4.0 have not been run with the shell.** Their
-  Finders (5.5 and 5.4) drag with the routine of their own the sender
-  was built on, which 3.4's Finder 6.1 took a drop through (the entry
-  on System 3.4): 5.5 has been run with a control panel built on this
-  library, and 5.4 only surveyed. Apple's 400K System 4.0 disk was fetched and **freezes on
-  the emulated 512Ke and on a 1 MB Plus with nothing added to it**: the
-  desktop draws and the pointer never moves again. The one 3.3 in
-  Macintosh Garden's listing is a 32 MB AppleShare set, not fetched.
+- **System 4.0 has not taken a drop.** Apple's 400K System 4.0 disk
+  **freezes on the emulated 512K, 512Ke and 1 MB Plus with nothing
+  added to it**: the desktop draws and the pointer never moves again,
+  and the same with Finder 5.5 in place of its own, so it is the System
+  file. Its Finder, 5.4, has taken drops under Systems 3.3 and 4.1 instead.
+- **System 3.3 has not been run on the Plus ROM or a 512Ke**, only on the
+  64K ROM.
 
-**What closes it:** a System 4.0 that boots under emulation, and a disk
-of 3.3.
+**What closes it:** a System 4.0 that boots under emulation, or on a
+real machine; and System 3.3 on a 512Ke, the 64K ROM entry's run with
+`--machine 512Ke`.
 
 ## 2. A cache with no `_HWPriv` and no flush, on machines that could not be read here
 
