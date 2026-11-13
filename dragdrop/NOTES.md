@@ -3068,6 +3068,65 @@ steps before it; on 3.0, `--system 3.0 --item 70,123 --target 300,310`
 with the file at `c:56,128` and `--at 40,112`. `--floppy` and `--step`
 on the early Systems were added to the script for this run.
 
+### The Finder's own drags off an ejected disk: an alert for a copy and for Empty Trash, none for a move
+
+*Run 2026-11-13 on an emulated 512Ke (Plus ROM) under Systems 1.1 and
+3.0, on the setup of the entry above, and on an emulated Plus at 1 MB
+under System 6.0.8 with MultiFinder, DA Handler and Backgrounder deleted
+from the disk (the single Finder), Gone on an 800K HFS floppy "Floppy"
+there. The example accessory at bb4cbb0, built `-DFDROP_DIAG=1` for the
+rows with it open.* The baseline the library's refusal is measured
+against: no drag here goes to the library. Floppy's window opened and
+moved down, Gone selected, the disk ejected with Command-E (its icon and
+window dimmed), then one drag per boot. Each result is read off three
+frames of that boot taken over about 16 seconds after the release, which
+agree.
+
+| System | Finder | gesture | accessory | alert, exact text | Gone ended up |
+|---|---|---|---|---|---|
+| 1.1 | 1.1g | moved within Floppy's window | closed | none | where it was let go, in the window |
+| 1.1 | 1.1g | to the desktop | closed | none | on the desktop; the window says "1 item" |
+| 1.1 | 1.1g | into the startup disk's window | closed | "Files remaining to copy 1", and in front of it "Please insert the disk: Floppy", no button; still up in the last frame | in Floppy's window; the startup window's header says "5 items" behind the alert |
+| 1.1 | 1.1g | to the Trash | closed | none | out of the window ("1 item") |
+| 1.1 | 1.1g | then Special, Empty Trash | closed | "Please insert the disk: Floppy", no button; still up | -- |
+| 3.0 | 5.1 | moved within Floppy's window | closed | none | where it was let go |
+| 3.0 | 5.1 | to the desktop | closed | none | on the desktop; "0 items" |
+| 3.0 | 5.1 | into the startup disk's window | closed | "Files/Folders remaining to copy 1", and "Please insert the disk: Floppy", no button; still up | in Floppy's window; a selected "Gone" icon drawn in the startup window, whose header says "4 items" |
+| 3.0 | 5.1 | to the Trash | closed | none | out of the window ("0 items") |
+| 3.0 | 5.1 | then Special, Empty Trash | closed | "Please insert the disk: Floppy", no button; still up | -- |
+| 6.0.8 | 6.1.8 | moved within Floppy's window | closed | none | where it was let go |
+| 6.0.8 | 6.1.8 | to the desktop | closed | none | on the desktop; "0 items" |
+| 6.0.8 | 6.1.8 | into the startup disk's window | closed | "Files/Folders remaining to be copied: 1", "Reading: Floppy", and "Please insert the disk: Floppy", no button; still up | in Floppy's window |
+| 6.0.8 | 6.1.8 | to the Trash | closed | none | out of the window ("0 items"); the Trash bulged |
+| 6.0.8 | 6.1.8 | then Special, Empty Trash | closed | "Please insert the disk: Floppy", no button; still up | -- |
+| 1.1 | 1.1g | moved within Floppy's window | open | none | where it was let go |
+| 1.1 | 1.1g | into the startup disk's window | open | the same two as without it | in Floppy's window |
+| 3.0 | 5.1 | moved within Floppy's window | open | none | where it was let go |
+| 3.0 | 5.1 | into the startup disk's window | open | the same two as without it | in Floppy's window |
+| 6.0.8 | 6.1.8 | moved within Floppy's window | open | none | where it was let go |
+| 6.0.8 | 6.1.8 | into the startup disk's window | open | the same three as without it | in Floppy's window |
+
+So the Finder asks for the disk only when a file's bytes are wanted --
+a copy, and Empty Trash -- and moves a file of an ejected disk within
+its window, to the desktop or to the Trash without asking; the library's
+refusal of the same file (no alert, the icon stays) is quieter than the
+Finder's own copy and stricter than its move. With the accessory open
+every frame matches the run without it, except one thing: on 1.1 and 3.0
+the accessory's window is gone from the screen from the first frame after
+the copy's release, and the desktop is drawn where it was; on 6.0.8 it is
+still there. Whether the Finder closed it was not looked at. The
+accessory's window read "Following the Finder's drag. Received: 0"
+wherever it could be brought to the front. No alert had a Cancel button,
+so none was pressed; nothing was typed at one either.
+
+Not run: an alert answered (Command-period, or the disk put back); the
+accessory open for gestures 2 and 4; MultiFinder.
+
+*How to repeat it:* `ejf-batch1.sh` and `ejf-batch2.sh` beside
+`dragshell.py` (each under `emu-gate.sh`), which hold every command line;
+`--no-da`, `--no-drag` and the `g:` (a drag) and `p:` (a menu choice)
+steps were added to `dragshell.py` for this run.
+
 ### System 3.3 on a 512Ke takes a drop from an HFS disk
 
 *Run 2026-11-13 on an emulated 512Ke (Plus ROM, 512 KB), System 3.3
