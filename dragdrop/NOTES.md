@@ -3185,6 +3185,26 @@ pass-through to `$00C794` and ROM `$410FA0`, `FDROP_ENABLE`,
 `FDROP_TRAMP` and `FDROP_WIN` 0, `SEQ` still 1, and DragMe moved to
 where the window had been, in the frame.
 
+**And under every MultiFinder between**, run the same way on the stock
+disks of 6.0, 6.0.2, 6.0.3, 6.0.4, 6.0.5 and 6.0.7, the marked build and
+then the fixed one on each -- twelve boots, the same result in all six
+pairs:
+
+| System | storage, `ApplZone` at the goodbye | marked build: goodbye, Close; the drag after the quit | fixed: the drag after the quit |
+|---|---|---|---|
+| 6.0 | `$A7B04`, `$A5860` | one, none; swallowed (`SEQ` 2, `PEND` 1) | pass-through, `FDROP_ENABLE` 0, DragMe moved |
+| 6.0.2 | `$ABB30`, `$A988C` | the same | the same |
+| 6.0.3 | `$ABB30`, `$A988C` | the same | the same |
+| 6.0.4 | `$ADCAA`, `$ABA06` | the same | the same |
+| 6.0.5 | `$ADCEA`, `$ABA46` | the same | the same |
+| 6.0.7 | `$ADCCC`, `$ABA28` | the same | the same |
+
+`CurApName` read "WDEF..." at every goodbye and the flags `$74E0`. So
+the goodbye comes, alone, under every MultiFinder from 1.0 (4.2) to
+6.0.8. The stock disks of 6.0.4, 6.0.5 and 6.0.7 list three accessories
+and put FinderDrop at y 91 in the Apple menu; the first runs on them
+pressed y 139, opened nothing, and are not counted.
+
 So without MultiFinder the system closes the accessory first and sends
 no goodbye at all, though the accessory asked for one; the goodbye is
 not sent "as well as" Close anywhere measured. Under MultiFinder it
@@ -3248,7 +3268,7 @@ counted only for its close box.
 
 *Not run:* Restart, which the emulator's RAM cannot show (read from
 nothing: that it goes through the same Shut Down Manager path is not
-measured); the Option case under the MultiFinders of 6.0 to 6.0.7;
+measured);
 an accessory opened with Option over the Finder, which goes into the
 Finder's layer, which does not quit; System 7, where every accessory
 has a layer of its own. Nothing here is a real machine.
@@ -3256,7 +3276,8 @@ has a layer of its own. Nothing here is a real machine.
 *How to repeat it,* beside `dragshell.py`, outside the repository:
 `mfgoodbye.py --repo <checkout> --tag NAME --item 70,155 --app-front
 300,50 --after 474,110,224,170` (`--stock System42.img --item 70,139`
-for 4.2, `System43.img` for 4.3; `--relaunch` for the reused partition;
+for 4.2, `System43.img` for 4.3, the 6.0.x disks likewise with
+`--item 70,91` on 6.0.4, 6.0.5 and 6.0.7; `--relaunch` for the reused partition;
 `--no-quit --close-box 50,51` for the close box; `--no-option --app-front
 none --app-item 70,273 --special-item 185,123` for Shut Down in the DA
 Handler's layer); `goodbye.py` with the arguments of the entries on an
