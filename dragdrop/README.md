@@ -111,8 +111,8 @@ anything has patched `_GetMouse` before `fdrop_install` — a second copy
 of this library, or any other program — the sender installs nothing.
 The program is not told why: the drop simply does not happen.
 
-**Not System 7.0, 7.0.1 or 7.1**, unless Apple's Drag and Drop
-extension is installed, which brings the Drag Manager. The sender reads the Finder's own records of its icons with
+**Not System 7.0, 7.0.1 or 7.1, unless Apple's Drag and Drop
+extension is installed**, which brings the Drag Manager. The sender reads the Finder's own records of its icons with
 fixed numbers, which it can do because the Finders it supports agree on
 them. A System 7 Finder lays those records out differently in every
 respect and drags an icon another way, and a sender for it could not be
