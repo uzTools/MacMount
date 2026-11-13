@@ -44,38 +44,52 @@ would add something.
 - **Macintosh Plus, 1 MB** — the only 68000, and the machine every
   emulated run of the sender imitated. 800K floppies.
 - **SE/30, 4 MB** — a 68030 with a cache and Color QuickDraw in ROM.
-- **LC475, System 7.6.1** — writes the floppies. Already run, through
-  the Drag Manager.
+- **LC475, System 7.6.1** — the only one of the four on the network,
+  and the one that writes the floppies. Already run, through the Drag
+  Manager.
 - **iMac G3, Mac OS 9** — a PowerPC running the 68K code under Apple's
   emulator.
 
+**The Plus and the SE/30 are not networked.** Everything reaches them
+on 800K floppies written by the LC475: the Plus reads nothing denser,
+so write 800K for both and one set serves the two machines.
+
 ## Before you start
 
-- [ ] **The kit.** Not built yet. It needs, each in a plain and a
-      diagnostic build:
-  - `FinderDrop.bin`, the example control panel, MacBinary;
-  - `FinderDropApp.bin`, the example application, MacBinary;
+- [ ] **The kit.** Not built yet. It is one 800K disk image, for the
+      LC475 to write to a floppy with Disk Copy, so that nothing has to
+      be decoded or assembled on the compact machines. On it, each in a
+      plain and a diagnostic build and already decoded:
+  - the example control panel, `FinderDrop`;
+  - the example application, `FinderDropApp`;
   - the example desk accessory **as a Font/DA Mover suitcase**. The
     build gives a bare `DRVR` resource (`build/examples/da/FinderDrop.drvr`),
     which no Macintosh can install as it is; a suitcase file holding it
     has to be made on the host, and nothing in `dragdrop/examples/` does
-    that yet.
-- [ ] **Three test files** on the hard disk: `DragMe`, `DragTwo`, and
-      one with a 31-character name. One folder with a file in it.
+    that yet;
+  - three test files, `DragMe`, `DragTwo` and one with a 31-character
+    name, and a folder with a file in it.
+- [ ] **Copy the test files to the machine's own disk** before the
+      first session, so that drags come from the disk the machine
+      started from and not only from the floppy.
 - [ ] **System 6.0.8 on the Plus and on the SE/30**, each with its own
       MultiFinder and Font/DA Mover.
 - [ ] **For Session 4 only:** a System 6.0.4 or earlier that boots the
-      SE/30 (it shipped with 6.0.3).
+      SE/30 (it shipped with 6.0.3), on floppies like everything else.
 - [ ] **For Session 5 only:** an AppleShare server the System 6 machine
-      can reach over AppleTalk. A System 7 Macintosh with File Sharing
-      on, cabled by LocalTalk, is one. A server that speaks AFP over
-      TCP alone is not: System 6 cannot reach it.
+      can reach over AppleTalk, which the compact machines have not got
+      as they stand. The LC475 with File Sharing turned on would be the
+      server, and it needs a LocalTalk connection between its printer
+      port and the compact's — two LocalTalk boxes and their cable, or
+      whatever else joins two printer ports as a network. Without one,
+      Session 5 cannot be run. A server that speaks AFP over TCP alone
+      is no use here: System 6 cannot reach it.
 
 ## Session 1 — the Plus, System 6.0.8, no MultiFinder, the control panel
 
 The first time the sender meets hardware, in the form that is easiest to
-install: drop `FinderDrop` into the System Folder and open the Control
-Panel.
+install: copy `FinderDrop` off the floppy into the System Folder,
+restart, and open the Control Panel.
 
 - [ ] **Open the Control Panel and select FinderDrop.** Expect its
       first line to read "Following the Finder's drag."
