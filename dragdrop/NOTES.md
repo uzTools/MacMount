@@ -2907,8 +2907,10 @@ was a different drag (a disk and a folder with the file) of an earlier
 build. Nothing here comes near the point where the sender would have to
 spend less: 14.5 KB is left at the bottom of the deepest frame.
 
-Not measured: a drag out of a window under MultiFinder; a folder in the
-drag; 6.0.8's MultiFinder at 512 KB; the other MultiFinders, 4.3 to 6.0.7.
+Not measured: 6.0.8's MultiFinder at 512 KB; the other MultiFinders,
+4.3 to 6.0.7. A drag out of a window and a folder in the drag were
+measured afterwards (the entry on the rest of the Finder's stack under
+MultiFinder).
 
 *An aside the runs turned up, in the example application, not in the
 library:* its first line read "No Finder to drag from: run this under
@@ -3337,3 +3339,100 @@ Finder, "No Finder to drag from: run this under MultiFinder. Received:
 0", which is true there. *How to repeat it:* the commands of the entry
 on an application under MultiFinder, `dragshellapp.py` with `--repo
 <checkout>`.
+
+### System 6.0.8L refuses every emulated machine here, at startup; its Finder's code is 6.0.8's, byte for byte
+
+*Run 2026-11-13: Apple's 1.44 MB "6.0.8L System Startup" disk (the
+`Z` release), booted with nothing added and nothing taken away. Nothing
+of the library ran.*
+
+| machine | what the screen shows |
+|---|---|
+| Mini vMac, Macintosh Plus, 1 MB | a stop alert in place of the desktop: "This startup disk will not work on this Macintosh model. System 6.0.8L supports the following Macintosh models : Classic, Classic II, LC, LC II, and Powerbook 100." One button, Restart. The same frame from 10 s to 60 s |
+| Mini vMac, Macintosh II | the same alert |
+| Basilisk II, the Quadra 650's ROM, told to be a Quadra 900 | the same alert |
+| the same, told to be an LC (Gestalt 19) with a 68020, and with a 68040; told to be a Classic (Gestalt 17) with a 68030 | a second alert: "This Macintosh is set for 32-bit addressing. You may switch to 24-bit addressing and use this disk or restart and use a newer startup disk. (System 6.0.8L does not work with 32-bit addressing.)" Buttons 24-Bit and Restart |
+| the same as an LC, the 24-Bit button pressed | the same second alert again, 10 s later and until the run ended at 90 s |
+
+A RAM snapshot of the Plus at the alert has `SysVersion` 0 and no
+application name: the System stopped before either was set. So the
+model is checked first and the addressing second, and no machine here
+passes both: the Mini vMac builds are a Plus and a Macintosh II, and
+Basilisk II with this ROM runs with 32-bit addressing whatever it is
+told to be. Not tried: the 128K, 512K and 512Ke builds (the 512Ke has
+the Plus's ROM), and QEMU's Quadra 800.
+
+**Read off the disk, not run.** The System file's `vers` 1 is
+"Z1-6.0.8L", 1983-92; MultiFinder's is the same; the Finder's is
+"Z1-6.1.8", 1983-91. The Finder was compared, resource by resource,
+with the Finder 6.1.8 of the 6.0.8 disk every 6.0.8 run here boots:
+90 resources in each, and all eleven `CODE` resources are the same
+bytes. Four resources differ: `vers` 1 and 2, `MENU` 16 ("Colour" for
+"Color") and `STR#` 128. So the drag routine the sender recognises is
+there unchanged, and what has not been run is this System file
+underneath it.
+
+*How to repeat it:* `boot608.py IMAGE EMULATOR ROM OUTDIR` beside
+`dragshell.py` boots a copy of a disk untouched and photographs it
+every ten seconds; `bii608.py IMAGE MODELID CPU OUT.png` does the same
+under Basilisk II with a model (Gestalt's number less 6) and a
+processor, and `bii608b.py` presses 24-Bit. The disk is the one the
+survey entry read 6.0.8L's Finder from.
+
+### The Finder's stack under MultiFinder, the rest: a folder in the drag leaves 14555 bytes too, and a drag out of a window 14567
+
+*Run 2026-11-13 on an emulated Macintosh Plus at 1 MB, System 6.0.8
+under its MultiFinder, arranged as in the entry on the Finder's stack
+under MultiFinder (the startup program set to MultiFinder, the disk's
+INITs out), the library as it stood at e6674a1 built `-DFDROP_DIAG=1
+-DFDROP_STK=1`.* The two drags that entry lists as not measured. Each
+row is one boot of a fresh copy of the disk and one drag; the
+diagnostic words were read out of the host's code image in a RAM
+snapshot before the drag and after it, and every word read 0 before.
+
+| host | dragged | received | room at `resolve_drag` (dg16/17) | low water (dg18/19) |
+|---|---|---|---|---|
+| accessory, DA Handler's layer | Font/DA Mover 4.1 out of the disk's window | the file, directory 2 (see below) | 14860 | **14567** |
+| accessory | the same, a second boot | the same | 14860 | **14567** |
+| application, its own layer | Font/DA Mover 4.1 out of the disk's window | "file Font/DA Mover 4.1 on Macintosh (−1), directory 2" | 14860 | **14567** |
+| accessory | DragFolder, alone, off the desktop | "folder DragFolder on Macintosh (−1), directory 2" | 14848 | **14555** |
+| accessory | DragFolder and DragMe off the desktop in one drag | the folder and the file | 14848 | **14555** |
+| application | DragFolder, alone, off the desktop | the folder | 14848 | **14555** |
+| application | DragFolder and DragMe in one drag | the folder and the file | 14848 | **14555** |
+
+Received is the line read off the host's window in a frame from that
+boot, with `step` 5, in every row but the accessory's two window drags.
+There the Finder's window was in front of the accessory's, and the
+frame shows one black square in the strip of it left uncovered; the
+name was read out of the accessory's queue in the RAM snapshot taken
+after the drop -- volume −1, directory 2, "Font/DA Mover 4.1" -- where
+the snapshot before the drag has no such entry.
+
+**A folder costs nothing more:** 14848 and 14555, the figures of every
+desktop drag in the earlier entry. On this route a folder is handed
+over as a folder and not walked (the entry on folders and disks), so
+that is what was expected. **A drag out of a window leaves 12 bytes
+more** than a drag off the desktop, 14860 and 14567, under both hosts.
+Without MultiFinder the same difference was 40 bytes (the entry on the
+Finder's stack under the sender); where the 12 come from was not
+looked into. The 293 bytes from `resolve_drag` to the
+bottom are the same in all seven. So 14555 is still the least measured
+under MultiFinder, and nothing here comes near 4 KB.
+
+*One run did not count:* the accessory's first window drag was made
+after a click on the desktop, which under MultiFinder left the DA
+Handler in front; the press then went to no icon, and every word still
+read 0 afterwards. A click inside the Finder's own window brings it
+forward.
+
+Not measured: 6.0.8's MultiFinder at 512 KB; the MultiFinders of 4.3
+to 6.0.7 other than 6.0.2's.
+
+*How to repeat it:* `mfstk2.py`, beside `mfstk.py`, is that script
+with `--window X,Y` (the disk's window is left open and the drag starts
+there), `--wake X,Y` (clicked first), `--folder` and `--front X,Y`:
+`mfstk2.py --stock System6.hfv --mem 1M --host da --item 70,171 --files
+0 --window 330,110 --wake 22,180 --target 224,268 --tag NAME`; for the
+application `--host app --move 240,50,240,270 --wake 490,200 --target
+230,310`; for the folder `--files 0 --folder`, and `--files 1 --folder`
+with a file.

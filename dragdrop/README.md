@@ -94,8 +94,10 @@ recognition and no table per version. Two limits:
 System 4.0 stops with the pointer frozen under emulation, on every
 machine tried, so its Finder, 5.4, was run under Systems 3.3 and 4.1
 instead.
-System 6.0.8L ships the same Finder as 6.0.8, 6.1.8; its System file
-has not been run.
+System 6.0.8L ships Finder 6.1.8 with 6.0.8's code, byte for byte. Its
+System file stops at startup on every machine emulated here, naming the
+five models it runs on, so it has not been run (`dragdrop/NOTES.md`, the
+entry on System 6.0.8L).
 
 **MultiFinder is supported**, and has been run on every System from 4.2
 to 6.0.8, each under its own. MultiFinder takes a patch made with
@@ -229,7 +231,8 @@ immediately.
   2026-11-13 on System 4.2 and 6.0.2 at 512 KB under the accessory and
   on 6.0.8 at 1 MB under the application, one file and three in one
   drag -- the same number in all six runs (the entry on the Finder's
-  stack under MultiFinder). On the route through the ROM the least is
+  stack under MultiFinder); a folder in the drag leaves the same, and a
+  drag out of a window 14567 (the entry on the rest of it). On the route through the ROM the least is
   6705 bytes of the 8592 a Macintosh 128K's Finder has under System 1.1,
   and 31345 on a 512Ke under 3.0, measured on 2026-11-12 (the entry on
   the trimmed builds); a folder in the drag leaves 6869 there in the

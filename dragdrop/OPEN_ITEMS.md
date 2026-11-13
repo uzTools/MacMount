@@ -104,3 +104,17 @@ one it leaves out; the example application built for Systems 4.0 to
 and the build for Systems 1.1 to 3.2 with the Trash and an ejected
 disk in the drag, on 2.1, 3.1 and 3.2, with the Finder's own drags made
 afterwards.
+
+## 5. System 6.0.8L has not been run
+
+Its Finder is 6.1.8 with the code of 6.0.8's, byte for byte, so the
+recognition is the one already run. Its System file is not: it stops at
+startup on a Macintosh Plus, on a Macintosh II and on a Quadra, and on
+a machine that says it is an LC but runs with 32-bit addressing
+(`dragdrop/NOTES.md`, the entry on System 6.0.8L). No emulator here is
+a Classic, a Classic II, an LC, an LC II or a PowerBook 100 with 24-bit
+addressing.
+
+**What closes it:** one of those five machines, real or emulated, under
+6.0.8L: a file out of a window, two files in one drag, a file off the
+desktop, and one of the Finder's own drags with a host open.
