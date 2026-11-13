@@ -63,7 +63,7 @@ there is one. Oldest first:
 |---|---|---|---|
 | 1.1g, 1.1, 4.1 | 1.1, 2.0 | from the ROM's drag routine, which these Finders call | all, on the 64K ROM and the Plus ROM |
 | 5.0 to 5.3 | 2.1 to 3.2 | the same, with these Finders' own layout of their records | all, on both ROMs |
-| 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all but System 4.0, 6.0.6 and 6.0.8L |
+| 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all but System 4.0 and 6.0.8L |
 | 7.0 to 7.1 | 7.0 to 7.1 | not supported (below) | |
 | 7.5 and later | 7.5 to Mac OS 9.2.2, and 7.0 or 7.1 with Apple's Drag and Drop extension | not by the sender: there is a Drag Manager, and the library takes the drop through it | 7.5.3, 8.1 and 9.2.2, and a real LC475 under 7.6.1 |
 
@@ -94,11 +94,10 @@ recognition and no table per version. Two limits:
 System 4.0 stops with the pointer frozen under emulation, on every
 machine tried, so its Finder, 5.4, was run under Systems 3.3 and 4.1
 instead.
-Not run at all: System 6.0.6 (Finder 6.1.6), which Apple withdrew
-and of which there is no disk here, and 6.0.8L.
+System 6.0.8L has not been run.
 
 **MultiFinder is supported**, and has been run on every System from 4.2
-to 6.0.8 but the withdrawn 6.0.6, each under its own. MultiFinder takes a patch made with
+to 6.0.8, each under its own. MultiFinder takes a patch made with
 `SetTrapAddress` out of the table whenever the layer that made it is
 switched out, so the two patches are written into the trap table
 directly; and each layer has its own window list, so the program's
