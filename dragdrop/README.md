@@ -332,7 +332,7 @@ needs nothing of its own; it comes with `FDROP_ROMPLUS`.
 | `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2994 |
 | `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 530 |
 | `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2490 |
-| `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 844 |
+| `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 846 |
 | `FDROP_ROM64K` | the machine: the 64K ROM of the Macintosh 128K and 512K, whose trap table is patched by a path of its own | 518 |
 | `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1230 |
 | `FDROP_DIAG` | off unless given: `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes | |
@@ -361,9 +361,9 @@ example and not the library:
 
 Each of those has taken its drops on an emulated Macintosh as built
 here (`dragdrop/NOTES.md`, the entries on a build that holds nothing of
-a switch that is off and on the trimmed builds not yet run; what has
-not been run is in `dragdrop/OPEN_ITEMS.md`). On a System or a ROM whose
-switch is off nothing happens: the drag is the Finder's alone.
+a switch that is off, on the trimmed builds not yet run and on the rest
+of them, which also has each switch off on its own). On a System or a
+ROM whose switch is off nothing happens: the drag is the Finder's alone.
 
 Two things a build still holds that no switch asked for, said so that
 they are not found as faults. A build for the later ROMs patches

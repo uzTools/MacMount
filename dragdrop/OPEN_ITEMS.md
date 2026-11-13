@@ -80,32 +80,7 @@ those Finders).
   real or emulated, with and without MultiFinder: a drop out of a Finder
   window, and one onto a host whose window is a colour window.
 
-## 4. The trimmed builds: what has not been run
-
-Every build in the README's table has taken its drops as it is built
-now (`dragdrop/NOTES.md`, the entries on a build that holds nothing of a
-switch that is off, and on the trimmed builds not yet run). What is
-left:
-
-- **No switch has been turned off on its own but `FDROP_ROM_ROUTE`**;
-  nor has the example application been built with any switch off, nor
-  the build with every switch off been run.
-- **In the 64K ROM builds:** the Trash or an ejected disk in the drag;
-  Systems 2.1, 3.1 and 3.2. A folder has been dragged in the smallest
-  sender only.
-- **The Finder's own drags with a trimmed accessory open** have been
-  repeated for the build for Systems 4.0 to 6.0.8 alone, and not for
-  the 64K ROM builds as they are now.
-
-**What closes it:** each switch off alone, on a System it leaves in and
-one it leaves out; the example application built for Systems 4.0 to
-6.0.8 alone, under MultiFinder; the build with every switch off, on
-6.0.8 (nothing should happen); and on the 64K ROM, the smallest sender
-and the build for Systems 1.1 to 3.2 with the Trash and an ejected
-disk in the drag, on 2.1, 3.1 and 3.2, with the Finder's own drags made
-afterwards.
-
-## 5. System 6.0.8L has not been run
+## 4. System 6.0.8L has not been run
 
 Its Finder is 6.1.8 with the code of 6.0.8's, byte for byte, so the
 recognition is the one already run. Its System file is not: it stops at

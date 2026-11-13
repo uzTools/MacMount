@@ -2719,7 +2719,8 @@ Those runs were made with a single flag, `-DFDROP_1984`, that set those
 four switches off at once. The flag was taken out the same day; the
 four switches passed by hand build the same image, byte for byte.
 
-Not run: `dragdrop/OPEN_ITEMS.md` section 4.
+Not run then, and run since: the entries on the trimmed builds not
+yet run, and on the rest of them.
 
 *How to repeat it:* `sh dragdrop/examples/check_switches.sh`;
 `DRAGSHELL_DEFS="-DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0
@@ -3436,3 +3437,119 @@ there), `--wake X,Y` (clicked first), `--folder` and `--front X,Y`:
 application `--host app --move 240,50,240,270 --wake 490,200 --target
 230,310`; for the folder `--files 0 --folder`, and `--files 1 --folder`
 with a file.
+
+### The trimmed builds, the rest: each switch off on its own, the application for 4.0 to 6.0.8, every switch off, and the 64K ROM builds with the Trash and an ejected disk
+
+*Run 2026-11-13 on emulated Macintoshes, the library as it stood at
+e6674a1, the example accessory built with the flags given unless a row
+says the application; each row one boot of a fresh disk.* What the
+entries on the trimmed builds left unrun. Nothing here showed a fault.
+
+**Each switch off on its own**, every other at its default, on a System
+the switch leaves in and on one it takes out. "1.1" is System 1.1 on a
+Macintosh 128K (64K ROM), DragMe out of the disk's window; "3.0" is
+System 3.0 on a 512Ke (Plus ROM), the same drag; "6.0.8" is a Plus at
+1 MB under MultiFinder, DragMe off the desktop; "7.5" is a Plus at 4 MB,
+DragMe out of the disk's window.
+
+| switch off | bytes | where it is left in | where it is taken out |
+|---|---|---|---|
+| `FDROP_OWN_ROUTE` | 8192 | 1.1: received, DragMe on Early (−1), directory 0. 7.5: "Through the Drag Manager. Received: 1", DragMe on System 7.5, directory 2 | 6.0.8: Received: 0; the icon stayed on the desktop |
+| `FDROP_RECEIVER` | 9836 | 6.0.8: received, DragMe on Macintosh (−1), directory 2 | 7.5: Received: 0; the icon stayed in its window |
+| `FDROP_FINDER5` | 10152 | 1.1: received | 3.0: installed (`FDROP_ENABLE` 1) and the drag not seen at all, `SEQ` and `STEP` 0 with the button held and after; Received: 0; the Finder moved the icon out of the window |
+| `FDROP_ROM64K` | 10164 | 3.0: received, DragMe on Early (−1), directory 0 | 1.1: nothing installed (`FDROP_ENABLE` 0); Received: 0; the Finder moved the icon |
+| `FDROP_ROMPLUS` | 9452 | 1.1: received | 3.0: nothing installed (`FDROP_ENABLE` 0), Received: 0, the Finder moved the icon. 6.0.8: Received: 0; the icon stayed on the desktop |
+
+Received is the name read off the accessory's window in a frame from
+that boot. On 1.1 and 3.0 the state words were also read out of RAM
+snapshots, the accessory found there by its own bytes: `STEP` 5 and
+`LASTN` 1 after each drop that was taken. `FDROP_ROM_ROUTE` off alone
+was run on 2026-11-12 (the entry on the trimmed builds, run) and was
+not repeated. The `FDROP_FINDER5` row on 3.0 is the Plus ROM's case:
+that switch also holds the recogniser for the patch System 3 puts in
+front of the ROM's routine (the entry on a build that holds nothing of
+a switch that is off), which fits a drag never seen; on the 64K ROM
+the same build sees it and leaves it (step 64, the last table below).
+
+The sizes say one thing the README's table did not: `FDROP_RECEIVER`
+adds 846 bytes to this accessory, where the table had 844. The other
+four differences are the table's figures to the byte.
+
+The accessory's first line reads "Following the Finder's drag." in
+every frame above but the one that came through the Drag Manager, taken
+or not, 7.5 with the receiver out included: with no Drag Manager door
+in use the example prints that line whatever `fdrop_install` did. It is the example's wording and not the library's
+answer.
+
+**The example application built for Systems 4.0 to 6.0.8 alone**,
+`-DFDROP_ROM_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROM64K=0`, on 6.0.8 at
+1 MB under MultiFinder: DragMe off the desktop onto its window gave
+"Following the Finder's drag. Received: 1, room for 4" and "file DragMe
+on Macintosh (−1), directory 2".
+
+**Every switch off**, all six, 1886 bytes, on 6.0.8 at 1 MB. Nothing
+happened, both ways:
+
+| | DragMe off the desktop onto the accessory's window |
+|---|---|
+| MultiFinder | Received: 0; the icon stayed where it was |
+| the single Finder | Received: 0; the icon left where it was, the Finder's own move, as with the sender-less build of 2026-11-12 |
+
+**The 64K ROM builds.** "Smallest" is `-DFDROP_FINDER5=0
+-DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROMPLUS=0` (5536 bytes);
+"1.1 to 3.2" is the same with `FDROP_FINDER5` left on (5758). The 128K
+runs System 1.1; the others are a Macintosh 512K, 64K ROM.
+
+| build | machine, System | dragged | result |
+|---|---|---|---|
+| smallest | 128K, 1.1 | DragMe put in the Trash by the Finder, then the Trash | received as the file in it: DragMe on Early (−1), directory 0; `STEP` 5, `LASTN` 1 |
+| smallest | 128K, 1.1 | Gone, out of the window of a floppy ejected with Command-E | refused, `STEP` 66 with the button held and after; no alert; the icon stayed in its dimmed window |
+| 1.1 to 3.2 | 512K, 3.0 | DragMe put in the Trash, then the Trash | received: DragMe, directory 0; `STEP` 5, `LASTN` 1 |
+| 1.1 to 3.2 | 512K, 3.0 | Gone, out of the ejected floppy's window | refused, `STEP` 66; no alert; the icon stayed |
+| 1.1 to 3.2 | 512K, 2.1 | DragMe out of the disk's window | received: DragMe on Early (−1), directory 0 |
+| 1.1 to 3.2 | 512K, 3.1 | the same | received, the same |
+| 1.1 to 3.2 | 512K, 3.2 | the same | received, the same |
+| smallest | 512K, 2.1 | the same | installed; the drag seen and left to the Finder (`STEP` 64, `STATE` 3: no record it knows); Received: 0; the Finder moved the icon |
+
+**The Finder's own drag afterwards**, the accessory still open: in the
+smallest sender's Trash run and in the four taken rows of the build for
+1.1 to 3.2 (the Trash on 3.0, and 2.1, 3.1, 3.2), the Finder icon was
+then dragged a hundred pixels across the disk's window. It moved, and
+the state words afterwards read `STEP` 60 with `LASTN` still 1: a drag
+the sender followed and left alone, nothing queued.
+
+Each taken row was read off the accessory's window in a frame from its
+boot. For the Trash on 3.0 and for 2.1, 3.1 and 3.2 that took a second
+boot of the same run: in the first the accessory's window stayed behind
+the disk's and showed no line, though the state words read the same; in
+the second the accessory was clicked forward at the end and
+photographed.
+
+Not run: the accessory's own window dragged by its title bar in a 64K
+ROM build (the press meant for it landed on the disk's window, which
+was in front); the smallest sender on 3.1 and 3.2; the Trash or an
+ejected disk on 2.1, 3.1 and 3.2; an ejected disk's own icon; any
+switch off alone under the single Finder, or in the control panel or
+the application; a real machine.
+
+*How to repeat it:* `dragshell2.py`, beside `dragshell.py`, is that
+script with `--after` on the early Systems, and `trun2.sh NAME "FLAGS"
+ARGS` runs it. The single switches: the System 1.1 command of the entry
+on the trimmed builds, run, with `--at 154,72`; `--system 3.0 --machine
+512Ke --item 70,123 --move 300,150 --target 300,310 --dump --at 28,88`;
+`--system 6 --item 70,171 --at 458,94 --target 224,170 --front
+224,120`, with `--single` for the single Finder; and `t75run.sh` with
+that entry's System 7.5 arguments. The application: `dragshellapp.py
+--repo <checkout> --system 6 --multifinder --mem 1M --app-icon 346,206
+--me-desk 458,94 --drag-from 474,110 --target 230,280 --front 300,290`
+with the flags in `DRAGSHELL_DEFS`. The Trash: `--system 1.1 --machine
+128K --item 70,170 --dump --move 224,200 --target 200,300 --pre
+170,88,472,318 --at 456,284 --after 232,105,330,120`; on 3.0 `--system
+3.0 --machine 512K --item 70,187`, `--pre 44,104,472,318` and `--after
+232,125,330,110 --after c:200,300 --after s:front`. The ejected floppy:
+`--move 300,150 --floppy Gone --step d:468,105 --step w:4 --step
+c:106,92 --step K:e --step w:5 --at 90,76 --target 290,250` on 1.1, and
+`--step c:56,128 --at 40,112 --target 300,310` on 3.0. Systems 2.1, 3.1
+and 3.2: `--machine 512K --item 70,187` (2.1), `70,107` (3.1), `70,155`
+(3.2), `--move 300,150 --target 300,310 --dump --at 28,88 --after
+232,125,330,110 --after c:300,320 --after s:front`.
