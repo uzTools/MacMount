@@ -94,7 +94,8 @@ recognition and no table per version. Two limits:
 System 4.0 stops with the pointer frozen under emulation, on every
 machine tried, so its Finder, 5.4, was run under Systems 3.3 and 4.1
 instead.
-System 6.0.8L has not been run.
+System 6.0.8L ships the same Finder as 6.0.8, 6.1.8; its System file
+has not been run.
 
 **MultiFinder is supported**, and has been run on every System from 4.2
 to 6.0.8, each under its own. MultiFinder takes a patch made with
