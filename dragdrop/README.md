@@ -244,8 +244,18 @@ once: a control panel and a desk
 accessory on the same System 6 machine. Each copy keeps its own state and
 its own patches, and finds the other only through the trap table and
 the trampolines it leads to. So what keeps two copies working together
-is a set of rules **every revision keeps**, whatever else changes
-(`dragdrop/fdrop.c`, above `tramp_mark` and `patch_remove`):
+is a set of rules (`dragdrop/fdrop.c`, above `tramp_mark` and
+`patch_remove`), and they are of two kinds.
+
+**Rules 1, 2 and 4 are for good.** The machine forces them on any copy
+that patches these traps from code that can be unloaded, and a revision
+that broke one would bring the machine down beside an older copy that
+nobody can recall. **Rules 3 and 5 hold for one signature.** They are
+what lets copies share trampolines, and a later revision may change
+them by changing the signature: an older copy then passes its blocks
+over, the two still work side by side under the other three rules, and
+all it costs is that they no longer reuse each other's trampolines, so
+a session may hold a few more of them.
 
 1. **The table points at a trampoline**, never into the program's own
    code, which is unloaded when it closes. The trampoline is in the
@@ -275,7 +285,8 @@ is a set of rules **every revision keeps**, whatever else changes
    block's own address at +16, and what the two jumps chain to at +20
    and +24. A revision that changes it changes the signature too, so
    that an older copy beside it passes the block over rather than
-   misreading it.
+   misreading it. A copy that meets a block it does not recognise stops
+   looking down the chain there and allocates a trampoline of its own.
 
 ## Build switches
 
