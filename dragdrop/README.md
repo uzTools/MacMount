@@ -7,8 +7,8 @@ through **one** set of calls. The code is `fdrop.c`, `fdrop.S` and
 `fdrop.h`, and everything it exports is `fdrop_` or `FDROP_`.
 
 Where the system has a Drag Manager, it registers a tracking handler and
-a receive handler with it. Where it has none — System 1.1 through 6.0.8,
-and a stock 7.0 or 7.1 — it stands in for one with two trap patches:
+a receive handler with it. Where it has none — System 1.1 through
+6.0.8 — it stands in for one with two trap patches:
 `_FindWindow` to recognise the Finder's own drag of an icon from inside
 it, and `_GetMouse` to make that drag end where it began whenever it is
 let go over the program's window — so the Finder moves nothing, and the
