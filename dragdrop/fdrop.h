@@ -438,6 +438,10 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
  * goes, so the close runs while the code is still there -- measured on
  * System 1.1 and 6.0.8, the accessory open over the Finder; no
  * goodbye-kiss handler (dNeedGoodbye) is needed (dragdrop/NOTES.md).
+ * EXCEPT under MultiFinder, for an accessory opened with Option held:
+ * it goes into the layer of the application in front, and when that
+ * application quits nothing closes it, so the patches stay live --
+ * measured on 6.0.8, not fixed (dragdrop/OPEN_ITEMS.md).
  */
 typedef Boolean (*FDropRoomProc)(WindowPtr onto, short needed);
 

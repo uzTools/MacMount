@@ -59,7 +59,11 @@ been run there, so the table does not say it cannot.
   **Never on real hardware.**
 - **The example desk accessory** (`dragdrop/examples/da`), the library's own
   host: emulated System 6.0.8 under MultiFinder at 1 MB, a file off the
-  desktop, taken. And **System 1.1, the floor**: on a Macintosh 128K —
+  desktop, taken; and under System 4.2's MultiFinder 1.0 and 6.0.2's at
+  512 KB, one file and three in one drag off the desktop (the entry on
+  the Finder's stack under MultiFinder). **The example application**
+  (`dragdrop/examples/app`): 6.0.8 under MultiFinder at 1 MB and 4 MB,
+  one file and three in one drag. And **System 1.1, the floor**: on a Macintosh 128K —
   the 64K ROM and 128 KB of RAM — and on a 512Ke with the Plus ROM, a
   file dragged out of the disk's window or off the desktop onto the
   accessory is taken and the Finder puts the icon back; two files in one
@@ -75,7 +79,8 @@ been run there, so the table does not say it cannot.
   a Macintosh 512K, through the Finder's own drag routine: a file out of
   an HFS disk's window, two in one gesture, and a file off the desktop,
   each taken and put back by the Finder (the entry on Finders 5.4 and 5.5
-  on the 64K ROM).
+  on the 64K ROM); and System 3.3 on a 512Ke, from an HFS disk (the entry
+  on System 3.3 on a 512Ke).
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -265,33 +270,41 @@ immediately.
   link**, because the patches reach their state PC-relative and a 16-bit
   displacement is all there is. The examples' `da.ld` and `cdev.ld` are
   working ones.
-- **A desk accessory's Close routine, and no goodbye kiss.** Without
+- **A desk accessory's Close routine, and no goodbye kiss -- except under
+  MultiFinder with Option held, where that is a fault.** Without
   MultiFinder a desk accessory lives in the application heap, which goes
   when the Finder launches an application. The patches do not outlive
   it: the system closes an open accessory before the launch, so its
   Close routine, and `fdrop_remove` in it, run while the code is still
   there. Measured with the example accessory open over the Finder and
-  an application launched, on System 1.1 (Plus ROM) and 6.0.8: by the
-  time the application ran, the accessory's DCE said closed, its
-  storage and window had been cleared by its own Close, the trap table
-  held its original entries and the trampoline had been freed. The
-  example control panel, in Apple's Control Panel, is the same on
-  6.0.8. So `dNeedGoodbye` is not needed for FinderDrop's sake
-  (`dragdrop/NOTES.md`).
+  an application launched, on System 1.1 (Plus ROM and 64K ROM) and
+  6.0.8: by the time the application ran, the accessory's DCE said
+  closed, its storage and window had been cleared by its own Close, the
+  trap table held its original entries and the trampoline had been
+  freed. The example control panel, in Apple's Control Panel, is the
+  same on 6.0.8 (`dragdrop/NOTES.md`). **Under MultiFinder, an accessory
+  chosen with Option held goes into the layer of the application in
+  front, and when that application quits nothing closes it**: measured
+  on 6.0.8, the patches stay live and point the sender at a window and a
+  queue in a partition that is gone. Not fixed;
+  `dragdrop/OPEN_ITEMS.md` says what would close it.
 - **Room on the Finder's stack, not the program's.** The work is done
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
   Finder had, once per drag that reaches the window. The least room left
-  at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
-  with `FDROP_STK` on 2026-10-19 and not since (`dragdrop/NOTES.md`, the
-  entry on the Finder's stack). **Under MultiFinder it is less than
-  half that**: 14563 bytes on 6.0.8 at 1 MB with the program's window in
-  the DA Handler's layer, measured on 2026-11-12 (the entry on an
-  ejected disk's icon). That is the one figure there is for MultiFinder,
-  and the smaller number is the one to budget against. On the route
-  through the ROM the least is 6705 bytes of the 8592 a Macintosh 128K's
-  Finder has under System 1.1, and 31345 on a 512Ke under 3.0, measured
-  on 2026-11-12 (the entry on the trimmed builds). It allocates
-  nothing in any heap.
+  at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8 with
+  the Finder alone, measured with `FDROP_STK` on 2026-10-19 and not since
+  (`dragdrop/NOTES.md`, the entry on the Finder's stack). **Under
+  MultiFinder it is less than half that: 14555 bytes**, measured on
+  2026-11-13 on System 4.2 and 6.0.2 at 512 KB under the accessory and
+  on 6.0.8 at 1 MB under the application, one file and three in one
+  drag -- the same number in all six runs (the entry on the Finder's
+  stack under MultiFinder). On the route through the ROM the least is
+  6705 bytes of the 8592 a Macintosh 128K's Finder has under System 1.1,
+  and 31345 on a 512Ke under 3.0, measured on 2026-11-12 (the entry on
+  the trimmed builds); a folder in the drag leaves 6869 there in the
+  smallest sender, against 6715 for two files in the same build (the
+  entry on the trimmed builds not yet run).
+  It allocates nothing in any heap.
 
 ## Beside another copy
 
@@ -400,9 +413,9 @@ example and not the library:
 | the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3004 |
 
 Each of those has taken its drops on an emulated Macintosh as built
-here, except Systems 4.0 to 6.0.8 alone (`dragdrop/NOTES.md`, the entry
-on a build that holds nothing of a switch that is off; what has not
-been run is in `dragdrop/OPEN_ITEMS.md`). On a System or a ROM whose
+here (`dragdrop/NOTES.md`, the entries on a build that holds nothing of
+a switch that is off and on the trimmed builds not yet run; what has
+not been run is in `dragdrop/OPEN_ITEMS.md`). On a System or a ROM whose
 switch is off nothing happens: the drag is the Finder's alone.
 
 Two things a build still holds that no switch asked for, said so that

@@ -1110,7 +1110,7 @@ gives `build/examples/da/FinderDrop.drvr`, 6.9 KB; merged into the System
 file of a 400K MFS floppy as `DRVR` 19 (1.1) or 20 (3.0), it is in the
 Apple menu. The driver that does the merging, boots Mini vMac and makes
 the drag is outside this repository until the library has a harness of
-its own (`dragdrop/OPEN_ITEMS.md` §3). `dg41` to `dg51` are the counts
+its own. `dg41` to `dg51` are the counts
 above and are in `finder_drag_call` and `FDROP_FW`.
 
 ### The library runs in an application, and the Drag Manager door works there
@@ -1145,7 +1145,7 @@ the whole of the setup.
 `build/examples/app/FinderDropApp.bin`; put it and a plain file at the
 root of a System 7.5 boot volume with the Finder as shell, double-click
 the app, drag the file onto its window. The driver that does this is
-outside the repository (`dragdrop/OPEN_ITEMS.md` §3).
+outside the repository.
 
 ### The 64K ROM: the sender installs there now, through a trampoline, and the DA fits in 128 KB
 
@@ -1320,7 +1320,7 @@ followed; with both recognisers live, each undid what the other decided.
   name does, which the later Finders' reader already uses.
 
 *How to repeat it:* `sh dragdrop/examples/da/build.sh`, then (outside the
-repository, `dragdrop/OPEN_ITEMS.md` §3) `dragshell.py --system 1.1
+repository) `dragshell.py --system 1.1
 --machine 128K --item 70,170 --move 300,150 --at 90,74 --target
 290,250 --dump`, and `dragcheck.py <run>`. `ramdump.py` finds Mini
 vMac's RAM in its process by `MemTop` and `ROMBase` and must run in the
@@ -2045,9 +2045,11 @@ Control Panel's DCE closed. Apple's Control Panel itself sets
 `dNeedGoodbye` (its DCE flags 0x3460), which the example accessory has
 no need to copy.
 
-Not run: the 64K ROM, where the trampoline can be in the application
-heap itself; Systems 2.0 to 4.x for the accessory; the control panel
-on 4.1.
+Not run: Systems 2.0 to 4.x for the accessory; the control panel on
+4.1. The 64K ROM was run later (the entry on an application launched
+over an open accessory on the 64K ROM), and an accessory opened with
+Option under MultiFinder is the case this does NOT cover (the entry on
+it, which is a fault).
 
 *How to repeat it:* `goodbye.py --system 6 --repo <checkout> --quit
 256,249 --after 474,110,300,200`, `goodbye.py --system 1.1 --machine
@@ -2084,8 +2086,9 @@ or ejected (Inside Macintosh: Files, 2-47 and 2-77), read off the VCB
 queue because the 64K ROM has no `PBHGetVInfo` and `_GetVolInfo`'s block
 stops before `ioVDrvInfo`. `vol_name`, `hfs_volume`, `startup_trash` and
 the ROM path's `mfs_file` all ask it, and `mfs_file` now refuses a vRefNum
-that is not negative, which the others already did. Not run: the ROM path
-(Systems 1.1 to 3.2) with an ejected disk, and a network volume -- an
+that is not negative, which the others already did. The ROM path
+(Systems 1.1 and 3.0) was run later (the entry on an ejected disk on
+the Finders that drag through the ROM). Not run: a network volume -- an
 AppleShare volume's drive number has not been looked at, and if it is 0
 such a volume is now refused.
 
@@ -2292,7 +2295,9 @@ here can see.
 
 *Not since re-run.* Names to 63, the trampolines and the ejected-disk
 checks all came later; the accessory under MultiFinder measured 14563
-bytes in a different arrangement (the entry on an ejected disk's icon).
+bytes in a different arrangement (the entry on an ejected disk's icon),
+and MultiFinder at 512 KB and 1 MB, accessory and application, 14555
+in every run (the entry on the Finder's stack under MultiFinder).
 
 ### The receiver on a real Macintosh: an LC475 under System 7.6.1
 
@@ -2714,7 +2719,7 @@ Those runs were made with a single flag, `-DFDROP_1984`, that set those
 four switches off at once. The flag was taken out the same day; the
 four switches passed by hand build the same image, byte for byte.
 
-Not run: `dragdrop/OPEN_ITEMS.md` section 6.
+Not run: `dragdrop/OPEN_ITEMS.md` section 5.
 
 *How to repeat it:* `sh dragdrop/examples/check_switches.sh`;
 `DRAGSHELL_DEFS="-DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0
@@ -2854,3 +2859,284 @@ panel, though System 4.1 lists the Control Panel here.
 *How to repeat it:* `dragown64.py` and `own64seq.sh` beside
 `dragshell.py`: `own64seq.sh NAME 4.1 "DEFS" --hd20` for the HFS rows
 (`--finder 4.0` for Finder 5.4), and without `--hd20` for the MFS ones.
+
+### The Finder's stack under MultiFinder: 14555 bytes left on 4.2 and 6.0.2 at 512 KB and on 6.0.8 at 1 MB, under the accessory and the application alike
+
+*Run 2026-11-13 on an emulated Macintosh Plus, each System booted from
+its stock disk under its own MultiFinder (the startup program set to it,
+as Set Startup does; the disk's INITs out), with the library at
+7a36f68 built `-DFDROP_DIAG=1 -DFDROP_STK=1`.*
+
+The figure there was for MultiFinder -- 14563 bytes, 6.0.8 at 1 MB, the
+accessory in the DA Handler's layer, a disk, a folder and a file off
+the desktop -- was one drag on one System. This is the rest of what the
+earlier entry left open: MultiFinder 1.0 (System 4.2) and System 6.0.2's
+at 512 KB, which is the smallest machine either runs on, and 6.0.8 at
+1 MB with the example application as the host, whose window is in a
+layer of its own. Each run is one boot of a fresh copy of the disk and
+one drag: files on the desktop, the first clicked and the rest
+shift-clicked, dragged onto the host's window. The diagnostic words were
+read out of the host's code image in a RAM snapshot (`FDROP_DG` is in
+the code), before the drag and after it: every word read 0 before, so
+the low-water mark is that drag's.
+
+| System, MultiFinder | RAM | host | dragged | received | room at `resolve_drag` (dg16/17) | low water (dg18/19) |
+|---|---|---|---|---|---|---|
+| 4.2, MultiFinder 1.0 | 512 KB | accessory, DA Handler's layer | one file off the desktop | DragMe, directory 2 | 14848 | **14555** |
+| 4.2 | 512 KB | accessory | three files off the desktop in one drag | all three | 14848 | **14555** |
+| 6.0.2 | 512 KB | accessory | one file | DragMe | 14848 | **14555** |
+| 6.0.2 | 512 KB | accessory | three files | all three | 14848 | **14555** |
+| 6.0.8 | 1 MB | example application, its own layer | one file | DragMe | 14848 | **14555** |
+| 6.0.8 | 1 MB | application | three files | all three | 14848 | **14555** |
+
+Received means the host's window listed each file by name on the
+startup disk, directory 2, with one black square per item, in a frame
+from that boot, and `step` read 5. The three-file drags ask the catalog
+once per file (`takeable`, then `cat_entry`), one after another from
+the same frame, so they reach no deeper than one file does: the 293
+bytes from `resolve_drag` to the bottom are the same in every row.
+
+**Every row is the same number**, on two Finders, at two sizes of
+machine and under both kinds of host, and the room at `resolve_drag` is
+14848 = `$3A00` in all six. The probe measures from the stack pointer to
+`HeapEnd`, which under MultiFinder is the Finder's own partition, so the
+figure is what the Finder's partition leaves below its drag -- the
+host's layer and the machine's RAM do not enter into it, which is what
+the table shows. It is 8 bytes less than the 14563 of 2026-11-12, which
+was a different drag (a disk and a folder with the file) of an earlier
+build. Nothing here comes near the point where the sender would have to
+spend less: 14.5 KB is left at the bottom of the deepest frame.
+
+Not measured: a drag out of a window under MultiFinder; a folder in the
+drag; 6.0.8's MultiFinder at 512 KB; the other MultiFinders, 4.3 to 6.0.7.
+
+*An aside the runs turned up, in the example application, not in the
+library:* its first line read "No Finder to drag from: run this under
+MultiFinder" in every frame while the drops were being taken. The line
+comes from `patched_now()` in `dragdrop/examples/app/finderdrop_app.c`, which
+looks for `_GetMouse` within 32 KB of the application's own code; since
+the table points at a trampoline in the system heap, that test cannot
+pass. The library's state is not involved.
+
+*How to repeat it:* `mfstk.py --stock System42.img --mem 512K --host da
+--files 1 --item 70,139 --tag NAME` beside `dragshell.py` (outside the
+repository), `--stock System602.img` for 6.0.2, `--files 3` for three,
+and `--stock System6.hfv --mem 1M --host app --target 230,200` for the
+application. `--repo` names the checkout to build.
+
+### An accessory opened with Option under MultiFinder is not closed when its application quits, and its patches stay live
+
+*Run 2026-11-13 on an emulated Macintosh Plus at 1 MB, System 6.0.8
+under MultiFinder, the example accessory at 7a36f68 built
+`-DFDROP_DIAG=1` and merged into the System file. The application was
+Retro68's WDEFShell sample, which lists the accessories in its Apple
+menu and fits beside the Finder at 1 MB; Font/DA Mover has no Apple
+menu. The stock disk's INITs were taken out: Suitcase replaces the
+accessory list when Option is held.* **This is a fault, and it is not
+fixed here.**
+
+Under MultiFinder an accessory chosen with Option held opens in the
+layer of the application in front, not the DA Handler's. The sequence:
+WDEFShell launched; FinderDrop chosen from its Apple menu with Option
+held; DragMe dragged off the desktop onto the accessory's window;
+the accessory's window clicked, which brings WDEFShell's layer forward;
+Command-Q; then the mouse moved in the Finder and a Finder drag made.
+RAM was read at each stage and checked with `goodbyecheck.py`:
+
+| stage | trap table, trampoline | accessory |
+|---|---|---|
+| WDEFShell in front, accessory open | `_FindWindow`/`_GetMouse` at the trampoline (`$18452`, system heap), both jumps LIVE into the code at `$2572C` | DCE `$1E290` in the system heap, open; storage `$AB5AC`, window `$A9458` and the drop queue `$AB83A` all in WDEFShell's heap (`$A9308`-`$AC2FC`); the code resource locked in the system heap (master pointer flags `$E0`) |
+| a file dropped on it | the same | received: DragMe, directory 2 |
+| WDEFShell quit; the Finder in front | **the same: LIVE, both jumps into the code**; `FDROP_ENABLE` 1 | the DCE wiped whole -- driver pointer, flags, storage and window all 0; the code still there, still locked |
+| the mouse moved; a Finder drag across the desktop | the same | the machine runs; the file moved where it was let go |
+
+**The accessory's Close never ran.** `patch_remove` clears
+`FDROP_ENABLE` first and makes the trampoline a pass-through, and
+neither happened (read from the code, and the words read 1 and LIVE in
+every snapshot after the quit). And the DCE was cleared of more than the
+two fields `da_close` clears, so what emptied it was not the accessory.
+Nothing on this path called it.
+
+So the patches outlive the host's layer, holding three pointers into a
+partition that no longer exists: the window, the queue, and the storage
+behind them. The code itself survives -- it is a locked resource in the
+system heap, never unlocked or purged after the quit -- so `_GetMouse`
+keeps running a sender whose program is gone. Two runs said what that
+does:
+
+| after the quit | what the dead pointers held | the Finder's drag |
+|---|---|---|
+| DragMe dragged to where the accessory's window had been (224,170), on bare desktop | the old window record, untouched: visible, its `visRgn` handle `$A93F4` still describing the window | **swallowed**: recognised (`SEQ` 2), the file found (`step` 4), the release taken as over the window by its visible region (`dg40` 2, `OVER` 1), the entry written into the dead queue at `$AB83A` (`PEND` 1); the Finder was handed the start point, so the icon stayed where it was |
+| WDEFShell launched again first, then the same drag | WDEFShell's new heap, which MultiFinder put in the same place (`$A9308`-`$ABAFC`): the byte `over_panel` reads as `visible` held 0, `visRgn` `$01F40001` | the Finder's: `over_panel` returned false at the `visible` test, nothing written, the file moved |
+
+The first shows the drag going wrong and a write into memory nobody
+owns. The second shows that once the partition is reused, what happens
+depends on the bytes another program leaves at those addresses: here
+they happened to stop the test early. With a visible byte set,
+`over_panel` would hand a word of that program's heap to `PtInRgn` as a
+region handle, and a drop judged over it would be written into that
+program's heap. Neither was produced here; the mechanism is read from
+the code.
+
+What would close it is what `dragdrop/OPEN_ITEMS.md` names: an
+accessory that asks for the goodbye call (`dNeedGoodbye`) and removes
+the patches on it -- not run, because nothing in `fdrop.c` or the example
+was changed in this task. Whether MultiFinder sends a goodbye to an
+accessory in a layer it is closing has not been checked either.
+
+*How to repeat it:* `mfgoodbye.py --tag NAME --item 70,155 --app-front
+300,50` beside `dragshell.py` (outside the repository), with `--after
+474,110,224,170` for the swallowed drag and `--relaunch` for the reused
+partition; `goodbyecheck.py` reads any snapshot on its own.
+
+### An application launched over an open accessory on the 64K ROM: closed first there too
+
+*Run 2026-11-13 on an emulated Macintosh 128K (64K ROM, 128 KB),
+System 1.1 and Finder 1.1g, the example accessory at 7a36f68 built
+`-DFDROP_DIAG=1` (11776 bytes) as DRVR 19, the single Finder.*
+
+The run of "An application launched over an open accessory" above, on
+the ROM it had not been run on: the accessory opened over the Finder and
+moved, DragMe dropped on it, Font Mover double-clicked in the disk's
+window with the accessory still open, the mouse moved and clicked in
+Font Mover, Quit, and a Finder drag in the disk's window afterwards.
+RAM was read at each stage; `goodbyecheck.py` now decodes this ROM's
+table of word offsets at `$0400` as the entry on the 64K ROM describes.
+
+| stage | `_FindWindow`, `_GetMouse` (table words) | trampoline at `$1716` | accessory |
+|---|---|---|---|
+| before it opens | `$6362`, `$5B81`: ROM `$40C6C4`, `$40B702` | -- | -- |
+| open | `$860B`, `$860E`: the trampoline, system heap | LIVE, both jumps into the code at `$124B4` in the application heap | unit 19 open, storage `$E0C8`, window `$E654` |
+| a file dropped | the same | the same | received: `step` 5, `LASTN` 1 |
+| Font Mover running | `$6362`, `$5B81` again | its block FREE (header `$40` → `$00`) | DCE not open, storage and window 0 |
+| back in the Finder; a Finder drag | the same | the same | the Finder moved the icon; nothing stopped |
+
+The table words put back exactly, the trampoline's block freed, and the
+storage and window cleared are each the accessory's own Close
+(`patch_remove` on a ROM with no MultiFinder, and `da_close`), so on the
+64K ROM too **the accessory is closed before the application starts**,
+with its code still there. As on the Plus ROM, nothing here says which
+part of the system makes the close.
+
+The trampoline landed in the system heap on this run, as on every 64K
+ROM run before it, so the case where it is in the application heap
+itself has still not met a launch.
+
+*How to repeat it:* `goodbye.py --system 1.1 --machine 128K --repo
+<checkout> --item 70,171 --move 324,150 --dragme 174,85 --app 80,168
+--quit 255,195 --after 80,168,300,120` beside `dragshell.py`.
+
+### An ejected disk on the Finders that drag through the ROM: refused, and no alert, on 1.1 and 3.0
+
+*Run 2026-11-13 on an emulated 512Ke (Plus ROM), Systems 1.1 and 3.0
+on a 400K MFS floppy, the example accessory at 7a36f68 built
+`-DFDROP_DIAG=1`, a second 400K MFS floppy "Floppy" holding one file,
+Gone.* The run of the entry on an ejected disk's icon, on the route
+through the ROM: the accessory opened and moved, the floppy ejected
+with Command-E (its icon and window dimmed), then one drag onto the
+accessory. The state words were read out of RAM with the button held
+and after the release.
+
+| System, Finder | dragged | step | result |
+|---|---|---|---|
+| 1.1, 1.1g | Gone, out of the ejected floppy's window | 66, a selected item the File Manager does not agree on | refused; no alert; the icon stayed in its window; nothing queued |
+| 1.1, 1.1g | the ejected floppy's own icon, alone | 62, a press on the desktop on no icon of it | the drag is the Finder's: the icon went where it was let go, behind the accessory's window; nothing queued |
+| 3.0, 5.1 | Gone, out of the ejected floppy's window | 66 | refused; no alert; the icon stayed |
+| 3.0, 5.1 | the ejected floppy's own icon, alone | 68, a disk the File Manager does not know | refused; no alert; the icon went back |
+
+No "Please insert the disk" appeared in any frame, which is what the
+refusal by `vcbDrvNum` is for. The 1.1g row with the disk's icon is the
+case the earlier entry read from the code: Finder 1.1g's disk record
+carries no name, so an ejected disk's icon is not recognised as an item
+and the drag is left to the Finder. Under Finder 5.1 the same icon is
+recognised as a disk and refused.
+
+Not run: the 64K ROM with an ejected disk; Systems 2.0 to 3.2 other
+than 3.0.
+
+*How to repeat it:* `dragshell.py --system 1.1 --machine 512Ke --item
+70,107 --move 300,150 --floppy Gone --step d:468,95 --step w:4 --step
+c:106,92 --step K:e --step w:5 --at 90,76 --target 290,250 --dump`
+beside `dragshell.py`, with `MM_ROOT=<checkout>`; for the disk's icon,
+`--step c:470,112 --step K:e --step w:5 --at 454,96` instead of the four
+steps before it; on 3.0, `--system 3.0 --item 70,123 --target 300,310`
+with the file at `c:56,128` and `--at 40,112`. `--floppy` and `--step`
+on the early Systems were added to the script for this run.
+
+### System 3.3 on a 512Ke takes a drop from an HFS disk
+
+*Run 2026-11-13 on an emulated 512Ke (Plus ROM, 512 KB), System 3.3
+and its Finder 5.5 on a 400K MFS boot floppy, the example accessory at
+7a36f68 with no flag (10622 bytes), and an 800K HFS disk Work in the
+second drive holding DragMe and DragTwo.* The entry on Finders 5.4 and
+5.5 on the 64K ROM, repeated on the Plus ROM, which has HFS in ROM and
+so needs the HFS disk without Apple's `Hard Disk 20` file. One boot,
+the whole gesture set:
+
+| gesture | result |
+|---|---|
+| DragMe out of Work's window onto the accessory | received: DragMe on Work (−2), directory 2 |
+| DragMe and DragTwo in one drag | both |
+| the Finder's own drag of DragMe to the desktop, the accessory open | done |
+| DragMe off the desktop onto the accessory | received |
+| the Finder's own drag of DragTwo to the Trash | done; the Trash bulged |
+
+Each received item was read off the accessory's window in a frame from
+that boot, and `step` 5 and `LASTN` 1, 2 and 1 out of RAM after each
+release. The Plus ROM sorts the Apple menu, so the accessory is at
+`70,139` here, not the 64K ROM's `70,171`.
+
+Not run: Finder 5.4 on this machine; the smallest build for this ROM
+and Finder, which is the one for Systems 4.0 to 6.0.8 alone.
+
+*How to repeat it:* `ITEM=70,139 own64seq.sh NAME 3.3 "" --work
+--machine 512Ke` beside `dragshell.py`; `--work` is the HFS disk
+without the `Hard Disk 20` file, added to `dragown64.py` for this run.
+
+### The trimmed builds not yet run: the smallest sender on System 2.0 and on a 512K, Systems 4.0 to 6.0.8 alone on 6.0.8, and a folder's stack on the 128K
+
+*Run 2026-11-13 on emulated Macintoshes, the example accessory at
+7a36f68 built with the flags given; each row one boot.* What "A build
+holds nothing of a switch that is off" left unrun, made. "The smallest
+sender" is `-DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0 -DFDROP_RECEIVER=0
+-DFDROP_ROMPLUS=0` (5476 bytes); "4.0 to 6.0.8 alone" is
+`-DFDROP_ROM_ROUTE=0 -DFDROP_RECEIVER=0 -DFDROP_ROM64K=0` (6252 bytes).
+
+| build | machine, System | dragged | result |
+|---|---|---|---|
+| the smallest sender | 128K, System 2.0 with Finder 1.1 | DragMe out of the disk's window | received: DragMe on Early (−1), directory 0; `step` 5, `LASTN` 1 |
+| the smallest sender | 128K, System 2.0 with Finder 4.1 | the same | received, the same |
+| the smallest sender | 512K (64K ROM), System 1.1 | the same | received, the same |
+| the smallest sender, `FDROP_DIAG=1 FDROP_STK=1` (6308) | 128K, System 1.1 | DragMe put into Empty Folder by the Finder, then the folder | received as the file in it: DragMe, directory 0; room at first look 7087, **low water 6869** |
+| 4.0 to 6.0.8 alone | Plus at 1 MB, 6.0.8 under MultiFinder | the disk, DragFolder and DragMe off the desktop in one drag; then Font/DA Mover out of the disk's window | all three, then the fourth: disk (directory 1), folder and file (directory 2) |
+| 4.0 to 6.0.8 alone | the same, the single Finder | the same | the same four |
+
+Each received item was read off the accessory's window in a frame from
+that boot; the 64K ROM rows' state words are out of RAM snapshots, with
+the image in RAM checked against the image built. After the four drops
+on 6.0.8 the Finder's own drags were made with the accessory open --
+a folder moved inside the disk's window, the window moved by its title
+bar -- and each did what the Finder does, under MultiFinder and without.
+
+**The folder's walk is not the deepest drag on the 128K.** 6869 bytes
+left at the bottom against 6715 for two files off the desktop
+(2026-11-12): 154 bytes more room, so `rom_folder` reaches no deeper
+than the files' path does. The low-water words read 0 in the snapshots
+before the drag, so the figure is this drag's.
+
+*Three runs did not count and are not in the table:* on System 2.0 the
+icon was first pressed where the earlier entry's window had it, which
+on this disk is empty space (a selection rectangle, nothing
+recognised), and then let go on the lower edge of Finder 4.1's window
+rather than on the accessory -- `step` 60, the Finder's own move, and
+the full build, run as a control, did the same; and the first folder
+run's pre-drags were written for another layout and put the folder over
+DragMe instead of DragMe in the folder.
+
+*How to repeat it:* `trun.sh NAME "FLAGS" --system 2.0f1 --machine 128K
+--item 70,75 --move 300,150 --target 290,250 --dump --at 154,72` beside
+`dragshell.py` with `MM_ROOT=<checkout>`; `--system 2.0 --at 110,91
+--target 290,300` for Finder 4.1; `--system 1.1 --machine 512K --item
+70,170 --at 154,72`; for the folder, `--system 1.1 --machine 128K --item
+70,170 --pre 170,85,42,92 --at 26,76 --target 290,250`; on 6.0.8 the
+commands of the entry on the trimmed builds, with the flags above.
