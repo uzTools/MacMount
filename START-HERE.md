@@ -85,7 +85,7 @@ repeating: it read "one piece short of the parked write path" as
 that. Decision 50 is what the capability became. Read it before
 proposing that anything else here is waiting on the shadow.
 
-`dragdrop/PARKED.md` § `The sender on System 7 — parked, and what rebuilding it costs`
+`dragdrop/PARKED.md` § `The sender on System 7 — why it does not work there, and what it would need`
 — why dragging onto the panel works on System 4.1 and 6.0.8 and not on a
 System 7 without Apple's extension, and what the missing half was. Read it
 before making `dragdrop/fdrop.c` measure a Finder's record layout again.

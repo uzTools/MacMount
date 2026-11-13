@@ -39,7 +39,7 @@
  * "The panel", here and below, is the program's window that files are
  * dropped on: the library was first built into a control panel.  The
  * evidence for every constant here is in dragdrop/NOTES.md, and for the
- * System 7 sender that was taken out, in dragdrop/PARKED.md.
+ * System 7 sender that could not be made to work, in dragdrop/PARKED.md.
  *
  * ---- the rules this obeys ----
  *
