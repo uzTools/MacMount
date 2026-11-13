@@ -94,9 +94,11 @@ recognition and no table per version. Two limits:
 System 4.0 stops with the pointer frozen under emulation, on every
 machine tried, so its Finder, 5.4, was run under Systems 3.3 and 4.1
 instead.
+Not run at all: System 6.0.6 (Finder 6.1.6), which Apple withdrew
+and of which there is no disk here, and 6.0.8L.
 
 **MultiFinder is supported**, and has been run on every System from 4.2
-to 6.0.8 but 6.0.6, each under its own. MultiFinder takes a patch made with
+to 6.0.8 but the withdrawn 6.0.6, each under its own. MultiFinder takes a patch made with
 `SetTrapAddress` out of the table whenever the layer that made it is
 switched out, so the two patches are written into the trap table
 directly; and each layer has its own window list, so the program's
