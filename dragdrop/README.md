@@ -64,7 +64,7 @@ there is one. Oldest first:
 | 1.1g, 1.1, 4.1 | 1.1, 2.0 | from the ROM's drag routine, which these Finders call | all, on the 64K ROM and the Plus ROM |
 | 5.0 to 5.3 | 2.1 to 3.2 | the same, with these Finders' own layout of their records | all, on both ROMs |
 | 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all but System 4.0 and 6.0.8L |
-| 7.0 to 7.1 | 7.0 to 7.1 | not supported (below) | |
+| 7.0 to 7.1 | 7.0 to 7.1 | only with Apple's Drag and Drop extension, through the Drag Manager (below) | |
 | 7.5 and later | 7.5 to Mac OS 9.2.2, and 7.0 or 7.1 with Apple's Drag and Drop extension | not by the sender: there is a Drag Manager, and the library takes the drop through it | 7.5.3, 8.1 and 9.2.2, and a real LC475 under 7.6.1 |
 
 Which build switch each row needs is in "Which switches a machine
@@ -111,14 +111,16 @@ anything has patched `_GetMouse` before `fdrop_install` — a second copy
 of this library, or any other program — the sender installs nothing.
 The program is not told why: the drop simply does not happen.
 
-**Not System 7.0, 7.0.1 or 7.1, unless Apple's Drag and Drop
-extension is installed**, which brings the Drag Manager. The sender reads the Finder's own records of its icons with
-fixed numbers, which it can do because the Finders it supports agree on
-them. A System 7 Finder lays those records out differently in every
-respect and drags an icon another way, and a sender for it could not be
-made to work properly: it had to measure the layout on the machine while
-the user dragged, and it never could tell which folder a window shows
-for a volume mounted before the host opened (`dragdrop/PARKED.md`).
+**System 7.0, 7.0.1 and 7.1 with Apple's Drag and Drop extension
+installed**, which brings the Drag Manager. Without the extension
+nothing is taken there. The sender reads the Finder's own records of its
+icons with fixed numbers, which it can do because the Finders it
+supports agree on them. A System 7 Finder lays those records out
+differently in every respect and drags an icon another way, and a sender
+for it could not be made to work properly: it had to measure the layout
+on the machine while the user dragged, and it never could tell which
+folder a window shows for a volume mounted before the host opened
+(`dragdrop/PARKED.md`).
 
 ## The calls
 
