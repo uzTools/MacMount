@@ -138,6 +138,30 @@ way and the call site is not in it, so the patches recognise nothing,
 take nothing, and a program's own Open command is the way in — or
 Apple's Drag and Drop extension, which brings the receiver.
 
+*Why not, since it is the one gap in the middle.* The sender reads the
+Finder's own records of its icons, and it can do that with fixed numbers
+because the Finders it supports agree on them. A System 7 Finder
+disagrees on every one:
+
+| | Finders 5.5 and 6.1.8 (4.1, 6.0.8) | Finder 7.0.1 |
+|---|---|---|
+| an icon's position, from its name | −96 | −82 |
+| its selected flag, from its name | −77 | −63 |
+| what "selected" reads as | `0x02` | one bit of `0x80` |
+| one record to the next | 118 bytes | 120 |
+| the position in the catalog against the one drawn | the same | 28 down, 16 across |
+
+A sender for all three was built, and it took a drop on 7.0.1. It could
+write none of those numbers down, so it measured them on the machine
+while the user dragged — a search for the position across each record,
+the selected flag learned from a click and a shift-click — and most of
+its code was that measuring, each defence in it a wrong answer it had
+already given once. One part was never solved: which folder a window
+shows, for a volume mounted before the host opened. It was taken back
+out so that the sender left could be small and could refuse where it
+does not know, instead of guessing. `dragdrop/PARKED.md` is the record
+of what it was and what rebuilding it would cost.
+
 **Finder 1.1g (System 1.1) too, by another route.** It carries no drag
 routine of its own: it calls the ROM's `_DragGrayRgn`, whose
 `DragTheRgn` has the frame the later Finders copied, and its action
