@@ -300,7 +300,8 @@ immediately.
   once, whichever comes first -- because under MultiFinder an accessory
   opened with Option over an application lives in that application's
   heap, and when the application quits the goodbye is the only call it
-  gets. Measured on 6.0.8 under MultiFinder: the goodbye came once, with
+  gets. Measured under the MultiFinders of 4.2, 4.3 and 6.0.8: the
+  goodbye came once, with
   the accessory's storage still there, and its Close never ran; without
   the goodbye handler the patches stayed live and the Finder's next drag
   wrote into the partition that had gone. Everywhere else Close is what

@@ -3171,6 +3171,20 @@ comes is Close:
 | open over the Finder; Font Mover launched | 1.1, Plus ROM (512Ke) | none | once | the same |
 | the same | 1.1, 64K ROM (Macintosh 128K) | none | once | the same |
 
+**And the same under MultiFinder 1.0**, run the same day on Systems 4.2
+and 4.3, each its stock disk booted under its own MultiFinder (the
+disk's INITs out) on a Plus at 1 MB, WDEFShell beside the Finder: the
+accessory chosen with Option went into WDEFShell's heap (storage
+`$AE008`, `ApplZone` `$ABD64`), and when WDEFShell quit it got one
+goodbye, `CurApName` "WDEF...", flags `$74E0`, and no Close. With the
+marked build, which removes nothing on a goodbye, the fault is there as
+on 6.0.8: the trampoline LIVE after the quit, and a Finder drag let go
+where the window had been swallowed -- `SEQ` 1 to 2, `PEND` 1, DragMe
+left where it was. With the fixed accessory, on both: the trampoline a
+pass-through to `$00C794` and ROM `$410FA0`, `FDROP_ENABLE`,
+`FDROP_TRAMP` and `FDROP_WIN` 0, `SEQ` still 1, and DragMe moved to
+where the window had been, in the frame.
+
 So without MultiFinder the system closes the accessory first and sends
 no goodbye at all, though the accessory asked for one; the goodbye is
 not sent "as well as" Close anywhere measured. Under MultiFinder it
@@ -3234,14 +3248,15 @@ counted only for its close box.
 
 *Not run:* Restart, which the emulator's RAM cannot show (read from
 nothing: that it goes through the same Shut Down Manager path is not
-measured); the Option case under the MultiFinders of 4.2 to 6.0.7;
+measured); the Option case under the MultiFinders of 6.0 to 6.0.7;
 an accessory opened with Option over the Finder, which goes into the
 Finder's layer, which does not quit; System 7, where every accessory
 has a layer of its own. Nothing here is a real machine.
 
 *How to repeat it,* beside `dragshell.py`, outside the repository:
 `mfgoodbye.py --repo <checkout> --tag NAME --item 70,155 --app-front
-300,50 --after 474,110,224,170` (`--relaunch` for the reused partition;
+300,50 --after 474,110,224,170` (`--stock System42.img --item 70,139`
+for 4.2, `System43.img` for 4.3; `--relaunch` for the reused partition;
 `--no-quit --close-box 50,51` for the close box; `--no-option --app-front
 none --app-item 70,273 --special-item 185,123` for Shut Down in the DA
 Handler's layer); `goodbye.py` with the arguments of the entries on an
