@@ -56,7 +56,8 @@ it; `dragdrop/OPEN_ITEMS.md` has what has not been run.
 
 ## Which Finders the sender supports
 
-The sender is for machines with no Drag Manager. Oldest first:
+The sender is for machines with no Drag Manager; the last row is where
+there is one. Oldest first:
 
 | Finder | System | how its drag is followed | run, emulated |
 |---|---|---|---|
@@ -64,10 +65,10 @@ The sender is for machines with no Drag Manager. Oldest first:
 | 5.0 to 5.3 | 2.1 to 3.2 | the same, with these Finders' own layout of their records | all, on both ROMs |
 | 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all but System 4.0, 6.0.6 and 6.0.8L |
 | 7.0 to 7.1 | 7.0 to 7.1 | not supported (below) | |
+| 7.5 and later | 7.5 to Mac OS 9.2.2, and 7.0 or 7.1 with Apple's Drag and Drop extension | not by the sender: there is a Drag Manager, and the library takes the drop through it | 7.5.3, 8.1 and 9.2.2, and a real LC475 under 7.6.1 |
 
-From System 7.5, or on 7.0 and 7.1 with Apple's Drag and Drop extension,
-there is a Drag Manager and the sender stands aside. Which build switch
-each row needs is in "Which switches a machine needs", below.
+Which build switch each row needs is in "Which switches a machine
+needs", below.
 
 **Finders up to 5.3** carry no drag routine of their own: they call the
 ROM's, and the sender follows the drag from there. The ROM's routine is
