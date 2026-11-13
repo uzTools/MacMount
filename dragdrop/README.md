@@ -394,6 +394,8 @@ on its own still says what it is under.
   records, its drag routine in every version, what a press looks like
   from inside a patch. **Grep its headings before changing the sender.**
 - `dragdrop/OPEN_ITEMS.md` — what is missing, and nothing that is closed.
+- `dragdrop/BENCH.md` — the sessions on real Macintoshes, in order: what
+  to do at the machine and what to look at. None has been run.
 - `dragdrop/PARKED.md` — the System 7 sender: what was tried, and why it
   could not be made to work properly.
 - `dragdrop/ARCHAEOLOGY.md` — the runs behind numbers in the code.

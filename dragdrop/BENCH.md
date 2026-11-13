@@ -1,0 +1,197 @@
+# BENCH.md — FinderDrop on real Macintoshes, in order
+
+The sender has never run on a physical Macintosh. Everything in
+`dragdrop/NOTES.md` about it was measured on an emulator, and the one
+real machine this library has met, an LC475 under System 7.6.1, took its
+drops through the Drag Manager. This file is the plan for closing that:
+the sessions in the order that yields the most, written for a person at
+the machine.
+
+**Results do not go in this file.** They go in `dragdrop/NOTES.md`, one
+entry per session, and what a session closes is deleted from
+`dragdrop/OPEN_ITEMS.md`. Every "expect" below is a **prediction** read
+off an emulator. A machine that disagrees is the result, not a fault of
+the session; where the day contradicts a step, fix the step here.
+
+Photograph the screen. There is no screenshot on a Plus, and a bomb box
+is a photograph.
+
+## What a session looks at
+
+Each example program lists what is dropped on it, one line an item:
+
+    Following the Finder's drag.  Received: 3
+    file DragMe  on Work (-2), directory 2
+
+- **A drop is taken** when the line names the file that was dragged, on
+  the volume it is on, and the Finder's icon is back where it was.
+- **A drop is refused** when nothing is listed and the Finder puts the
+  icon back, or moves it as if the window were not there.
+- **A diagnostic build** (`-DFDROP_DIAG=1`) also draws the library's own
+  words in hex under the list. On a real machine there is no RAM to
+  read afterwards, so they are the only evidence of how far a refused
+  drag got. Photograph all of them, before and after the drag;
+  `dragdrop/fdrop.c` says what each word holds.
+
+Use the diagnostic builds for every session. The plain builds are for
+one run at the end of Session 1, to see the shipped bytes work.
+
+## The machines
+
+The sessions are written for these four; any other is named where it
+would add something.
+
+- **Macintosh Plus, 1 MB** — the only 68000, and the machine every
+  emulated run of the sender imitated. 800K floppies.
+- **SE/30, 4 MB** — a 68030 with a cache and Color QuickDraw in ROM.
+- **LC475, System 7.6.1** — writes the floppies. Already run, through
+  the Drag Manager.
+- **iMac G3, Mac OS 9** — a PowerPC running the 68K code under Apple's
+  emulator.
+
+## Before you start
+
+- [ ] **The kit.** Not built yet. It needs, each in a plain and a
+      diagnostic build:
+  - `FinderDrop.bin`, the example control panel, MacBinary;
+  - `FinderDropApp.bin`, the example application, MacBinary;
+  - the example desk accessory **as a Font/DA Mover suitcase**. The
+    build gives a bare `DRVR` resource (`build/examples/da/FinderDrop.drvr`),
+    which no Macintosh can install as it is; a suitcase file holding it
+    has to be made on the host, and nothing in `dragdrop/examples/` does
+    that yet.
+- [ ] **Three test files** on the hard disk: `DragMe`, `DragTwo`, and
+      one with a 31-character name. One folder with a file in it.
+- [ ] **System 6.0.8 on the Plus and on the SE/30**, each with its own
+      MultiFinder and Font/DA Mover.
+- [ ] **For Session 4 only:** a System 6.0.4 or earlier that boots the
+      SE/30 (it shipped with 6.0.3).
+- [ ] **For Session 5 only:** an AppleShare server the System 6 machine
+      can reach over AppleTalk. A System 7 Macintosh with File Sharing
+      on, cabled by LocalTalk, is one. A server that speaks AFP over
+      TCP alone is not: System 6 cannot reach it.
+
+## Session 1 — the Plus, System 6.0.8, no MultiFinder, the control panel
+
+The first time the sender meets hardware, in the form that is easiest to
+install: drop `FinderDrop` into the System Folder and open the Control
+Panel.
+
+- [ ] **Open the Control Panel and select FinderDrop.** Expect its
+      first line to read "Following the Finder's drag."
+- [ ] **Drag `DragMe` out of the disk's window onto the panel.** Expect
+      one line naming it, and the icon back in its window.
+- [ ] **Select `DragMe` and `DragTwo`, drag both.** Expect two lines.
+- [ ] **Drag the long-named file.** Expect its whole name.
+- [ ] **Put `DragMe` on the desktop, drag it from there.** Expect one
+      line.
+- [ ] **Drag the folder.** Expect a line that says folder.
+- [ ] **Drag the disk's own icon.** Expect a line that says disk,
+      directory 1.
+- [ ] **Drag a file across the panel and let go on the desktop.**
+      Expect nothing listed, and the file on the desktop: that drag is
+      the Finder's.
+- [ ] **With the panel still open, drag a file to the Trash and empty
+      it; drag a window by its title bar.** Expect the Finder to behave
+      as it does with the panel closed.
+- [ ] **Close the Control Panel. Drag a file in the Finder.** Expect
+      nothing unusual. Open the panel again and drag onto it. Expect
+      the drop taken. Do the close, open and drag five times.
+- [ ] **The plain build, once:** replace the panel with the plain one,
+      restart, and take one drop out of a window.
+
+If the very first drop is not taken, photograph the hex words and stop
+the session there: every later step depends on it.
+
+## Session 2 — the Plus, the desk accessory
+
+The same library in the form that lives longest on a System 6 machine.
+Install the accessory with Font/DA Mover and choose it from the Apple
+menu.
+
+- [ ] **The drops of Session 1**, the first five. Expect the same.
+- [ ] **Close it by its close box, drag in the Finder, open it again,
+      drag onto it.** Five times.
+- [ ] **With the accessory open, launch an application from the
+      Finder.** Expect the accessory to go and the application to run.
+      Quit. Back in the Finder, drag a file from one window to another.
+      Expect an ordinary Finder drag. A bomb here is the case the
+      trampoline's pass-through exists for; photograph it.
+- [ ] **Shut Down from the Special menu with the accessory open.**
+      Expect an ordinary shutdown.
+
+## Session 3 — the Plus, MultiFinder
+
+Set the startup to MultiFinder and restart.
+
+- [ ] **The accessory, from the Finder's Apple menu:** a drop out of a
+      window, two files, the desktop. Expect them taken.
+- [ ] **The example application:** launch it, and with its window
+      showing, switch to the Finder and drag a file onto the window.
+      Expect "Following the Finder's drag." and the file listed.
+- [ ] **Both open at once.** Drag one file onto each. Expect each to
+      list only its own.
+- [ ] **The accessory opened with Option held, over the application.**
+      Hold Option while choosing FinderDrop from the application's
+      Apple menu. Drag a file onto it; expect it taken. Note where the
+      accessory's window is on the screen. Quit the application. In the
+      Finder, drag a file and let go where that window was. Expect the
+      file to move there. A file that stays put, or a bomb, is the fault
+      the goodbye call was added for.
+
+## Session 4 — the SE/30: a processor with a cache, and Color QuickDraw
+
+Two open items meet on this machine (`dragdrop/OPEN_ITEMS.md`: a cache
+with no `_HWPriv`, and a colour port). Neither could be run on an
+emulator here.
+
+- [ ] **System 6.0.8: Sessions 1 and 3 again, the first three drops of
+      each.** This is the colour-port question. Whether the Finder's
+      windows on this machine are colour ports is not known; the
+      diagnostic words say which path was taken, so photograph them
+      with each drop. If a Macintosh II family machine with a colour
+      screen is to hand, the same steps there are worth more.
+- [ ] **System 6.0.4 or earlier, the cache on:** open the accessory,
+      take a drop, close it, open it again, take a drop. Twenty times.
+      Expect twenty drops. A crash that comes only sometimes is the
+      finding: it is what a stale instruction cache looks like.
+
+## Session 5 — a file server, System 6
+
+One refusal in the sender may be turning away every file on a server
+(`dragdrop/OPEN_ITEMS.md`: a volume with no drive may be a network
+volume). Nothing here could look.
+
+- [ ] **Mount an AppleShare volume on the Plus or the SE/30. Drag a
+      file out of its window onto the accessory.** Either result is the
+      answer. Taken: the item is closed. Not taken, the icon put back:
+      photograph the hex words; that is the refusal, and it wants a fix.
+- [ ] **Drag a file from the local disk** straight afterwards, to show
+      the sender itself was working.
+
+## Session 6 — the machines with a Drag Manager
+
+Short: the library patches nothing here, and the LC475 has already
+taken drops.
+
+- [ ] **LC475, 7.6.1:** the example application and the control panel,
+      one drop each. Expect the first line to read "Through the Drag
+      Manager."
+- [ ] **iMac G3, Mac OS 9:** the same two. This is the 68K code under
+      the PowerPC's emulator, which only an emulated machine has run.
+
+## If one is ever to hand
+
+Each of these would be a first, and none is needed before the library
+is used:
+
+- **A Macintosh 128K or 512K on Systems 1.1 to 3.2.** The 64K ROM's
+  path has only run emulated. Session 2's first five steps with the
+  accessory built for it (`dragdrop/examples/README.md` has the flags).
+- **A 512K with a Hard Disk 20, System 3.3 or 4.1.** The emulated run
+  stood an 800K disk in for the drive and left out part of Apple's
+  `Hard Disk 20` file.
+- **System 4.0 on anything.** Its disk freezes under emulation before a
+  drag can be made.
+- **A Plus with a 68020 or 68030 accelerator, below System 6.0.5.**
+  Session 4's twenty-times step.
