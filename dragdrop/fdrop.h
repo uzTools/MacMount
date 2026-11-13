@@ -432,16 +432,16 @@ static inline Boolean fdrop_can_drop(WindowPtr onto)
  * accessory over the Finder from an application started as the shell
  * (fdrop_finder_alongside).
  *
- * fdrop_remove when the window closes.  For a desk accessory that is its
- * Close routine and nothing more: without MultiFinder, launching an
- * application from the Finder closes an open accessory before its heap
- * goes, so the close runs while the code is still there -- measured on
- * System 1.1 and 6.0.8, the accessory open over the Finder; no
- * goodbye-kiss handler (dNeedGoodbye) is needed (dragdrop/NOTES.md).
- * EXCEPT under MultiFinder, for an accessory opened with Option held:
- * it goes into the layer of the application in front, and when that
- * application quits nothing closes it, so the patches stay live --
- * measured on 6.0.8, not fixed (dragdrop/OPEN_ITEMS.md).
+ * fdrop_remove when the window closes -- and for a desk accessory, on the
+ * goodbye kiss too, whichever comes first.  Its Close routine is the
+ * ordinary case: without MultiFinder, launching an application from the
+ * Finder closes an open accessory before its heap goes, and no goodbye
+ * comes.  But under MultiFinder an accessory opened with Option held goes
+ * into the layer of the application in front, and when that application
+ * quits its Close never runs: the goodbye kiss (dNeedGoodbye in the
+ * driver's flags, a Control call with csCode -1) is the only call it
+ * gets.  Measured on System 1.1 and 6.0.8 (dragdrop/NOTES.md); the
+ * example accessory does both (dragdrop/examples/da).
  */
 typedef Boolean (*FDropRoomProc)(WindowPtr onto, short needed);
 

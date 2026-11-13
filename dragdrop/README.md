@@ -202,7 +202,7 @@ make unconditionally:
 | call | when |
 |---|---|
 | `fdrop_install(window, queue, capacity, room)` | the window opens; the queue is the program's (below) |
-| `fdrop_remove(window)` | the window closes, before the code is unloaded; for a desk accessory that is its Close routine, which also runs when an application is launched over it (below) |
+| `fdrop_remove(window)` | the window closes, before the code is unloaded; for a desk accessory that is its Close routine, which also runs when an application is launched over it, AND the goodbye kiss, whichever comes first (below) |
 | `fdrop_idle()` | every null event |
 | `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
@@ -270,24 +270,26 @@ immediately.
   link**, because the patches reach their state PC-relative and a 16-bit
   displacement is all there is. The examples' `da.ld` and `cdev.ld` are
   working ones.
-- **A desk accessory's Close routine, and no goodbye kiss -- except under
-  MultiFinder with Option held, where that is a fault.** Without
-  MultiFinder a desk accessory lives in the application heap, which goes
-  when the Finder launches an application. The patches do not outlive
-  it: the system closes an open accessory before the launch, so its
-  Close routine, and `fdrop_remove` in it, run while the code is still
-  there. Measured with the example accessory open over the Finder and
-  an application launched, on System 1.1 (Plus ROM and 64K ROM) and
-  6.0.8: by the time the application ran, the accessory's DCE said
-  closed, its storage and window had been cleared by its own Close, the
-  trap table held its original entries and the trampoline had been
-  freed. The example control panel, in Apple's Control Panel, is the
-  same on 6.0.8 (`dragdrop/NOTES.md`). **Under MultiFinder, an accessory
-  chosen with Option held goes into the layer of the application in
-  front, and when that application quits nothing closes it**: measured
-  on 6.0.8, the patches stay live and point the sender at a window and a
-  queue in a partition that is gone. Not fixed;
-  `dragdrop/OPEN_ITEMS.md` says what would close it.
+- **A desk accessory's Close routine, and the goodbye kiss.** Set
+  `dNeedGoodbye` in the accessory's driver flags and call `fdrop_remove`
+  on the goodbye call (`_Control`, `csCode` -1) as well as in Close,
+  once, whichever comes first -- because under MultiFinder an accessory
+  opened with Option over an application lives in that application's
+  heap, and when the application quits the goodbye is the only call it
+  gets. Measured on 6.0.8 under MultiFinder: the goodbye came once, with
+  the accessory's storage still there, and its Close never ran; without
+  the goodbye handler the patches stayed live and the Finder's next drag
+  wrote into the partition that had gone. Everywhere else Close is what
+  comes: launching an application from the single Finder closes an open
+  accessory first and sends no goodbye (System 1.1 on the Plus ROM and
+  the 64K ROM, 6.0.8), the close box closes one with no goodbye, and an
+  accessory in the DA Handler's layer gets no goodbye when another
+  application quits. Shut Down sends one goodbye and no Close. The
+  example accessory (`dragdrop/examples/da`) does this, and
+  `dragdrop/NOTES.md` has the runs. A control panel needs nothing of
+  its own: opened in Apple's Control Panel with Option over an
+  application on 6.0.8, its `closeDev`, and `fdrop_remove` in it, had
+  run by the time the application had quit.
 - **Room on the Finder's stack, not the program's.** The work is done
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
   Finder had, once per drag that reaches the window. The least room left
@@ -403,14 +405,14 @@ example and not the library:
 
 | built for | flags | bytes |
 |---|---|---|
-| everything | none | 10622 |
-| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5476 |
-| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5698 |
-| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5810 |
-| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7126 |
-| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6252 |
-| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7126 |
-| the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3004 |
+| everything | none | 10682 |
+| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5536 |
+| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5758 |
+| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5868 |
+| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7186 |
+| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6310 |
+| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7186 |
+| the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3064 |
 
 Each of those has taken its drops on an emulated Macintosh as built
 here (`dragdrop/NOTES.md`, the entries on a build that holds nothing of

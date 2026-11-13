@@ -24,7 +24,8 @@
  *   fdrop_idle()            often: every accRun              (da_control)
  *   fdrop_take_drop(...)    after fdrop_idle, until it says no   (take_drops)
  *   fdrop_refused(window)   after that, to say a drag did not fit
- *   fdrop_remove(window)    when the window closes, FIRST    (da_close)
+ *   fdrop_remove(window)    when the window closes, FIRST    (da_close),
+ *                           or on the goodbye kiss before it (da_control)
  *   fdrop_have_drag_manager()   only to say which door is open
  *
  * THE QUEUE IS OURS.  FinderDrop keeps the drops in memory this file
@@ -53,10 +54,14 @@
  *     build.sh links it twice at two addresses and compares the bytes;
  *   - keep the trap patches past close.  They point into this resource,
  *     which the Desk Manager throws away when the DA closes, so
- *     fdrop_remove comes before anything else in da_close.  Launching
- *     an application from the Finder without MultiFinder closes the DA
- *     first too, before the heap it is in goes, which is why the header
- *     asks for no goodbye kiss (measured: dragdrop/NOTES.md).
+ *     fdrop_remove comes before anything else in da_close;
+ *   - keep them past its heap.  Under MultiFinder, a DA opened with
+ *     Option over an application lives in that application's heap, and
+ *     when the application quits its Close never runs: what comes is the
+ *     goodbye kiss, a Control call with csCode -1, which the header asks
+ *     for (dNeedGoodbye) and da_control answers with fdrop_remove.
+ *     Without MultiFinder, launching an application closes the DA first
+ *     and no goodbye comes (measured: dragdrop/NOTES.md).
  *
  * The header -- the DRVR's flags, its five entry points and its name --
  * is da_header.S.  build.sh builds FinderDrop.drvr; put it in a System
@@ -83,6 +88,7 @@
 /* The two Control calls the Desk Manager makes. */
 #define accEvent  64            /* an event for our window */
 #define accRun    65            /* periodic time, every drvrDelay ticks */
+#define goodBye   (-1)          /* the heap we are in is about to go */
 
 /* One line of text, its length byte included. */
 #define LINE_BYTES 80
@@ -95,6 +101,7 @@ typedef struct {
     unsigned short refused;          /* drags refused for being too many */
     unsigned short head;             /* the next line to overwrite */
     unsigned short shown;            /* how many lines hold an item */
+    Boolean        removed;          /* fdrop_remove has been called */
     unsigned char  line[kDrops][LINE_BYTES];
     unsigned char  queue[kDrops * FDROP_ENTRY_BYTES];   /* FinderDrop's */
 #if FDROP_DIAG
@@ -411,6 +418,15 @@ short da_nothing(void *pb, DCtlPtr dce)
     return noErr;
 }
 
+/* fdrop_remove once, whichever of goodbye and Close comes first. */
+static void unhook(DAState *x)
+{
+    if (!x->removed) {
+        fdrop_remove(x->win);
+        x->removed = true;
+    }
+}
+
 short da_control(CntrlParam *pb, DCtlPtr dce)
 {
     DAState *x = (DAState *)dce->dCtlStorage;
@@ -418,6 +434,19 @@ short da_control(CntrlParam *pb, DCtlPtr dce)
 
     if (!x)
         return noErr;
+    if (pb->csCode == goodBye) {
+        /*
+         * The heap our state, window and queue are in is about to go,
+         * and Close may never run: under MultiFinder, an accessory
+         * opened with Option over an application is in that
+         * application's heap, and when it quits this call is all that
+         * comes.  So the patches go now.  Nothing is disposed of -- the
+         * heap is going anyway -- and the window is still drawn if asked;
+         * a Close that does come finds the patches gone.
+         */
+        unhook(x);
+        return noErr;
+    }
     GetPort(&save);
     SetPort(x->win);
     if (pb->csCode == accEvent) {
@@ -429,7 +458,7 @@ short da_control(CntrlParam *pb, DCtlPtr dce)
             draw(x);
             EndUpdate(x->win);
         }
-    } else if (pb->csCode == accRun) {
+    } else if (pb->csCode == accRun && !x->removed) {
         /*
          * FinderDrop's time: it commits a drop the Finder has finished,
          * then the items are taken.  accRun comes every drvrDelay ticks
@@ -464,7 +493,7 @@ short da_close(void *pb, DCtlPtr dce)
 
     (void)pb;
     if (x) {
-        fdrop_remove(x->win);           /* FIRST: the patches point here */
+        unhook(x);                      /* FIRST: the patches point here */
         DisposeWindow(x->win);
         DisposePtr((Ptr)x);             /* and the queue in it, after */
     }

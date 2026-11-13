@@ -80,39 +80,7 @@ those Finders).
   real or emulated, with and without MultiFinder: a drop out of a Finder
   window, and one onto a host whose window is a colour window.
 
-## 4. An accessory opened with Option under MultiFinder outlives its application: a fault, measured and not fixed
-
-On System 6.0.8 under MultiFinder, the example accessory chosen with
-Option held over an application goes into that application's layer:
-its storage, window and drop queue in the application's heap, its code
-a locked resource in the system heap. When the application quits,
-**nothing closes the accessory**: its DCE is wiped, its Close never
-runs, and the trap table, the trampoline and `FDROP_ENABLE` are left
-live, pointing the sender at a window and a queue in a partition that
-no longer exists. A Finder drag released where that window had been is
-swallowed -- the Finder handed the start point, the entry written into
-the freed queue -- and once another application is given the same
-memory, what the sender reads there is that program's heap
-(`dragdrop/NOTES.md`, the entry on an accessory opened with Option under
-MultiFinder). The machine kept running in the runs made; nothing in the
-code makes that so.
-
-The other way an accessory's heap can go is closed: launching an
-application from the single Finder closes an open accessory first, on
-the Plus ROM and on the 64K ROM (the entry on an application launched
-over an open accessory, and the one on the same run on the 64K ROM).
-
-**What closes it:** an accessory that survives its layer going --
-`dNeedGoodbye` in the example's header and `fdrop_remove` on the goodbye
-call is the candidate, which wants checking first that MultiFinder sends
-a goodbye to an accessory in a layer it is tearing down; or some other
-way for the sender to notice that its host is gone. Then the run of
-that entry again: the patches put back or made a pass-through after
-the quit, a Finder drag where the window was moving the file, and the
-same with the partition reused. A control panel in Apple's Control
-Panel, opened with Option, is the same question and has not been run.
-
-## 5. The trimmed builds: what has not been run
+## 4. The trimmed builds: what has not been run
 
 Every build in the README's table has taken its drops as it is built
 now (`dragdrop/NOTES.md`, the entries on a build that holds nothing of a

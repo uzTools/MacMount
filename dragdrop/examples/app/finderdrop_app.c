@@ -290,19 +290,6 @@ static void take_drops(void)
 /* Drawing                                                             */
 /* ------------------------------------------------------------------ */
 
-/*
- * A debugging aid, not part of using FinderDrop: whether _GetMouse now
- * leads into this program, which is what FinderDrop's patch looks like
- * from outside.  Without MultiFinder it says no, and should.
- */
-static Boolean patched_now(void)
-{
-    long here = (long)(void *)&patched_now;
-    long gm = (long)GetToolTrapAddress(0xA972);          /* _GetMouse */
-
-    return (Boolean)(gm > here - 32768L && gm < here + 32768L);
-}
-
 static void line_at(short row, const unsigned char *s)
 {
     MoveTo(6, (short)(4 + LINE_H * (row + 1)));
@@ -323,7 +310,8 @@ static void draw(void)
     s[0] = 0;
     if (gDragMgr)
         put_text(s, "Through the Drag Manager.  ");
-    else if (patched_now())
+    else if (fdrop_can_drop(gWin))      /* the library's answer: a Finder
+                                           beside this host to follow */
         put_text(s, "Following the Finder's drag.  ");
     else
         put_text(s, "No Finder to drag from: run this under MultiFinder.  ");

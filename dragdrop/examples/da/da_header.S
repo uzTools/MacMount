@@ -8,8 +8,9 @@
  * A desk accessory is a driver: this header is what the Device Manager
  * and the Desk Manager read.  Its flags say the DA wants to stay locked
  * while open (its code holds FinderDrop's trap patches), periodic time
- * (accRun, which is when FinderDrop runs), and Control calls for its
- * window's events.  Its name, which the Apple menu shows, begins with a
+ * (accRun, which is when FinderDrop runs), Control calls for its
+ * window's events, and the goodbye kiss: the Control call that comes
+ * instead of Close when the heap it lives in goes from under it.  Its name, which the Apple menu shows, begins with a
  * NUL byte, as every desk accessory's does.
  *
  * Each stub hands the parameter block and the DCE to the C function.
@@ -21,7 +22,7 @@
 	.globl	DAStart
 
 DAStart:
-	.word	0x6400			/* drvrFlags: dNeedLock, dNeedTime,
+	.word	0x7400			/* drvrFlags: dNeedLock, dNeedTime, dNeedGoodbye,
 					   dCtlEnable                       */
 	.word	6			/* drvrDelay: accRun every 6 ticks  */
 	.word	0x0142			/* drvrEMask: mouseDown, update,

@@ -2719,7 +2719,7 @@ Those runs were made with a single flag, `-DFDROP_1984`, that set those
 four switches off at once. The flag was taken out the same day; the
 four switches passed by hand build the same image, byte for byte.
 
-Not run: `dragdrop/OPEN_ITEMS.md` section 5.
+Not run: `dragdrop/OPEN_ITEMS.md` section 4.
 
 *How to repeat it:* `sh dragdrop/examples/check_switches.sh`;
 `DRAGSHELL_DEFS="-DFDROP_FINDER5=0 -DFDROP_OWN_ROUTE=0
@@ -2978,11 +2978,13 @@ region handle, and a drop judged over it would be written into that
 program's heap. Neither was produced here; the mechanism is read from
 the code.
 
-What would close it is what `dragdrop/OPEN_ITEMS.md` names: an
+What would close it was named then: an
 accessory that asks for the goodbye call (`dNeedGoodbye`) and removes
 the patches on it -- not run, because nothing in `fdrop.c` or the example
 was changed in this task. Whether MultiFinder sends a goodbye to an
-accessory in a layer it is closing has not been checked either.
+accessory in a layer it is closing had not been checked either. *Since
+fixed, in the example accessory: MultiFinder does send it (the entry on
+the goodbye kiss, below).*
 
 *How to repeat it:* `mfgoodbye.py --tag NAME --item 70,155 --app-front
 300,50` beside `dragshell.py` (outside the repository), with `--after
@@ -3140,3 +3142,162 @@ DragMe instead of DragMe in the folder.
 70,170 --at 154,72`; for the folder, `--system 1.1 --machine 128K --item
 70,170 --pre 170,85,42,92 --at 26,76 --target 290,250`; on 6.0.8 the
 commands of the entry on the trimmed builds, with the flags above.
+
+### The goodbye kiss: what an accessory gets when its heap goes, and the example now takes it
+
+*Run 2026-11-13 on emulated Macintoshes, each run one boot from a fresh
+disk. The measurement used the example accessory at 6a72c4d with two
+things added and nothing else: `dNeedGoodbye` in its flags, and a mark
+left by Open, by the goodbye call (`_Control`, `csCode` -1) and by
+Close -- a sequence number each, and at the goodbye the storage
+pointer, `ApplZone`, the first letters of `CurApName` and the DCE's
+flags -- written into the code image and into a 44-byte block in the
+system heap, which outlives an application heap being reinitialized.
+The marks were read out of RAM snapshots. The goodbye call did nothing
+else, so what happened to the patches in these runs is the old code's.*
+
+**MultiFinder sends the goodbye to an accessory in a layer it is closing,
+and it is the only call that accessory gets.** Everywhere else what
+comes is Close:
+
+| where the accessory is, and what happens | System, machine | goodbye | Close | order, and what the mark says |
+|---|---|---|---|---|
+| opened with Option over WDEFShell, in its layer; WDEFShell quits | 6.0.8 under MultiFinder, Plus 1 MB | **once** | **never** | the goodbye at the quit: storage `$AB5AC` still the accessory's, `ApplZone` `$A9308` (WDEFShell's heap), `CurApName` "WDEF...", flags `$74E0`; then the DCE wiped, as before |
+| opened without Option, in the DA Handler's layer; WDEFShell quits | the same | none | none | the accessory stays open and live, and takes a second drop after the quit |
+| the same, closed by its close box | the same | none | once | Close alone, `CurApName` "DA Handler" |
+| the same, left open; Shut Down | the same | **once** | never | the goodbye, `CurApName` "Finder", storage intact; then "You may now switch off your Macintosh safely" |
+| the same, left open; Restart | the same | not measured | not measured | RAM read all `$FF` within a second of choosing Restart: the reboot clears it before a snapshot can be taken |
+| open over the Finder; Font/DA Mover launched | 6.0.8, the single Finder, Plus 1 MB | none | once | Close with `CurApName` still "Finder", before the launch |
+| open over the Finder; Font Mover launched | 1.1, Plus ROM (512Ke) | none | once | the same |
+| the same | 1.1, 64K ROM (Macintosh 128K) | none | once | the same |
+
+So without MultiFinder the system closes the accessory first and sends
+no goodbye at all, though the accessory asked for one; the goodbye is
+not sent "as well as" Close anywhere measured. Under MultiFinder it
+comes alone, for the two moments a layer goes from under an accessory:
+its application quitting and the machine shutting down.
+
+**The fix is in the example accessory, and the library is unchanged.**
+The header sets `dNeedGoodbye` (`drvrFlags` `$7400`), and `da_control`
+answers the goodbye with `fdrop_remove`. Close calls it too; a flag in
+the accessory's state makes the second call nothing, whichever order
+they come in. On the goodbye nothing is disposed of -- the heap is
+going -- and the window is still drawn if an update comes. `fdrop.o`
+and `fdrop_asm.o` are byte for byte what they were; the accessory is 60
+bytes bigger in every build of the README's table.
+
+Then the same runs again with the fixed accessory, built
+`-DFDROP_DIAG=1`, and the library's state words read out of its code
+image (`statewords.py`):
+
+| run | what was read |
+|---|---|
+| the fault's own run: Option over WDEFShell, a drop, WDEFShell quit, DragMe dragged to where the window was (224,170) | the drop received (`SEQ` 1, `step` 5); after the quit the trampoline a pass-through to `$00AB94` and ROM `$410FA0`, `FDROP_ENABLE` 0, `FDROP_TRAMP` and `FDROP_WIN` 0; the Finder's drag NOT recognised (`SEQ` still 1, `PEND` 0) and DragMe **moved** to 224,170 in the frame. The same run before the fix: `SEQ` 2, `PEND` 1, the icon left where it was |
+| the same, WDEFShell launched again first (`--relaunch`), its heap at the same place | the same words through the relaunch and the drag; DragMe moved |
+| Option over WDEFShell, a drop, the close box, WDEFShell still running | the drop received; then the DCE closed, storage and window 0, the trampoline a pass-through, `FDROP_ENABLE` 0 |
+
+And everything the accessory did before, since its bytes changed -- one
+drop each, the right file's name read off its window in a frame from
+that boot; built as it ships, but `-DFDROP_DIAG=1` on 4.1:
+
+| System, machine | host's place | received |
+|---|---|---|
+| 1.1, Macintosh 128K (64K ROM), 128 KB | over the Finder | DragMe, on Early, directory 0 |
+| 3.0, 512Ke | over the Finder | DragMe, on Early, directory 0 |
+| 4.1, Plus at 512 KB, the stock disk (`SysVersion` `$0410`) | over the Finder | DragMe, on System Tools, directory 2 |
+| 6.0.8, the single Finder, Plus 1 MB | over the Finder; then closed by its close box, opened again ("Received: 0") and dragged on | DragMe, then DragMe again in the new window |
+| 6.0.8 under MultiFinder, Plus 1 MB | the DA Handler's layer | DragMe, directory 2 |
+| 7.5, 4 MB | through the Drag Manager | DragMe, "Through the Drag Manager" |
+
+And the launch over an open accessory, with the fixed one: on System 1.1
+on the Plus ROM and on the 64K ROM, and on 6.0.8 with the single Finder,
+the drop taken (`step` 5, `LASTN` 1), the accessory closed before the
+application started -- the trap table back to its own entries, the DCE
+closed -- and the Finder's drag after the return its own. On the Plus
+ROM (the 512Ke) the image left behind reads `FDROP_ENABLE` 0. These
+three were built `-DFDROP_DIAG=1`.
+
+`dragdrop/examples/check_switches.sh` passes, since `fdrop.h` changed
+(a comment). Two trimmed builds of the fixed accessory took a drop each,
+read off the window: the smallest sender (5536 bytes) on System 1.1 on
+the Macintosh 128K, DragMe on Early, directory 0; and the build for
+Systems 4.0 to 6.0.8 alone (6310 bytes) on 6.0.8 with the single Finder,
+DragMe, directory 2.
+
+*Two runs did not count and are not in the tables:* the first drops on
+1.1 and 3.0 pressed where the batch script's coordinates put DragMe,
+which on these disks is empty space (the window read "Received: 0"),
+and were made again with the icon's place read off their frames. The
+first DA Handler run quit nothing -- Command-Q went to the accessory's
+layer, which a click on its title bar had brought forward -- and is
+counted only for its close box.
+
+*Not run:* Restart, which the emulator's RAM cannot show (read from
+nothing: that it goes through the same Shut Down Manager path is not
+measured); the Option case under the MultiFinders of 4.2 to 6.0.7;
+an accessory opened with Option over the Finder, which goes into the
+Finder's layer, which does not quit; System 7, where every accessory
+has a layer of its own. Nothing here is a real machine.
+
+*How to repeat it,* beside `dragshell.py`, outside the repository:
+`mfgoodbye.py --repo <checkout> --tag NAME --item 70,155 --app-front
+300,50 --after 474,110,224,170` (`--relaunch` for the reused partition;
+`--no-quit --close-box 50,51` for the close box; `--no-option --app-front
+none --app-item 70,273 --special-item 185,123` for Shut Down in the DA
+Handler's layer); `goodbye.py` with the arguments of the entries on an
+application launched over an open accessory; `statewords.py RUNDIR` and
+`statewords2.py RUNDIR` for the state words, and `goodbyecheck.py`,
+which also prints the marks of a build that leaves them. The marked
+build is a copy of the example with the changes described above; its
+source is kept with the evidence, outside the repository.
+
+### A control panel opened with Option over an application: closed before the heap goes
+
+*Run 2026-11-13, System 6.0.8 under MultiFinder, Plus at 1 MB, the
+example control panel at 6a72c4d (unchanged since) built
+`-DFDROP_DIAG=1`, the only `cdev` in the System Folder.*
+
+The question the accessory's fault left open. Apple's Control Panel
+chosen from WDEFShell's Apple menu with Option held opens in
+WDEFShell's layer, and the example panel's code was loaded into
+WDEFShell's heap (`$AB5AC`, inside `$A9308`-`$AC2FC`), its trampoline
+in the system heap. DragMe dropped on it: received (`step` 5). Then
+WDEFShell quit -- through its File menu, since with the Control Panel in
+front Command-Q went to the Control Panel -- and:
+
+| stage | trap table, trampoline | the panel's words |
+|---|---|---|
+| open, a file dropped | `_FindWindow`/`_GetMouse` at the trampoline, its jumps LIVE into the panel's code in WDEFShell's heap | `FDROP_ENABLE` 1 |
+| WDEFShell quit | the trampoline a **pass-through** to `$00AB94` and ROM `$410FA0`; the Control Panel gone from the unit table | `FDROP_ENABLE` 0, read in the freed heap |
+| a Finder drag to where the panel had been | the same | the Finder's: DragMe moved there |
+
+The pass-through and `FDROP_ENABLE` 0 are written by `fdrop_remove`
+(`patch_remove`) and nothing else, so the panel's `closeDev` ran before
+the heap went. Apple's Control Panel asks for the goodbye itself (its
+DCE flags `$3460`); that it is what turned the goodbye into `closeDev`
+is read from those flags and not measured. **No change is needed in a
+control panel.**
+
+*Two runs did not count:* in both WDEFShell never quit -- once the
+switch to it from the Finder's Apple menu missed (without the example
+accessory that menu is a line shorter), once Command-Q went to the
+Control Panel -- and the patches stayed live with the panel open, as
+they should.
+
+*How to repeat it:* `mfgoodbye.py --host cdev --repo <checkout> --tag
+NAME --item 70,107 --target 300,180 --app-front 300,43 --quit-menu
+70,124 --after 474,110,300,180`.
+
+### The example application's first line says what the library says
+
+Its first line read "No Finder to drag from: run this under
+MultiFinder" while it was taking drops under MultiFinder (the aside at
+the end of the entry on the Finder's stack under MultiFinder). It now
+asks `fdrop_can_drop(window)` from `fdrop.h`, the library's own answer,
+instead of looking for `_GetMouse` near its own code. Run 2026-11-13 on
+6.0.8 at 1 MB: under MultiFinder the line read "Following the Finder's
+drag. Received: 1, room for 4" after a drop of DragMe; with the single
+Finder, "No Finder to drag from: run this under MultiFinder. Received:
+0", which is true there. *How to repeat it:* the commands of the entry
+on an application under MultiFinder, `dragshellapp.py` with `--repo
+<checkout>`.
