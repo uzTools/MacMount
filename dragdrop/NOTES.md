@@ -3877,3 +3877,24 @@ and the three hosts, `all-batchA2.sh` the variant and Command-period,
 there). The variant is `all-variant/`, beside them; `all-cat.sh` reads
 the floppy's catalog while it is out. `dragown64.py` gained `K:`, `X:`,
 `I:` (`I:work` is the HFS disk) and `i:` steps for the 4.1 rows.
+
+### The size table's builds, all run again at cd94182
+
+*Run 2026-11-14 on emulated Macintoshes, the example accessory built
+with each row's flags; one boot of a fresh disk each, one drop from an
+ordinary disk, the result read off the accessory's window in a frame
+from that boot.* The README's table of what each build weighs was
+rebuilt at cd94182, and its first, second and sixth rows run again then
+(the entry on a drag from an ejected disk). The other five, now. No
+fault; every size is the table's to the byte.
+
+| row | bytes | machine, System | dragged | received |
+|---|---|---|---|---|
+| the 64K ROM, Systems 1.1 to 3.2 | 5744 | 512K, 3.2 | `DragMe` out of the disk's window | "file DragMe on Early (-1), directory 0"; `STEP` 5, `LASTN` 1 |
+| the 64K ROM, Systems 3.3 and 4.1 | 5868 | 512K, 4.1, `Hard Disk 20` | `DragMe` out of the HFS disk `Work`'s window | "file DragMe on Work (-2), directory 2" |
+| Systems 1.1 to 3.2 on any ROM | 7172 | 512Ke, 3.0 | `DragMe` out of the disk's window | "file DragMe on Early (-1), directory 0"; `STEP` 5, `LASTN` 1 |
+| System 4.0 and later (a control panel) | 7198 | Plus, 1 MB, 6.0.8, single Finder | `DragMe` off the desktop | "file DragMe on Macintosh (-1), directory 2" |
+| the Drag Manager alone | 3064 | Plus, 4 MB, 7.5.3 | `DragMe` out of the disk's window | "Through the Drag Manager. Received: 1", "file DragMe on System 7.5 (-1), directory 2" |
+
+*How to repeat it:* `all-batchB.sh` beside `dragshell.py`, which holds
+each command line.

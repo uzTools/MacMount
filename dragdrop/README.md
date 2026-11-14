@@ -366,10 +366,9 @@ example and not the library:
 Each of those has taken its drops on an emulated Macintosh
 (`dragdrop/NOTES.md`, the entries on a build that holds nothing of a
 switch that is off, on the trimmed builds not yet run and on the rest
-of them, which also has each switch off on its own). With the bytes
-above -- since an ejected disk's drops are taken -- the first, second
-and sixth rows have been run again, and the others not (the entry on a
-drag from an ejected disk). On a System or a
+of them, which also has each switch off on its own), and every row has
+been run again with the bytes above (the entries on a drag from an
+ejected disk and on the size table's builds). On a System or a
 ROM whose switch is off nothing happens: the drag is the Finder's alone.
 
 Two things a build still holds that no switch asked for, said so that
