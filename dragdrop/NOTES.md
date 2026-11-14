@@ -3593,12 +3593,10 @@ the disk's and showed no line, though the state words read the same; in
 the second the accessory was clicked forward at the end and
 photographed.
 
-Not run: the accessory's own window dragged by its title bar in a 64K
-ROM build (the press meant for it landed on the disk's window, which
-was in front); the smallest sender on 3.1 and 3.2; the Trash or an
-ejected disk on 2.1, 3.1 and 3.2; an ejected disk's own icon; any
-switch off alone under the single Finder, or in the control panel or
-the application; a real machine.
+Not run: any switch off alone in the application; a real machine. The
+rest of this list was run on 2026-11-14 (the entry on the trimmed
+builds, the remainder, and for an ejected disk's own icon the entry on
+an ejected disk, the rest).
 
 *How to repeat it:* `dragshell2.py`, beside `dragshell.py`, is that
 script with `--after` on the early Systems, and `trun2.sh NAME "FLAGS"
@@ -3898,3 +3896,78 @@ fault; every size is the table's to the byte.
 
 *How to repeat it:* `all-batchB.sh` beside `dragshell.py`, which holds
 each command line.
+
+### The trimmed builds, the remainder: the smallest sender on 3.1 and 3.2, the Trash and an ejected disk on 2.1 to 3.2, each switch off on its own under the single Finder and in the control panel, and the accessory's title bar on the 64K ROM
+
+*Run 2026-11-14 on emulated Macintoshes, the library at cd94182; each
+row one boot of a fresh disk, each result read off a frame from that
+boot.* What the entry on the trimmed builds, the rest, left unrun. **No
+run showed a fault.** "Smallest" and "1.1 to 3.2" are the 64K ROM
+builds of that entry (5554 and 5744 bytes now); the 512K is a Macintosh
+512K, 64K ROM.
+
+**The smallest sender on 3.1 and 3.2**, which holds no records of
+Finders 5.0 to 5.3, `DragMe` out of the disk's window onto the
+accessory, 512K:
+
+| System | result |
+|---|---|
+| 3.1 | installed; the drag seen and left to the Finder, `STEP` 64 and `STATE` 3 with the button held and after; Received: 0; the Finder moved `DragMe` out of the window |
+| 3.2 | the same |
+
+As on 2.1 in that entry: not a System this build is for.
+
+**The Trash and an ejected floppy with the "1.1 to 3.2" build**, 512K;
+the Trash after the Finder put `DragMe` in it, the floppy ejected with
+Command-E and `Gone` dragged out of its dimmed window:
+
+| System | the Trash | the ejected floppy |
+|---|---|---|
+| 2.1 | received as the file in it: "file DragMe on Early (-1), directory 0"; `STEP` 5, `LASTN` 1 | received: "file Gone on Floppy (-2), directory 0"; no alert; `STEP` 5, `LASTN` 1 |
+| 3.1 | the same | the same |
+| 3.2 | the same | the same |
+
+**Each switch off on its own under the single Finder**, the accessory
+on 6.0.8 at 1 MB, MultiFinder deleted, `DragMe` off the desktop:
+
+| switch off | bytes | result |
+|---|---|---|
+| `FDROP_OWN_ROUTE` | 8178 | Received: 0; `DragMe` left the desktop, the Finder's own move |
+| `FDROP_RECEIVER` | 9798 | "file DragMe on Macintosh (-1), directory 2" |
+| `FDROP_FINDER5` | 10118 | the same |
+| `FDROP_ROM64K` | 10126 | the same |
+| `FDROP_ROMPLUS` | 9414 | Received: 0; `DragMe` left the desktop |
+
+Each is the full build less the switch's bytes in the README's table,
+to the byte.
+
+**Each switch off on its own in the control panel**, the example panel
+in the control panel harness that is not part of FinderDrop (the entry
+on a control panel without the ROM route), a file dragged out of a
+second disk's window onto it; 4.1 at 512 KB and 6.0.8 at 1 MB, single
+Finder:
+
+| switch off | panel bytes | 4.1 | 6.0.8 |
+|---|---|---|---|
+| `FDROP_OWN_ROUTE` | 7796 | Received: 0; the file left the window | the same |
+| `FDROP_RECEIVER` | 9504 | received, directory 2 | the same |
+| `FDROP_FINDER5` | 9736 | received, directory 2 | the same |
+| `FDROP_ROM64K` | 9744 | received, directory 2 | the same |
+| `FDROP_ROMPLUS` | 9032 | Received: 0; the file left the window | the same |
+
+So a control panel needs `FDROP_OWN_ROUTE` and `FDROP_ROMPLUS` on those
+two Systems, and nothing else, as the README's table of which switches
+a machine needs says.
+
+**The accessory's own window by its title bar on the 64K ROM**, the
+smallest sender, System 1.1 on a 128K: `DragMe` dropped (received), the
+accessory clicked forward, then its title bar dragged fifty pixels up.
+The window moved and stayed in front; the state words afterwards were
+those of the drop, `SEQ` 1, `STEP` 5, `LASTN` 1: nothing followed the
+title-bar drag. `DragMe` dropped on it again then: "Received: 2", `SEQ`
+2, `LASTN` 1. A first run aimed that second drop where the Finder's
+window came forward over the accessory with the press; it does not
+count, and the figures are the second run's.
+
+*How to repeat it:* `all-batchC.sh` beside `dragshell.py` holds every
+command line, the title bar's as counted.
