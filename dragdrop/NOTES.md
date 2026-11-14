@@ -3971,3 +3971,35 @@ count, and the figures are the second run's.
 
 *How to repeat it:* `all-batchC.sh` beside `dragshell.py` holds every
 command line, the title bar's as counted.
+
+### The sender on a real Macintosh: a Plus under System 6.0.8 takes every drop of the first bench session
+
+*Run 2026-11-14 on a real Macintosh Plus, 1 MB, System 6.0.8 (single
+Finder) booted from a floppy, Control Panel 3.3.3, the example control
+panel built `-DFDROP_DIAG=1` at 3a00383 copied off the bench kit
+(`dragdrop/BENCH.md`, Session 1), the test files copied to the startup
+disk, System.* The first time the sender has met hardware: every run
+before this was emulated. Read off photographs of the screen, one per
+drop:
+
+| dragged onto the panel | received |
+|---|---|
+| `DragMe`, out of the `Test Files` window | file DragMe on System (−1), directory 50 |
+| `DragMe` and `DragTwo`, one drag | both, directory 50 |
+| `Thirty-one characters, exactly!` | the whole name, directory 50 |
+| `DragMe`, from the desktop | file DragMe, directory 2 |
+| `Folder` | folder Folder, directory 50 |
+| the startup disk's own icon | disk System, directory 1 |
+
+The count on the first line rose by the items of each drop, to
+"Received: 7", with one square per item at the foot of the panel. A file dragged across the panel and let go on
+the desktop was the Finder's, and nothing was listed; with the panel
+open, a file to the Trash and a window by its title bar behaved as
+usual. Those three were reported, not photographed. Directory 50 is
+`Test Files`' own number on that disk, which is not known here: it is
+the same in every drop out of that window and different from the
+desktop's 2, which is what the drops can say.
+
+Not run in this session: closing and reopening the Control Panel and
+dragging again, and the plain build. The photographs are kept beside
+the harness, outside the repository (`evidence/bench-plus-s1`).
