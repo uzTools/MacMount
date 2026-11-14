@@ -7,8 +7,10 @@
 #   sh dragdrop/examples/da/build.sh [-DFDROP_DIAG=1]
 #
 # gives build/examples/da/FinderDrop.drvr, the DRVR resource to put in a
-# System file.  -DFDROP_DIAG=1 is the debugging build: the window shows
-# the library's diagnostic words too.  Any -D goes to BOTH halves of the
+# System file, and FinderDrop.bin, that resource in a Font/DA Mover
+# suitcase as a MacBinary file, which is what a Macintosh installs.
+# -DFDROP_DIAG=1 is the debugging build: the window shows the library's
+# diagnostic words too.  Any -D goes to BOTH halves of the
 # library, which must agree.
 #
 # A desk accessory is a code resource: loaded wherever the heap had room,
@@ -26,7 +28,7 @@ OC=$T/bin/m68k-apple-macos-objcopy
 OD=$T/bin/m68k-apple-macos-objdump
 OUT=${OUT:-$LIB/../build/examples/da}
 mkdir -p "$OUT"
-rm -f "$OUT"/*.o "$OUT"/*.elf "$OUT"/*.drvr
+rm -f "$OUT"/*.o "$OUT"/*.elf "$OUT"/*.drvr "$OUT"/*.bin
 
 DEFS="$*"
 FLAGS="-c -Os -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
@@ -57,3 +59,5 @@ if $OD -h "$OUT/da_at_0.elf" | awk '$2 ~ /^\.(data|bss)/ && $3 != "00000000" {f=
     exit 1
 fi
 echo "build: $OUT/FinderDrop.drvr, $(wc -c < "$OUT/FinderDrop.drvr") bytes, position independent"
+python3 "$HERE/suitcase.py" "$OUT/FinderDrop.drvr" "$OUT/FinderDrop.bin"
+echo "build: $OUT/FinderDrop.bin, the same in a Font/DA Mover suitcase (MacBinary)"

@@ -17,16 +17,19 @@ On System 7.0 and 7.1 none of them receives anything unless Apple's
 Macintosh Drag and Drop extension is installed: FinderDrop does not read
 those Finders' own drag (`dragdrop/PARKED.md` is why).
 
-The results go under `build/examples/`: `FinderDrop.drvr`, the desk
-accessory's `DRVR` resource; `FinderDrop.bin`, the control panel as a
-MacBinary file; `FinderDropApp.bin`, the application as a MacBinary file.
+The results go under `build/examples/`, each program as a MacBinary
+file: `da/FinderDrop.bin`, the desk accessory in a Font/DA Mover
+suitcase (made by `da/suitcase.py` out of `da/FinderDrop.drvr`, the bare
+`DRVR` resource); `cdev/FinderDrop.bin`, the control panel;
+`app/FinderDropApp.bin`, the application.
 
 ## Installing them
 
-- **The desk accessory** is a `DRVR` resource: copy it into a System file
-  with Font/DA Mover or ResEdit, naming it `FinderDrop` (with the NUL in
-  front that every desk accessory's name has), and choose it from the
-  Apple menu.
+- **The desk accessory** comes in a suitcase: open it with Font/DA
+  Mover (double-clicking it does), copy `FinderDrop` into the System
+  file, and choose it from the Apple menu. Installing it on System 7
+  and later, where an accessory is a file of its own, has not been
+  tried from this suitcase.
 - **The control panel** goes in the System Folder (on System 7 and later,
   the Control Panels folder) and appears in the Control Panel.
 - **The application** goes anywhere. On System 6, run it under

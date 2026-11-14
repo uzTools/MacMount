@@ -56,19 +56,19 @@ so write 800K for both and one set serves the two machines.
 
 ## Before you start
 
-- [ ] **The kit.** Not built yet. It is one 800K disk image, for the
-      LC475 to write to a floppy with Disk Copy, so that nothing has to
-      be decoded or assembled on the compact machines. On it, each in a
-      plain and a diagnostic build and already decoded:
-  - the example control panel, `FinderDrop`;
-  - the example application, `FinderDropApp`;
-  - the example desk accessory **as a Font/DA Mover suitcase**. The
-    build gives a bare `DRVR` resource (`build/examples/da/FinderDrop.drvr`),
-    which no Macintosh can install as it is; a suitcase file holding it
-    has to be made on the host, and nothing in `dragdrop/examples/` does
-    that yet;
-  - three test files, `DragMe`, `DragTwo` and one with a 31-character
-    name, and a folder with a file in it.
+- [ ] **The kit.** `FinderDrop Kit.image`, one 800K Disk Copy 4.2
+      image, in `FinderDropBench` at the top of the Mac share. Write it
+      to a floppy on the LC475 with Disk Copy. Everything on it is
+      already decoded, so nothing has to be unpacked on the compact
+      machines:
+  - `Diagnostic` and `Plain`, each holding the example control panel
+    (`FinderDrop`), the example application (`FinderDrop App`) and the
+    example desk accessory in a Font/DA Mover suitcase (`FinderDrop
+    DA`). Double-clicking the suitcase opens it in Font/DA Mover; copy
+    `FinderDrop` into the System file from there. Both suitcases name
+    the accessory `FinderDrop`, so install one at a time.
+  - `Test Files`: `DragMe`, `DragTwo`, one with a 31-character name, and
+    `Folder` with `Inside` in it.
 - [ ] **Copy the test files to the machine's own disk** before the
       first session, so that drags come from the disk the machine
       started from and not only from the floppy.
