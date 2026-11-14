@@ -61,9 +61,10 @@ a bench run or a sentence saying it is unsupported.
 ## 3. A network volume and a colour port, which nothing has exercised
 
 Each is written to be safe by construction, and neither has met the
-machine it is for. The ejected disk itself has been run, on 1.1, 3.0
-and 6.0.8 (`dragdrop/NOTES.md`, the entry on a drag from an ejected
-disk).
+machine it is for. The ejected disk itself has been run, on Systems
+1.1 to 3.2, 4.1 and 6.0.8, both ROMs, in all three hosts
+(`dragdrop/NOTES.md`, the entry on a drag from an ejected disk and the
+one after it).
 
 - **A volume with no drive may be a network volume.** A volume whose
   VCB's drive number is 0 is what an ejected or offline disk has, and
@@ -76,7 +77,9 @@ disk).
   the server through its external file system. What nobody has seen is
   whether the File Manager then treats a server volume with no drive as
   offline and puts up "Please insert the disk" for it, which no server
-  can answer. *What closes it:* the `vcbDrvNum` of a mounted AppleShare
+  can answer. With a floppy, Command-period at that alert was run on 1.1
+  and 6.0.8: the alert goes, the call returns −53 and the machine
+  carries on. *What closes it:* the `vcbDrvNum` of a mounted AppleShare
   volume on System 6, read from a machine that has one, and a drop from
   it onto a program that then opens the file.
 - **A colour port.** The three places that want a port's origin read it

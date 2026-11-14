@@ -3761,11 +3761,9 @@ from where it was drawn selected nothing, and Command-E clears the
 selection on 6.0.8; the selection made after the eject is what the
 table above records.
 
-Not run: a program that opens an MFS file off an ejected disk (the
-alert on 1.1 and 3.0); Command-period at the alert; the control panel
-or the application with an ejected disk; the 64K ROM with one; Systems
-2.0 to 3.2 other than 3.0, and 4.1, with one; a network volume
-(`dragdrop/OPEN_ITEMS.md`); the trimmed builds other than the two above.
+Not run: a network volume (`dragdrop/OPEN_ITEMS.md`). The rest of this
+list was run on 2026-11-14: the entry below on the ejected disk, the
+rest, and the one after it on the size table's builds.
 
 *How to repeat it:* `ejt-step2.sh` and `ejt-step2b.sh` beside
 `dragshell.py` hold every command line; the stale record is
@@ -3775,3 +3773,107 @@ drag and drop), `--step X:CMD` (a command on the host, with the run's
 directory in `WORK`), `--step S:X,Y` (a shift-click), `--floppy-more`,
 `--floppy-folder` and `--wrong`; `vcbs.py RAM` reads the VCB and drive
 queues.
+
+### An ejected disk, the rest: a folder's window, a program that opens the file, Command-period, every host, the 64K ROM and Systems 2.0 to 4.1
+
+*Run 2026-11-14 on emulated Macintoshes, the library at cd94182, the
+example accessory as committed unless a row says otherwise; each row one
+boot of a fresh disk, the floppy ejected with Command-E and the item
+dragged out of its dimmed window (or the dimmed disk icon), each result
+read off that boot's frames.* What the entry above left unrun. **No run
+showed a fault.**
+
+**A file in a folder's window**, the case where the directory comes off
+the Finder's own record. 6.0.8 on a Plus at 1 MB, an 800K HFS floppy
+holding `Gone` and a folder `Fold` with a file `Inside` in it; `Fold`'s
+window opened, `Inside` selected, the floppy ejected, `Inside` dragged
+out of `Fold`'s dimmed window. The floppy's catalog, read on the host
+with hfsutils while it was out of the drive, gives `Fold` node ID 17 and
+`Inside` 18 inside it:
+
+| Finder | alert | received, once the floppy went back |
+|---|---|---|
+| single | "Please insert the disk: Floppy" once the accessory took it | "file Inside on Floppy (-2), directory 17" |
+| MultiFinder | the same | the same |
+
+With `Fold`'s window closed after the eject (Command-W), double-clicking
+`Fold` in the floppy's dimmed window put up the Finder's own "Please
+insert the disk: Floppy" before any window opened; with the floppy back,
+`Fold`'s window opened. So Finder 6.1.8 does not reopen a folder's
+window off an ejected disk, and a drag out of a window reopened that
+way cannot be made.
+
+**A program that opens an MFS file.** The example accessory asks
+nothing about an item in directory 0, so on 1.1 and 3.0 no alert had
+been seen. A variant built for the harness alone, not in this
+repository, also opens such an item with `PBOpen` (read permission) and
+closes it, and adds the open's result code to the line, as ", err N";
+for any other item it adds `PBGetCatInfo`'s. 512Ke, 400K MFS floppy:
+
+| System, Finder | alert | received, once the floppy went back |
+|---|---|---|
+| 1.1, 1.1g | "Please insert the disk: Floppy" when the accessory opened the file | "file Gone on Floppy (-2), directory 0, err 0" |
+| 3.0, 5.1 | the same | the same |
+
+**Command-period at the alert**, the same variant, the alert up after
+the drop:
+
+| System | the alert | the program's call | afterwards |
+|---|---|---|---|
+| 1.1, 512Ke | gone at once | `PBOpen` returned −53 (`volOffLinErr`): "file Gone on Floppy (-2), directory 0, err -53" | the machine carried on: the accessory's window dragged, the floppy put back and its window undimmed |
+| 6.0.8, single Finder | gone at once | `PBGetCatInfo` returned −53: "gone Gone on Floppy (-2), directory 2, err -53" (the example's word for any error) | the same |
+
+**The control panel and the application**, 800K HFS floppy, one file:
+
+| host | System | alert | received, once the floppy went back |
+|---|---|---|---|
+| control panel | 4.1, Plus ROM at 512 KB | "Please insert the disk: Floppy" | "file Gone on Floppy (-2), directory 2" |
+| control panel | 6.0.8, 1 MB, single Finder | the same | the same |
+| application | 6.0.8, 1 MB, MultiFinder, its window behind the Finder's | the same | the same, "Received: 1, room for 4" |
+
+**The 64K ROM.** 1.1 on a 128K and 3.0 on a 512K with a 400K MFS
+floppy; 4.1 on a 512K with the `Hard Disk 20` setup of the entry on
+Finders 5.4 and 5.5 on the 64K ROM, the 800K HFS disk `Work` ejected.
+"Smallest" is the smallest sender of the size table. The state words
+read out of RAM after each drop: `STEP` 5, `LASTN` 1.
+
+| machine, System | build | dragged | alert | received |
+|---|---|---|---|---|
+| 128K, 1.1 | full | `Gone` | none | "file Gone on Floppy (-2), directory 0" |
+| 128K, 1.1 | full | the disk's icon | none | "disk Floppy on Floppy (-2), directory 1" |
+| 128K, 1.1 | smallest | `Gone` | none | "file Gone", directory 0 |
+| 128K, 1.1 | smallest | the disk's icon | none | "disk Floppy", directory 1 |
+| 512K, 3.0 | full | `Gone` | none | "file Gone", directory 0 |
+| 512K, 3.0 | full | the disk's icon | none | "disk Floppy", directory 1 |
+| 512K, 4.1 (Finder 5.5) | full | `DragMe` | "Please insert the disk: Work" | "file DragMe on Work (-2), directory 2" |
+| 512K, 4.1 (Finder 5.5) | full | the disk's icon | none | "disk Work on Work (-2), directory 1" |
+
+**Systems 2.0 to 4.1 on the Plus ROM**, the full build, one file:
+
+| System, Finder | machine, floppy | alert | received |
+|---|---|---|---|
+| 2.0, 1.1 | 512Ke, 400K MFS | none | "file Gone on Floppy (-2), directory 0" |
+| 2.0, 4.1 | the same | none | the same |
+| 2.1, 5.0 | the same | none | the same |
+| 3.1, 5.2 | the same | none | the same |
+| 3.2, 5.3 | the same | none | the same |
+| 4.1, 5.5 | Plus at 512 KB, 800K HFS | "Please insert the disk: Floppy" | "file Gone on Floppy (-2), directory 2", once the floppy went back |
+
+One run of 2.0 with Finder 4.1 pressed where Finder 1.1 puts the icon,
+which in Finder 4.1's floppy window is empty space; it is not counted,
+and the row is the run made after it.
+
+An alert follows the program's own call and nothing else: no alert
+wherever the example asks nothing (directory 0 and directory 1), one
+wherever it calls `PBGetCatInfo` or the variant calls `PBOpen`.
+
+*How to repeat it:* beside `dragshell.py`, `all-run.sh` runs one gated
+`dragshell.py` run (or, with `--host`, one `allhost.py` run: the
+accessory, control panel or application on System 4.1's or 6.0.8's
+own disk, with a floppy). `all-batchA1A3.sh` holds the folder's window
+and the three hosts, `all-batchA2.sh` the variant and Command-period,
+`all-batchA4.sh` the 64K ROM, `all-batchA5.sh` Systems 2.0 to 4.1 (the
+2.0 with Finder 4.1 row as re-run: `--step c:125,105` and the drag from
+there). The variant is `all-variant/`, beside them; `all-cat.sh` reads
+the floppy's catalog while it is out. `dragown64.py` gained `K:`, `X:`,
+`I:` (`I:work` is the HFS disk) and `i:` steps for the 4.1 rows.
