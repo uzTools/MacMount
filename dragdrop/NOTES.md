@@ -4002,4 +4002,4 @@ desktop's 2, which is what the drops can say.
 
 Not run in this session: closing and reopening the Control Panel and
 dragging again, and the plain build. The photographs are kept beside
-the harness, outside the repository (`evidence/bench-plus-s1`).
+the harness, outside the repository.
