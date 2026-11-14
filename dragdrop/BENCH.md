@@ -129,6 +129,11 @@ The same library in the form that lives longest on a System 6 machine.
 Install the accessory with Font/DA Mover and choose it from the Apple
 menu.
 
+If it bombs the moment it opens, every time, remove it with Font/DA
+Mover and install it again before believing anything else: on the
+Plus, one damaged copy did exactly that and the next was fine
+(`dragdrop/NOTES.md`, the entry on bench Session 2).
+
 - [ ] **The drops of Session 1**, the first five. Expect the same.
 - [ ] **Close it by its close box, drag in the Finder, open it again,
       drag onto it.** Five times.
