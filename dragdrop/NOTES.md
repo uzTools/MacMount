@@ -4000,6 +4000,20 @@ usual. Those three were reported, not photographed. Directory 50 is
 the same in every drop out of that window and different from the
 desktop's 2, which is what the drops can say.
 
-Not run in this session: closing and reopening the Control Panel and
-dragging again, and the plain build. The photographs are kept beside
-the harness, outside the repository.
+*The rest of the session, the same day.* After a restart, seven drops
+in one visit, every one taken. Then five drops of `DragMe`, the Control
+Panel closed by its close box, a file moved in the Finder, the panel
+opened again and five more drops: the count started again at 1 and all
+five were taken, so the patches came off at the close and went back on
+at the open. The plain build, put in place of the diagnostic one, took
+its drop after a restart (reported, not photographed).
+
+*A drop on the Control Panel's title bar is taken* (reported). Read
+from the code, not run: without MultiFinder the window under the
+pointer is found by its structure region (`window_at`), which holds the
+title bar; under MultiFinder, a host window in another layer is found
+by its visible region (`over_panel`), which does not, so there the same
+drop would be the Finder's. Not a fault either way, and not run under
+MultiFinder.
+
+The photographs are kept beside the harness, outside the repository.
