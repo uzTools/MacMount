@@ -4017,3 +4017,41 @@ drop would be the Finder's. Not a fault either way, and not run under
 MultiFinder.
 
 The photographs are kept beside the harness, outside the repository.
+
+### The desk accessory on the same Plus: bench Session 2
+
+*Run 2026-11-14 on the real Macintosh Plus of the entry above, 1 MB,
+System 6.0.8 without MultiFinder, the example desk accessory from the
+bench kit's suitcase, installed with Apple's Font/DA Mover 3.8.*
+Reported, with photographs of the screen.
+
+**The first install bombed, every time it was opened**: "Sorry, a
+system error occurred. coprocessor not installed", a line-F exception,
+as soon as the accessory was chosen from the Apple menu. Removed with
+Font/DA Mover and installed again from the same suitcase, it opened
+and worked every time after. So that one copy in the System file was
+damaged, and the code was not: on an emulated Plus, Font/DA Mover 3.8
+copied the same suitcase into a System file byte for byte (11794 bytes,
+compared), and the accessory installed that way opened. What damaged
+the first copy cannot be known now that it is gone; a bad read from the
+floppy and a startup floppy too full for the System file to grow are
+the likely ones, neither checked.
+
+Installed again, the diagnostic build:
+
+| what | result |
+|---|---|
+| a file, two files, the 31-character name, a file off the desktop, the folder, the startup disk | each taken |
+| closed by its close box, a Finder drag, opened again, a drop | taken |
+| TeachText launched from the Finder with the accessory open | the accessory closed, TeachText ran; quit, a Finder drag between windows was ordinary |
+| Shut Down with the accessory open | ordinary |
+
+The plain build opened and took a drop too.
+
+*The diagnostic window flickers on the machine*, and is steady during a
+drag. That build redraws the whole window whenever a diagnostic word
+changes, some words change on every `_GetMouse` the idle Finder makes,
+and during a drag the Finder runs its own loop and the accessory gets
+no time. Cosmetic, and the example's, not the library's. An emulator
+screenshot of the same window once came out with its first line
+missing, which was such a redraw caught half way.
