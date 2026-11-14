@@ -44,7 +44,7 @@ ROMPLUS="tramp_at tramp_passes tramp_reusable tramp_flush tramp_mark
 # With BOTH routes off there is no sender, and these go as well.
 SENDER="patch_install patch_remove fdrop_look fdrop_answer over_panel
  window_at answer_start port_origin blk_next vol_name vol_online
- tramp_write FDROP_GM FDROP_FW FDROP_FW_OLD FDROP_GM_OLD FDROP_TRAMP
+ vcb_of vcb_vol tramp_write FDROP_GM FDROP_FW FDROP_FW_OLD FDROP_GM_OLD FDROP_TRAMP
  FDROP_BUSY FDROP_DRAGFP FDROP_DRAGRET FDROP_START FDROP_GEST FDROP_ACT
  FDROP_OVER FDROP_FIN FDROP_STATE FDROP_PEND FDROP_PENDAT FDROP_LASTN
  FDROP_STEP FDROP_SEQ FDROP_OVERFLOW FDROP_ENABLE"

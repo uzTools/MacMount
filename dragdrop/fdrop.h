@@ -506,6 +506,14 @@ void    fdrop_diag(short *out);
  * to 3) reach 63.  A name is never cut short -- the front of one may be
  * another file's name -- so a longer one, which no Finder writes, is
  * refused with the whole drag.
+ *
+ * An item may come off an EJECTED disk: the Finder still shows its
+ * icons, and a drag of them is taken like any other.  Nothing in the drag
+ * may ask for the disk, so such an item is handed over as the Finder
+ * recorded it, and the program's own first File Manager call on it puts
+ * up the system's "Please insert the disk", as the Finder's own copy
+ * does.  A name that is not there once the disk is back is that call's
+ * error to report, as the Finder reports it.
  */
 Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name);

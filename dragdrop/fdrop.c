@@ -1042,23 +1042,30 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
  *
  * Every volume the sender asks the File Manager about comes out of the
  * Finder's records, and an EJECTED disk is still there: its icon is
- * dimmed, its VCB is kept, and _GetVolInfo answers for it from the VCB
- * alone.  Anything that then reads the volume -- PBGetCatInfo,
- * PBGetFInfo -- puts up the disk-switch alert asking for it back, and
- * here that would be inside the _GetMouse patch in the middle of the
- * Finder's drag.  So a volume is refused before anything reads it if
- * ioVDrvInfo, the drive it is in, is 0: "If the value returned in
- * ioVDrvInfo is 0, the volume is either offline or ejected" (Inside
- * Macintosh: Files, 2-47), where an online volume's is always above 0.
- * And a vRefNum that is not negative is not a volume reference number:
- * 0 would be the DEFAULT volume, which no Finder record means.
+ * dimmed, its VCB is kept, and anything that reads the volume --
+ * PBGetCatInfo, PBGetFInfo -- puts up the disk-switch alert asking for
+ * it back, which inside the _GetMouse patch would be in the middle of
+ * the Finder's drag.  So in the drag an OFFLINE volume is read off its
+ * VCB and nothing else: its name and its signature are in memory, and
+ * whether a disk of that name is mounted is all a disk's icon needs.
+ * What would need the disk -- that a file or folder is on it where its
+ * record says -- is not asked by the sender at all: the item is handed
+ * over as the Finder recorded it, and the program's own first File
+ * Manager call on it is what asks for the disk, in the program's context,
+ * as the Finder's own copy asks for it.  That is all the Finder itself
+ * knows of an ejected disk's files: a name it no longer finds is
+ * reported by whoever calls for it ("missing", in the Finder's copy), and
+ * a different file under the same name is what both the Finder and a
+ * check here would be given (dragdrop/NOTES.md).
  *
- * It is read off the VCB, vcbDrvNum, because that is the one place every
- * ROM has it: ioVDrvInfo comes back from PBHGetVInfo only, which the
- * 64K ROM has not got, and _GetVolInfo's block stops short of it.  One
- * way on every machine.  vol_name, hfs_volume and startup_trash ask it;
- * every path that reaches a catalog or a file's information from a
- * record goes through one of them or through mfs_file, which asks it too.
+ * Offline is ioVDrvInfo 0: "If the value returned in ioVDrvInfo is 0,
+ * the volume is either offline or ejected" (Inside Macintosh: Files,
+ * 2-47), where an online volume's is always above 0.  It is read off the
+ * VCB, vcbDrvNum, because that is the one place every ROM has it:
+ * ioVDrvInfo comes back from PBHGetVInfo only, which the 64K ROM has not
+ * got, and _GetVolInfo's block stops short of it.  And a vRefNum that is
+ * not negative is not a volume reference number: 0 would be the DEFAULT
+ * volume, which no Finder record means.
  *
  * The VCB queue's header is VCBQHdr ($0356), its head at $0358, and the
  * offsets are a VCB's, the same in an MFS and an HFS one (Inside
@@ -1066,29 +1073,54 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
  * bounded, so a queue that does not end cannot hold the Finder's drag.
  */
 #define kVCBQHead     0x0358L
+#define kVcbSigWord   8
+#define kVcbVN        44
 #define kVcbDrvNum    72
 #define kVcbVRefNum   78
 #define kVcbMost      64
 
-static Boolean vol_online(short vRefNum)
+static const unsigned char *vcb_of(short vRefNum)
 {
     const unsigned char *v = *(const unsigned char **)kVCBQHead;
     short                k;
 
     if (vRefNum >= 0)
-        return false;                   /* not a volume reference number */
+        return 0;                       /* not a volume reference number */
     for (k = 0; v != 0 && k < kVcbMost; k++) {
         if (*(const short *)(v + kVcbVRefNum) == vRefNum)
-            return (Boolean)(*(const short *)(v + kVcbDrvNum) > 0);
+            return v;
         v = *(const unsigned char * const *)v;
     }
-    return false;
+    return 0;
+}
+
+static Boolean vol_online(short vRefNum)
+{
+    const unsigned char *v = vcb_of(vRefNum);
+
+    return (Boolean)(v != 0 && *(const short *)(v + kVcbDrvNum) > 0);
+}
+
+/* A volume's name and signature, off its VCB, as _GetVolInfo reads them;
+   0 if there is no such volume. */
+static unsigned short vcb_vol(short vRefNum, unsigned char *name)
+{
+    const unsigned char *v = vcb_of(vRefNum);
+    short                i, len;
+
+    if (v == 0)
+        return 0;
+    len = (short)(v[kVcbVN] > 27 ? 27 : v[kVcbVN]);
+    name[0] = (unsigned char)len;
+    for (i = 1; i <= len; i++)
+        name[i] = v[kVcbVN + i];
+    return *(const unsigned short *)(v + kVcbSigWord);
 }
 
 #if FDROP_OWN_ROUTE
 /*
- * The volume a vRefNum names, if it is mounted, online and HFS, with its
- * name.
+ * The volume a vRefNum names, if it is mounted and HFS, with its name:
+ * off its VCB alone if it is offline.
  *
  * An MFS volume is refused BY DESIGN, in a window and on the desktop
  * alike: what the sender believes about a name it believes because
@@ -1097,43 +1129,20 @@ static Boolean vol_online(short vRefNum)
  */
 static Boolean hfs_volume(short vRefNum, unsigned char *name)
 {
-    HParamBlockRec pb;
-    short k;
-
-    if (vRefNum >= 0)
-        return false;                   /* not a volume reference number */
-    for (k = 0; k < (short)sizeof(pb); k++)
-        ((char *)&pb)[k] = 0;
-    pb.volumeParam.ioNamePtr  = name;
-    pb.volumeParam.ioVRefNum  = vRefNum;
-    pb.volumeParam.ioVolIndex = 0;
-    if (!vol_online(vRefNum) || PBHGetVInfoSync(&pb) != noErr)
-        return false;
-    return (Boolean)(pb.volumeParam.ioVSigWord == kSigHFS);
+    return (Boolean)(vcb_vol(vRefNum, name) == kSigHFS);
 }
 
 #endif  /* FDROP_OWN_ROUTE */
 
 /*
- * The name of the mounted, online volume `vRefNum` names, on any file
- * system: what a disk's icon is checked against before the volume is
- * delivered.  An ejected disk's icon is refused like any other volume
- * nothing may read: what it would be handed to is a program that then
- * asks the File Manager about it.
+ * The name of the mounted volume `vRefNum` names, on any file system:
+ * what a disk's icon is checked against before the volume is delivered.
+ * An offline volume's comes off its VCB, which is where _GetVolInfo
+ * would have found it too, and nothing is asked that needs the disk.
  */
 static Boolean vol_name(short vRefNum, unsigned char *name)
 {
-    ParamBlockRec pb;
-    short k;
-
-    if (vRefNum >= 0)
-        return false;                   /* not a volume reference number */
-    for (k = 0; k < (short)sizeof(pb); k++)
-        ((char *)&pb)[k] = 0;
-    pb.volumeParam.ioNamePtr  = name;
-    pb.volumeParam.ioVRefNum  = vRefNum;
-    pb.volumeParam.ioVolIndex = 0;
-    return (Boolean)(vol_online(vRefNum) && PBGetVInfoSync(&pb) == noErr);
+    return (Boolean)(vcb_vol(vRefNum, name) != 0);
 }
 
 #if FDROP_OWN_ROUTE
@@ -1217,6 +1226,14 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
  * way the number comes from the File Manager, asked about names the
  * record holds, and never straight out of the heap.
  */
+/*
+ * A folder's window on an OFFLINE volume: its directory cannot be found
+ * by name without reading the catalog, so each item's own record says
+ * which directory it is in, and that is the directory it is handed over
+ * in.
+ */
+#define kAskDir (-1L)
+
 static long container_dir(const unsigned char *cn, short *vol)
 {
     unsigned char vn[32];
@@ -1233,9 +1250,11 @@ static long container_dir(const unsigned char *cn, short *vol)
         *vol = v;
         return kRootDirID;
     }
+    *vol = v;
+    if (!vol_online(v))
+        return kAskDir;                 /* each item's record says */
     if (cat_entry(cn, v, par, &isDir, &own, &fl) != noErr || !isDir)
         return 0;
-    *vol = v;
     return own;
 }
 
@@ -1251,7 +1270,8 @@ static long container_dir(const unsigned char *cn, short *vol)
  * like it -- measured, a file dragged to the desktop a minute before
  * reads fdFlags 0 from PBGetCatInfo, neither fOnDesk nor even fInited
  * (dragdrop/NOTES.md).  0 if it is; otherwise which test it failed, for
- * the diagnostic words.
+ * the diagnostic words.  On an offline volume only what the record says
+ * is tested: the catalog would ask for the disk (vol_online).
  */
 static short takeable(const unsigned char *rec, short vol, long dirID,
                       Boolean onDesk)
@@ -1262,10 +1282,12 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
     OSErr err;
 
     if (rec_word(rec + kRecVol) != vol
-        || blob_long(rec + kRecParent) != dirID)
+        || (dirID != kAskDir && blob_long(rec + kRecParent) != dirID))
         return 1;                       /* somewhere else, by its record */
     if (onDesk != ((rec_word(rec + kRecFlags) & kOnDesk) != 0))
         return 2;                       /* on the desktop, or not, wrongly */
+    if (!vol_online(vol))
+        return 0;                       /* not asked: see vol_online */
     err = cat_entry(rec, vol, dirID, &isDir, &own, &fl);
     DG(23, err == noErr ? (short)fl : err);
     if (err != noErr)
@@ -1853,6 +1875,8 @@ static void resolve_drag(void)
             FDROP_STEP = 88;              /* not a visible file where it says */
             return;
         }
+        if (d == kAskDir)
+            d = blob_long(nm + kRecParent);
         for (k = 0; k < n; k++) {
             const unsigned char *e = queue_at((short)(base + k));
 
@@ -2384,7 +2408,7 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
     stk_low();
     if (name[0] < 1 || name[0] > 63)
         return false;
-    if (!vol_name(vol, nm))             /* a volume, online: see vol_name */
+    if (!vol_name(vol, nm))             /* a volume: see vol_name */
         return false;
     for (i = 0; i <= (short)name[0]; i++)
         nm[i] = name[i];
@@ -2408,19 +2432,27 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
  */
 /*
  * One file of the drop: believed once the File Manager finds that name
- * on that volume with that file number, then queued.  0, or the step
- * that refuses the drop.
+ * on that volume with that file number, then queued.  On an OFFLINE
+ * volume nothing is asked (vol_online): it is queued as its record says.
+ * 0, or the step that refuses the drop.
  */
 static short rom_file(const unsigned char *d, short k, short base, short *n,
                       short room)
 {
-    if (!mfs_file(rec_word(d + kRomVol), d + k, blob_long(d + ROM_NUM(k))))
+    short   v = rec_word(d + kRomVol);
+    long    num = blob_long(d + ROM_NUM(k));
+    Boolean off = (Boolean)!vol_online(v);
+
+    if (off) {
+        if (vcb_of(v) == 0)
+            return 66;                  /* no such volume */
+    } else if (!mfs_file(v, d + k, num))
         return 66;                      /* not a file the volume agrees on */
     if (d[k] > kNameMax)
         return 70;                      /* a name a drop cannot carry */
     if (*n >= room)
         return 99;                      /* more than the list can take */
-    put_drop((short)(base + *n), rec_word(d + kRomVol), 0L, d + k);
+    put_drop((short)(base + *n), v, 0L, d + k);
     *n = (short)(*n + 1);
     return 0;
 }

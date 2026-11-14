@@ -102,6 +102,12 @@ restart, and open the Control Panel.
 - [ ] **Drag the folder.** Expect a line that says folder.
 - [ ] **Drag the disk's own icon.** Expect a line that says disk,
       directory 1.
+- [ ] **A file off an ejected floppy.** Open a floppy's window, select
+      a file, press Command-E: the icons go dim. Drag the dimmed file
+      onto the panel. Expect the icon back in its window, then "Please
+      insert the disk" naming the floppy; put it back, and expect one
+      line naming the file. The same with another floppy put in first:
+      expect the alert to stay until the right one goes in.
 - [ ] **Drag a file across the panel and let go on the desktop.**
       Expect nothing listed, and the file on the desktop: that drag is
       the Finder's.
@@ -172,14 +178,15 @@ emulator here.
 
 ## Session 5 — a file server, System 6
 
-One refusal in the sender may be turning away every file on a server
-(`dragdrop/OPEN_ITEMS.md`: a volume with no drive may be a network
-volume). Nothing here could look.
+A volume with no drive is what an ejected disk is, and the sender hands
+its files over unchecked (`dragdrop/OPEN_ITEMS.md`: a volume with no
+drive may be a network volume). Whether a file server's volume is one
+of those, nothing here could look.
 
 - [ ] **Mount an AppleShare volume on the Plus or the SE/30. Drag a
-      file out of its window onto the accessory.** Either result is the
-      answer. Taken: the item is closed. Not taken, the icon put back:
-      photograph the hex words; that is the refusal, and it wants a fix.
+      file out of its window onto the accessory.** Expect it listed as
+      "file". "Please insert the disk" naming the server is the finding:
+      photograph it, and note whether Command-period gets out.
 - [ ] **Drag a file from the local disk** straight afterwards, to show
       the sender itself was working.
 

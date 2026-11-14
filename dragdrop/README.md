@@ -16,7 +16,11 @@ items it was carrying are the drop. The Finder's outline follows the
 pointer over the window as it does everywhere else. A drag that ends
 anywhere else is the Finder's alone. The items are read out of the
 Finder's own records of the icons it draws, out of a window or off the
-desktop, and every one is checked with the File Manager. Which of the
+desktop, and every one is checked with the File Manager — except one on
+an ejected disk, which nothing may read during the drag: that is handed
+over as the Finder recorded it, and the program's own first call on it
+puts up the system's "Please insert the disk", as the Finder's own copy
+does. Which of the
 two doors runs is chosen by `Gestalt('drag')` and nothing else, and the
 caller cannot tell which door an item came in by.
 
@@ -329,9 +333,9 @@ needs nothing of its own; it comes with `FDROP_ROMPLUS`.
 
 | switch | what it is | bytes it adds to the example accessory |
 |---|---|---|
-| `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2994 |
-| `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 530 |
-| `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2490 |
+| `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2944 |
+| `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 526 |
+| `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2466 |
 | `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 846 |
 | `FDROP_ROM64K` | the machine: the 64K ROM of the Macintosh 128K and 512K, whose trap table is patched by a path of its own | 518 |
 | `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1230 |
@@ -350,19 +354,22 @@ example and not the library:
 
 | built for | flags | bytes |
 |---|---|---|
-| everything | none | 10682 |
-| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5536 |
-| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5758 |
+| everything | none | 10644 |
+| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5554 |
+| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5744 |
 | the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5868 |
-| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7186 |
-| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6310 |
-| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7186 |
+| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7172 |
+| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6320 |
+| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7198 |
 | the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3064 |
 
-Each of those has taken its drops on an emulated Macintosh as built
-here (`dragdrop/NOTES.md`, the entries on a build that holds nothing of
-a switch that is off, on the trimmed builds not yet run and on the rest
-of them, which also has each switch off on its own). On a System or a
+Each of those has taken its drops on an emulated Macintosh
+(`dragdrop/NOTES.md`, the entries on a build that holds nothing of a
+switch that is off, on the trimmed builds not yet run and on the rest
+of them, which also has each switch off on its own). With the bytes
+above -- since an ejected disk's drops are taken -- the first, second
+and sixth rows have been run again, and the others not (the entry on a
+drag from an ejected disk). On a System or a
 ROM whose switch is off nothing happens: the drag is the Finder's alone.
 
 Two things a build still holds that no switch asked for, said so that

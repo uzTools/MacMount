@@ -58,21 +58,27 @@ host, close it, open it again and drag, twenty times, with the cache on.
 For an accelerated Plus there is no Apple answer to read, so that one is
 a bench run or a sentence saying it is unsupported.
 
-## 3. A refusal and a fix that nothing has exercised
+## 3. A network volume and a colour port, which nothing has exercised
 
 Each is written to be safe by construction, and neither has met the
-machine it is for (`dragdrop/NOTES.md`, the entry on an ejected disk's
-icon). The ejected disk itself has been run, on 6.0.8 and on the
-Finders that drag through the ROM (the entry on an ejected disk on
-those Finders).
+machine it is for. The ejected disk itself has been run, on 1.1, 3.0
+and 6.0.8 (`dragdrop/NOTES.md`, the entry on a drag from an ejected
+disk).
 
-- **A volume with no drive may be a network volume.** A volume is
-  refused before the File Manager is asked when its VCB's drive number
-  is 0, which is what an ejected or offline disk has. Whether an
-  AppleShare volume's is 0 as well has not been looked at; if it is,
-  every drop from a file server is now turned away, in silence.
-  *What closes it:* the `vcbDrvNum` of a mounted AppleShare volume on
-  System 6, read from a machine that has one, and a drop from it.
+- **A volume with no drive may be a network volume.** A volume whose
+  VCB's drive number is 0 is what an ejected or offline disk has, and
+  the sender asks nothing of it during the drag: its name comes off the
+  VCB, and its files and folders are handed over as the Finder recorded
+  them, unchecked, for the program's own first File Manager call to
+  find. Read from the code, not run: if an AppleShare volume's drive
+  number is 0 too, a drop from a file server is taken that way -- it
+  was refused before an ejected disk's drops were taken -- and that first call goes to
+  the server through its external file system. What nobody has seen is
+  whether the File Manager then treats a server volume with no drive as
+  offline and puts up "Please insert the disk" for it, which no server
+  can answer. *What closes it:* the `vcbDrvNum` of a mounted AppleShare
+  volume on System 6, read from a machine that has one, and a drop from
+  it onto a program that then opens the file.
 - **A colour port.** The three places that want a port's origin read it
   from the PixMap when the port is a `CGrafPort`. Every sender run has
   been on a Macintosh Plus, and the Macintosh II emulator here does not

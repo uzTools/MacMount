@@ -73,7 +73,10 @@ came through the Drag Manager or through FinderDrop's own patches.
 | the Trash on an MFS disk | — | — | the files in it, each as above |
 
 What an item is, the program asks the File Manager; each example's
-`what_is()` shows how. A Trash with nothing behind it (System 6 keeps no
+`what_is()` shows how. An item dragged off an EJECTED disk arrives the
+same way, unchecked, and that call is what puts up the system's
+"Please insert the disk"; a name no longer on the disk when it is back
+shows as "gone". A Trash with nothing behind it (System 6 keeps no
 Trash folder) is left out of the drag, and the rest still arrives. A
 drag of more items than the queue holds is refused whole, and the
 Finder puts the icons back; the desk accessory counts those refusals

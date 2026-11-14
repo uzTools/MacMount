@@ -2064,6 +2064,12 @@ is not this question.
 
 ### An ejected disk's icon is refused before the File Manager is asked
 
+*Replaced on 2026-11-14: an ejected disk's items are no longer refused
+but taken, unchecked, and the program's own first File Manager call on
+one asks for the disk -- the entry on a drag from an ejected disk, at
+the end. What follows is how the refusal came about and stays true of
+the drag: nothing in it may read an offline volume.*
+
 *Run on:* emulated Macintosh Plus, 1 MB, System 6.0.8 under MultiFinder,
 2026-11-12, with the example desk accessory built as committed, once
 from the commit before this change and once from this change.
@@ -3033,6 +3039,9 @@ itself has still not met a launch.
 
 ### An ejected disk on the Finders that drag through the ROM: refused, and no alert, on 1.1 and 3.0
 
+*Replaced on 2026-11-14, as the entry above is: these drags are taken
+now (the entry on a drag from an ejected disk).*
+
 *Run 2026-11-13 on an emulated 512Ke (Plus ROM), Systems 1.1 and 3.0
 on a 400K MFS floppy, the example accessory at 7a36f68 built
 `-DFDROP_DIAG=1`, a second 400K MFS floppy "Floppy" holding one file,
@@ -3612,3 +3621,157 @@ c:106,92 --step K:e --step w:5 --at 90,76 --target 290,250` on 1.1, and
 and 3.2: `--machine 512K --item 70,187` (2.1), `70,107` (3.1), `70,155`
 (3.2), `--move 300,150 --target 300,310 --dump --at 28,88 --after
 232,125,330,110 --after c:300,320 --after s:front`.
+
+### On Systems 1.1 and 3.0 the Finder closes an open accessory before a copy that asks for a disk, and its patches go with it
+
+*Run 2026-11-13 on an emulated 512Ke (Plus ROM), Systems 1.1 and 3.0,
+the example accessory at 95855d2 built `-DFDROP_DIAG=1`, on the setup of
+the entry on the Finder's own drags off an ejected disk.* That entry saw
+the accessory's window vanish on 1.1 and 3.0 as soon as the Finder
+started copying a file off the ejected floppy, and not on 6.0.8, and
+left open whether the accessory had been closed or had lost its window
+some other way -- the second would leave the trap patches live with
+nothing behind them. RAM was read out of the emulator before the copy,
+with the "Please insert the disk" alert up, eight seconds later, and
+after a click where the accessory had been:
+
+| System | before the copy | from the copy on |
+|---|---|---|
+| 1.1 | the accessory's window in the window list; its DCE open, storage $015DC6, window $016354; `_FindWindow` and `_GetMouse` at the trampoline, LIVE, its jumps into the accessory's code | the window gone from the list, the copy's dialog in front; the DCE closed, storage and window 0; both table entries the ROM's own, $4120F6 and $410FA0 |
+| 3.0 | the same, storage $018526, window $018AB4 | the same as 1.1 |
+
+The storage and window going to zero are written by the accessory's
+Close and nothing else, and the table going back to the ROM's entries
+is `patch_remove` without MultiFinder: **the accessory was closed, its
+Close ran, and nothing of it is left patched.** Not a fault. The
+library's part is the same as in the entry on an application launched
+over an open accessory. Nothing else was running (`CurApName` "Finder"
+throughout), so the close is the Finder's; which instruction makes it
+was not looked for. On 1.1 the DRVR resource itself is purged by then:
+the DCE was found by its unit number, 19, its name no longer readable.
+
+*How to repeat it:* `ejt-step0.sh` beside `dragshell.py`, which holds
+both command lines; `--step r:NAME` (a RAM snapshot) was added to
+`dragshell.py` for it, and `winlist.py RAM` reads the window list and
+the accessory's DCE.
+
+### A drag from an ejected disk is taken, and the program's own first call asks for the disk
+
+*Run 2026-11-14 on an emulated 512Ke (Plus ROM) under Systems 1.1 and
+3.0 with a 400K MFS floppy, and on an emulated Plus at 1 MB under 6.0.8
+with an 800K HFS floppy, single Finder and MultiFinder; the example
+accessory built as committed with this entry.* The two entries on an
+ejected disk above refused every item of one, so that nothing in the
+drag would read the disk. The maintainer's decision: such a drag is
+taken like any other, and the disk is asked for afterwards, as the
+Finder's own copy asks for it.
+
+**The rule, one for every item and every route.** During the drag an
+offline volume -- `vcbDrvNum` 0 -- is read off its VCB and nothing
+else. Every volume's name and signature now come off the VCB, online or
+not (`vcb_vol`), which is where `_GetVolInfo` read them, and that
+replaced two parameter-block calls. An item on such a volume gets every
+check its record can answer -- its volume is a volume, it is where its
+window or the desktop says, its name fits -- and none that would read
+the disk: no catalog, no `_GetFInfo`. It is then queued as the Finder
+recorded it and `fdrop_take_drop` hands it over as it is. The program's
+own first File Manager call on it is what puts up "Please insert the
+disk". So:
+
+| item | route | what is handed over |
+|---|---|---|
+| a file or folder in the disk's window, or on the desktop | own route (HFS) | its volume, the directory its window shows, its name |
+| a file or folder in a FOLDER's window on that disk | own route | the directory its own record names: the window's folder cannot be found by name without the catalog |
+| a file, or a folder's files | through the ROM (MFS) | its volume, directory 0, its name; the file-number check is not made |
+| the disk's own icon | both | its volume, directory 1 and the name off the VCB -- the whole of its check, so nothing differs; Finder 1.1g's disk record, which has no name, is now recognised by it |
+
+*Why nothing is checked when the drop is taken.* A check at take time
+was built first (+708 bytes on the full build, then +128 once it shared
+the drag's own calls) and run against a stale record: the floppy
+changed on the host while it was out of the drive, then dragged from
+the dimmed window, 6.0.8 single Finder, the build that checked and the
+build that did not:
+
+| changed while ejected | checked at take | not checked |
+|---|---|---|
+| `Gone` renamed `Moved` | the alert; the item dropped in silence, "Received: 0" | the alert, from the accessory's own call; "gone Gone on Floppy (-2), directory 2" |
+| `Gone` renamed, another file written as `Gone` | the alert; "file Gone", the other file | the same |
+
+and against the Finder's own copy of the same file into the startup
+disk's window, nothing of the library involved: the renamed one
+brought "The file "Gone" couldn't be read and was skipped (the
+file/folder is missing).", Cancel and Continue; the replaced one was
+copied without a word, the startup window going from 4 items to 5. So a
+check at take could only hide the case the Finder reports, and passes
+the one nothing catches. With none, the build is 38 bytes smaller than
+before on the full build, and nothing of the library runs while the
+alert is up, so whether anything re-enters the program then is the
+program's business and was not measured.
+
+*The runs*, each one boot, the floppy ejected with Command-E, the item
+dragged out of its dimmed window (or the dimmed disk icon) onto the
+accessory's window, each result read off that boot's frames:
+
+| System | Finder | dragged | alert | received |
+|---|---|---|---|---|
+| 1.1 | 1.1g | `Gone` | none | "file Gone on Floppy (-2), directory 0" |
+| 1.1 | 1.1g | `Gone` and `Gone2`, one drag | none | both, directory 0 |
+| 1.1 | 1.1g | the disk's icon | none; the icon went back | "disk Floppy on Floppy (-2), directory 1" |
+| 3.0 | 5.1 | `Gone` | none | "file Gone", directory 0 |
+| 3.0 | 5.1 | `Gone` and `Gone2` | none | both |
+| 3.0 | 5.1 | the disk's icon | none | "disk Floppy", directory 1 |
+| 6.0.8, single and MultiFinder | 6.1.8 | `Gone` | "Please insert the disk: Floppy" once the accessory took it; gone when the floppy went back | "file Gone on Floppy (-2), directory 2" |
+| 6.0.8, single and MultiFinder | 6.1.8 | `Gone`, another floppy put in first | the alert unchanged 6 and 12 seconds after the wrong disk; gone when the right one went in | "file Gone", directory 2 |
+| 6.0.8, single and MultiFinder | 6.1.8 | `Gone` and `Gone2` | once | both, directory 2 |
+| 6.0.8, single and MultiFinder | 6.1.8 | the disk's icon | none | "disk Floppy", directory 1 |
+| 6.0.8, single and MultiFinder | 6.1.8 | a folder, `Fold` | once | "folder Fold on Floppy (-2), directory 2" |
+
+No alert on 1.1 and 3.0 is the example's doing: its `what_is()` asks
+nothing about an item in directory 0, and the volume's name it shows
+comes off the VCB, so nothing it does reads the disk. A program that
+opened the file would put the alert up there too; that was not run.
+On 6.0.8 the alert is the accessory's `PBGetCatInfo` in `what_is()`.
+
+*The wrong disk*, read in RAM (6.0.8, single Finder): with the alert
+up, the VCB queue holds Macintosh and Floppy, Floppy with drive number 0
+and `vcbDRefNum` 2. Three seconds after the other floppy, Other, goes
+in, the queue holds a VCB for it too, already with drive number 0 and
+`vcbDRefNum` 2, and every drive's disk-in-place byte is 0: the File
+Manager mounted it, found it was not Floppy and ejected it, and the
+alert stays. Eleven seconds in, the same. Once Floppy goes in, its VCB
+is online in drive 2 and Other's VCB has left the queue.
+
+*Step 0 of this work* is the entry before this one: the accessory's
+window going away on 1.1 and 3.0 during the Finder's copy is its proper
+close.
+
+*Regressions, the same build:* one drop each on System 1.1 on a 128K,
+full build and the smallest sender (`FDROP_FINDER5`, `FDROP_OWN_ROUTE`,
+`FDROP_RECEIVER` and `FDROP_ROMPLUS` off); System 3.0 on a 512Ke; System
+4.1 with the control panel example; 6.0.8, single Finder and
+MultiFinder, a disk, a folder and a file in one drag and then the
+Finder's own drags with the accessory open, each as before; the build
+for 4.0 to 6.0.8 alone on 6.0.8, a folder and a file; System 7.5
+through the Drag Manager; an application launched over the open
+accessory, and the accessory opened with Option over an application
+under MultiFinder -- each received what it received before, and the
+trap table afterwards as the entries on those say. Two runs of two
+files at first carried one: a rubber band in Finders 1.1g and 5.1 drawn
+from where it was drawn selected nothing, and Command-E clears the
+selection on 6.0.8; the selection made after the eject is what the
+table above records.
+
+Not run: a program that opens an MFS file off an ejected disk (the
+alert on 1.1 and 3.0); Command-period at the alert; the control panel
+or the application with an ejected disk; the 64K ROM with one; Systems
+2.0 to 3.2 other than 3.0, and 4.1, with one; a network volume
+(`dragdrop/OPEN_ITEMS.md`); the trimmed builds other than the two above.
+
+*How to repeat it:* `ejt-step2.sh` and `ejt-step2b.sh` beside
+`dragshell.py` hold every command line; the stale record is
+`ejt-stale.sh`, the Finder's copy `ejt-fcopy.sh`. `dragshell.py` gained
+for this `--step I:floppy` (the disk put back through Mini vMac's own
+drag and drop), `--step X:CMD` (a command on the host, with the run's
+directory in `WORK`), `--step S:X,Y` (a shift-click), `--floppy-more`,
+`--floppy-folder` and `--wrong`; `vcbs.py RAM` reads the VCB and drive
+queues.
