@@ -34,7 +34,9 @@ suitcase (made by `da/suitcase.py` out of `da/FinderDrop.drvr`, the bare
   the Control Panels folder) and appears in the Control Panel.
 - **The application** goes anywhere. On System 6, run it under
   MultiFinder: without it, launching an application quits the Finder and
-  there is nothing to drag from — the window says so.
+  there is nothing to drag from — the window says so. It has an Apple
+  menu, from which a desk accessory opens (under MultiFinder, into the
+  application's own layer with Option held), and Quit in a File menu.
 
 ## Building for some machines and not others
 

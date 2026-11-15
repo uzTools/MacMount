@@ -362,6 +362,50 @@ static void draw(void)
 /* The application                                                     */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Not part of using FinderDrop: an Apple menu and a File menu, so that
+ * desk accessories can be opened from this application, which under
+ * MultiFinder is how an accessory comes to live in this application's
+ * layer (Option held), and Quit.
+ */
+#define kAppleID  128
+#define kFileID   129
+static MenuHandle gApple;
+
+static void menus(void)
+{
+    MenuHandle file;
+
+    gApple = NewMenu(kAppleID, "\p\024");
+    AppendResMenu(gApple, 'DRVR');
+    InsertMenu(gApple, 0);
+    file = NewMenu(kFileID, "\pFile");
+    AppendMenu(file, "\pQuit/Q");
+    InsertMenu(file, 0);
+    DrawMenuBar();
+}
+
+/* A menu choice; true when it is Quit. */
+static Boolean chosen(long choice)
+{
+    short id = (short)(choice >> 16), item = (short)choice;
+    Boolean quit = false;
+
+    if (id == kAppleID) {
+        Str255 name;
+        GrafPtr save;
+
+        GetPort(&save);
+        GetMenuItemText(gApple, item, name);
+        OpenDeskAcc(name);
+        SetPort(save);
+    } else if (id == kFileID && item == 1) {
+        quit = true;
+    }
+    HiliteMenu(0);
+    return quit;
+}
+
 int main(void)
 {
     EventRecord ev;
@@ -375,6 +419,7 @@ int main(void)
     TEInit();
     InitDialogs(0);
     InitCursor();
+    menus();
 
     SetRect(&r, WIN_L, WIN_T, WIN_L + WIN_W, WIN_T + WIN_H);
     gWin = NewWindow(0, &r, "\pFinderDrop: drop files, folders or disks",
@@ -402,7 +447,9 @@ int main(void)
                 WindowPtr w;
                 short part = FindWindow(ev.where, &w);
 
-                if (part == inGoAway && w == gWin
+                if (part == inMenuBar)
+                    quit = chosen(MenuSelect(ev.where));
+                else if (part == inGoAway && w == gWin
                     && TrackGoAway(gWin, ev.where))
                     quit = true;        /* the close box quits */
                 else if (part == inDrag && w == gWin)
@@ -421,9 +468,8 @@ int main(void)
                 }
                 break;
             case keyDown:
-                if ((ev.modifiers & cmdKey)
-                    && (ev.message & charCodeMask) == 'q')
-                    quit = true;        /* and so does command-Q */
+                if (ev.modifiers & cmdKey)
+                    quit = chosen(MenuKey((char)(ev.message & charCodeMask)));
                 break;
             }
         }

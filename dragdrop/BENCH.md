@@ -1,9 +1,10 @@
 # BENCH.md — FinderDrop on real Macintoshes, in order
 
-The sender has never run on a physical Macintosh. Everything in
-`dragdrop/NOTES.md` about it was measured on an emulator, and the one
-real machine this library has met, an LC475 under System 7.6.1, took its
-drops through the Drag Manager. This file is the plan for closing that:
+Sessions 1 to 3 have been run, on a Plus (`dragdrop/NOTES.md`, the
+bench entries); before them the sender had run only on emulators, and
+the one real machine this library had met, an LC475 under System 7.6.1,
+took its drops through the Drag Manager. This file is the plan for
+closing that:
 the sessions in the order that yields the most, written for a person at
 the machine.
 
@@ -111,6 +112,9 @@ restart, and open the Control Panel.
 - [ ] **Drag a file across the panel and let go on the desktop.**
       Expect nothing listed, and the file on the desktop: that drag is
       the Finder's.
+- [ ] **Drag a file onto the Control Panel's title bar and let go
+      there.** Expect nothing listed: a release on the title bar is the
+      Finder's, as it is under MultiFinder.
 - [ ] **With the panel still open, drag a file to the Trash and empty
       it; drag a window by its title bar.** Expect the Finder to behave
       as it does with the panel closed.
@@ -159,10 +163,12 @@ Set the startup to MultiFinder and restart.
 - [ ] **The accessory opened with Option held, over the application.**
       Hold Option while choosing FinderDrop from the application's
       Apple menu. Drag a file onto it; expect it taken. Note where the
-      accessory's window is on the screen. Quit the application. In the
+      accessory's window is on the screen. Quit the application with
+      Quit in its File menu (or Command-Q). In the
       Finder, drag a file and let go where that window was. Expect the
       file to move there. A file that stays put, or a bomb, is the fault
-      the goodbye call was added for.
+      the goodbye call was added for. TeachText's Apple menu, with
+      Option held, does as well as the example application's.
 
 ## Session 4 — the SE/30: a processor with a cache, and Color QuickDraw
 

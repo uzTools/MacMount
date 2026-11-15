@@ -11,7 +11,7 @@ a receive handler with it. Where it has none — System 1.1 through
 6.0.8 — it stands in for one with two trap patches:
 `_FindWindow` to recognise the Finder's own drag of an icon from inside
 it, and `_GetMouse` to make that drag end where it began whenever it is
-let go over the program's window — so the Finder moves nothing, and the
+let go in the program's window's content — so the Finder moves nothing, and the
 items it was carrying are the drop. The Finder's outline follows the
 pointer over the window as it does everywhere else. A drag that ends
 anywhere else is the Finder's alone. The items are read out of the
@@ -54,8 +54,8 @@ Almost everything here was run on emulated Macintoshes, not real ones.
 - **The sender:** every System from 1.1 to 6.0.8 except 4.0, on an
   emulated Macintosh 128K, 512K, 512Ke and Plus, with and without
   MultiFinder; and on one real machine, a Macintosh Plus under System
-  6.0.8, without MultiFinder, in a control panel: a file, two files, a
-  long name, the desktop, a folder and a disk, all taken.
+  6.0.8, with and without MultiFinder, in all three examples: a file,
+  two files, a long name, the desktop, a folder and a disk, all taken.
 
 `dragdrop/NOTES.md` has every run, what it measured and how to repeat
 it; `dragdrop/OPEN_ITEMS.md` has what has not been run.
@@ -110,7 +110,9 @@ to 6.0.8, each under its own. MultiFinder takes a patch made with
 `SetTrapAddress` out of the table whenever the layer that made it is
 switched out, so the two patches are written into the trap table
 directly; and each layer has its own window list, so the program's
-window is found by its visible region. A desk accessory opened with
+window is found by its visible region. In either arrangement a release counts
+only in the window's content: on its title bar or frame it is the
+Finder's. A desk accessory opened with
 Option held lives in an application's heap and must answer the goodbye
 call (below, "What a program provides").
 
@@ -340,7 +342,7 @@ needs nothing of its own; it comes with `FDROP_ROMPLUS`.
 | `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2466 |
 | `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 846 |
 | `FDROP_ROM64K` | the machine: the 64K ROM of the Macintosh 128K and 512K, whose trap table is patched by a path of its own | 518 |
-| `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1230 |
+| `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1210 |
 | `FDROP_DIAG` | off unless given: `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes | |
 | `FDROP_STK` | off unless given, with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap | |
 
@@ -356,21 +358,24 @@ example and not the library:
 
 | built for | flags | bytes |
 |---|---|---|
-| everything | none | 10644 |
-| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5554 |
-| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5744 |
-| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5868 |
-| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7172 |
-| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6320 |
-| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7198 |
+| everything | none | 10660 |
+| the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5590 |
+| the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5780 |
+| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5904 |
+| Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7188 |
+| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6336 |
+| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7214 |
 | the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3064 |
 
 Each of those has taken its drops on an emulated Macintosh
 (`dragdrop/NOTES.md`, the entries on a build that holds nothing of a
 switch that is off, on the trimmed builds not yet run and on the rest
-of them, which also has each switch off on its own), and every row has
-been run again with the bytes above (the entries on a drag from an
-ejected disk and on the size table's builds). On a System or a
+of them, which also has each switch off on its own), and every row was
+run again before the title bar was left to the Finder, which added 16
+to 36 bytes to every row but the last (the entries on a drag from an
+ejected disk and on the size table's builds); with the bytes above, the
+first, second and last rows (the entry on the title bar left to the
+Finder). On a System or a
 ROM whose switch is off nothing happens: the drag is the Finder's alone.
 
 Two things a build still holds that no switch asked for, said so that
@@ -406,7 +411,8 @@ on its own still says what it is under.
   from inside a patch. **Grep its headings before changing the sender.**
 - `dragdrop/OPEN_ITEMS.md` — what is missing, and nothing that is closed.
 - `dragdrop/BENCH.md` — the sessions on real Macintoshes, in order: what
-  to do at the machine and what to look at. None has been run.
+  to do at the machine and what to look at. Sessions 1 to 3 have been
+  run, on a Plus.
 - `dragdrop/PARKED.md` — the System 7 sender: what was tried, and why it
   could not be made to work properly.
 - `dragdrop/ARCHAEOLOGY.md` — the runs behind numbers in the code.

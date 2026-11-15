@@ -1446,9 +1446,10 @@ static void drop_pop(void)
 /*
  * The window a global point is in, front to back, by the same test the
  * real _FindWindow makes: the first visible window whose structure region
- * holds it.  So where the panel is in this list, "over the panel" means
- * exactly what the Finder would have been told, title bar and all, and a
- * point where another window covers the panel is not over it.  Under
+ * holds it.  So where the panel is in this list, the window found is
+ * exactly the one the Finder would have been told of, title bar and all,
+ * and a point where another window covers the panel is not over it;
+ * over_panel then asks for the panel's content as well.  Under
  * MultiFinder the list is the CURRENT layer's only -- over_panel says
  * what that changes.
  */
@@ -1998,7 +1999,11 @@ static void answer_start(Point *pt)
  * The panel's window is in the window list the Finder's drag is running
  * with -- the plain Finder, or a desk accessory opened into the Finder's
  * layer under MultiFinder: then it is over the panel when the panel is
- * the window there, title bar and all, by window_at's test.
+ * the window there, by window_at's test, and the point is in its
+ * content: the frame and title bar are left to the Finder here too, so
+ * that one release means the same thing in both arrangements (a drop on
+ * the title bar was taken here and the Finder's under MultiFinder, on a
+ * real Plus, until this said otherwise).
  *
  * It is NOT in that list -- MultiFinder, the panel in the DA Handler's
  * layer.  Each layer has a WindowList of its own, switched with the rest
@@ -2042,6 +2047,12 @@ static Boolean over_panel(void)
         return false;
     w = window_at(packed);
     if (w == panel) {
+        Point g;
+
+        g.v = (short)((packed >> 16) & 0xFFFFL);
+        g.h = (short)(packed & 0xFFFFL);
+        if (panel->contRgn == 0 || !PtInRgn(g, panel->contRgn))
+            return false;
         DG(40, 1);
         return true;
     }

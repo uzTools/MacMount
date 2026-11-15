@@ -303,6 +303,45 @@ static void line_at(short row, const unsigned char *s)
     DrawString(s);
 }
 
+#if FDROP_DIAG
+/*
+ * The debugging view: the library's own words, in hex, fourteen to a
+ * line.  fdrop.c says what each one holds.  Some of them change every
+ * time the idle Finder asks where the mouse is, so this is redrawn on
+ * its own, each line drawn over the last in srcCopy and only the rest of
+ * its row erased: erasing the window first made it flicker.
+ */
+static void draw_diag(DAState *x)
+{
+    unsigned char s[LINE_BYTES];
+    short i, row = (short)(2 + kDrops);
+    Point pen;
+    Rect r;
+
+    TextFont(3);
+    TextSize(9);
+    TextMode(srcCopy);
+    fdrop_diag(x->diag);
+    s[0] = 0;
+    for (i = 0; i <= FDROP_DIAG_WORDS; i++) {
+        if (i == FDROP_DIAG_WORDS || (i > 0 && i % 14 == 0)) {
+            line_at(row, s);
+            GetPen(&pen);
+            SetRect(&r, pen.h, (short)(pen.v - LINE_H + 2), WIN_W,
+                    (short)(pen.v + 2));
+            EraseRect(&r);
+            row++;
+            s[0] = 0;
+            if (i == FDROP_DIAG_WORDS)
+                break;
+        }
+        put_hex(s, (unsigned short)x->diag[i]);
+        put_c(s, ' ');
+    }
+    TextMode(srcOr);
+}
+#endif
+
 static void draw(DAState *x)
 {
     unsigned char s[LINE_BYTES];
@@ -340,20 +379,7 @@ static void draw(DAState *x)
     }
 
 #if FDROP_DIAG
-    /* The debugging view: the library's own words, in hex, fourteen to a
-     * line.  fdrop.c says what each one holds. */
-    row = (short)(2 + kDrops);
-    fdrop_diag(x->diag);
-    s[0] = 0;
-    for (i = 0; i < FDROP_DIAG_WORDS; i++) {
-        if (i > 0 && i % 14 == 0) {
-            line_at(row++, s);
-            s[0] = 0;
-        }
-        put_hex(s, (unsigned short)x->diag[i]);
-        put_c(s, ' ');
-    }
-    line_at(row, s);
+    draw_diag(x);
 #endif
 
     /* One black square per item along the bottom, so a test harness can
@@ -468,16 +494,16 @@ short da_control(CntrlParam *pb, DCtlPtr dce)
         take_drops(x);
 #if FDROP_DIAG
         {
-            /* In the debugging build, redraw whenever a word changes, so
-             * what the window shows is never a copy from an older update. */
+            /* In the debugging build, redraw the words whenever one
+             * changes, so what the window shows is never a copy from an
+             * older update. */
             short now[FDROP_DIAG_WORDS];
             short i;
 
             fdrop_diag(now);
             for (i = 0; i < FDROP_DIAG_WORDS; i++)
                 if (now[i] != x->diag[i]) {
-                    Rect r = x->win->portRect;
-                    InvalRect(&r);
+                    draw_diag(x);
                     break;
                 }
         }

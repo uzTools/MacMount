@@ -4016,6 +4016,10 @@ by its visible region (`over_panel`), which does not, so there the same
 drop would be the Finder's. Not a fault either way, and not run under
 MultiFinder.
 
+*Changed after this session*: a release on the title bar is now the
+Finder's without MultiFinder too (the entry on the title bar left to the
+Finder, below).
+
 The photographs are kept beside the harness, outside the repository.
 
 ### The desk accessory on the same Plus: bench Session 2
@@ -4084,3 +4088,105 @@ MultiFinder the window under the pointer is found by its structure
 region and a drop on the title bar is taken (Session 1); under
 MultiFinder a window in another layer is found by its visible region,
 and the same drop is the Finder's. Now measured both ways.
+
+*Changed after this session*: the title bar is now the Finder's in both
+arrangements (the next entry). What this session measured is the
+library before that change.
+
+### The title bar left to the Finder in both arrangements, the example application's menus, and the diagnostic window redrawn in place
+
+*Run 2026-11-15 on emulated Macintoshes, the library and the examples
+as committed with this entry; each row one boot of a fresh disk, each
+result read off a frame from that boot.* Three changes:
+
+- **The library**: without MultiFinder, or with the host in the
+  Finder's own layer, `over_panel` found the host window by its
+  structure region and took a release on its title bar; under
+  MultiFinder, a host in another layer is found by its visible region,
+  which holds no title bar, and the same release was the Finder's (the
+  bench entries on Sessions 1 and 3). Now the window list's answer
+  counts only where the point is also in the window's `contRgn`, so a
+  release on the title bar or the frame is the Finder's in both. The
+  full accessory grew 10644 to 10660 bytes.
+- **The example application** has an Apple menu (the accessories,
+  opened with `OpenDeskAcc`) and a File menu with Quit, Command-Q going
+  through `MenuKey`. Before, it had no menu bar, and Session 3 needed
+  TeachText to open the accessory into an application's layer.
+- **The example accessory's diagnostic build** redraws the hex rows
+  alone, in `srcCopy`, erasing only the tail of each row, where it
+  invalidated the whole window whenever a word changed: on the Plus the
+  window flickered (the entry on Session 2). The plain build's bytes
+  are unchanged.
+
+**The title bar**, a file let go on the host window's title bar after
+one let go in its content; diagnostic builds, a Plus at 1 MB (the
+4.1 row at 512 KB):
+
+| host, System | the content | the title bar | the library before the change, the same run |
+|---|---|---|---|
+| the accessory, 6.0.8, single Finder | `DragMe` off the desktop: "file DragMe on Macintosh (-1), directory 2", Received: 1 | Received: 1 still; `DragMe` left its place, and moving the accessory showed it on the desktop where it was let go | Received: 2, the title-bar drop taken |
+| the accessory, 6.0.8, MultiFinder (DA Handler's layer) | the same | Received: 1 still; `DragMe` stayed where it was | not run: unchanged code path, measured on the Plus in Session 3 |
+| the example control panel, 6.0.8, single Finder | `A Test.img` out of a disk's window: "file A Test.img on MMTest (-2), directory 2", Received: 1 | `B Test.img` let go on the strip of the Control Panel's title bar above the disk's window: Received: 1 still; the disk's window down to 1 item, and the file's icon on the desktop above the Control Panel | Received: 2, `B Test.img` listed |
+
+The two runs of the library before the change are what says the
+title-bar runs could fail: the same points, the same harness, and the
+release was taken.
+
+**One ordinary drop per route**, plain builds unless said:
+
+| build, bytes | machine, System | dragged | received |
+|---|---|---|---|
+| the smallest sender, 5590 | 128K, 1.1 | `DragMe` out of the disk's window | "file DragMe on Early (-1), directory 0"; `STEP` 5, `LASTN` 1 |
+| everything, 10660 | 512Ke, 3.0 | the same | the same; `STEP` 5, `LASTN` 1 |
+| the example control panel, 10278 | Plus at 512 KB, 4.1 | `A Test.img` out of a disk's window | "file A Test.img on MMTest (-2), directory 2" |
+| everything, 10660 | Plus, 1 MB, 6.0.8, single Finder | `DragMe` off the desktop | "file DragMe on Macintosh (-1), directory 2" |
+| everything, 10660 | Plus, 1 MB, 6.0.8, MultiFinder | the same | the same |
+| everything, 10660 | Plus, 4 MB, 7.5.3 | `DragMe` out of the disk's window | "Through the Drag Manager. Received: 1", "file DragMe on System 7.5 (-1), directory 2" |
+| the example application, plain | Plus, 1 MB, 6.0.8, MultiFinder | `DragMe` off the desktop onto its own window, the Finder in front | "file DragMe on Macintosh (-1), directory 2", "Received: 1, room for 3" |
+
+**The goodbye runs**, the diagnostic accessory, 6.0.8 at 1 MB:
+
+| run | result |
+|---|---|
+| an application launched over the open accessory (`goodbye.py`, single Finder) | the drop taken; at the launch the accessory was closed and the trap table held no trampoline of ours; back in the Finder a drag of `DragMe` moved it |
+| the accessory opened with Option over WDEFShell, WDEFShell quit (`mfgoodbye.py`) | the drop taken; after the quit the trampoline a pass-through to what it replaced and no `FinderDrop` in the unit table; a Finder drag let go where the accessory had been moved `DragMe` there |
+
+**The example application's menus**, MultiFinder, 1 MB, the
+application plain and the accessory diagnostic (`mfgoodbye.py
+--app-bin`):
+
+| what | result |
+|---|---|
+| its Apple menu, Option held | the eleven accessories of the disk, FinderDrop among them, then MultiFinder's list of the Finder and FinderDrop App |
+| FinderDrop chosen from it with Option held | opened; it was closed when the application quit (below), which an accessory in the Finder's layer is not, so it was in the application's |
+| `DragMe` dropped on it | "file DragMe on Macintosh (-1), directory 2" |
+| Quit from its File menu (its one item, "Quit ⌘Q") | back in the Finder; the accessory gone from the unit table, the trampoline a pass-through; `DragMe` dragged to where the accessory's window had been moved there |
+| the same, the application's window clicked and Command-Q | the same |
+
+A first File-menu run brought the application forward by MultiFinder's
+line in the Finder's Apple menu at the place WDEFShell's menu had put
+it; that place is a line lower in the Finder's menu, the click missed,
+and the File menu pulled down was the Finder's. It does not count; the
+row is the second run's.
+
+**The diagnostic window** of the accessory, 6.0.8, single Finder and
+MultiFinder: in two frames taken three seconds apart with the machine
+idle, the hex rows were drawn whole and readable and words in three
+of the six rows had changed between them; "Following the Finder's
+drag. Received: N" and the item line were present in every frame of
+these runs that was looked at with the accessory in view. A screenshot cannot show flicker
+or its absence; whether the window still flickers on a Plus is for the
+bench. On the example control panel, which this change did not touch,
+the last hex row is drawn over the first square of the row of squares
+at the foot of the window, as it was before.
+
+**The sizes**, rebuilt: every row of the README's size table but the
+last grew, by 16 bytes where the build has `FDROP_ROMPLUS` and by 36
+where it is the 64K ROM's alone (5590, 5780, 5904); "the Drag Manager
+alone" is unchanged at 3064, because it has no sender. `FDROP_ROMPLUS`
+now adds 1210 bytes, where it added 1230; every other switch adds what
+it did. `check_switches.sh` passes. The diagnostic accessory is 11892
+bytes and the diagnostic control panel 11402.
+
+*How to repeat it:* `tb-batch1.sh`, `tb-batch2.sh` and `tb-batch3.sh`
+beside `dragshell.py`.
