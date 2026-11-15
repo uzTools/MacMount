@@ -4259,3 +4259,45 @@ File Manager knows. The volume's drive number itself was not read.
 Putting the file on the desktop first could not be done: the Finder
 refuses it from a shared volume ("Items from shared volumes may not be
 moved onto the desktop"). The open item on a network volume is closed.
+
+### The SE/30's ROM flushes the cache in `_GetTrapAddress`, as the Macintosh II's does
+
+*Read 2026-11-15 out of a stock SE/30 ROM image.* The open item on a
+cache with no `_HWPriv` asked whether the IIx-family ROM -- IIx, IIcx
+and SE/30, version `$0178` like the Macintosh II's, checksum `$97221136`
+-- has `_HWPriv`, and if not, whether its `_GetTrapAddress` flushes the
+instruction cache the way the Macintosh II's does (the entry on a
+machine without `_HWPriv`, above).
+
+*The image.* Applefritter's SE/30 board repository carries a stock ROM
+as four 64 KB chip files, "bitswapped" for its board's sockets. Matched
+bit for bit against the Macintosh II ROM, the wiring came out as the
+bits of every byte reversed and the chips in the order U4, U3, U2, U1
+for byte lanes 0 to 3; rebuilt that way, the image's own checksum --
+the 16-bit words from offset 4 to the end, summed -- is `$97221136`,
+the value stored in its first long, and its version word `$0178`.
+
+*What it says*, decoded by `rom_traps.py` from the table offset at ROM
+`+$22` (`$26EE2`), 719 Toolbox and 201 OS traps, as on the Macintosh II:
+
+| trap | SE/30 ROM | the same as the Macintosh II's |
+|---|---|---|
+| `_HWPriv`, `$A098` | unimplemented | yes |
+| `_CacheFlush`, `$A0BD` | `+$65F2`: `movec cacr,d1; bset #3,d1; movec d1,cacr; rts` | yes |
+| `_GetTrapAddress`, `$A146` | `+$65C2`: `move.l d1,-(sp); jsr ([$06F4]); move.l (sp)+,d1` | yes |
+| `_SetTrapAddress`, `$A047` | `+$6568`: the same three instructions | yes |
+| `_BlockMove`, `$A02E` | `+$EEA2` | yes |
+
+The bytes from `+$6560` to `+$6620` and the table-building code at
+`+$D0A` are identical to the Macintosh II ROM's. So on an SE/30 below
+System 6.0.5 `tramp_flush`'s `GetOSTrapAddress(_HWPriv)` flushes the
+instruction cache through `jCacheFlush` before it answers that the trap
+is unimplemented, as on the Macintosh II -- the reason the twenty
+rounds under 6.0.3 on the real machine (the entry on bench Session 4)
+ran clean. That no System from 4.1 to 6.0.4 patches `_GetTrapAddress`
+on ROM `$0178` was read for the Macintosh II entry and holds here, the
+patch resource being chosen by the ROM version. The IIx and IIcx carry
+this same ROM and were not run.
+
+*Kept outside the repository*, with the script that rebuilt it, beside
+`rom_traps.py`.

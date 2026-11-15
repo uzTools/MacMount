@@ -33,31 +33,21 @@ missing:
 **What closes it:** a System 4.0 that boots under emulation, or on a
 real machine.
 
-## 2. A cache with no `_HWPriv` and no flush, on machines that could not be read here
+## 2. A cache with no `_HWPriv` and no flush: a 68000-ROM machine with an accelerator
 
 `tramp_flush` flushes through `_HWPriv` where the trap exists. Where it
-does not, a Macintosh II on Systems 4.1 to 6.0.4 is covered after all,
-because its ROM's `_GetTrapAddress` flushes the instruction cache and
-`tramp_flush` calls it (`dragdrop/NOTES.md`, the entry on a machine
-without `_HWPriv`). Two kinds of machine could not be read:
+does not, the Macintosh II and the IIx-family ROM (IIx, IIcx, SE/30) on
+Systems 4.1 to 6.0.4 are covered after all, because their ROM's
+`_GetTrapAddress` flushes the instruction cache and `tramp_flush` calls
+it (`dragdrop/NOTES.md`, the entries on a machine without `_HWPriv` and
+on the SE/30's ROM). What is left is a 68000-ROM machine -- a Plus or
+an SE -- with a 68020 or 68030 accelerator, below System 6.0.5: Apple
+installs `_HWPriv` there only from 6.0.5 and `_CacheFlush` never, and
+whether the cache is on at all is up to the accelerator.
 
-- **The IIx-family ROM** -- IIx, IIcx and SE/30 -- **on a System
-  below 6.0.5.** Run on a real SE/30 under System 6.0.3: the example
-  accessory opened, given a drop and closed twenty times, with no crash
-  (`dragdrop/NOTES.md`, the entry on bench Session 4). That is evidence
-  and not proof: a stale instruction cache fails by chance, the ROM has
-  not been read, and whether the cache was on was neither checked on
-  the machine nor looked up. The IIx and IIcx share that ROM family and
-  were not run.
-- **A 68000-ROM machine with a 68020 or 68030 accelerator below 6.0.5.**
-  Apple installs `_HWPriv` there only from 6.0.5 and `_CacheFlush`
-  never; whether the cache is on at all is up to the accelerator.
-
-**What closes it:** decode an SE/30 or IIx ROM with the decoder the
-entry describes -- whether OS `$98` is implemented, and the first
-instructions of OS `$46` -- which turns the SE/30's twenty clean rounds
-into a reason. For an accelerated Plus there is no Apple answer to read,
-so that one is a bench run or a sentence saying it is unsupported.
+**What closes it:** there is no Apple answer to read for an accelerated
+Plus, so it is a bench run with the accelerator's cache on, or a
+sentence saying it is unsupported.
 
 ## 3. A colour port that may not have been exercised
 
