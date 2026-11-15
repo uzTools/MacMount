@@ -188,68 +188,157 @@ extern short         FDROP_PEND;
 extern short         FDROP_PENDAT;
 
 /*
- * What the last drag carried and how far it got, which is the only
- * window there is into a trap patch: nothing in here may print, and by
- * the time anything can ask, the drag is over.  A diagnostic build logs
- * them (fdrop_diag).
+ * What the last drag carried and how far it got.  Nothing inside a trap
+ * patch may print, and by the time anything can ask, the drag is over,
+ * so these words are the only view into one.  fdrop_diag reads them.
  */
 extern short         FDROP_LASTN;
 extern short         FDROP_STEP;
 extern short         FDROP_SEQ;
 
 /*
- * Diagnostic words, FDROP_DIAG only: what a drag saw on its way
- * through resolve_drag, read back by fdrop_diag for the program to show.
- * Nothing in an ordinary build.
+ * ---- how far a drag got: FDROP_STEP ----
  *
- * `dg00`/`dg01` are the press, in the coordinates its icon is drawn in
- * (the window's, or the desktop's, which are global); `dg02` how many of
- * the Finder's records the heap walk found, and `dg03` how many of them
- * were drawn in the place pressed in.  `dg10` is the decision at the end
- * of a drag that found files, ten times "the Finder's target was the
- * source window" plus "released over the panel" (11 is a drop taken);
- * `dg11` counts the `_GetMouse` calls answered; `dg12`/`dg13` are the
- * folder and volume the pressed icon's files were looked for in.  A drag
- * refused at step 88 leaves the icon that refused it in `dg04` to `dg07`
- * -- the first two characters of its name, its parent, its vRefNum, and
- * which test it failed (takeable) -- and `dg23` is what the catalog said
- * about the last icon asked: its fdFlags, or the error.  `dg20`
- * is how the drag ended: 1 its final `_GetMouse` seen, plus 10 if the
- * button still read as held then and 100 if the release was over the
- * panel, or 2 a call that did not fit the shape; `dg21` and `dg22` are
- * where the outline's and the final `_GetMouse` return to, from the start
- * of the action procedure.
- *
- * And `step`, `fdrop_diag`'s fifth word, is a hundred times the number of
- * Finder drags recognised plus how far the last one got: 1 recognised,
- * 4 its files found, 5 counted in as a drop; and the refusals, 91 not
- * pressed in a Finder window or on the desktop, 90 the Finder's heap not
- * walkable to its end, 96 a window whose own record does not name its
- * folder, 97 not exactly one icon under the press, 98 the pressed icon
- * not selected, 99 more than the queue has room for, 88 a selected icon
- * that is not a visible file or folder the File Manager will own to
- * where the record says, nor a disk it knows by that name, 87 something selected somewhere else -- another window's icon
- * -- 86 one item in two records, and 85 nothing left to hand over (a
- * Trash with no folder behind it, dragged alone).  The Finders that drag through the
- * ROM (1.1g to 5.3) count their own: 60 armed, 62 a press on the desktop
- * on no icon of it, 63 not in a Finder window, 64 nothing selected there,
- * 65 its items found, 66 an item the File Manager does not agree on, 67
- * a selected icon that is none of a file, a folder, a disk or the Trash,
- * 68 a disk the File Manager does not know, 69 folders nested deeper
- * than kRomDepth, 70 a name longer than kNameMax.  A selected folder
- * there is MFS, and arrives as the files in it; so does the Trash, kind
- * 12.
- * `dg24` to `dg29` are the OTHER door: what the two Drag Manager handler
- * installs answered and how often the system called them, because a drag
- * that does nothing looks the same whether the handlers were refused or
- * the Finder never sent one.  `dg40` is which way the pointer was last
- * found over the panel (over_panel).
- *
- * The gaps are where the calibration's and the folder pairing's words
- * were and are left as gaps: records of earlier runs quote the old
- * numbers, and a word that changed meaning would make those wrong
- * without making them look wrong.
+ * fdrop_diag's fifth word is a hundred times the number of Finder drags
+ * recognised (FDROP_SEQ), plus FDROP_STEP: how far the last one got, or
+ * why it was refused.  The values are fixed: a host shows them on the
+ * screen and NOTES.md cites them by number.
  */
+enum {
+    /* The route through the Finder's own drag routine (Finders 5.4 to
+       6.1.8): resolve_drag and fdrop_look. */
+    kStepRecognised         = 1,    /* a Finder drag recognised */
+    kStepFilesFound         = 4,    /* the files it carries found */
+    kStepDropTaken          = 5,    /* released over the host window: counted in */
+    kStepNothingToHand      = 85,   /* nothing to hand over: a Trash with no
+                                       folder behind it, dragged alone */
+    kStepOneItemTwice       = 86,   /* one item in two records */
+    kStepSelectedElsewhere  = 87,   /* something selected in another window,
+                                       or on the desktop */
+    kStepNotTakeable        = 88,   /* a selected icon that is not a visible
+                                       file or folder where its record says,
+                                       nor a disk the File Manager knows by
+                                       that name */
+    kStepHeapUnwalkable     = 90,   /* the Finder's heap not walkable to its end */
+    kStepNotInFinderWindow  = 91,   /* not pressed in a Finder window or on
+                                       the desktop */
+    kStepFolderUnnamed      = 96,   /* the window's own record names no folder */
+    kStepNotOneIcon         = 97,   /* not exactly one icon under the press */
+    kStepIconNotSelected    = 98,   /* the pressed icon not selected */
+    kStepNoRoom             = 99,   /* more than the queue has room for
+                                       (both routes) */
+
+    /* The route through the ROM's DragTheRgn (Finders 1.1g to 5.3). */
+    kStepRomArmed           = 60,   /* a ROM drag being followed */
+    kStepRomDeskNoIcon      = 62,   /* a press on the desktop, on no icon */
+    kStepRomNotFinderWindow = 63,   /* not pressed in a Finder window */
+    kStepRomNothingSelected = 64,   /* nothing selected there */
+    kStepRomItemsFound      = 65,   /* its items found */
+    kStepRomFileUnknown     = 66,   /* an item the File Manager does not agree on */
+    kStepRomUnknownIcon     = 67,   /* a selected icon that is none of a file,
+                                       a folder, a disk or the Trash */
+    kStepRomUnknownDisk     = 68,   /* a disk the File Manager does not know */
+    kStepRomTooDeep         = 69,   /* folders nested deeper than kRomDepth */
+    kStepRomNameTooLong     = 70    /* a name longer than kNameMax */
+};
+
+/*
+ * FDROP_STATE: what the drag being followed carries.
+ */
+enum {
+    kDragUnread  = 0,           /* not looked at yet */
+    kDragCarries = 1,           /* files found and written past the depth */
+    kDragRefused = 2,           /* refused: the Finder keeps the drag */
+    kDragNotIcons = 3           /* ROM route: not a drag of Finder icons */
+};
+
+/*
+ * FDROP_FIN: whether the drag's final _GetMouse has been seen.
+ */
+enum {
+    kFinNotYet   = 0,
+    kFinSeen     = 1,           /* the final call: the button is up */
+    kFinBadShape = 2            /* a call that does not fit the drag's
+                                   shape: not answered again */
+};
+
+/*
+ * ---- the diagnostic words: FDROP_DG, FDROP_DIAG builds only ----
+ *
+ * What a drag saw on its way through, read back by fdrop_diag after
+ * fdrop_diag's own eleven words.  An ordinary build has none of them.
+ * Each index is fixed, for the same reason as the steps; the unnamed
+ * indices are unused and stay unused.
+ */
+enum {
+    /* resolve_drag */
+    kDgPressV       = 0,    /* the press, in the coordinates its icon is */
+    kDgPressH       = 1,    /*   drawn in (the window's, or global) */
+    kDgRecords      = 2,    /* the Finder records the heap walk found */
+    kDgHits         = 3,    /* how many were under the press */
+    kDgRefName      = 4,    /* at kStepNotTakeable, the icon refused: its */
+    kDgRefParent    = 5,    /*   name's first two characters, its parent, */
+    kDgRefVol       = 6,    /*   its vRefNum, and which test it failed */
+    kDgRefTest      = 7,    /*   (kTake...) */
+    kDgDecision     = 10,   /* at the end of a drag that found files: ten
+                               times "the Finder's target was the source
+                               window" plus "released over the host
+                               window"; 11 is a drop taken */
+    kDgGetMouse     = 11,   /* _GetMouse calls answered */
+    kDgFolder       = 12,   /* the folder and volume the pressed icon's */
+    kDgVolume       = 13,   /*   files were looked for in */
+    kDgStkRoom      = 16,   /* FDROP_STK's two numbers, two words each */
+    kDgStkLow       = 18,
+    kDgEnd          = 20,   /* how the drag ended: 1 its final _GetMouse
+                               seen, +10 if the button still read as held,
+                               +100 if released over the host window; or 2,
+                               a call that did not fit the shape */
+    kDgOutlineSite  = 21,   /* where the outline's and the final _GetMouse */
+    kDgFinalSite    = 22,   /*   return to, from the action procedure */
+    kDgCatFlags     = 23,   /* the catalog's fdFlags for the last icon
+                               asked about, or the error */
+
+    /* the Drag Manager door: a drag that does nothing looks the same
+       whether the handlers were refused or the Finder never sent one */
+    kDgTrackInstall = 24,   /* InstallTrackingHandler's answer, 1 for noErr */
+    kDgRecvInstall  = 25,   /* InstallReceiveHandler's answer, 1 for noErr */
+    kDgTrackCalls   = 26,   /* calls of the tracking handler */
+    kDgRecvCalls    = 27,   /* calls of the receive handler */
+    kDgDragItems    = 28,   /* 1000 + CountDragItems' answer, or the error */
+    kDgFlavorSize   = 29,   /* 1000 + the last 'hfs ' flavor's size, or the
+                               error */
+
+    kDgOverWay      = 40,   /* how the pointer was last found over the host
+                               window: 1 the window list, 2 the visible
+                               region (over_panel) */
+
+    /* finder_drag_call: every _FindWindow call, and which test turned it
+       away */
+    kDgFwCalls      = 41,
+    kDgFwOdd        = 42,   /* an odd return address or A6 */
+    kDgFwNotHeap    = 43,   /* returning outside the Finder's heap */
+    kDgFwNotStack   = 44,   /* a frame not on the stack */
+    kDgFwNotSite    = 45,   /* not the call site */
+    kDgFwNotProc    = 46,   /* the action procedure not just before it */
+    kDgFwSiteDist   = 47,   /* the last site's distance from its procedure */
+    kDgFwA6         = 48,   /* at kDgFwNotStack, A6 and the two bounds it */
+    kDgFwHeapEnd    = 49,   /*   was tested against, each shifted right */
+    kDgFwStackBase  = 50,   /*   by 4 */
+    kDgFwEntries    = 51,   /* fdrop.S: every entry to the _FindWindow patch */
+    kDgGmEntries    = 52,   /* fdrop.S: every entry to the _GetMouse patch */
+
+    /* fdrop_install */
+    kDgInstall      = 53,   /* 1 patched, +2 through the 64K ROM's word
+                               table, +4 the ROM's DragTheRgn found; or 8,
+                               no Finder to drag from */
+    kDgTramp        = 54,   /* the trampoline's address, two words */
+    kDgDragTheRgn   = 56,   /* _DragTheRgn's address, two words */
+    kDgTrampSys     = 58,   /* 64K ROM: where each heap offered a */
+    kDgTrampApp     = 59,   /*   trampoline, shifted right by 4 */
+    kDgSites        = 60    /* fdrop_dg_site: four _GetMouse call sites,
+                               three words each, to 71 */
+};
+
 #if FDROP_DIAG
 extern short         FDROP_DG[];
 #define kDgWords  FDROP_DG_WORDS
@@ -263,39 +352,37 @@ extern short         FDROP_DG[];
 #define kTrapIndex(t)   FDROP_TRAP_INDEX(t)
 
 #if FDROP_SENDER      /* to the end of patch_remove: the sender's alone */
-/* The Toolbox dispatch table, or 0 if the machine does not say which:
- * fdrop.h, fdrop_probe_table, which the host's own probe uses too. */
+/* The Toolbox dispatch table, or 0 if the machine does not say which, is
+ * fdrop.h's fdrop_probe_table, which a host's own probe uses too. */
 
 /*
- * The 64K ROM is a THIRD dispatch, and tool_table cannot describe it: a
- * single table of 512 WORD offsets at 0x0400, not the Plus's longword
- * tables, each entry (addr - base) / 2 with the ROM base at 0x02AE and
- * the RAM base at 0x02B2 (measured in the ROM's own A-line handler). A
- * longword written there would corrupt two entries, so this ROM is
- * patched through the _GetTrapAddress ($A146) and _SetTrapAddress
- * ($A047) traps, which encode the offset themselves -- and which there
- * is no MultiFinder on this ROM to undo, the one reason the other ROMs
- * are patched directly. FDROP_TOOLTAB holds this sentinel to say so.
+ * THE 64K ROM is a third kind of dispatch: one table of 512 WORD offsets
+ * at 0x0400, not the longword tables of later ROMs.  A ROM entry is
+ * (addr - ROM base) / 2, the ROM base at 0x02AE; a RAM entry is
+ * (addr - RAM base) / 2 with bit 15 set, the RAM base at 0x02B2.  A
+ * longword written there would corrupt two entries.  So addresses are
+ * read with _GetTrapAddress ($A146), and entries are written as words
+ * encoded here (rom64_encode).  FDROP_TOOLTAB holds kToolTableRom64 to
+ * say this is the table patched.
  */
 #define kToolTableRom64  1L     /* odd: never a real table address */
 #define kRom64Table      0x0400L
-#define kRom64RomBase    0x02AEL /* [.] is the ROM base, 0x400000       */
-#define kRom64RamBase    0x02B2L /* [.] is the base RAM-patched offsets  */
-                                 /*     are measured from               */
+#define kRom64RomBase    0x02AEL /* holds the ROM base, 0x400000      */
+#define kRom64RamBase    0x02B2L /* holds the base a RAM entry counts */
+                                 /* from                              */
 
 /* FDROP_ROM64K (fdrop.h): from here to rom64_encode, the first half of
  * patch_install and the first branch of patch_remove are that ROM's
- * alone, and a host that never runs on it builds without them. */
+ * alone.  A host that never runs on it builds without them. */
 #if FDROP_ROM64K
 static unsigned long trap_addr64(unsigned short trap)
 {
     register unsigned short d0 __asm__("d0") = trap;
     register unsigned long  a0 __asm__("a0");
 
-    /* _GetTrapAddress.  D0 goes in and does not come back as it
-       went (an OS trap returns in it), so it is an output as well as an input: declared as input
-       only, the compiler may assume it still holds `trap` afterwards --
-       fdrop.h's Gestalt call is what an undeclared clobber costs. */
+    /* _GetTrapAddress.  An OS trap returns its result in D0, so D0 is an
+       output as well as an input: declared as an input only, the
+       compiler could assume it still holds `trap` afterwards. */
     __asm__ volatile(".short 0xA146" : "+d"(d0), "=a"(a0) : : "cc");
     return a0;
 }
@@ -306,10 +393,10 @@ static unsigned short *rom64_slot(unsigned short trap)
 }
 
 /*
- * Whether this is the 64K ROM's word-offset table, asked the way the
- * ROM asks: decode _GetMouse's entry at 0x0400 and require it to be the
- * address the trap itself reports. A wrong ROM gives a word that decodes
- * to something else, so this cannot pass by accident.
+ * Whether this is the 64K ROM's word-offset table: decode _GetMouse's
+ * entry at 0x0400 as the ROM does, and require it to be the address the
+ * trap itself reports.  On any other ROM the word decodes to something
+ * else, so this cannot pass by accident.
  */
 static Boolean rom64_present(void)
 {
@@ -321,13 +408,12 @@ static Boolean rom64_present(void)
 }
 
 /*
- * A RAM address encoded as the 64K ROM encodes a patched trap: a word
- * whose double, plus the RAM base, is the address -- which the ROM's
- * dispatcher recovers by doubling and adding [0x02B2] (measured in its
- * own _SetTrapAddress, 0x40109C on the Plus-shaped 64K ROM). Bit 15 is
- * the RAM flag, set because a doubled odd word carries. Reach is one
- * 16-bit offset, 64 KB from the RAM base; a `patch` out of it has no
- * encoding and the caller must refuse. `*ok` says whether it fit.
+ * A RAM address encoded as the 64K ROM encodes a patched trap: bit 15
+ * set, and the low 15 bits the offset from the RAM base (0x02B2) halved.
+ * The dispatcher recovers the address as those 15 bits doubled plus the
+ * RAM base.  The reach is 64 KB above the RAM base; an address
+ * outside it has no encoding, and `*ok` comes back false so the caller
+ * can refuse.
  */
 static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
 {
@@ -339,33 +425,34 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
 }
 #endif  /* FDROP_ROM64K */
 
-/* Whether a Finder can be running beside this host: fdrop.h,
+/* Whether a Finder can be running beside this host is fdrop.h's
  * fdrop_finder_alongside. */
 
 /*
  * THE TRAMPOLINE, on every ROM: a block of two `jmp.l`, _FindWindow's
- * then _GetMouse's, and the trap table points at it rather than at the
- * patches themselves.  The 64K ROM needed one for reach (below); the
- * others need it so that the patch can be TAKEN OUT when something else
- * patched the same trap after us.
+ * then _GetMouse's.  The trap table points at it rather than at the
+ * patches.  On the 64K ROM it is needed for reach (patch_install); on
+ * the others it lets the patch be TAKEN OUT when something else patched
+ * the same trap after us.
  *
- * That something has saved OUR address as the one it chains to, and is
- * still installed when this code resource is unloaded -- another host
- * of this library (each copy keeps its own state, so the twice-install
- * guard cannot see the other), or any program that patches either
- * trap.  Writing our saved address back into the table would cut it
- * off, and its next chained call would land in freed memory.  So a
- * trap whose table entry is still ours is put back as before; a trap
- * that is not has its `jmp` pointed at what we had replaced, and the
- * block is left in the chain as a pass-through, which the next copy to
- * install REUSES rather than making another (tramp_reusable, below).
+ * That something has saved OUR address as the one it chains to, and may
+ * still be installed when this code resource goes away: another host of
+ * this library (each copy keeps its own state, so the twice-install
+ * guard cannot see the other), or any program that patches either trap.
+ * Writing our saved address back into the table would cut it off, and
+ * its next chained call would land in freed memory.  So at removal:
  *
- * In the system heap, so that it outlives the application heap a desk
- * accessory or panel was opened in.  The 64K ROM may fall back to the
- * application heap for reach, and there a pass-through left behind
- * lasts only until that heap is reused -- which on that ROM, with no
- * MultiFinder, is the next launch, when whatever patched after us goes
- * too unless it is in the system heap.  That one case remains.
+ *   a trap whose table entry is still ours is put back as it was;
+ *
+ *   a trap whose entry is not has its `jmp` pointed at what we replaced,
+ *   and the block stays in the chain as a PASS-THROUGH, which the next
+ *   copy to install reuses (tramp_reusable).
+ *
+ * The block is in the system heap, so that it outlives the application
+ * heap the host was opened in.  On the 64K ROM it may have to come from
+ * the application heap for reach; a pass-through left there lasts only
+ * until that heap is reused at the next launch.  That case is not
+ * covered.
  */
 #if FDROP_ROMPLUS
 #define kTrampBytes 28          /* two jmp.l, then what follows */
@@ -379,9 +466,15 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
 #else
 #define kTrampGM    0
 #endif
-#define kTrampSig   0x46447472L /* 'FDtr', at +12 */
+#define kTrampSig   0x46447472L /* 'FDtr' */
+#define kTrampAtSig    12       /* where the block keeps kTrampSig, */
+#define kTrampAtSelf   16       /* its own address,                 */
+#define kTrampAtFwNext 20       /* what _FindWindow's jump chains to */
+#define kTrampAtGmNext 24       /* and what _GetMouse's chains to    */
 #define kTrapHWPriv 0xA198      /* an OS trap: the caches */
-#define kTrapUnimpl 0xA89F
+#define kTrapUnimpl 0xA89F      /* _Unimplemented */
+#define kTrapOSDispatch 0xA88F  /* implemented only under MultiFinder */
+#define kTrapDragTheRgn 0xA926
 
 static void set_blob_long(unsigned char *p, long v);   /* below */
 static short rec_word(const unsigned char *p);         /* below */
@@ -397,25 +490,23 @@ static void tramp_write(unsigned char *at, unsigned long to)
 #endif
 
 /*
- * FDROP_ROMPLUS (fdrop.h): the flush below, the reuse of a trampoline,
- * the second half of patch_install and the second branch of patch_remove
- * are for the Plus ROM and every later one -- the longword trap table,
- * MultiFinder, a second copy beside this one, a processor with a cache.
- * None of them exists on the 64K ROM, and a build for that ROM alone
- * leaves them out.
+ * FDROP_ROMPLUS (fdrop.h): the cache flush below, the reuse of a
+ * trampoline, the second half of patch_install and the second branch of
+ * patch_remove are for the Plus ROM and every later one: the longword
+ * trap table, MultiFinder, a second copy beside this one, a processor
+ * with a cache.  None of them exists on the 64K ROM.
  */
 #if FDROP_ROMPLUS
 /*
- * Code written as data: a 68040's copyback data cache may still hold it,
- * and its instruction cache what was there before.  So the flush any
- * program that writes code makes: _HWPriv 3 then 1, where the trap exists.
- * A machine without it is not a machine without a cache: a Macintosh II
- * on System 4.1 to 6.0.4 has a 68020 and no _HWPriv, and is covered
- * because its ROM's _GetTrapAddress flushes the instruction cache on
- * entry, so the probe below has already done it.  A 68000-ROM machine
- * with an accelerator below 6.0.5 is not covered (NOTES.md, "A machine
- * without _HWPriv").  Not on the 64K ROM, which has no
- * _GetOSTrapAddress to ask and no cache on its 68000.
+ * The trampoline is code written as data: a 68040's copyback data cache
+ * may still hold it, and its instruction cache what was there before.
+ * So flush both with _HWPriv 3 then 1, where the trap exists.
+ *
+ * A machine without _HWPriv can still have a cache.  A Macintosh II
+ * below System 6.0.5 is covered because its ROM's _GetTrapAddress
+ * flushes the instruction cache, and the probe below calls it.  A
+ * 68000-ROM machine with an accelerator below 6.0.5 is not covered
+ * (NOTES.md, "A machine without `_HWPriv` can still have a cache").
  */
 static void tramp_flush(void)
 {
@@ -427,33 +518,32 @@ static void tramp_flush(void)
 #endif  /* FDROP_ROMPLUS */
 
 /*
- * ---- a trampoline is REUSED, and says enough about itself to be ----
+ * ---- a trampoline is REUSED, and marks itself so it can be ----
  *
- * Kept blocks would otherwise pile up: under MultiFinder one is never
- * freed (patch_remove), and a panel opened and closed fifty times in a
- * session would leave fifty.  So the block says what it is -- after the
- * two jumps, the signature, its own address, and the two addresses it
- * chains to -- and fdrop_install looks for one before it makes one: the
- * trap table's _GetMouse entry, and down the chain from there through
- * blocks of ours, to the first that is a PASS-THROUGH, whose jumps lead
- * where its chain does.  Re-aiming that one inserts this copy at that
- * point of a chain that already runs through it, and every link below
- * still ends where it did, so nothing is skipped and nothing loops.  A
- * block in use by another copy is passed over, not taken; and a block
- * is believed to be ours only inside the system heap, with both jumps,
- * the signature and its own address where they should be.
+ * Under MultiFinder a block is never freed (patch_remove), so a host
+ * window opened and closed fifty times would leave fifty.  Instead the
+ * block says what it is, and fdrop_install looks for one before making
+ * one.  The search starts at the trap table's _GetMouse entry and goes
+ * down the chain through blocks of ours, to the first PASS-THROUGH (its
+ * jumps lead where its chain does).  Re-aiming that block inserts this
+ * copy at a point the chain already runs through, and every link below
+ * still ends where it did: nothing is skipped and nothing loops.
  *
- * +0 jmp.l, +6 jmp.l, +12 'FDtr', +16 the block's address, +20 and +24
- * what its _FindWindow and _GetMouse jumps chain to.
+ * A block in use by another copy is passed over.  A block is believed to
+ * be ours only inside the system heap, with both jumps, the signature
+ * and its own address where they should be.
+ *
+ * Layout: +0 jmp.l, +6 jmp.l, +12 'FDtr', +16 the block's own address,
+ * +20 and +24 what its _FindWindow and _GetMouse jumps chain to.
  */
 #if FDROP_ROMPLUS       /* what the next copy finds a block by: reuse */
 static void tramp_mark(unsigned char *b, unsigned long fwNext,
                        unsigned long gmNext)
 {
-    set_blob_long(b + 12, kTrampSig);
-    set_blob_long(b + 16, (long)b);
-    set_blob_long(b + 20, (long)fwNext);
-    set_blob_long(b + 24, (long)gmNext);
+    set_blob_long(b + kTrampAtSig, kTrampSig);
+    set_blob_long(b + kTrampAtSelf, (long)b);
+    set_blob_long(b + kTrampAtFwNext, (long)fwNext);
+    set_blob_long(b + kTrampAtGmNext, (long)gmNext);
 }
 #endif
 
@@ -469,16 +559,19 @@ static unsigned char *tramp_at(unsigned long gm)
     if ((gm & 1UL) != 0UL || gm < lo + 6UL || gm - 6UL + kTrampBytes > hi)
         return 0;
     b = (unsigned char *)(gm - 6UL);
-    if (rec_word(b) != 0x4EF9 || rec_word(b + 6) != 0x4EF9
-        || blob_long(b + 12) != kTrampSig || blob_long(b + 16) != (long)b)
+    if (rec_word(b) != 0x4EF9 || rec_word(b + 6) != 0x4EF9      /* jmp.l */
+        || blob_long(b + kTrampAtSig) != kTrampSig
+        || blob_long(b + kTrampAtSelf) != (long)b)
         return 0;
     return b;
 }
 
+/* Whether both jumps (their operands at +2 and +8) lead where the
+   block's chain does: a pass-through. */
 static Boolean tramp_passes(const unsigned char *b)
 {
-    return (Boolean)(blob_long(b + 2) == blob_long(b + 20)
-                     && blob_long(b + 8) == blob_long(b + 24));
+    return (Boolean)(blob_long(b + 2) == blob_long(b + kTrampAtFwNext)
+                     && blob_long(b + 8) == blob_long(b + kTrampAtGmNext));
 }
 
 /* The first pass-through of ours down _GetMouse's chain, or 0. */
@@ -493,12 +586,27 @@ static unsigned char *tramp_reusable(unsigned long gm)
             return 0;
         if (tramp_passes(b))
             return b;
-        gm = (unsigned long)blob_long(b + 24);
+        gm = (unsigned long)blob_long(b + kTrampAtGmNext);
     }
     return 0;
 }
 #endif  /* FDROP_ROMPLUS */
 
+/*
+ * Install the two patches through a trampoline.  In order:
+ *
+ *   1. Return if this copy is already installed.
+ *   2. Find the trap table (fdrop_probe_table).  None found: the 64K ROM,
+ *      whose word table gets a trampoline low enough to encode, from
+ *      the system heap or else the application heap; or no table this
+ *      build knows, and nothing is installed.
+ *   3. Later ROMs: reuse a pass-through trampoline already in the chain
+ *      if there is one (tramp_reusable).
+ *   4. Otherwise make one in the system heap, mark it, flush the caches,
+ *      and point both table entries at it.
+ *
+ * FDROP_ENABLE is set last, once the patches can run.
+ */
 static void patch_install(void)
 {
     unsigned long *t;
@@ -545,13 +653,12 @@ static void patch_install(void)
         /*
          * The trampoline must land in the 64 KB the word offset reaches.
          * Neither heap promises that, so try the system heap, then the
-         * application heap, and keep whichever is in range -- a desk
-         * accessory on this machine has the Finder's heap under it, low
-         * enough on the measured runs. If neither fits, refuse: better
-         * no sender than one that patches a trap to a wild address.
+         * application heap, and keep whichever is in range.  If neither
+         * fits, install nothing: no sender is better than a trap patched
+         * to a wild address.
          */
         tramp = (unsigned char *)NewPtrSys(kTrampBytes);
-        DG(58, (short)((long)tramp >> 4));     /* where each heap offered */
+        DG(kDgTrampSys, (short)((long)tramp >> 4));     /* where each heap offered */
 #if FDROP_PATCH_FW
         (void)rom64_encode((unsigned long)tramp, &okf);
 #endif
@@ -562,7 +669,7 @@ static void patch_install(void)
         }
         if (tramp == 0) {
             tramp = (unsigned char *)NewPtr(kTrampBytes);
-            DG(59, (short)((long)tramp >> 4));
+            DG(kDgTrampApp, (short)((long)tramp >> 4));
 #if FDROP_PATCH_FW
             (void)rom64_encode((unsigned long)tramp, &okf);
 #endif
@@ -622,10 +729,10 @@ static void patch_install(void)
     FDROP_TOOLTAB = (long)t;
     tramp = tramp_reusable(t[kTrapIndex(kGetMouse)]);
     if (tramp != 0) {
-        /* A pass-through already in the chain: this copy goes where it
-         * is, and chains on to what it chained to. */
-        FDROP_FW_OLD = (unsigned long)blob_long(tramp + 20);
-        FDROP_GM_OLD = (unsigned long)blob_long(tramp + 24);
+        /* A pass-through already in the chain: re-aim its jumps at this
+         * copy, which chains on to what the block chained to. */
+        FDROP_FW_OLD = (unsigned long)blob_long(tramp + kTrampAtFwNext);
+        FDROP_GM_OLD = (unsigned long)blob_long(tramp + kTrampAtGmNext);
         tramp_write(tramp, (unsigned long)FDROP_FW);
         tramp_write(tramp + 6, (unsigned long)FDROP_GM);
         tramp_flush();
@@ -652,25 +759,27 @@ static void patch_install(void)
 }
 
 /*
- * The block is made a pass-through WHOLE -- both jumps to what they
- * replaced -- so nothing in it can lead into this code resource once it
- * is unloaded.  It is taken out of the table and freed only where the
- * table still points at it and is the whole story, which under
- * MultiFinder it is not: MultiFinder takes an application's
- * _SetTrapAddress patch out of the table whenever that application is
- * switched out ("written into the trap table" above, and NOTES.md), so a
- * patch made on top of ours from another layer is invisible from here
- * and comes back with that layer, still chaining to this block.  So
- * under MultiFinder it stays where it is in the chain, and the next copy
- * to install reuses it: the blocks a session holds are as many as copies
- * were ever open at once, not one per close.
+ * Removal makes the block a pass-through WHOLE, both jumps to what they
+ * replaced, so nothing in it can lead into this code resource once it is
+ * gone.  The block is taken out of the table and freed only where the
+ * table still points at it and the table is the whole story.
+ *
+ * Under MultiFinder the table is not the whole story.  MultiFinder takes
+ * an application's _SetTrapAddress patch out of the table while that
+ * application is switched out ("written into the trap table", above), so
+ * a patch made on top of ours from another layer is invisible from here
+ * and comes back with its layer, still chaining to this block.  So under
+ * MultiFinder the block always stays in the chain, and the next copy to
+ * install reuses it.  A session then holds as many blocks as copies were
+ * ever open at once, not one per close.
  */
 #if FDROP_ROMPLUS
 static Boolean multifinder(void)
 {
     unsigned long *t = fdrop_probe_table();
 
-    return (Boolean)(t != 0 && t[kTrapIndex(0xA88F)] != t[kTrapIndex(0xA89F)]);
+    return (Boolean)(t != 0 && t[kTrapIndex(kTrapOSDispatch)]
+                              != t[kTrapIndex(kTrapUnimpl)]);
 }
 #endif  /* FDROP_ROMPLUS */
 
@@ -702,7 +811,8 @@ static void patch_remove(void)
         unsigned short *gmSlot = rom64_slot(kGetMouse);
         Boolean         ok;
 
-        /* No MultiFinder on this ROM: the table is the whole story. */
+        /* No MultiFinder on this ROM: the table is the whole story.  An
+           entry no longer ours keeps the block, as a pass-through. */
 #if FDROP_PATCH_FW
         if (*fwSlot == rom64_encode((unsigned long)tramp, &ok))
             *fwSlot = FDROP_ROM64_FWW;
@@ -765,40 +875,32 @@ static void patch_remove(void)
 /*
  * FDROP_STK: how close the sender comes to the Finder's heap.
  *
- * A program can measure its own stack.  The sender does not run on it:
- * it runs inside a trap patch, so the stack it spends is whoever's was
- * current when the Finder called `_GetMouse` -- the Finder's own, in the
- * middle of its drag.  That is the one stack a program's own probe
- * cannot see, and this is the probe for it.
+ * The sender runs inside a trap patch, so the stack it spends is the
+ * Finder's, in the middle of its drag.  A host's probe of its own stack
+ * cannot see that one; this is the probe for it.  It needs FDROP_DIAG
+ * for somewhere to put the words.
  *
- * Two numbers, and the second is the one that matters.  `dg16/dg17` is
- * the room left at the moment a drag first reaches the panel and its
- * files are looked for, which says what there was to spend.  `dg18/dg19` is the LOW WATER mark — the least room
- * this code has ever left between itself and the heap, kept across every
- * press of the session — which says what was actually spent at the
- * bottom.  A long in two words because a 4 MB machine's answer does not
- * fit in one, and 0 means "never taken".
+ * Two numbers, each a long in two words, 0 meaning "never taken":
  *
- * Measured rather than painted, as a program's probe of its own stack
- * can be.  A paint needs
- * the room below to stay untouched while the work runs, and the work here
- * is inside an interactive drag: the Finder holds the CPU for as long as
- * the user's hand takes, with interrupts landing on this very stack, so what
- * came back would be the deepest interrupt frame rather than the drag's
- * own depth.  Asking at the bottom costs a subtraction and cannot be
- * wrong about whose frame it is.
+ *   kDgStkRoom  the room left when a drag first reaches the host window
+ *               and its files are looked for: what there was to spend.
  *
- * THE ANSWER IS PESSIMISTIC, which is the safe direction: it needs
- * FDROP_DIAG for somewhere to put the words, and the probe's own frame
- * sits below the frame it is reporting on.  So a comfortable answer here
- * is comfortable; a tight one wants the arithmetic doing before anything
- * is moved.
+ *   kDgStkLow   the LOW-WATER MARK: the least room this code has left
+ *               between itself and the heap, across every drag of the
+ *               session.  This is the number that matters.
+ *
+ * The room is measured at the deepest frames, not painted: a paint
+ * needs the stack below to stay untouched while the work runs, and
+ * interrupts land on this stack throughout an interactive drag.
+ *
+ * The answer is pessimistic, the safe direction: the probe's own frame
+ * sits below the frame it reports on.
  */
 #if FDROP_STK && FDROP_DIAG && FDROP_SENDER
-#define kStkRoomHi  16
-#define kStkRoomLo  17
-#define kStkLowHi   18
-#define kStkLowLo   19
+#define kStkRoomHi  kDgStkRoom
+#define kStkRoomLo  (kDgStkRoom + 1)
+#define kStkLowHi   kDgStkLow
+#define kStkLowLo   (kDgStkLow + 1)
 
 static long stk_room(void)
 {
@@ -807,7 +909,7 @@ static long stk_room(void)
     return (long)&here - (long)LMGetHeapEnd();
 }
 
-/* What there was to spend, at the moment this press was taken. */
+/* What there was to spend, when this drag reached the host window. */
 static void stk_note(void)
 {
     long room = stk_room();
@@ -816,9 +918,8 @@ static void stk_note(void)
     DG(kStkRoomLo, (short)(room & 0xFFFFL));
 }
 
-/* And the least there has ever been, which is the answer being looked
-   for.  Called from the deepest frames on the path rather than from the
-   top, because the top is not where the spending happens. */
+/* The least room there has ever been.  Called from the deepest frames
+   on the path, because that is where the stack is spent. */
 static void stk_low(void)
 {
     long room = stk_room();
@@ -835,8 +936,8 @@ static void stk_low(void)
 #define stk_low()   ((void)0)
 #endif
 
-/* Read and write longs in the blob byte-wise: it is a byte array to C,
-   and a long store would be an alignment assumption about a label. */
+/* Read and write a long byte-wise.  The 68000 faults on a misaligned
+   long, and nothing promises these addresses are even. */
 static long blob_long(const unsigned char *p)
 {
     return ((long)p[0] << 24) | ((long)p[1] << 16)
@@ -1000,11 +1101,11 @@ static const unsigned char *blk_next(const unsigned char **at, long *handle,
  * FDROP_OWN_ROUTE (fdrop.h): rec_next and same_pstr here, and below
  * hfs_volume, the catalog's readers, and everything from
  * finder_drag_call to the end of resolve_drag, are the route for the
- * Finders that carry a drag routine of their own, 5.4 to 6.1.8.  A host
- * built for the earlier Finders alone leaves it out.  Guarded by hand:
- * a static nothing calls stops a -Werror build.
+ * Finders that carry a drag routine of their own, 5.4 to 6.1.8.
  */
 #if FDROP_OWN_ROUTE
+/* The next item record at or after `*at` (blk_next), as its name, with
+   its handle; 0 at the end. */
 static const unsigned char *rec_next(const unsigned char **at, long *handle)
 {
     const unsigned char *d;
@@ -1182,8 +1283,8 @@ static Boolean startup_trash(const unsigned char *name, short *vol)
 
 /*
  * A catalog entry by name in a directory: whether there is one, whether
- * it is a folder, and -- for a folder -- its own directory ID.  `fdFlags`
- * comes back for a file.
+ * it is a folder, and for a folder its own directory ID.  `flags` gets
+ * the Finder flags, a file's or a folder's.
  */
 static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
                        Boolean *isDir, long *ownID, unsigned short *flags)
@@ -1193,9 +1294,8 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
     short i;
     OSErr err;
 
-    /* The deepest frame on the drag path -- a parameter block and a
-       name, under resolve_drag -- so this is where the low-water mark is
-       taken. */
+    /* The deepest frame on the drag path (a parameter block and a name,
+       under resolve_drag): where the low-water mark is taken. */
     stk_low();
     if (name[0] > 63)
         return bdNamErr;                /* never copied past the buffer */
@@ -1210,7 +1310,7 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
     err = PBGetCatInfoSync(&ci);
     if (err != noErr)
         return err;
-    *isDir = (Boolean)((ci.hFileInfo.ioFlAttrib & 0x10) != 0);
+    *isDir = (Boolean)((ci.hFileInfo.ioFlAttrib & 0x10) != 0);  /* a folder */
     *ownID = *isDir ? ci.dirInfo.ioDrDirID : 0L;
     *flags = *isDir ? (unsigned short)ci.dirInfo.ioDrUsrWds.frFlags
                     : (unsigned short)ci.hFileInfo.ioFlFndrInfo.fdFlags;
@@ -1218,22 +1318,22 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
 }
 
 /*
- * The directory a container record's window shows, and the volume.
- *
- * A disk's record (parent 1) shows its root, and its name must be the
- * volume's; a folder's record must be a folder the File Manager finds
- * where the record says, and its own directory ID is the answer.  Either
- * way the number comes from the File Manager, asked about names the
- * record holds, and never straight out of the heap.
- */
-/*
  * A folder's window on an OFFLINE volume: its directory cannot be found
- * by name without reading the catalog, so each item's own record says
- * which directory it is in, and that is the directory it is handed over
- * in.
+ * without reading the catalog, so each item is handed over in the
+ * directory its own record names.
  */
 #define kAskDir (-1L)
 
+/*
+ * The directory a container record's window shows, and the volume; 0 if
+ * the record does not check out.
+ *
+ * A disk's record (parent 1) shows the root, and its name must be the
+ * volume's.  A folder's record must be a folder the File Manager finds
+ * where the record says, and its own directory ID is the answer.  Either
+ * way the number comes from the File Manager, asked about names the
+ * record holds, never straight out of the heap.
+ */
 static long container_dir(const unsigned char *cn, short *vol)
 {
     unsigned char vn[32];
@@ -1244,7 +1344,7 @@ static long container_dir(const unsigned char *cn, short *vol)
 
     if (!hfs_volume(v, vn))
         return 0;
-    if (par == 1L) {
+    if (par == kRootParID) {          /* a disk */
         if (!same_pstr(vn, cn))
             return 0;
         *vol = v;
@@ -1259,20 +1359,28 @@ static long container_dir(const unsigned char *cn, short *vol)
 }
 
 /*
- * Whether a record is an item the program can be handed from directory
+ * Whether a record is an item the host can be handed from directory
  * `dirID` of volume `vol`: in that directory by its own account, a file
- * or a FOLDER the File Manager finds there by that name, and visible.
- * A folder is handed over as a file is -- its volume, the directory it is
- * in and its name, which is an FSSpec -- and the program asks the File
- * Manager what it is, exactly as it would for one from the Drag Manager.  `onDesk` asks for an
- * icon on the desktop as well, which the RECORD must say: the catalog
- * cannot, because a Finder writes Finder information back when it feels
- * like it -- measured, a file dragged to the desktop a minute before
- * reads fdFlags 0 from PBGetCatInfo, neither fOnDesk nor even fInited
- * (dragdrop/NOTES.md).  0 if it is; otherwise which test it failed, for
- * the diagnostic words.  On an offline volume only what the record says
- * is tested: the catalog would ask for the disk (vol_online).
+ * or folder the File Manager finds there by that name, and visible.  A
+ * folder is handed over as a file is (volume, directory, name: an
+ * FSSpec), and the host asks the File Manager what it is, as it would
+ * for one from the Drag Manager.
+ *
+ * `onDesk` asks for an icon on the desktop as well, which the RECORD
+ * must say.  The catalog cannot: the Finder writes its information back
+ * when it chooses (NOTES.md, "An icon on the desktop is a record like any
+ * other, and the catalog does not know it is there").
+ *
+ * On an offline volume only the record is tested (vol_online).  Answers
+ * 0 if the item may be taken, or else which test it failed (kTake...),
+ * for the diagnostic words.
  */
+#define kTakeElsewhere  1       /* its record puts it somewhere else */
+#define kTakeDeskWrong  2       /* on the desktop when it should not be, or not */
+#define kTakeMissing    3       /* the catalog has no such name there */
+#define kTakeInvisible  5       /* fInvisible */
+#define kTakeWrongVol   6       /* resolve_drag: not the volume it says */
+
 static short takeable(const unsigned char *rec, short vol, long dirID,
                       Boolean onDesk)
 {
@@ -1283,34 +1391,37 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
 
     if (rec_word(rec + kRecVol) != vol
         || (dirID != kAskDir && blob_long(rec + kRecParent) != dirID))
-        return 1;                       /* somewhere else, by its record */
+        return kTakeElsewhere;          /* somewhere else, by its record */
     if (onDesk != ((rec_word(rec + kRecFlags) & kOnDesk) != 0))
-        return 2;                       /* on the desktop, or not, wrongly */
+        return kTakeDeskWrong;          /* on the desktop, or not, wrongly */
     if (!vol_online(vol))
         return 0;                       /* not asked: see vol_online */
     err = cat_entry(rec, vol, dirID, &isDir, &own, &fl);
-    DG(23, err == noErr ? (short)fl : err);
+    DG(kDgCatFlags, err == noErr ? (short)fl : err);
     if (err != noErr)
-        return 3;                       /* not there */
+        return kTakeMissing;            /* not there */
     (void)own;
-    if ((fl & 0x4000) != 0)
-        return 5;                       /* invisible */
+    if ((fl & 0x4000) != 0)             /* fInvisible */
+        return kTakeInvisible;          /* invisible */
     return 0;
 }
 #endif  /* FDROP_OWN_ROUTE */
 #endif  /* FDROP_SENDER */
 
 /* ------------------------------------------------------------------ */
-/* A Finder drag that ends on the panel                                 */
+/* A Finder drag that ends on the host window                          */
 /* ------------------------------------------------------------------ */
 
 /*
- * The queue is the PROGRAM'S, handed over at fdrop_install: where it is
- * and how many entries it holds.  A QUEUE and not a slot, because one
- * gesture can be several files; its depth and capacity are kept here,
- * beside the pointer, so that nothing has to agree with a number
- * compiled into the program.  A drag of more than there is room for is
- * refused whole, the icons fly back, and fdrop_refused says so.
+ * The queue is the HOST'S, handed over at fdrop_install with how many
+ * entries it holds.  A queue and not a slot, because one gesture can
+ * carry several files.  Its depth and capacity are kept here, beside the
+ * pointer, so nothing has to agree with a number compiled into the host.
+ * A drag of more than there is room for is refused whole: the icons go
+ * back, and fdrop_refused says so.
+ *
+ * An entry is FDROP_ENTRY_BYTES: the window at +0 (4), the vRefNum at
+ * +4 (2), the directory at +6 (4) and the name, a Str63, at +10.
  */
 #define kDropBytes  FDROP_ENTRY_BYTES
 
@@ -1501,97 +1612,104 @@ static Point port_origin(GrafPtr port)
 }
 
 /*
- * Mouse, the Event Manager's copy of the pointer: what the real
- * _GetMouse reads before it converts to the current port.  The sender
- * answers _GetMouse for the Finder's drag and has to decide from the same
- * number the Finder would otherwise have been given, so it reads this one
- * and not RawMouse.  On System 6 the cursor task keeps it current while a
- * drag holds the machine; on System 7 it does not (dragdrop/PARKED.md),
- * which is one more reason this is not System 7's sender.
+ * Mouse, the Event Manager's copy of the pointer, which the real
+ * _GetMouse reads before converting to the current port.  The sender
+ * decides from the same number the Finder would be given, so it reads
+ * this one and not RawMouse.  System 6 keeps it current during a drag;
+ * System 7 does not (dragdrop/PARKED.md).
  */
 #define kMouseCooked 0x0830L
 
 /*
  * MBTicks, the tick of the mouse button's last TRANSITION, and MBState,
  * what that transition left it at (0x80 up, 0 down).  The ROM's VBL task
- * writes the two together, with the event it posts (the Plus ROM at
- * 0x1B62), so they always agree with each other.  While the button is
- * down MBTicks is the press: one value for every look at one gesture and
- * never the same for the next, so it is what tells this drag from the one
- * before it at the same stack depth.  After the release it is the
- * release, which is what the drag's final _GetMouse sees.
+ * writes the two together, so they always agree.  While the button is
+ * down MBTicks is the press: the same for every look at one gesture and
+ * different for the next, so it tells this drag from the one before it.
+ * After the release it is the release, which the drag's final _GetMouse
+ * sees.
  */
 #define kMBTicksAddr 0x016EL
 #define kMBStateAddr 0x0172L
+#define kButtonUp    0x80     /* in MBState */
 
-/* The application heap's end and the stack's base, which bound where a
-   caller's A6 can be before anything is read through it. */
+/* The application heap's end and the stack's base (HeapEnd and
+   CurStackBase), which bound where a caller's A6 may be before anything
+   is read through it. */
 #define kHeapEndAddr      0x0114L
 #define kCurStackBaseAddr 0x0908L
+
+/* An application window's windowKind and above: the Finder's own
+   windows.  A desk accessory's is negative. */
+#define kUserKind 8
+
 /*
- * ---- how the Finder drags an icon, and the one drag it does nothing about ----
+ * ---- how the Finder drags an icon, and the one drag it ignores ----
  *
- * No Finder this is for calls _DragGrayRgn or _DragTheRgn: neither trap
- * word appears anywhere in their code.  Every Finder from 5.4 (System
- * 4.0) to 6.1.8 (6.0.8) has a routine of its own with _DragTheRgn's
- * parameters (dragdrop/NOTES.md, the survey), and the pass it makes until
- * the button comes up is the same in all of them:
+ * No Finder from 5.4 (System 4.0) to 6.1.8 (System 6.0.8) calls
+ * _DragGrayRgn or _DragTheRgn.  Each has a drag routine of its own with
+ * _DragTheRgn's parameters, and each pass it makes until the button
+ * comes up is the same in all of them (NOTES.md, "The drag routine is
+ * the same in every Finder from 5.4 to 6.1.8"):
  *
- *   the OUTLINE: _GetMouse, the outline follows it, and the move since
- *     the last pass is ADDED to the result at A6+30 -- the offset is a sum
- *     of per-pass deltas, so it is decided here and nowhere else;
+ *   the OUTLINE: _GetMouse; the outline follows it, and the move since
+ *     the last pass is ADDED to the result at A6+30.  The offset is a sum
+ *     of per-pass moves.
  *   the ACTION procedure: _GetMouse again, then _FindWindow at that
- *     point, and the target is decided from the answer;
+ *     point, and the target is decided from the answer.
  *   the button: if it is up, the FINAL _GetMouse, which only tests the
- *     point against the slop region (outside, the result becomes
+ *     point against the slop region (outside it, the result becomes
  *     0x80008000), and the routine returns the result.
  *
  * The target is whatever the LAST action procedure decided, and every
- * answer it can give does something: a Finder window or a folder icon is
- * a move into it, and a desk accessory's window -- which is what the
- * panel is under System 6 -- is taken to be the desktop.  There is no
- * "nothing" among its answers.  The one drag the Finder treats as nothing
- * is one that ends WHERE IT BEGAN: the target is the window the icons came
- * out of, the offset is zero, and nothing moves.
+ * answer does something: a Finder window or a folder icon is a move into
+ * it, and a desk accessory's window is taken to be the desktop.  The one
+ * drag the Finder treats as nothing is one that ends WHERE IT BEGAN: the
+ * target is the window the icons came out of, the offset is zero, and
+ * nothing moves.
  *
- * So while the pointer is over the panel, two of the three _GetMouse
- * calls are answered.  The ACTION procedure's is told the point the drag
- * started from, so the target is the window the icons are in.  The FINAL
- * one, if that is the target, is told the start point as well -- inside
- * any slop region, since the press was there -- and the offset the
- * outline summed is cleared in the frame, because a target this code
- * chose is a target whose offset this code owns.  The OUTLINE is told
- * the truth, so the Finder's own outline follows the pointer over the
- * panel exactly as it does everywhere else.  Everything else -- every
- * other pass of every other drag, and every pass of this one that is not
- * over the panel -- reaches the real trap untouched, which is what makes
- * a drag to the Trash or to the desktop the Finder's alone.
+ * So while the pointer is over the host window, two of the three
+ * _GetMouse calls are answered:
  *
- * Telling the three apart needs no address written down.  The action
- * procedure's call returns into the action procedure, which starts at
- * the address the frame holds at A6+8 and ends at the _FindWindow call
- * site recognised below.  The other two return into the drag routine,
- * from two sites: the outline's is LEARNED, as the drag routine's call
- * made just before each action procedure's -- the same site every pass,
- * or the drag is not understood -- and the final one is a call from any
- * other site, after that one and within the same routine.  A drag whose
- * calls do not fall into that shape is not answered again, and its drop
- * is not taken.
+ *   the ACTION procedure's is told the point the drag started from, so
+ *     the target is the window the icons are in;
+ *   the FINAL one, if that is the target, is told the start point too
+ *     (inside any slop region, since the press was there), and the offset
+ *     the outline summed is cleared in the frame;
+ *   the OUTLINE is told the truth, so the Finder's outline follows the
+ *     pointer over the host window as it does everywhere else.
+ *
+ * Every other call reaches the real trap untouched, which keeps a drag to
+ * the Trash or to the desktop the Finder's alone.
+ *
+ * The three calls are told apart without any address written down.  The
+ * action procedure's call returns into the action procedure, which starts
+ * at the address the frame holds at A6+8 and ends at the _FindWindow call
+ * site recognised below.  The other two return into the drag routine:
+ * the outline's site is LEARNED as the call made just before each action
+ * procedure's (the same site every pass, or the drag is not understood),
+ * and the final call is one from any other site, after that, within the
+ * same routine.  A drag whose calls do not fit that shape is not answered
+ * again, and its drop is not taken.
  *
  * ---- recognising the drag ----
  *
- * The action procedure's _FindWindow is where it is recognised, by two
- * things the wrong caller cannot both have.  Its CALL SITE: the twelve
- * bytes around the trap, which occur exactly once in every Finder from
- * 5.1 to 6.1.8 and nowhere in System 7's -- the main event loop pushes
- * D7 rather than D4 and pops into D3, and from 6.1.4 the one other close
- * call pushes A2 (dragdrop/NOTES.md has the survey of all of them).
- * And its FRAME: the drag routine links A6 and the action procedure does
- * not, so the caller's A6 is the drag routine's frame, whose first
- * parameter is the action procedure itself -- which must therefore start
- * just before the call site.  A frame that passes both holds the drag's
- * start point at A6+22, which is the press the Finder is dragging from,
- * and its result at A6+30.
+ * The drag is recognised at the action procedure's _FindWindow, by two
+ * things the wrong caller cannot both have:
+ *
+ *   its CALL SITE: the twelve bytes around the trap, which occur exactly
+ *     once in every Finder from 5.1 to 6.1.8 and nowhere in System 7's
+ *     (NOTES.md, "Neither Finder calls `_DragGrayRgn`: each drags an icon
+ *     with a routine of its own, and every target it can choose does
+ *     something");
+ *
+ *   its FRAME: the drag routine links A6 and the action procedure does
+ *     not, so the caller's A6 is the drag routine's frame, whose first
+ *     parameter is the action procedure itself, which must start just
+ *     before the call site.
+ *
+ * A frame that passes both holds the drag's start point (the press) at
+ * A6+22 and its result at A6+30.
  */
 #define kDragAction   8       /* the action procedure, from the frame */
 #define kDragStart    22      /* startPt, global, v then h */
@@ -1600,45 +1718,43 @@ static Point port_origin(GrafPtr port)
 #define kDragSpan     0x100L  /* how far one routine's call sites may lie apart */
 
 #if FDROP_OWN_ROUTE
+/* Whether a _FindWindow call, returning to `ret` with the caller's A6 at
+   `a6`, is the action procedure of a Finder's drag (above). */
 static Boolean finder_drag_call(long ret, long a6)
 {
     const unsigned char *r = (const unsigned char *)ret;
     const unsigned char *f = (const unsigned char *)a6;
     long proc;
 
-    /* dg41 to dg47, diagnostic builds only: every call, and which test
-     * turned it away -- odd, outside the heap, a frame not on the stack,
-     * not the call site, the procedure not just before it; dg47 is the
-     * last site's distance from its procedure.  Nearly every call is
-     * somebody else's and leaves at the heap test, so the counts are
-     * only readable against each other. */
-    DGINC(41);
+    /* Nearly every call is somebody else's and leaves at the heap test,
+       so the diagnostic counts are only readable against each other. */
+    DGINC(kDgFwCalls);
     if ((ret & 1L) != 0 || (a6 & 1L) != 0) {
-        DGINC(42);
+        DGINC(kDgFwOdd);
         return false;
     }
     if (r - 8 < heap_start() || r + 4 > heap_end()) {
-        DGINC(43);
+        DGINC(kDgFwNotHeap);
         return false;
     }
     if (a6 < *(long *)kHeapEndAddr
         || a6 + kDragFrame > *(long *)kCurStackBaseAddr) {
-        DGINC(44);
-        DG(48, (short)(a6 >> 4));
-        DG(49, (short)(*(long *)kHeapEndAddr >> 4));
-        DG(50, (short)(*(long *)kCurStackBaseAddr >> 4));
+        DGINC(kDgFwNotStack);
+        DG(kDgFwA6, (short)(a6 >> 4));
+        DG(kDgFwHeapEnd, (short)(*(long *)kHeapEndAddr >> 4));
+        DG(kDgFwStackBase, (short)(*(long *)kCurStackBaseAddr >> 4));
         return false;
     }
     if (blob_long(r - 8) != 0x2F04486FL     /* move.l d4,-(sp); pea 6(sp) */
         || blob_long(r - 4) != 0x0006A92CL  /* ...; _FindWindow */
         || blob_long(r) != 0x301F225FL) {   /* move.w (sp)+,d0; movea.l (sp)+,a1 */
-        DGINC(45);
+        DGINC(kDgFwNotSite);
         return false;
     }
     proc = blob_long(f + kDragAction);
-    DG(47, (short)(ret - proc));
+    DG(kDgFwSiteDist, (short)(ret - proc));
     if (!(ret - proc > 0L && ret - proc < kDragSpan)) {
-        DGINC(46);
+        DGINC(kDgFwNotProc);
         return false;
     }
     return true;
@@ -1647,10 +1763,9 @@ static Boolean finder_drag_call(long ret, long a6)
 
 /*
  * The desktop's own record, as a handle: the object every disk is drawn
- * in.  A disk's record is the one whose parent is 1, which only a
- * volume's root can have, so every one of them must name the same
- * container -- 0 if they do not, if there is none, or if the heap could
- * not be walked.
+ * in.  A disk's record is one whose parent is 1, which only a volume's
+ * root can have, and every one of them must name the same container.  0
+ * if they do not, if there is none, or if the heap could not be walked.
  */
 static long desktop_handle(void)
 {
@@ -1661,7 +1776,7 @@ static long desktop_handle(void)
     while ((nm = rec_next(&at, &h)) != 0) {
         long c;
 
-        if (blob_long(nm + kRecParent) != 1L)
+        if (blob_long(nm + kRecParent) != kRootParID)
             continue;
         c = blob_long(nm + kRecCont);
         if (desk != 0 && c != desk)
@@ -1684,15 +1799,13 @@ static Boolean shown_in(long cont, long desk)
         return true;
     for (w = *(WindowPeek *)kWindowListAddr; w != 0;
          w = (WindowPeek)w->nextWindow) {
-        if (w->visible && w->windowKind >= 8 && w->refCon == cont)
+        if (w->visible && w->windowKind >= kUserKind && w->refCon == cont)
             return true;
     }
     return false;
 }
 
-/*
- * The record whose handle this is, or 0.
- */
+/* The record whose handle this is, or 0. */
 static const unsigned char *rec_by_handle(long want)
 {
     const unsigned char *at = rec_first();
@@ -1707,40 +1820,41 @@ static const unsigned char *rec_by_handle(long want)
 }
 
 /*
- * Which files the drag is carrying, and whether the panel can take them.
+ * Which files the drag is carrying, and whether the host can take them.
  *
- * Asked once per drag, the first time the pointer is over the panel, and
- * from inside the drag: the Finder is in its own loop until the button
- * comes up, so the selection read here is the one being dragged and
- * nothing can change it first.  What is found is written past the
- * queue's depth and only counted in once the drop is known to have been
- * on the panel (fdrop_idle).
+ * Called once per drag, the first time the pointer is over the host
+ * window, from inside the drag.  The Finder is in its own loop until the
+ * button comes up, so the selection read here is the one being dragged
+ * and nothing can change it meanwhile.  What is found is written past
+ * the queue's depth, and counted in only once the drop is known to have
+ * been on the host window (fdrop_idle).
  *
- * WHERE the drag started decides the container: a Finder window -- the
- * window's refCon is the handle of the folder's or the disk's own record,
- * which is what the Finder's action procedure reads too -- or, with no
- * window under the press, the desktop, whose record is the one every
- * disk is drawn in.  For a window, the container's record must carry the
- * window's TITLE as its name, and the directory it shows comes from the
- * File Manager (container_dir).  On the desktop, every file is in the
- * root of its own volume, and the volumes may be several.
+ * WHERE the drag started decides the container.  In a Finder window, the
+ * window's refCon is the handle of its folder's or disk's own record; the
+ * record must carry the window's TITLE as its name, and the directory it
+ * shows comes from the File Manager (container_dir).  With no window
+ * under the press it is the desktop, whose record every disk is drawn
+ * in; there each file is in the root of its own volume.
  *
  * The files are the SELECTION, because that is what the Finder drags.
- * One walk of the Finder's records answers all of it:
+ * One walk of the Finder's records checks all of it:
  *
- *   exactly ONE record drawn in that container under the press, and it
- *     selected -- an icon the drag is not carrying cannot be;
- *   every selected record in that container taken, each one a visible
- *     file the File Manager finds where the record says (takeable), and
- *     on the desktop one that says fOnDesk;
- *   and NOTHING selected anywhere else on the screen -- a disk, the
- *     Trash, an icon in another open window -- because the Finder would
- *     be carrying that too and the panel could take only part of it.
+ *   exactly ONE record in that container is under the press, and it is
+ *     selected (the drag cannot be carrying an unselected icon);
+ *   every selected record in that container is taken, each a visible file
+ *     or folder the File Manager finds where the record says (takeable),
+ *     and on the desktop one whose record says fOnDesk, or a disk, or the
+ *     Trash;
+ *   NOTHING is selected anywhere else on the screen, because the Finder
+ *     would be carrying that too, and the host could take only part of
+ *     the drag.
  *
- * WHOLE OR NOTHING, and nothing is a drag the Finder puts back where it
- * was.  Each refusal is an answer that could otherwise have been partly
- * or wholly some other file, and a refused drop costs the user a second
- * try where a wrong one costs them a row they did not ask for.
+ * WHOLE OR NOTHING.  A refused drop costs the user a second try; a wrong
+ * one hands the host a file nobody dropped.
+ *
+ * Stages: the desktop's record; the container under the press; one walk
+ * over every record, writing the takeable ones past the depth; then the
+ * checks on what the walk saw.
  */
 static void resolve_drag(void)
 {
@@ -1752,13 +1866,13 @@ static void resolve_drag(void)
     short      vol = 0, base, room, n = 0, hits = 0, k, seen = 0;
     Boolean    onDesk, pressedSel = false;
 
-    FDROP_STATE = 2;                      /* refused, unless all of it holds */
+    FDROP_STATE = kDragRefused;         /* refused, unless all of it holds */
     FDROP_PEND = 0;
     stk_note();
 
     desk = desktop_handle();
     if (desk == 0) {
-        FDROP_STEP = 90;
+        FDROP_STEP = kStepHeapUnwalkable;
         return;
     }
     start.v = (short)((FDROP_START >> 16) & 0xFFFFL);
@@ -1774,9 +1888,9 @@ static void resolve_drag(void)
     } else {
         const unsigned char *cn;
 
-        if (w->windowKind < 8 || (long)w == FDROP_WIN || w->refCon == 0
+        if (w->windowKind < kUserKind || (long)w == FDROP_WIN || w->refCon == 0
             || w->titleHandle == 0 || *w->titleHandle == 0) {
-            FDROP_STEP = 91;              /* not pressed in a Finder window */
+            FDROP_STEP = kStepNotInFinderWindow;
             return;
         }
         onDesk = false;
@@ -1785,20 +1899,20 @@ static void resolve_drag(void)
         at.h = (short)(start.h + org.h);
         at.v = (short)(start.v + org.v);
         if (!PtInRect(at, &w->port.portRect)) {
-            FDROP_STEP = 91;
+            FDROP_STEP = kStepNotInFinderWindow;
             return;
         }
         cn = rec_by_handle(cont);
         if (cn == 0 || !same_pstr(cn, (const unsigned char *)*w->titleHandle)
             || (dirID = container_dir(cn, &vol)) == 0) {
-            FDROP_STEP = 96;              /* the window's record names no folder */
+            FDROP_STEP = kStepFolderUnnamed;
             return;
         }
     }
-    DG(0, at.v);
-    DG(1, at.h);
-    DG(12, (short)(dirID & 0xFFFFL));
-    DG(13, vol);
+    DG(kDgPressV, at.v);
+    DG(kDgPressH, at.h);
+    DG(kDgFolder, (short)(dirID & 0xFFFFL));
+    DG(kDgVolume, vol);
 
     base = drops_queued();
     room = (short)(queue_cap() - base);
@@ -1812,7 +1926,7 @@ static void resolve_drag(void)
         seen = (short)(seen + 1);
         if (c != cont) {
             if (sel && shown_in(c, desk)) {
-                FDROP_STEP = 87;          /* something else is selected */
+                FDROP_STEP = kStepSelectedElsewhere;
                 return;
             }
             continue;
@@ -1832,8 +1946,8 @@ static void resolve_drag(void)
             /*
              * The TRASH: no volume and no parent, because one icon
              * stands for every disk's.  Handed over as the Drag Manager
-             * hands it -- the startup disk's Trash folder -- or, where
-             * that does not exist, left out, and the rest of the drag
+             * hands it, as the startup disk's Trash folder; where that
+             * does not exist it is left out, and the rest of the drag
              * still arrives.
              */
             if (!startup_trash(nm, &v))
@@ -1844,16 +1958,16 @@ static void resolve_drag(void)
             /*
              * A DISK: its record's parent is 1, the root's parent, and
              * its vRefNum is the volume's.  Handed over as the Drag
-             * Manager hands one -- the volume, directory 1 and the
-             * volume's name -- once the File Manager agrees that the
-             * volume is mounted under the name the icon carries.  Any
-             * file system: nothing here reads a catalog.
+             * Manager hands one (the volume, directory 1 and the
+             * volume's name) once the File Manager agrees the volume is
+             * mounted under the name the icon carries.  Any file system:
+             * nothing here reads a catalog.
              */
             v = rec_word(nm + kRecVol);
             d = kRootParID;
             if (!vol_name(v, vn) || !same_pstr(vn, nm)) {
-                DG(7, 6);
-                FDROP_STEP = 88;          /* not the volume it says */
+                DG(kDgRefTest, kTakeWrongVol);
+                FDROP_STEP = kStepNotTakeable;
                 return;
             }
             k = 0;
@@ -1862,74 +1976,74 @@ static void resolve_drag(void)
                 v = rec_word(nm + kRecVol);
                 d = kRootDirID;
                 if (!hfs_volume(v, vn)) {
-                    FDROP_STEP = 88;      /* not on a mounted HFS volume */
+                    FDROP_STEP = kStepNotTakeable;
                     return;
                 }
             }
             k = takeable(nm, v, d, onDesk);
         }
         if (k != 0) {
-            DG(4, (short)(((unsigned short)nm[1] << 8) | nm[2]));
-            DG(5, (short)(blob_long(nm + kRecParent) & 0xFFFFL));
-            DG(6, rec_word(nm + kRecVol));
-            DG(7, k);
-            FDROP_STEP = 88;              /* not a visible file where it says */
+            DG(kDgRefName, (short)(((unsigned short)nm[1] << 8) | nm[2]));
+            DG(kDgRefParent, (short)(blob_long(nm + kRecParent) & 0xFFFFL));
+            DG(kDgRefVol, rec_word(nm + kRecVol));
+            DG(kDgRefTest, k);
+            FDROP_STEP = kStepNotTakeable;
             return;
         }
         if (d == kAskDir)
             d = blob_long(nm + kRecParent);
-        for (k = 0; k < n; k++) {
+        for (k = 0; k < n; k++) {       /* the same item already queued? */
             const unsigned char *e = queue_at((short)(base + k));
 
             if (rec_word(e + 4) == v && blob_long(e + 6) == d
                 && same_pstr(e + 10, nm)) {
-                FDROP_STEP = 86;          /* one file in two records */
+                FDROP_STEP = kStepOneItemTwice;
                 return;
             }
         }
         if (n >= room) {
-            FDROP_STEP = 99;              /* more than the list can take */
+            FDROP_STEP = kStepNoRoom;
             return;
         }
         put_drop((short)(base + n), v, d, nm);
         n = (short)(n + 1);
     }
-    DG(2, seen);
-    DG(3, hits);
+    DG(kDgRecords, seen);
+    DG(kDgHits, hits);
     if (walk == 0) {
-        FDROP_STEP = 90;                  /* the heap could not be walked */
+        FDROP_STEP = kStepHeapUnwalkable;
         return;
     }
     if (hits != 1) {
-        FDROP_STEP = 97;                  /* nothing, or two things, pressed */
+        FDROP_STEP = kStepNotOneIcon;
         return;
     }
     if (!pressedSel) {
-        FDROP_STEP = 98;                  /* not an icon the drag carries */
+        FDROP_STEP = kStepIconNotSelected;
         return;
     }
     if (n == 0) {
-        FDROP_STEP = 85;                  /* nothing to hand over: an empty Trash */
+        FDROP_STEP = kStepNothingToHand;
         return;
     }
     FDROP_PEND = n;
     FDROP_PENDAT = base;
-    FDROP_STATE = 1;
-    FDROP_STEP = 4;
+    FDROP_STATE = kDragCarries;
+    FDROP_STEP = kStepFilesFound;
 }
 
 #endif  /* FDROP_OWN_ROUTE */
 
 /*
  * Called from the _FindWindow patch with the point, the caller's return
- * address and the caller's A6.  Watches; never changes the answer.
+ * address and the caller's A6.  It watches, and never changes the answer.
  *
  * Nearly every call is somebody else's and leaves at the first test.  A
- * call from the Finder's drag action procedure records the drag, if it
- * is a new one, and whether the _GetMouse just before it -- the action
- * procedure's own -- was answered.  That second thing is what says the
- * Finder's target, should the button come up now, is the window the
- * icons came from: the drop is ours only if it is.
+ * call from the action procedure of a Finder's drag records the drag, if
+ * it is a new one, and whether the action procedure's own _GetMouse was
+ * answered (FDROP_ACT).  That says the Finder's target, should the
+ * button come up now, is the window the icons came from; the drop is
+ * ours only if it is.
  */
 void fdrop_look(long packed, long ret, long a6);
 
@@ -1939,9 +2053,9 @@ void fdrop_look(long packed, long ret, long a6)
     const unsigned char *f = (const unsigned char *)a6;
     long mb;
 
-    /* A drag through the ROM's DragTheRgn is followed from its own end
-     * (rom_answer); Finder 5.1 has this anchor too, and two followers of
-     * one drag would each undo what the other decided. */
+    /* A drag through the ROM's DragTheRgn is followed from the ROM's end
+     * (rom_answer).  Finder 5.1 has this call site too, and two
+     * followers of one drag would each undo what the other decided. */
 #if FDROP_ROM_ROUTE
     if (FDROP_ROMMODE != 0)
         return;
@@ -1950,26 +2064,27 @@ void fdrop_look(long packed, long ret, long a6)
         return;
     mb = *(long *)kMBTicksAddr;
     if (a6 != FDROP_DRAGFP || mb != FDROP_GEST
-        || blob_long(f + 4) != FDROP_DRAGRET) {
+        || blob_long(f + 4) != FDROP_DRAGRET) {     /* a new drag */
         FDROP_DRAGRET = blob_long(f + 4);
         FDROP_START   = blob_long(f + kDragStart);
         FDROP_GEST    = mb;
         FDROP_FWRET   = ret;
         FDROP_OUTSITE = 0;
         FDROP_LASTGM  = 0;
-        FDROP_STATE   = 0;
+        FDROP_STATE   = kDragUnread;
         FDROP_PEND    = 0;
         FDROP_FAKED   = 0;
         FDROP_OVER    = 0;
-        FDROP_FIN     = 0;
+        FDROP_FIN     = kFinNotYet;
         FDROP_SEQ     = (short)(FDROP_SEQ + 1);
-        FDROP_STEP    = 1;
+        FDROP_STEP    = kStepRecognised;
         FDROP_DRAGFP  = a6;               /* last: it is what arms _GetMouse */
-    } else if (ret != FDROP_FWRET || FDROP_FIN != 0) {
-        FDROP_FIN = 2;                    /* a second call site, or a pass
-                                           after the release: not this shape */
+    } else if (ret != FDROP_FWRET || FDROP_FIN != kFinNotYet) {
+        FDROP_FIN = kFinBadShape;       /* a second call site, or a pass
+                                           after the release */
     }
-    FDROP_ACT = (short)(FDROP_FAKED != 0 && packed == FDROP_START && FDROP_FIN == 0);
+    FDROP_ACT = (short)(FDROP_FAKED != 0 && packed == FDROP_START
+                        && FDROP_FIN == kFinNotYet);
 #else   /* no route recognised at _FindWindow: fdrop.S does not call this */
     (void)packed;
     (void)ret;
@@ -1978,8 +2093,8 @@ void fdrop_look(long packed, long ret, long a6)
 }
 
 /*
- * The point the drag started from, in the caller's port, which is what
- * _GetMouse would have said had the pointer been there.
+ * The point the drag started from, in the caller's port: what _GetMouse
+ * would say had the pointer been there.
  */
 static void answer_start(Point *pt)
 {
@@ -2037,75 +2152,47 @@ static Boolean listed(WindowPeek want)
 static Boolean over_panel(void)
 {
     long       packed = *(long *)kMouseCooked;
-    WindowPeek panel = (WindowPeek)FDROP_WIN;
+    WindowPeek host = (WindowPeek)FDROP_WIN;
     WindowPeek w;
 #if FDROP_ROMPLUS
     Point      p, org;
 #endif
 
-    if (panel == 0)
+    if (host == 0)
         return false;
     w = window_at(packed);
-    if (w == panel) {
+    if (w == host) {
         Point g;
 
         g.v = (short)((packed >> 16) & 0xFFFFL);
         g.h = (short)(packed & 0xFFFFL);
-        if (panel->contRgn == 0 || !PtInRgn(g, panel->contRgn))
+        if (host->contRgn == 0 || !PtInRgn(g, host->contRgn))
             return false;
-        DG(40, 1);
+        DG(kDgOverWay, 1);
         return true;
     }
 #if !FDROP_ROMPLUS
     return false;                       /* no MultiFinder: the list is all */
 #else
-    if (w != 0 || listed(panel) || !panel->visible
-        || panel->port.visRgn == 0)
+    if (w != 0 || listed(host) || !host->visible
+        || host->port.visRgn == 0)
         return false;
-    org = port_origin(&panel->port);
+    org = port_origin(&host->port);
     p.v = (short)(((packed >> 16) & 0xFFFFL) + org.v);
     p.h = (short)((packed & 0xFFFFL) + org.h);
-    if (!PtInRgn(p, panel->port.visRgn))
+    if (!PtInRgn(p, host->port.visRgn))
         return false;
-    DG(40, 2);
+    DG(kDgOverWay, 2);
     return true;
 #endif
 }
 
-/*
- * Called from the _GetMouse patch, only when the caller's A6 is the frame
- * fdrop_look recorded, with the caller's return address.  Answers 1 having
- * written the point, or 0 to let the real trap answer.
- *
- * The frame is checked again here, and against what it held when it was
- * recorded: a frame address is reused by the next routine called from the
- * same depth, and its return slot and the gesture's tick are not.  The
- * tick is MBTicks, which the release moves on as well as the press, so
- * the final call -- made after the release -- is matched by a button that
- * is up and a tick later than the press.  Then
- * which of the drag's three calls this is, by where it returns to (the
- * drag-routine comment above "recognising the drag"):
- *
- *   the ACTION procedure's, returning between the procedure's start and
- *     its _FindWindow: answered with the start point while the pointer
- *     is over the panel, and only once the outline's site is known;
- *   the OUTLINE's, the drag routine's call from the site learned at the
- *     action procedure's: never answered;
- *   the FINAL one, the drag routine's call from any other site after the
- *     outline's: answered, and the offset cleared, if the last action
- *     procedure's was -- whatever the pointer is over, because the
- *     Finder's target is then one this code chose.  FDROP_OVER says whether
- *     the release was over the panel, which is the other half of a drop.
- *
- * Anything else made in this frame is a drag of a shape this was not
- * built for: it is not answered again and its drop is not taken.
- */
 #if FDROP_DIAG
 /*
- * dg60 to dg71: up to four distinct _GetMouse call sites, each as the
- * return address's high word, low word and a count -- which loop a
- * machine is in, read off a snapshot of the block rather than off the
- * screen, which shows only what was copied at the last redraw.
+ * kDgSites: up to four distinct _GetMouse call sites, each as the return
+ * address's high word, low word and a count.  It says which loop a
+ * machine is in, read off a snapshot of memory rather than off the
+ * screen.  Called from fdrop.S.
  */
 void fdrop_dg_site(long ret);
 
@@ -2114,7 +2201,7 @@ void fdrop_dg_site(long ret)
     short i;
 
     for (i = 0; i < 4; i++) {
-        short *slot = &FDROP_DG[60 + 3 * i];
+        short *slot = &FDROP_DG[kDgSites + 3 * i];
         long   have = ((long)(unsigned short)slot[0] << 16)
                       | (long)(unsigned short)slot[1];
 
@@ -2309,7 +2396,7 @@ static long rom_desk(short *lay)
             k = kRom11Name;     /* 1.1g's nameless disk, folder or Trash */
         else if (k == 0)
             continue;
-        if ((d[ROM_SEL(k)] & 0x02) == 0)
+        if ((d[ROM_SEL(k)] & kSelBit) == 0)
             continue;
         v = rec_word(d + kRomWhere);
         x = rec_word(d + kRomWhere + 2);
@@ -2431,21 +2518,15 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
         return false;
     if (pb.fileParam.ioFlNum != num)
         return false;
+    /* not fInvisible */
     return (Boolean)((pb.fileParam.ioFlFndrInfo.fdFlags & 0x4000) == 0);
 }
 
 /*
- * What the press was on: every SELECTED item of the window it was in,
- * each one a file the File Manager finds by its number -- or nothing.
- * FDROP_STATE 3 says it is not the Finder's icons at all, and the drag is
- * left alone; 2 that it is, and refused whole, so the Finder is told the
- * drop was where it began and puts the icons back; 1 that all of it holds.
- */
-/*
  * One file of the drop: believed once the File Manager finds that name
  * on that volume with that file number, then queued.  On an OFFLINE
  * volume nothing is asked (vol_online): it is queued as its record says.
- * 0, or the step that refuses the drop.
+ * Answers 0, or the step that refuses the drop.
  */
 static short rom_file(const unsigned char *d, short k, short base, short *n,
                       short room)
@@ -2456,13 +2537,13 @@ static short rom_file(const unsigned char *d, short k, short base, short *n,
 
     if (off) {
         if (vcb_of(v) == 0)
-            return 66;                  /* no such volume */
+            return kStepRomFileUnknown;  /* no such volume */
     } else if (!mfs_file(v, d + k, num))
-        return 66;                      /* not a file the volume agrees on */
+        return kStepRomFileUnknown;     /* not a file the volume agrees on */
     if (d[k] > kNameMax)
-        return 70;                      /* a name a drop cannot carry */
+        return kStepRomNameTooLong;     /* a name a drop cannot carry */
     if (*n >= room)
-        return 99;                      /* more than the list can take */
+        return kStepNoRoom;             /* more than the list can take */
     put_drop((short)(base + *n), v, 0L, d + k);
     *n = (short)(*n + 1);
     return 0;
@@ -2470,13 +2551,12 @@ static short rom_file(const unsigned char *d, short k, short base, short *n,
 
 /*
  * The record a handle names, with its logical size, or 0 if `h` is not
- * the handle of a relocatable block in this heap.  blk_next's reading
- * of a block header run backwards, and the check is that it runs back
- * to the same place: the master pointer is in the heap, its block is in
- * the heap, is relocatable and of a size that fits, and that block's
- * own header names `h` as its handle.  A value that is not a live
- * handle cannot pass all of that, whatever it points at.  24-bit
- * addresses only: the ROM sender runs on nothing else.
+ * the handle of a relocatable block in this heap.  This is blk_next's
+ * reading of a block header run backwards, checked to come back to the
+ * same place: the master pointer is in the heap, its block is in the
+ * heap, relocatable and of a size that fits, and that block's header
+ * names `h` as its handle.  A value that is not a live handle cannot
+ * pass all of that.  24-bit addresses only, as everywhere in the sender.
  */
 static const unsigned char *rec_of(long h, long *logical)
 {
@@ -2489,9 +2569,9 @@ static const unsigned char *rec_of(long h, long *logical)
     if (mp < lo || mp + 4 > end || (h & 1L) != 0L)
         return 0;
     {
-        /* The master pointer's value bounded BEFORE 8 is taken off it: a
-           NIL or purged handle holds 0 to 7, which would wrap past zero
-           and pass both bounds below. */
+        /* Bound the master pointer BEFORE taking 8 off it: a NIL or
+           purged handle holds 0 to 7, which would wrap past zero and
+           pass both bounds below. */
         unsigned long v = (unsigned long)blob_long(mp) & 0x00FFFFFFUL;
 
         if (v < (unsigned long)lo + 8UL || v > (unsigned long)end)
@@ -2548,7 +2628,7 @@ static short rom_folder(long folder, short base, short *n, short room)
         c = blob_long(d + kRomCont);
         for (up = 0; c != folder; up++) {
             if (up >= kRomDepth)
-                return 69;              /* folders deeper than that */
+                return kStepRomTooDeep;  /* folders deeper than that */
             f = rec_of(c, &fl);
             if (f == 0 || fl < (long)kRomCont + 4
                 || rec_word(f + kRomKind) != kRomFolder)
@@ -2562,10 +2642,18 @@ static short rom_folder(long folder, short base, short *n, short room)
             return step;
     }
     if (at == 0)
-        return 90;                      /* the heap could not be walked */
+        return kStepHeapUnwalkable;     /* the heap could not be walked */
     return 0;
 }
 
+/*
+ * What the press was on: every SELECTED item of the window it was in,
+ * each a file the File Manager finds by its number, or nothing.
+ * FDROP_STATE ends as kDragNotIcons when this is not a drag of the
+ * Finder's icons at all, and the drag is left alone; kDragRefused when it
+ * is and is refused whole, so the Finder is told the drop was where it
+ * began and puts the icons back; kDragCarries when all of it holds.
+ */
 static void resolve_rom(void)
 {
     WindowPeek           w = window_at(FDROP_START);
@@ -2577,18 +2665,18 @@ static void resolve_rom(void)
     short                n = 0;
     short                lay = 0;
 
-    FDROP_STATE = 3;
+    FDROP_STATE = kDragNotIcons;
     FDROP_PEND = 0;
     stk_note();
     if (w == 0) {
         cont = rom_desk(&lay);
         if (cont == 0L) {
-            FDROP_STEP = 62;              /* the desktop, and no icon of it */
+            FDROP_STEP = kStepRomDeskNoIcon;
             return;
         }
     } else if (w->windowKind != kFinderWKind || (long)w == FDROP_WIN
                || w->refCon == 0) {
-        FDROP_STEP = 63;                  /* not a Finder window */
+        FDROP_STEP = kStepRomNotFinderWindow;
         return;
     } else
         cont = w->refCon;
@@ -2599,30 +2687,30 @@ static void resolve_rom(void)
             continue;
         k = rom_record(d, logical);
         if (w == 0 && rec_word(d + kRomKind) == kRomDisk
-            && (d[ROM_SEL(k != 0 ? k : lay)] & 0x02) != 0) {
+            && (d[ROM_SEL(k != 0 ? k : lay)] & kSelBit) != 0) {
             /*
-             * A DISK on the desktop, selected: the volume, handed over as
-             * the Drag Manager hands one -- its vRefNum, directory 1 and
-             * its name -- once the File Manager knows it by that number.
+             * A DISK on the desktop, selected: handed over as the Drag
+             * Manager hands one (its vRefNum, directory 1 and its name)
+             * once the File Manager knows it by that number.
              */
             unsigned char vn[32];
 
-            FDROP_STATE = 2;
+            FDROP_STATE = kDragRefused;
             if (!rom_disk(d, logical, k, vn)) {
-                FDROP_STEP = 68;        /* not a volume the system knows */
+                FDROP_STEP = kStepRomUnknownDisk;
                 return;
             }
             if (n >= room) {
-                FDROP_STEP = 99;
+                FDROP_STEP = kStepNoRoom;
                 return;
             }
-            put_drop((short)(base + n), rec_word(d + kRomVol), 1L, vn);
+            put_drop((short)(base + n), rec_word(d + kRomVol), kRootParID, vn);
             n = (short)(n + 1);
             continue;
         }
         if ((rec_word(d + kRomKind) == kRomFolder
              || rec_word(d + kRomKind) == kRomTrash)
-            && (d[k != 0 ? ROM_SEL(k) : kRom11Sel] & 0x02) != 0) {
+            && (d[k != 0 ? ROM_SEL(k) : kRom11Sel] & kSelBit) != 0) {
             short step;
 
             /*
@@ -2631,7 +2719,7 @@ static void resolve_rom(void)
              * One with nothing in it adds nothing and the rest of the
              * drag still arrives.
              */
-            FDROP_STATE = 2;
+            FDROP_STATE = kDragRefused;
             step = rom_folder(h, base, &n, room);
             if (step != 0) {
                 FDROP_STEP = step;
@@ -2640,15 +2728,15 @@ static void resolve_rom(void)
             continue;
         }
         if (k == 0) {
-            if (w != 0 || (d[ROM_SEL(lay)] & 0x02) == 0)
+            if (w != 0 || (d[ROM_SEL(lay)] & kSelBit) == 0)
                 continue;               /* not an item's record */
-            FDROP_STATE = 2;
-            FDROP_STEP = 67;              /* a selected icon that is none of these */
+            FDROP_STATE = kDragRefused;
+            FDROP_STEP = kStepRomUnknownIcon;
             return;
         }
-        if ((d[ROM_SEL(k)] & 0x02) == 0)
+        if ((d[ROM_SEL(k)] & kSelBit) == 0)
             continue;
-        FDROP_STATE = 2;                  /* the Finder's: all of it, or none */
+        FDROP_STATE = kDragRefused;     /* the Finder's: all of it, or none */
         {
             short step = rom_file(d, k, base, &n, room);
 
@@ -2659,26 +2747,27 @@ static void resolve_rom(void)
         }
     }
     if (at == 0) {
-        FDROP_STATE = 3;
-        FDROP_STEP = 90;                  /* the heap could not be walked */
+        FDROP_STATE = kDragNotIcons;
+        FDROP_STEP = kStepHeapUnwalkable;
         return;
     }
     if (n == 0) {
-        FDROP_STEP = 64;                  /* nothing selected there */
+        FDROP_STEP = kStepRomNothingSelected;
         return;
     }
     FDROP_PEND = n;
     FDROP_PENDAT = base;
-    FDROP_STATE = 1;
-    FDROP_STEP = 65;
+    FDROP_STATE = kDragCarries;
+    FDROP_STEP = kStepRomItemsFound;
 }
 
 /*
- * The outline's _GetMouse, from inside DragTheRgn: the first of a drag
- * arms it.  The frame must be on the stack, called from the Finder's own
- * code with an action procedure there too, the button down, and the
- * application the Finder -- a drag through the same ROM routine by any
- * other caller (DragWindow, another program) is not this one.
+ * The outline's _GetMouse, from inside DragTheRgn: the first one of a
+ * drag arms it.  The frame must be on the stack, DragTheRgn called from
+ * the Finder's heap with an action procedure there too, the button down,
+ * and the current application the Finder.  A drag through the same ROM
+ * routine by any other caller (DragWindow, another program) is not one
+ * of these.
  */
 static void rom_arm(long a6, long mb)
 {
@@ -2692,31 +2781,32 @@ static void rom_arm(long a6, long mb)
     proc = rom_proc(f);
     if (caller < (long)heap_start() || caller >= (long)heap_end()
         || proc < (long)heap_start() || proc >= (long)heap_end()
-        || (*(unsigned char *)kMBStateAddr & 0x80) != 0
+        || (*(unsigned char *)kMBStateAddr & kButtonUp) != 0
         || !fdrop_shell_is_current())
         return;
     FDROP_DRAGRET = caller;
     FDROP_START   = blob_long(f + kDragStart);
     FDROP_GEST    = mb;
-#if FDROP_OWN_ROUTE      /* the other route's words, left as it expects them */
+#if FDROP_OWN_ROUTE      /* the other route's words, set as it expects them */
     FDROP_FWRET   = 0;
     FDROP_OUTSITE = FDROP_ROMDRAG + kRomLoopRet;
     FDROP_LASTGM  = 0;
 #endif
-    FDROP_STATE   = 0;
+    FDROP_STATE   = kDragUnread;
     FDROP_PEND    = 0;
 #if FDROP_OWN_ROUTE
     FDROP_FAKED   = 0;
 #endif
     FDROP_ACT     = 0;
     FDROP_OVER    = 0;
-    FDROP_FIN     = 0;
+    FDROP_FIN     = kFinNotYet;
     FDROP_SEQ     = (short)(FDROP_SEQ + 1);
-    FDROP_STEP    = 60;
+    FDROP_STEP    = kStepRomArmed;
     FDROP_DRAGFP  = a6;
     FDROP_ROMMODE = 1;
 }
 
+/* fdrop_answer for a drag through the ROM's DragTheRgn. */
 static long rom_answer(Point *pt, long ret, long a6)
 {
     const unsigned char *f;
@@ -2735,7 +2825,7 @@ static long rom_answer(Point *pt, long ret, long a6)
     if (FDROP_ROMMODE == 0)
         return 0;
     f = (const unsigned char *)FDROP_DRAGFP;
-    released = (Boolean)(!held && (*(unsigned char *)kMBStateAddr & 0x80) != 0
+    released = (Boolean)(!held && (*(unsigned char *)kMBStateAddr & kButtonUp) != 0
                          && mb - FDROP_GEST > 0L);
     if (blob_long(f + 4) != FDROP_DRAGRET || (!held && !released)) {
         FDROP_ROMMODE = 0;                /* not the drag this was following */
@@ -2747,16 +2837,16 @@ static long rom_answer(Point *pt, long ret, long a6)
         FDROP_ROMMODE = 0;
         FDROP_DRAGFP = 0;
         if (!released) {
-            FDROP_FIN = 2;
+            FDROP_FIN = kFinBadShape;
             return 0;
         }
-        FDROP_FIN = 1;
+        FDROP_FIN = kFinSeen;
         FDROP_OVER = over_panel();
-        DG(20, (short)(1 + (FDROP_OVER ? 100 : 0)));
+        DG(kDgEnd, (short)(1 + (FDROP_OVER ? 100 : 0)));
         if (!FDROP_ACT)
             return 0;                   /* the Finder's own target */
         set_blob_long((unsigned char *)f + kDragResult, 0L);
-        DGINC(11);
+        DGINC(kDgGetMouse);
         answer_start(pt);
         return 1;
     }
@@ -2764,10 +2854,10 @@ static long rom_answer(Point *pt, long ret, long a6)
     if (ret - proc > 0L && ret - proc < kDragSpan) {
         /*
          * The action procedure's, on whatever frame it chose.  Its hit
-         * test takes this point and no other (Finder 1.1g CODE 2 0x39A2),
-         * so answering the start point makes the window the icons came
-         * from the target -- and not answering lets the real one stand,
-         * which is why FDROP_ACT is decided here every time.
+         * test uses this point and no other, so answering the start point
+         * makes the window the icons came from the target, and not
+         * answering lets the real one stand.  So FDROP_ACT is decided here
+         * every time.
          */
 #if FDROP_OWN_ROUTE
         FDROP_FAKED = 0;
@@ -2775,13 +2865,13 @@ static long rom_answer(Point *pt, long ret, long a6)
         FDROP_ACT = 0;
         if (!over_panel())
             return 0;
-        if (FDROP_STATE == 0) {
+        if (FDROP_STATE == kDragUnread) {
             resolve_rom();
-            FDROP_OVERFLOW = (short)(FDROP_STEP == 99);
+            FDROP_OVERFLOW = (short)(FDROP_STEP == kStepNoRoom);
         }
-        if (FDROP_STATE == 3)
+        if (FDROP_STATE == kDragNotIcons)
             return 0;                   /* not the Finder's icons */
-        DGINC(11);
+        DGINC(kDgGetMouse);
 #if FDROP_OWN_ROUTE
         FDROP_FAKED = 1;
 #endif
@@ -2794,6 +2884,35 @@ static long rom_answer(Point *pt, long ret, long a6)
 
 #endif  /* FDROP_ROM_ROUTE */
 
+/*
+ * Called from the _GetMouse patch, only when the caller's A6 is the frame
+ * fdrop_look (or rom_arm) recorded, with the caller's return address.
+ * Answers 1 having written the point, or 0 to let the real trap answer.
+ *
+ * The frame is checked again here, against what it held when it was
+ * recorded: a frame address is reused by the next routine called from the
+ * same depth, but its return slot and the gesture's tick are not.  The
+ * tick is MBTicks, which the release moves on as well as the press, so
+ * the final call (made after the release) is matched by a button that is
+ * up and a tick later than the press.
+ *
+ * Then which of the drag's three calls this is, by where it returns to
+ * ("how the Finder drags an icon", above):
+ *
+ *   the ACTION procedure's, returning between the procedure's start and
+ *     its _FindWindow: answered with the start point while the pointer is
+ *     over the host window, and only once the outline's site is known;
+ *   the OUTLINE's, the drag routine's call from the site learned at the
+ *     action procedure's: never answered;
+ *   the FINAL one, the drag routine's call from any other site after the
+ *     outline's: answered, and the offset cleared, if the last action
+ *     procedure's was, whatever the pointer is over, because the Finder's
+ *     target is then one this code chose.  FDROP_OVER says whether the
+ *     release was over the host window, the other half of a drop.
+ *
+ * Any other call in this frame is a drag of a shape this code does not
+ * know: it is not answered again and its drop is not taken.
+ */
 long fdrop_answer(Point *pt, long ret, long a6);
 
 long fdrop_answer(Point *pt, long ret, long a6)
@@ -2814,18 +2933,17 @@ long fdrop_answer(Point *pt, long ret, long a6)
     if (blob_long(f + 4) != FDROP_DRAGRET)
         return 0;
     /*
-     * The same press, still held -- or the release that ends it, which
-     * moves MBTicks on: a button that is up, after the press.  Only the
-     * final call may arrive that way, and it is the first thing the drag
-     * routine does once the button is up.
+     * The same press, still held, or the release that ends it, which
+     * moves MBTicks on: a button that is up, later than the press.  Only
+     * the final call may arrive that way.
      */
     mb = *(long *)kMBTicksAddr;
     held = (Boolean)(mb == FDROP_GEST);
-    if (!held && ((*(unsigned char *)kMBStateAddr & 0x80) == 0
+    if (!held && ((*(unsigned char *)kMBStateAddr & kButtonUp) == 0
                   || mb - FDROP_GEST <= 0L))
         return 0;
-    if (FDROP_FIN != 0) {
-        FDROP_FIN = 2;                    /* a call after the final one */
+    if (FDROP_FIN != kFinNotYet) {
+        FDROP_FIN = kFinBadShape;       /* a call after the final one */
         return 0;
     }
 
@@ -2842,19 +2960,19 @@ long fdrop_answer(Point *pt, long ret, long a6)
             return 0;                   /* nothing before it to learn from */
         if (FDROP_OUTSITE == 0) {
             FDROP_OUTSITE = site;
-            DG(21, (short)(site - proc));
+            DG(kDgOutlineSite, (short)(site - proc));
         } else if (site != FDROP_OUTSITE) {
-            FDROP_FIN = 2;
-            DG(20, 2);
+            FDROP_FIN = kFinBadShape;
+            DG(kDgEnd, 2);
             return 0;
         }
         if (!over_panel())
             return 0;
-        if (FDROP_STATE == 0) {
+        if (FDROP_STATE == kDragUnread) {
             resolve_drag();
-            FDROP_OVERFLOW = (short)(FDROP_STEP == 99);
+            FDROP_OVERFLOW = (short)(FDROP_STEP == kStepNoRoom);
         }
-        DGINC(11);
+        DGINC(kDgGetMouse);
         FDROP_FAKED = 1;
         answer_start(pt);
         return 1;
@@ -2866,19 +2984,19 @@ long fdrop_answer(Point *pt, long ret, long a6)
             FDROP_LASTGM = ret;           /* the outline: the truth */
         return 0;
     }
-    DG(22, (short)(ret - proc));
+    DG(kDgFinalSite, (short)(ret - proc));
     if (ret - FDROP_OUTSITE <= 0L || ret - FDROP_OUTSITE >= kDragSpan) {
-        FDROP_FIN = 2;
-        DG(20, 2);
+        FDROP_FIN = kFinBadShape;
+        DG(kDgEnd, 2);
         return 0;
     }
-    FDROP_FIN = 1;                        /* the final one: the button is up */
+    FDROP_FIN = kFinSeen;               /* the final one: the button is up */
     FDROP_OVER = over_panel();
-    DG(20, (short)(1 + (held ? 10 : 0) + (FDROP_OVER ? 100 : 0)));
+    DG(kDgEnd, (short)(1 + (held ? 10 : 0) + (FDROP_OVER ? 100 : 0)));
     if (!FDROP_ACT)
         return 0;                       /* the Finder's own target */
     set_blob_long((unsigned char *)f + kDragResult, 0L);
-    DGINC(11);
+    DGINC(kDgGetMouse);
     answer_start(pt);
     return 1;
 #else   /* only the ROM's drag is followed, and that was not one */
@@ -2902,32 +3020,23 @@ long fdrop_answer(Point *pt, long ret, long a6)
 #if FDROP_RECEIVER
 
 /*
- * Where a Drag Manager exists, everything above is the wrong way to do
- * this, and this is the right one: two handlers registered on the panel's
- * window, and the system does the sending.
+ * Where a Drag Manager exists, this replaces everything above: two
+ * handlers registered on the host window, and the system does the
+ * sending.
  *
- * It is here rather than in a file of its own because of where the two
- * meet.  Both write `record_drop`, so the panel asks one question —
- * `fdrop_take_drop` — and cannot tell which door a file came in by, which is
- * what stops "dragging works" meaning two different things depending on
- * the machine: ONE feature, gated by capability, not two implementations
- * of it.
+ * Both doors end in the same queue, so the host asks one question
+ * (fdrop_take_drop) and cannot tell which door a file came in by.
  *
- * ---- where the declarations come from ----
- *
- * The toolchain's own: multiversal defines the Drag Manager, and its
- * declarations arrive through the `<Devices.h>` above like every other
- * Toolbox header's.  They were transcribed here from Apple's `Drag.h`
- * until the toolchain had them, and building against upstream's produced
- * this file's object byte for byte, so the inlines it generates are the
- * ones that ran on a Macintosh.
+ * The Drag Manager's declarations are the toolchain's own (Retro68's
+ * multiversal interfaces), reached through `<Devices.h>` above like
+ * every other Toolbox header.
  */
 
 /*
- * `flavorTypeHFS` data: what the Finder puts in a drag when what is being
- * dragged is a file.  A struct rather than byte-wise parsing, which is
- * safe here: this is a Toolbox structure the Drag Manager fills in for
- * us, exactly like a `CInfoPBRec`, and not somebody's file on a disk.
+ * `flavorTypeHFS` data: what the Finder puts in a drag for a file.  A
+ * struct rather than byte-wise parsing is safe here: the Drag Manager
+ * copies it into a buffer of ours, as the File Manager fills a
+ * `CInfoPBRec`, so it is aligned as the compiler expects.
  */
 typedef struct {
     OSType         fileType;
@@ -2939,19 +3048,13 @@ typedef struct {
 /*
  * The smallest `hfs ` flavor that still says which file it is.
  *
- * An `HFSFlavor` ends in a `Str63`, and the Finder sends only as many
- * bytes of the name as the name has: a drag of "A Test.img" arrives as
- * **28** bytes where the structure measures 80. Requiring `sizeof` was
- * therefore a refusal of every file drag on System 7.5.3 — with the
- * handlers installed, the tracking handler called five thousand times
- * and the drop delivered to the receive handler, all of which said the
- * door was open. Mac OS 8.1 sends the whole structure and never showed
- * it. Measured on emulated System 7.5.3: `dg28 1001`, `dg29 1028`.
- *
- * So the minimum is everything up to and including the name's LENGTH
- * byte, and how much name arrived is checked against what the flavor
- * actually held. Computed from the structure rather than written down,
- * because a number here would be a second thing to keep true.
+ * An `HFSFlavor` ends in a `Str63`, and a Finder may send only as many
+ * bytes of the name as the name has, so the flavor is often shorter than
+ * the structure (NOTES.md, "The Finder's `hfs ` flavor is SHORTER than an
+ * `HFSFlavor`").  The minimum is everything up to and including the
+ * name's LENGTH byte; how much name arrived is checked against what the
+ * flavor held.  Computed from the structure, so there is no second
+ * number to keep true.
  */
 static long hfs_min_bytes(void)
 {
@@ -2962,27 +3065,20 @@ static long hfs_min_bytes(void)
 }
 
 /*
- * Is this drag files, and how many?
+ * How many files this drag carries, or 0 if it is not a drag of files.
  *
  * Asked before the window is highlighted as well as before the drop is
- * taken, so that dragging a piece of text over the panel does not light
- * it up as though it would do something.
+ * taken, so that dragging a piece of text over the host window does not
+ * light it up.
  *
- * EVERY item has to be a file, and a drag holding one thing that is not
- * is refused whole rather than partly taken.  That is the same rule the
- * one-file version had and the reason has not changed: taking two of a
- * user's three files is a plausible wrong answer, and a wrong answer
- * that looks right is worse than a refusal the user can see.  What HAS
- * changed is that a
- * drag of several files is now something the panel can honour, so it is
- * no longer refused for being more than one.
+ * EVERY item must be a file: a drag holding anything else is refused
+ * whole, never partly taken.  Taking two of a user's three files is a
+ * plausible wrong answer, worse than a refusal the user can see.
  *
- * More than the queue can hold is refused the same way, unless the
- * program's room hook makes the queue bigger first (fdrop_receive).
- * Refusing it tells the user so in the system's own idiom: the icons fly
- * back, and fdrop_refused tells the program.
- *
- * `most` is how many it may carry, at most; more answers 0.
+ * `most` is how many it may carry; more answers 0.  More than the queue
+ * can hold is refused the same way, unless the host's room hook makes
+ * the queue bigger first (fdrop_receive): the icons go back, and
+ * fdrop_refused tells the host.
  */
 static short drag_files(DragRef drag, short most)
 {
@@ -2994,7 +3090,7 @@ static short drag_files(DragRef drag, short most)
 
         /* 1000 + the answer, so that a slot nobody wrote (0) cannot be
            read as a drag of no items. */
-        DG(28, e == noErr ? (short)(1000 + items) : e);
+        DG(kDgDragItems, e == noErr ? (short)(1000 + items) : e);
         if (e != noErr)
             return 0;
     }
@@ -3009,7 +3105,7 @@ static short drag_files(DragRef drag, short most)
         {
             OSErr e = GetFlavorDataSize(drag, item, flavorTypeHFS, &size);
 
-            DG(29, e == noErr ? (short)(1000 + size) : e);
+            DG(kDgFlavorSize, e == noErr ? (short)(1000 + size) : e);
             if (e != noErr)
                 return 0;
         }
@@ -3020,9 +3116,9 @@ static short drag_files(DragRef drag, short most)
 }
 
 /*
- * The program's room hook, from the receive handler, which runs in the
- * program's own context: the one place a queue may be made bigger while
- * a drag is arriving.  A function's address is kept as a long in
+ * The host's room hook, called from the receive handler, which runs in
+ * the host's own context: the one place a queue may be made bigger while
+ * a drag is arriving.  The function's address is kept as a long in
  * fdrop.S, and ISO C has no conversion between the two, hence the union.
  */
 static Boolean call_room(WindowPtr w, short needed)
@@ -3036,6 +3132,8 @@ static Boolean call_room(WindowPtr w, short needed)
     return (Boolean)(r.proc != 0 && r.proc(w, needed));
 }
 
+/* The tracking handler: highlights the host window for a drag it can
+   take. */
 static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
                                  DragRef drag)
 {
@@ -3047,7 +3145,7 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
     if (w == 0)
         return noErr;
 
-    DGINC(26);
+    DGINC(kDgTrackCalls);
     if (message == kDragTrackingLeaveWindow) {
         (void)HideDragHilite(drag);
         return noErr;
@@ -3056,11 +3154,9 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
         return noErr;
     /*
      * Not lit for a drag the queue cannot take, so the user sees that
-     * before letting go -- unless the program can make room when it
-     * arrives, and then the size is its business.  The room is what is
-     * FREE, by the same sum fdrop_receive refuses on: lit against the
-     * queue's whole size, a window would light up for a drag it then
-     * refused.
+     * before letting go, unless the host can make room when it arrives.
+     * The room is what is FREE, by the same sum fdrop_receive refuses on,
+     * so the window never lights up for a drag it then refuses.
      */
     if (drag_files(drag, FDROP_ROOM != 0L ? 0x7FFF
                          : (short)(queue_cap() - drops_queued())) == 0)
@@ -3084,24 +3180,24 @@ static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
     return noErr;
 }
 
+/* The receive handler: queues every file of the drop, or none. */
 static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, DragRef drag)
 {
     FDropHfsFlavor  hfs;
     short         n, i, before;
 
     (void)refCon;
-    DGINC(27);
+    DGINC(kDgRecvCalls);
     (void)HideDragHilite(drag);
 
     n = drag_files(drag, 0x7FFF);
     if (n == 0)
         return dragNotAcceptedErr;
     /*
-     * And room for all of them, asked at the moment of the drop rather
-     * than assumed: the panel drains this queue on its null events, so
-     * how much room there is depends on when the user let go.  A drag
-     * that will not fit is refused whole here, which is the difference
-     * between the icons flying back and half a gesture arriving.
+     * Room for all of them, asked at the moment of the drop: the host
+     * drains the queue on its own schedule, so the room depends on when
+     * the user let go.  A drag that will not fit is refused whole, and
+     * the icons go back.
      */
     before = drops_queued();
     if (n > (short)(queue_cap() - before)
@@ -3201,10 +3297,9 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
     set_drops_queued(0);
 
     /*
-     * The system's own, where there is one, and the patches only where
-     * there is not: this is the one place the choice is made, and it is
-     * made by asking the machine.  Installing two senders would be worse
-     * than installing none.
+     * The system's Drag Manager where there is one, and the patches only
+     * where there is not.  This is the one place the choice is made, and
+     * it is made by asking the machine.
      */
 #if FDROP_ASK_DRAGMGR
     if (fdrop_have_drag_manager()) {
@@ -3215,35 +3310,31 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
             OSErr re = InstallReceiveHandler(fdrop_receive, onto, (void *)0);
 
             /*
-             * 1 rather than 0 for noErr, because a slot left at zero and
-             * a slot holding noErr would read the same, to a program that
-             * logs a diagnostic word when it changes and to anyone reading
-             * the words, and the difference between them is the whole
-             * question.
+             * 1 rather than 0 for noErr, so that a word never written and
+             * a handler installed do not read the same.
              */
-            DG(24, te == noErr ? 1 : te);
-            DG(25, re == noErr ? 1 : re);
+            DG(kDgTrackInstall, te == noErr ? 1 : te);
+            DG(kDgRecvInstall, re == noErr ? 1 : re);
             (void)te;
             (void)re;
         }
-#endif  /* without the receiver: nothing, and no sender either */
+#endif  /* without the receiver: nothing, and no sender either, since
+           the sender cannot work beside a Drag Manager */
         return;
     }
 #endif  /* FDROP_ASK_DRAGMGR */
 #if FDROP_SENDER
     if (!fdrop_finder_alongside(onto)) {
-        DG(53, 8);                      /* no Finder to drag from: nothing */
+        DG(kDgInstall, 8);              /* no Finder to drag from: nothing */
         return;
     }
     patch_install();
     /*
-     * And the ROM's DragTheRgn, for a Finder that drags through it (1.1g):
-     * found by asking for the trap and believed only if it is the routine
-     * the frame is known for, byte for byte -- or System 3's patch in
-     * front of it, which is followed to it.  Any other patch, or a
-     * different routine, leaves this 0 and that path off.  Built
-     * without FDROP_ROM_ROUTE it is never looked for, so it stays 0
-     * and the _GetMouse patch has no test for it at all (fdrop.S).
+     * The ROM's DragTheRgn, for the Finders that drag through it: found
+     * by asking for the trap, and believed only if it is the routine the
+     * frame is known for, byte for byte, or System 3's patch in front of
+     * it (rom_drag_routine).  Anything else leaves FDROP_ROMDRAG 0 and
+     * that route off.
      */
 #if FDROP_ROM_ROUTE
     FDROP_ROMDRAG = 0L;
@@ -3254,22 +3345,20 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
     if (FDROP_ENABLE) {
 #if FDROP_ROM64K && FDROP_ROMPLUS
         unsigned long dt = (FDROP_TOOLTAB == kToolTableRom64)
-                           ? trap_addr64(0xA926)
-                           : (unsigned long)GetToolTrapAddress(0xA926);
+                           ? trap_addr64(kTrapDragTheRgn)
+                           : (unsigned long)GetToolTrapAddress(kTrapDragTheRgn);
 #elif FDROP_ROM64K
-        unsigned long dt = trap_addr64(0xA926);
+        unsigned long dt = trap_addr64(kTrapDragTheRgn);
 #else
-        unsigned long dt = (unsigned long)GetToolTrapAddress(0xA926);
+        unsigned long dt = (unsigned long)GetToolTrapAddress(kTrapDragTheRgn);
 #endif
 
         FDROP_ROMDRAG = rom_drag_routine(dt);
-        DG(56, (short)(dt >> 16));
-        DG(57, (short)dt);
+        DG(kDgDragTheRgn, (short)(dt >> 16));
+        DG(kDgDragTheRgn + 1, (short)dt);
     }
 #endif
-    /* dg53 what install did: 1 patched, 2 through the 64K ROM's
-     * trampoline, 4 the ROM DragTheRgn found; dg54/55 the trampoline,
-     * dg56/57 DragTheRgn as the trap reported it. */
+    /* What install did (kDgInstall, kDgTramp). */
 #if FDROP_ROM_ROUTE
 #define kDgRomFound (FDROP_ROMDRAG != 0L ? 4 : 0)
 #else
@@ -3282,35 +3371,32 @@ void fdrop_install(WindowPtr onto, void *queue, short capacity,
 #else
 #define kDgRom64 0
 #endif
-    DG(53, (FDROP_ENABLE ? 1 : 0) | kDgRom64
+    DG(kDgInstall, (FDROP_ENABLE ? 1 : 0) | kDgRom64
            | kDgRomFound);
-    DG(54, (short)(FDROP_TRAMP >> 16));
-    DG(55, (short)FDROP_TRAMP);
+    DG(kDgTramp, (short)(FDROP_TRAMP >> 16));
+    DG(kDgTramp + 1, (short)FDROP_TRAMP);
 #endif
 }
 
 void fdrop_remove(WindowPtr onto)
 {
     /*
-     * And nothing is left pointing at a window that is about to stop
-     * existing.  A queued drop names its window by ADDRESS, and the next
-     * visit's dialog can be given the same address the last one had — so
-     * an entry left behind here is a file the user dropped in a previous
-     * visit arriving in this one, matched to a window that only looks
-     * like the one it was dropped on.
+     * Nothing is left pointing at a window about to go away.  A queued
+     * drop names its window by ADDRESS, and the host's next window may be
+     * given the same address, so an entry left behind would arrive in a
+     * window it was never dropped on.
      */
     FDROP_WIN = 0;
     set_drops_queued(0);
-    FDROP_QUEUE = 0L;                   /* the program may free it now */
+    FDROP_QUEUE = 0L;                   /* the host may free it now */
     FDROP_QCAP = 0;
 #if FDROP_RECEIVER
     FDROP_ROOM = 0L;
 #endif
 
     /*
-     * Symmetric, and it has to be: a handler left registered points into
-     * a code resource that is about to be unloaded, which is the same
-     * hazard a trap patch left installed would be.
+     * A handler left registered would point into a code resource about
+     * to be unloaded, the same hazard as a trap patch left installed.
      */
 #if FDROP_ASK_DRAGMGR
     if (fdrop_have_drag_manager()) {
@@ -3367,47 +3453,46 @@ void fdrop_diag(short *out)
 #endif
 }
 
+/*
+ * A Finder drag that ended on the host window: what it carried was
+ * written past the queue's depth while it was going (resolve_drag), and
+ * here it is counted in, or thrown away.
+ *
+ * Here, at the host's idle time, because this cannot run inside the
+ * drag.  The Finder's drag loop calls nothing that would hand a desk
+ * accessory a null event, so by the time this runs the button has come
+ * up.
+ *
+ * Counted in only if BOTH ends agree it was ours, and the drag was seen
+ * to its end:
+ *
+ *   FDROP_ACT: the Finder's last target was the one this code gave it,
+ *     the window the icons came from;
+ *   FDROP_FIN kFinSeen: its final _GetMouse was seen, so the offset was
+ *     cleared and the Finder is putting the icons back;
+ *   FDROP_OVER: the pointer was over the host window when the button
+ *     came up.
+ *
+ * The ends can disagree only for a pointer that crossed the window's
+ * edge in the last pass, and either way nothing is taken: off the window
+ * with the target ours, the Finder puts the icons back; on it with the
+ * target the Finder's, the Finder has moved them.
+ *
+ * The depth may have moved DOWN since the drag was resolved, if the host
+ * took or forgot what was waiting first.  Neither touches what lies past
+ * the depth, so the drag is still whole, and it is moved down to the
+ * depth before it is counted in.  A depth that has moved UP past where
+ * the drag begins means something was written over it, and the drag is
+ * refused whole.
+ */
 void fdrop_idle(void)
 {
 #if FDROP_SENDER
-    /*
-     * A Finder drag that ended on the panel: what it carried was written
-     * past the queue's depth while it was going (resolve_drag), and it is
-     * counted in here, or thrown away.
-     *
-     * Here, at a null event, because this cannot run inside the drag:
-     * the Finder's drag loop calls nothing that would hand a desk
-     * accessory a null event -- its traps are _GetMouse, the region
-     * calls that draw the outline, and _WaitMouseUp (dragdrop/NOTES.md)
-     * -- so by the time this runs, the button has come up.
-     *
-     * Counted in only if BOTH ends agree it was ours, and the drag was
-     * seen to its end.  FDROP_ACT says the Finder's last target was the one
-     * this code gave it, the window the icons came from, and FDROP_FIN that
-     * its final _GetMouse was seen -- so the offset was cleared and the
-     * Finder is putting them back, not moving them anywhere.  FDROP_OVER
-     * says the pointer was over the panel when the button came up, the
-     * final _GetMouse being made after the release.  The two ends can
-     * disagree only for a pointer that crossed the panel's edge in the
-     * last pass, and either way the panel does not take it: off the panel
-     * with the target ours, the Finder puts the icons back; on the panel
-     * with the target the Finder's, the Finder has moved them.
-     */
-    /*
-     * The depth may have moved DOWN since the drag was resolved: the
-     * program took or forgot what was waiting before this ran (or
-     * without calling this first at all).  Neither touches what lies past
-     * the depth, so the drag is still whole where it was written, and it
-     * is moved down to the depth before it is counted in -- a finished
-     * drag is not thrown away for the order of two calls.  Only a depth
-     * that has moved UP, past where the drag begins, means something was
-     * written over it, and that drag is refused whole.
-     */
     if (FDROP_PEND > 0) {
         short at = drops_queued();
 
-        DG(10, (short)(FDROP_ACT * 10 + FDROP_OVER));
-        if (FDROP_ACT && FDROP_OVER && FDROP_FIN == 1
+        DG(kDgDecision, (short)(FDROP_ACT * 10 + FDROP_OVER));
+        if (FDROP_ACT && FDROP_OVER && FDROP_FIN == kFinSeen
             && at >= 0 && at <= FDROP_PENDAT) {
             if (at < FDROP_PENDAT) {
                 unsigned char *to = queue_at(at);
@@ -3419,17 +3504,17 @@ void fdrop_idle(void)
             }
             set_drops_queued((short)(at + FDROP_PEND));
             FDROP_LASTN = FDROP_PEND;
-            FDROP_STEP = 5;
+            FDROP_STEP = kStepDropTaken;
         }
         FDROP_PEND = 0;
     }
     /*
-     * A drag the sender refused for want of room, told to the program
-     * only if it was a drop: released over the panel with the Finder's
-     * target ours (the icons going back), by the same two ends as above.
+     * A drag the sender refused for want of room is reported to the host
+     * only if it was a drop: released over the host window with the
+     * Finder's target ours (the icons going back), by the same two ends.
      */
-    if (FDROP_OVERFLOW && FDROP_FIN != 0) {
-        if (FDROP_ACT && FDROP_OVER && FDROP_FIN == 1)
+    if (FDROP_OVERFLOW && FDROP_FIN != kFinNotYet) {
+        if (FDROP_ACT && FDROP_OVER && FDROP_FIN == kFinSeen)
             FDROP_REFUSED = 1;
         FDROP_OVERFLOW = 0;
     }
@@ -3439,21 +3524,12 @@ void fdrop_idle(void)
 /*
  * Take the next file dropped on this window, if there is one.
  *
- * The three things handed back are an FSSpec in all but type: a volume
- * reference number, a directory and a name.  Nothing after that
- * point knows or cares that the file arrived by being dragged, which is
- * the whole reason this is worth having as a second door rather than as
- * a second implementation.
+ * What is handed back is an FSSpec in all but type: a volume reference
+ * number, a directory and a name.  One file per call; a drag of six
+ * files is six calls.
  *
- * ONE file per call, and the caller asks again: a drag of six files is
- * six of these, and the program taking them one at a time is what makes
- * a multiple drop the same thing as six opens rather than a second way
- * of opening.
- *
- * An entry for some other window is thrown away rather than skipped over,
- * because a drop somewhere else is not going to become ours later — which
- * is what the single-slot version did too, and the only reason it is a
- * loop now is that there may be something of ours behind it.
+ * An entry for some other window is thrown away rather than skipped: a
+ * drop somewhere else will not become ours later.
  */
 Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name)
