@@ -77,11 +77,11 @@ came through the Drag Manager or through FinderDrop's own patches.
 | the item | volume | directory | name |
 |---|---|---|---|
 | a file or a folder on an HFS volume | its volume | the directory it is in | its name |
-| a file on an MFS volume (Systems 1 to 3) | its volume | 0 | its name |
+| a file on an MFS volume (a 400K floppy) | its volume | 0 | its name |
 | a disk | its volume | 1, the parent of every root | the volume's name |
 | a folder on an MFS volume | — | — | arrives as the files in it, each as above |
 | the Trash | the startup disk | 2 | "Trash", a folder — where the system keeps one (System 7) |
-| the Trash on an MFS disk | — | — | the files in it, each as above |
+| the Trash, holding files of an MFS volume | — | — | those files, each as above, beside the Trash folder where there is one |
 
 What an item is, the program asks the File Manager; each example's
 `what_is()` shows how. An item dragged off an EJECTED disk arrives the

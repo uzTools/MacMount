@@ -88,17 +88,12 @@ the file number the Finder's record holds.
 
 **Finders 5.4 to 6.1.8** carry a drag routine of their own. It is the
 same in every one of them, read out of their own code, so there is one
-recognition and no table per version. Two limits:
-
-- **A drop is taken only from an HFS volume.** A file is believed
-  because the File Manager's catalog finds it where the Finder's record
-  says, and MFS has no catalog to ask. A file of an MFS volume is
-  refused and the Finder puts it back.
-- **On the 64K ROM an HFS volume must be mounted**, which on that
-  machine means Apple's `Hard Disk 20` file has loaded HFS. With MFS
-  disks alone every drag is refused: the sender finds the desktop
-  through a disk's record, and these Finders keep an MFS disk's
-  differently.
+recognition and no table per version. An item of an HFS volume is
+believed because the File Manager's catalog finds it where the Finder's
+record says. An MFS volume -- any 400K floppy -- has no catalog, and its
+files are believed as on the older Finders, by name and file number:
+out of a window, off the desktop, in a folder or in the Trash, with HFS
+volumes mounted or with MFS disks alone, as on a Macintosh 512K.
 
 System 4.0 stops with the pointer frozen under emulation, on every
 machine tried, so its Finder, 5.4, was run under Systems 3.3 and 4.1
@@ -165,10 +160,10 @@ name. It is never cut short. The program asks the File Manager which it has; the
 Finder's own Desktop file, so the File Manager has no name for it: it
 arrives as the files in it, each a drop of its own, and folders within
 it are opened in turn. **The Trash** arrives as the Drag Manager hands
-it over — the startup disk's Trash folder — where there is one; on an
-MFS disk, as the files in it; and where there is neither (System 6's
-Finder keeps no Trash folder) it is left out, and the rest of the drag
-still arrives.
+it over — the startup disk's Trash folder — where there is one, and
+where there is none (System 6's Finder keeps no Trash folder) it is
+left out; the files of MFS volumes in it arrive as those files; and the
+rest of the drag still arrives.
 
 **The patches' lifetime is the whole safety argument.** The trap table
 points at a trampoline in the system heap, and from `fdrop_install` to
@@ -318,7 +313,7 @@ the ROM and one or two for the Finder.
 |---|---|---|
 | 64K ROM (Macintosh 128K, 512K) | 1.1g (1.1); 1.1 and 4.1 (2.0) | `FDROP_ROM64K` `FDROP_ROM_ROUTE` |
 | 64K ROM | 5.0 to 5.3 (2.1 to 3.2) | `FDROP_ROM64K` `FDROP_ROM_ROUTE` `FDROP_FINDER5` |
-| 64K ROM, with the `Hard Disk 20` file | 5.4 and 5.5 (3.3, 4.1) | `FDROP_ROM64K` `FDROP_OWN_ROUTE`; HFS volumes only |
+| 64K ROM | 5.4 and 5.5 (3.3, 4.1) | `FDROP_ROM64K` `FDROP_OWN_ROUTE` |
 | Plus ROM or later (512Ke, Plus, SE, II and on) | 1.1g (1.1); 1.1 and 4.1 (2.0) | `FDROP_ROMPLUS` `FDROP_ROM_ROUTE` |
 | Plus ROM or later | 5.0 to 5.3 (2.1 to 3.2) | `FDROP_ROMPLUS` `FDROP_ROM_ROUTE` `FDROP_FINDER5` |
 | Plus ROM or later | 5.4 to 6.1.8 (3.3 to 6.0.8) | `FDROP_ROMPLUS` `FDROP_OWN_ROUTE` |
@@ -340,12 +335,12 @@ needs nothing of its own; it comes with `FDROP_ROMPLUS`.
 
 | switch | what it is | bytes it adds to the example accessory |
 |---|---|---|
-| `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2944 |
-| `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 526 |
-| `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2466 |
-| `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 846 |
+| `FDROP_ROM_ROUTE` | **Systems 1.1 and 2.0**: the sender's route for Finders that drag through the ROM, with Finder 1.1g's records. A control panel and an application can never reach it | 2348 |
+| `FDROP_FINDER5` | **Systems 2.1 to 3.2**, with `FDROP_ROM_ROUTE`: the records of Finders 5.0 to 5.3, and the patch their System puts in front of the ROM routine on the Plus ROM | 486 |
+| `FDROP_OWN_ROUTE` | **Systems 3.3 to 6.0.8**: the sender's route for Finders 5.4 to 6.1.8, which carry a drag routine of their own | 2972 |
+| `FDROP_RECEIVER` | **System 7.5 and later**, and 7.0 or 7.1 with Apple's Drag and Drop extension: the Drag Manager's door | 858 |
 | `FDROP_ROM64K` | the machine: the 64K ROM of the Macintosh 128K and 512K, whose trap table is patched by a path of its own | 518 |
-| `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1210 |
+| `FDROP_ROMPLUS` | the machine: the Plus ROM and every later one -- the longword trap table, MultiFinder, a second copy of the library beside this one, a processor with a cache | 1202 |
 | `FDROP_DIAG` | off unless given: `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes | |
 | `FDROP_STK` | off unless given, with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap | |
 
@@ -361,25 +356,22 @@ example and not the library:
 
 | built for | flags | bytes |
 |---|---|---|
-| everything | none | 10660 |
+| everything | none | 11166 |
 | the 64K ROM, Systems 1.1 and 2.0: the smallest sender | `FDROP_FINDER5` `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5590 |
 | the 64K ROM, Systems 1.1 to 3.2 | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5780 |
-| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 5904 |
+| the 64K ROM, Systems 3.3 and 4.1 | `FDROP_ROM_ROUTE` `FDROP_FINDER5` `FDROP_RECEIVER` `FDROP_ROMPLUS` off | 7048 |
 | Systems 1.1 to 3.2 on any ROM | `FDROP_OWN_ROUTE` `FDROP_RECEIVER` off | 7188 |
-| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 6336 |
-| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 7214 |
+| Systems 4.0 to 6.0.8 alone | `FDROP_ROM_ROUTE` `FDROP_RECEIVER` `FDROP_ROM64K` off | 7474 |
+| System 4.0 and later (a control panel) | `FDROP_ROM_ROUTE` `FDROP_ROM64K` off | 8316 |
 | the Drag Manager alone, patching nothing | `FDROP_ROM_ROUTE` `FDROP_OWN_ROUTE` off | 3064 |
 
 Each of those has taken its drops on an emulated Macintosh
 (`dragdrop/NOTES.md`, the entries on a build that holds nothing of a
 switch that is off, on the trimmed builds not yet run and on the rest
-of them, which also has each switch off on its own), and every row was
-run again before the title bar was left to the Finder, which added 16
-to 36 bytes to every row but the last (the entries on a drag from an
-ejected disk and on the size table's builds); with the bytes above, the
-first, second and last rows (the entry on the title bar left to the
-Finder). On a System or a
-ROM whose switch is off nothing happens: the drag is the Finder's alone.
+of them, which also has each switch off on its own), and every row,
+with the bytes above, was run again once MFS volumes were taken on
+Finders 5.4 to 6.1.8 (the entry on that). On a System or a ROM whose
+switch is off nothing happens: the drag is the Finder's alone.
 
 Two things a build still holds that no switch asked for, said so that
 they are not found as faults. A build for the later ROMs patches
@@ -414,8 +406,8 @@ on its own still says what it is under.
   from inside a patch. **Grep its headings before changing the sender.**
 - `dragdrop/OPEN_ITEMS.md` — what is missing, and nothing that is closed.
 - `dragdrop/BENCH.md` — the sessions on real Macintoshes, in order: what
-  to do at the machine and what to look at. Sessions 1 to 3 have been
-  run, on a Plus.
+  to do at the machine and what to look at. Sessions 1 to 5 have been
+  run, on a Plus and an SE/30.
 - `dragdrop/PARKED.md` — the System 7 sender: what was tried, and why it
   could not be made to work properly.
 - `dragdrop/ARCHAEOLOGY.md` — the runs behind numbers in the code.

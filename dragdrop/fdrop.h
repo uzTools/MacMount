@@ -70,7 +70,8 @@
  *   FDROP_OWN_ROUTE   Systems 4.0 to 6.0.8: Finders 5.4 to 6.1.8, which
  *                     carry a drag routine of their own.  The sender
  *                     recognises it at _FindWindow and checks every name
- *                     against the HFS catalog.
+ *                     against the HFS catalog, or on an MFS volume, which
+ *                     has none, by its file number.
  *
  *   FDROP_RECEIVER    System 7.5 and later, and 7.0 or 7.1 with Apple's
  *                     Drag and Drop extension: the system's own Drag
@@ -499,8 +500,8 @@ void    fdrop_diag(short *out);
  * several files is several drops, and the host takes them one at a time.
  *
  * `name` is a Str63, 64 bytes, as Standard File's names are: an HFS name
- * is 1 to 31 characters, and an MFS volume's (the 400K floppies of
- * Systems 1 to 3) reach 63.  A name is never cut short (the front of one
+ * is 1 to 31 characters, and an MFS volume's (the 400K floppies, which
+ * every System up to 6.0.8 reads) reach 63.  A name is never cut short (the front of one
  * may be another file's name), so a longer one, which no Finder writes,
  * is refused with the whole drag.
  *

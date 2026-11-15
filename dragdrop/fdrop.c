@@ -86,8 +86,9 @@
  *   FDROP_RECEIVER    the Drag Manager's door.
  *
  * FDROP_SENDER is worked out in fdrop.h from the first two.  It covers
- * the trap patches, the trampoline and the reading of the Finder's heap,
- * which either route needs and nothing else does.  A program that leaves
+ * the trap patches, the trampoline, the reading of the Finder's heap and
+ * the checking of an MFS volume's files, which either route needs and
+ * nothing else does.  A program that leaves
  * both routes out patches nothing.
  *
  * Everything a switch leaves out is `#if`-ed out by hand, here and in
@@ -229,18 +230,22 @@ enum {
     kStepNoRoom             = 99,   /* more than the queue has room for
                                        (both routes) */
 
+    /* A file or folder of an MFS volume, on either route (mfs_take,
+       mfs_folder). */
+    kStepMfsFileUnknown     = 66,   /* a file the File Manager disagrees on */
+    kStepMfsTooDeep         = 69,   /* folders nested deeper than
+                                       kFolderDepth */
+    kStepNameTooLong        = 70,   /* a name longer than kNameMax */
+
     /* The route through the ROM's DragTheRgn (Finders 1.1g to 5.3). */
     kStepRomArmed           = 60,   /* a ROM drag being followed */
     kStepRomDeskNoIcon      = 62,   /* a press on the desktop, on no icon */
     kStepRomNotFinderWindow = 63,   /* not pressed in a Finder window */
     kStepRomNothingSelected = 64,   /* nothing selected there */
     kStepRomItemsFound      = 65,   /* its items found */
-    kStepRomFileUnknown     = 66,   /* an item the File Manager disagrees on */
     kStepRomUnknownIcon     = 67,   /* a selected icon that is none of a file,
                                        a folder, a disk or the Trash */
-    kStepRomUnknownDisk     = 68,   /* a disk the File Manager does not know */
-    kStepRomTooDeep         = 69,   /* folders nested deeper than kRomDepth */
-    kStepRomNameTooLong     = 70    /* a name longer than kNameMax */
+    kStepRomUnknownDisk     = 68    /* a disk the File Manager does not know */
 };
 
 /*
@@ -985,7 +990,26 @@ static void set_blob_long(unsigned char *p, long v)
  *   kSelOff    the selected flag, bit kSelBit;
  *   kRecVol    the vRefNum of the volume the item is on (0 for the Trash);
  *   kRecFlags  the item's fdFlags, which carry fOnDesk on the desktop;
- *   kRecParent the directory the item is in (1 for a disk, 0 the Trash).
+ *   kRecParent the directory the item is in: 1 for a disk, 0 for the
+ *              Trash, and 0 for everything on an MFS volume, the disk
+ *              included, since MFS has no directories.
+ *
+ * The same record is Finder 5.1's (the ROM route's, below) with the name
+ * four bytes further in, so a field both routes read is at one offset
+ * into the block's data in both, Finder 1.1g's too but for its file
+ * number (NOTES.md, "Finders 5.4 to 6.1.8 take a drop from an MFS
+ * volume"):
+ *
+ *   kItemKind  a word saying what the icon is: 0 for a file, kKindDisk,
+ *              kKindFolder (the desktop's own record is one too), or
+ *              kKindTrash;
+ *   kItemCont  the container's handle, which is kRecCont from the name;
+ *   kItemVol   the vRefNum, which is kRecVol from the name;
+ *   kItemNum   the file's number: an MFS file number, or an HFS file's
+ *              catalog node ID (kItemNum11 in Finder 1.1g's record).
+ *
+ * The name is at kRecName, kRom51Name in Finder 5.0 to 5.3's record, and
+ * kRom11Name in Finder 1.1g's.
  *
  * The walk goes block by block from the start of the zone to its end, by
  * each block's own size, as the Memory Manager does in a 24-bit heap,
@@ -1006,6 +1030,29 @@ static void set_blob_long(unsigned char *p, long v)
 #define kRootDirID 2L
 #define kRootParID 1L          /* the root's parent: what names a volume */
 #define kSigHFS    0x4244      /* 'BD', an HFS volume */
+#define kSigMFS    0xD2D7      /* an MFS volume */
+
+#define kItemKind  0x00
+#define kKindDisk    4
+#define kKindFolder  8
+#define kKindTrash   12
+#define kItemCont  0x0E
+#define kItemVol   0x22
+#define kItemNum   0x3C
+#define kItemNum11 0x38
+#define kRom11Name 0x3E
+#define kRom51Name 0x5E
+#define kFolderDepth 32        /* MFS folders within folders, at most */
+
+/* Where a record of the name at `k` keeps its file number.  Each build
+   tells apart only the layouts it reads. */
+#if !FDROP_ROM_ROUTE
+#define ITEM_NUM(k)  kItemNum
+#elif !FDROP_OWN_ROUTE && !FDROP_FINDER5
+#define ITEM_NUM(k)  kItemNum11
+#else
+#define ITEM_NUM(k)  ((k) == kRom11Name ? kItemNum11 : kItemNum)
+#endif
 
 /*
  * From here to the queue: reading the Finder's heap, and asking the File
@@ -1077,6 +1124,17 @@ static const unsigned char *blk_next(const unsigned char **at, long *handle,
 }
 
 /*
+ * Whether the block whose data is at `d`, `logical` bytes long, ends
+ * exactly where a name of 1 to 63 characters at `off` does: how a block
+ * is known for an item record, in every Finder's layout.
+ */
+static Boolean name_ends(const unsigned char *d, long logical, short off)
+{
+    return (Boolean)(logical >= (long)off + 2 && d[off] >= 1 && d[off] <= 63
+                     && logical == (long)off + 1 + d[off]);
+}
+
+/*
  * FDROP_OWN_ROUTE (fdrop.h): rec_next and same_pstr here, and below
  * hfs_volume, the catalog's readers, and everything from
  * finder_drag_call to the end of resolve_drag, are the route for the
@@ -1091,12 +1149,9 @@ static const unsigned char *rec_next(const unsigned char **at, long *handle)
     long logical, h;
 
     while ((d = blk_next(at, &h, &logical)) != 0) {
-        const unsigned char *nm = d + kRecName;
-
-        if (logical >= (long)kRecName + 2 && nm[0] >= 1 && nm[0] <= 63
-            && logical == (long)kRecName + 1 + nm[0]) {
+        if (name_ends(d, logical, kRecName)) {
             *handle = h;
-            return nm;
+            return d + kRecName;
         }
     }
     return 0;
@@ -1195,15 +1250,22 @@ static unsigned short vcb_vol(short vRefNum, unsigned char *name)
 #if FDROP_OWN_ROUTE
 /*
  * Whether the volume a vRefNum names is mounted and HFS, with its name
- * (off its VCB, so an offline volume is not touched).
- *
- * This route refuses an MFS volume BY DESIGN, in a window and on the
- * desktop alike: it believes a name because PBGetCatInfo found it where
- * the record says, and MFS has no directories to find it in.
+ * (off its VCB, so an offline volume is not touched).  An item of an HFS
+ * volume is believed because PBGetCatInfo finds it where its record
+ * says; an MFS volume has no directories to find it in, and its items
+ * are believed by their file numbers instead (mfs_take).
  */
 static Boolean hfs_volume(short vRefNum, unsigned char *name)
 {
     return (Boolean)(vcb_vol(vRefNum, name) == kSigHFS);
+}
+
+/* Whether the volume a vRefNum names is an MFS volume, off its VCB. */
+static Boolean mfs_volume(short vRefNum)
+{
+    unsigned char vn[32];
+
+    return (Boolean)(vcb_vol(vRefNum, vn) == kSigMFS);
 }
 
 #endif  /* FDROP_OWN_ROUTE */
@@ -1296,6 +1358,12 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
 #define kAskDir (-1L)
 
 /*
+ * A window of an MFS volume, its disk's or one of its folders': there is
+ * no directory, and each item is believed by its file number (mfs_item).
+ */
+#define kMfsDir (-2L)
+
+/*
  * The directory a container record's window shows, and the volume; 0 if
  * the record does not check out.
  *
@@ -1304,6 +1372,10 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
  * where the record says, and its own directory ID is the answer.  Either
  * way the number comes from the File Manager, asked about names the
  * record holds, never straight out of the heap.
+ *
+ * On an MFS volume the answer is kMfsDir, for the disk's record when its
+ * name is the volume's, and for a folder's, which the File Manager has no
+ * name for: what is in the window is checked item by item.
  */
 static long container_dir(const unsigned char *cn, short *vol)
 {
@@ -1312,8 +1384,17 @@ static long container_dir(const unsigned char *cn, short *vol)
     long  par = blob_long(cn + kRecParent), own = 0;
     Boolean isDir = false;
     unsigned short fl;
+    unsigned short sig = vcb_vol(v, vn);
+    short kind = rec_word(cn - kRecName + kItemKind);
 
-    if (!hfs_volume(v, vn))
+    if (sig == kSigMFS) {
+        if (par != 0L || !(kind == kKindFolder
+                           || (kind == kKindDisk && same_pstr(vn, cn))))
+            return 0;
+        *vol = v;
+        return kMfsDir;
+    }
+    if (sig != kSigHFS)
         return 0;
     if (par == kRootParID) {          /* a disk */
         if (!same_pstr(vn, cn))
@@ -1512,6 +1593,213 @@ static void drop_pop(void)
         q[i] = q[i + kDropBytes];
     set_drops_queued((short)(n - 1));
 }
+
+/* ------------------------------------------------------------------ */
+/* An MFS volume's files and folders                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Both routes, the ROM's and the Finders' own, hand over an MFS volume's
+ * files the same way, and the code is here once.
+ *
+ * An MFS volume has no directories.  Its folders exist only in the
+ * Finder, which keeps them in its Desktop file and draws a record for
+ * each; the File Manager sees one flat list of files.  So a file is
+ * believed when the File Manager finds that NAME on that volume with the
+ * FILE NUMBER the Finder's record holds, and it is handed over as volume,
+ * directory 0, name.  A folder is handed over as the files in it.
+ */
+#if FDROP_SENDER
+#if FDROP_ROM_ROUTE
+static short rom_record(const unsigned char *d, long logical);  /* below */
+#endif
+
+/*
+ * Where an item record's name is in the block at `d`, or 0 if the block
+ * is none: in the layout of Finders 5.4 to 6.1.8 when `lay` is kRecName,
+ * and otherwise in either layout the ROM route reads (rom_record).  One
+ * heap holds one Finder's records, so the route says which.
+ */
+static short item_name(const unsigned char *d, long logical, short lay)
+{
+#if FDROP_OWN_ROUTE
+    if (lay == kRecName)
+        return name_ends(d, logical, kRecName) ? kRecName : 0;
+#else
+    (void)lay;
+#endif
+#if FDROP_ROM_ROUTE
+    return rom_record(d, logical);
+#else
+    (void)d;
+    (void)logical;
+    return 0;
+#endif
+}
+
+/*
+ * Whether the File Manager finds a visible file of that name on that
+ * volume with that FILE NUMBER.  An MFS volume has no directories, so
+ * the number in the Finder's record is the check a wrong record fails.
+ * _GetFileInfo, which the 64K ROM has.  The name is copied out of the
+ * Finder's heap first, because it is in a relocatable block.
+ */
+static Boolean mfs_file(short vol, const unsigned char *name, long num)
+{
+    ParamBlockRec pb;
+    unsigned char nm[64];
+    short         i;
+
+    /* The deepest frame on the drag path, as cat_entry is: the low-water
+       mark is taken here too. */
+    stk_low();
+    if (name[0] < 1 || name[0] > 63)
+        return false;
+    if (!vol_name(vol, nm))             /* a volume: see vol_name */
+        return false;
+    for (i = 0; i <= (short)name[0]; i++)
+        nm[i] = name[i];
+    for (i = 0; i < (short)sizeof pb; i++)
+        ((unsigned char *)&pb)[i] = 0;
+    pb.fileParam.ioNamePtr = nm;
+    pb.fileParam.ioVRefNum = vol;
+    if (PBGetFInfoSync(&pb) != noErr)
+        return false;
+    if (pb.fileParam.ioFlNum != num)
+        return false;
+    /* not fInvisible */
+    return (Boolean)((pb.fileParam.ioFlFndrInfo.fdFlags & 0x4000) == 0);
+}
+
+/*
+ * One file of the drop, whose record's data is at `d` and name at `d +
+ * k`: believed once the File Manager finds that name on that volume with
+ * that file number, then queued at `base + *n`.  On an OFFLINE volume
+ * nothing is asked (vol_online): it is queued as its record says.
+ * Answers 0, or the step that refuses the drop.
+ */
+static short mfs_take(const unsigned char *d, short k, short base, short *n,
+                      short room)
+{
+    short   v = rec_word(d + kItemVol);
+    long    num = blob_long(d + ITEM_NUM(k));
+    Boolean off = (Boolean)!vol_online(v);
+
+    if (off) {
+        if (vcb_of(v) == 0)
+            return kStepMfsFileUnknown;  /* no such volume */
+    } else if (!mfs_file(v, d + k, num))
+        return kStepMfsFileUnknown;     /* not a file the volume agrees on */
+    if (d[k] > kNameMax)
+        return kStepNameTooLong;        /* a name a drop cannot carry */
+    if (*n >= room)
+        return kStepNoRoom;             /* more than the list can take */
+    put_drop((short)(base + *n), v, 0L, d + k);
+    *n = (short)(*n + 1);
+    return 0;
+}
+
+/*
+ * The record a handle names, with its logical size, or 0 if `h` is not
+ * the handle of a relocatable block in this heap.  This is blk_next's
+ * reading of a block header run backwards, checked to come back to the
+ * same place: the master pointer is in the heap, its block is in the
+ * heap, relocatable and of a size that fits, and that block's header
+ * names `h` as its handle.  A value that is not a live handle cannot
+ * pass all of that.  24-bit addresses only, as everywhere in the sender.
+ */
+static const unsigned char *rec_of(long h, long *logical)
+{
+    const unsigned char *lo = rec_first();
+    const unsigned char *end = heap_end();
+    const unsigned char *mp = (const unsigned char *)h;
+    const unsigned char *p;
+    long size;
+
+    if (mp < lo || mp + 4 > end || (h & 1L) != 0L)
+        return 0;
+    {
+        /* Bound the master pointer BEFORE taking 8 off it: a NIL or
+           purged handle holds 0 to 7, which would wrap past zero and
+           pass both bounds below. */
+        unsigned long v = (unsigned long)blob_long(mp) & 0x00FFFFFFUL;
+
+        if (v < (unsigned long)lo + 8UL || v > (unsigned long)end)
+            return 0;
+        p = (const unsigned char *)v - 8;
+    }
+    if (p + 8 > end || ((long)p & 1L) != 0L)
+        return 0;
+    size = blob_long(p) & 0x00FFFFFFL;
+    if ((p[0] & 0xC0) != 0x80 || size < 8L || size > (long)(end - p)
+        || (long)heap_start() + blob_long(p + 4) != h)
+        return 0;
+    *logical = size - 8L - (long)(p[0] & 0x0F);
+    return p + 8;
+}
+
+/*
+ * A FOLDER of an MFS volume, or the TRASH, handed over as the files in
+ * it: each a drop of its own, and so are the files of folders within it,
+ * up to kFolderDepth deep.  The folder's handle is all that is needed:
+ * every file in it is a record whose container is that handle, and the
+ * File Manager knows each of those, where it has no name for the folder.
+ * `lay` is the layout of the records (item_name).
+ *
+ * ONE pass over the heap, and each file found is followed UP: its
+ * container, that folder's container, and so on, until the dragged
+ * folder or something that is not a folder.  Going up, nothing has to be
+ * held, and the limit is the depth itself.  A chain that is still all
+ * folders past kFolderDepth refuses the drag: it cannot be told without
+ * going further, and a loop of folders would never end.
+ *
+ * On Finders 5.4 to 6.1.8 the Trash holds HFS items as well, and those
+ * are not this function's: only the files of MFS volumes are taken.
+ */
+static short mfs_folder(long folder, short lay, short base, short *n,
+                        short room)
+{
+    const unsigned char *at = rec_first();
+    const unsigned char *d;
+    long h, logical;
+
+    while ((d = blk_next(&at, &h, &logical)) != 0) {
+        const unsigned char *f;
+        long  c, fl;
+        short k, step, up;
+
+        if (logical < (long)kItemCont + 4
+            || rec_word(d + kItemKind) == kKindFolder)
+            continue;
+        k = item_name(d, logical, lay);
+        if (k == 0)
+            continue;                   /* not an item */
+#if FDROP_OWN_ROUTE
+        if (lay == kRecName && !mfs_volume(rec_word(d + kItemVol)))
+            continue;                   /* an HFS item: not taken here */
+#endif
+        /* Up through the folders it is in, to the dragged one or not. */
+        c = blob_long(d + kItemCont);
+        for (up = 0; c != folder; up++) {
+            if (up >= kFolderDepth)
+                return kStepMfsTooDeep;  /* folders deeper than that */
+            f = rec_of(c, &fl);
+            if (f == 0 || fl < (long)kItemCont + 4
+                || rec_word(f + kItemKind) != kKindFolder)
+                break;                  /* reached something that is no folder */
+            c = blob_long(f + kItemCont);
+        }
+        if (c != folder)
+            continue;                   /* in some other folder */
+        step = mfs_take(d, k, base, n, room);
+        if (step != 0)
+            return step;
+    }
+    if (at == 0)
+        return kStepHeapUnwalkable;     /* the heap could not be walked */
+    return 0;
+}
+#endif  /* FDROP_SENDER */
 
 /*
  * From here to the end of fdrop_answer: following a Finder's drag, which
@@ -1723,10 +2011,26 @@ static Boolean finder_drag_call(long ret, long a6)
 
 
 /*
+ * Whether a record is a DISK's.  On an HFS volume its parent is 1, which
+ * only a volume's root can have.  An MFS volume has no directories and
+ * every record of it has parent 0, the disk's too: there the record's
+ * kind says disk, and the volume must be MFS by its VCB.
+ */
+static Boolean disk_record(const unsigned char *nm)
+{
+    long par = blob_long(nm + kRecParent);
+
+    if (par == kRootParID)
+        return true;
+    return (Boolean)(par == 0L
+                     && rec_word(nm - kRecName + kItemKind) == kKindDisk
+                     && mfs_volume(rec_word(nm + kRecVol)));
+}
+
+/*
  * The desktop's own record, as a handle: the object every disk is drawn
- * in.  A disk's record is one whose parent is 1, which only a volume's
- * root can have, and every one of them must name the same container.  0
- * if they do not, if there is none, or if the heap could not be walked.
+ * in.  Every disk's record (disk_record) must name the same container.
+ * 0 if they do not, if there is none, or if the heap could not be walked.
  */
 static long desktop_handle(void)
 {
@@ -1737,7 +2041,7 @@ static long desktop_handle(void)
     while ((nm = rec_next(&at, &h)) != 0) {
         long c;
 
-        if (blob_long(nm + kRecParent) != kRootParID)
+        if (!disk_record(nm))
             continue;
         c = blob_long(nm + kRecCont);
         if (desk != 0 && c != desk)
@@ -1764,6 +2068,28 @@ static Boolean shown_in(long cont, long desk)
             return true;
     }
     return false;
+}
+
+/*
+ * A selected item of an MFS volume, in a window of volume `vol` or on the
+ * desktop (`onDesk`): a folder as the files in it (mfs_folder), and a file
+ * once the File Manager agrees on its number (mfs_take).  Its record must
+ * put it on that volume, and a file's must say fOnDesk exactly when it is
+ * on the desktop, as takeable asks of an HFS one.  Answers 0, or the step
+ * that refuses the drag.
+ */
+static short mfs_item(const unsigned char *nm, long h, short vol,
+                      Boolean onDesk, short base, short *n, short room)
+{
+    const unsigned char *d = nm - kRecName;
+
+    if (rec_word(nm + kRecVol) != vol)
+        return kStepNotTakeable;        /* somewhere else, by its record */
+    if (rec_word(d + kItemKind) == kKindFolder)
+        return mfs_folder(h, kRecName, base, n, room);
+    if (onDesk != ((rec_word(nm + kRecFlags) & kOnDesk) != 0))
+        return kStepNotTakeable;        /* on the desktop, or not, wrongly */
+    return mfs_take(d, kRecName, base, n, room);
 }
 
 /* The record whose handle this is, or 0. */
@@ -1795,7 +2121,9 @@ static const unsigned char *rec_by_handle(long want)
  * record must carry the window's TITLE as its name, and the directory it
  * shows comes from the File Manager (container_dir).  With no window
  * under the press it is the desktop, whose record every disk is drawn
- * in; there each file is in the root of its own volume.
+ * in; there each file is in the root of its own volume.  An item of an
+ * MFS volume, in its window or on the desktop, is checked by its file
+ * number instead, and a folder of one is its files (mfs_item).
  *
  * The files are the SELECTION, because that is what the Finder drags.
  * One walk of the Finder's records checks all of it:
@@ -1906,19 +2234,26 @@ static void resolve_drag(void)
             && blob_long(nm + kRecParent) == 0L) {
             /*
              * The TRASH: no volume and no parent, because one icon
-             * stands for every disk's.  Handed over as the Drag Manager
-             * hands it, as the startup disk's Trash folder; where that
-             * does not exist it is left out, and the rest of the drag
-             * still arrives.
+             * stands for every disk's.  What was thrown away stays where
+             * it was until the Trash is emptied, drawn in the Trash.  The
+             * MFS files in it are handed over as the files, as an MFS
+             * folder's are.  Beside them, the Trash is handed over as the
+             * Drag Manager hands it, as the startup disk's Trash folder;
+             * where that does not exist it is left out, and the rest of
+             * the drag still arrives.
              */
+            k = mfs_folder(h, kRecName, base, &n, room);
+            if (k != 0) {
+                FDROP_STEP = k;
+                return;
+            }
             if (!startup_trash(nm, &v))
                 continue;
             d = kRootDirID;
             k = 0;
-        } else if (onDesk && blob_long(nm + kRecParent) == kRootParID) {
+        } else if (onDesk && disk_record(nm)) {
             /*
-             * A DISK: its record's parent is 1, the root's parent, and
-             * its vRefNum is the volume's.  Handed over as the Drag
+             * A DISK, its vRefNum the volume's.  Handed over as the Drag
              * Manager hands one (the volume, directory 1 and the
              * volume's name) once the File Manager agrees the volume is
              * mounted under the name the icon carries.  Any file system:
@@ -1935,11 +2270,19 @@ static void resolve_drag(void)
         } else {
             if (onDesk) {
                 v = rec_word(nm + kRecVol);
-                d = kRootDirID;
-                if (!hfs_volume(v, vn)) {
+                d = mfs_volume(v) ? kMfsDir : kRootDirID;
+                if (d == kRootDirID && !hfs_volume(v, vn)) {
                     FDROP_STEP = kStepNotTakeable;
                     return;
                 }
+            }
+            if (d == kMfsDir) {
+                k = mfs_item(nm, h, v, onDesk, base, &n, room);
+                if (k != 0) {
+                    FDROP_STEP = k;
+                    return;
+                }
+                continue;               /* queued by mfs_item */
             }
             k = takeable(nm, v, d, onDesk);
         }
@@ -2229,33 +2572,18 @@ void fdrop_dg_site(long ret)
  * layouts cover every Finder that drags through the ROM").
  */
 #define kRomWhere    0x02     /* the icon's top left, v then h: GLOBAL on the desktop */
-#define kRomCont     0x0E     /* the handle of the container it is in */
-#define kRomVol      0x22     /* a vRefNum, believed only once checked */
-#define kRom11Name   0x3E     /* Finder 1.1g: the name */
-#define kRom51Name   0x5E     /* Finder 5.1: the name */
 /* the byte whose bit kSelBit says selected */
 #if FDROP_FINDER5
 #define ROM_SEL(nm)  ((nm) == kRom11Name ? 0x0B : 0x15)
 #else                /* one record, Finder 1.1g's: fdrop.h, FDROP_FINDER5 */
 #define ROM_SEL(nm)  0x0B
 #endif
-/* the MFS file number, long */
-#if FDROP_FINDER5
-#define ROM_NUM(nm)  ((nm) == kRom11Name ? 0x38 : 0x3C)
-#else
-#define ROM_NUM(nm)  0x38
-#endif
 #define kFinderWKind 16       /* a Finder window, as its own hit test asks */
 #define kRomIcon     32       /* an icon's square, in pixels */
-#define kRomKind     0x00     /* a word saying what the icon is: 4, a disk */
-#define kRomDisk     4
-#define kRomFolder   8        /* a folder (and the desktop, the root one) */
-#define kRomTrash    12       /* the Trash: a folder, as far as this goes */
-#define kRomDepth    32       /* folders within folders, at most */
 #define kRom11Sel    0x0B     /* 1.1g's selected byte: its nameless blocks */
 
 /*
- * Whether a block is a DISK's record: kind kRomDisk, and a volume
+ * Whether a block is a DISK's record: kind kKindDisk, and a volume
  * reference number the File Manager knows.  `name` gets the volume's
  * name, off its VCB, because Finder 1.1g's disk record carries none.
  * Finder 5.1's does (at `k`, nonzero), and it must then be the volume's.
@@ -2268,9 +2596,9 @@ static Boolean rom_disk(const unsigned char *d, long logical, short k,
     short v;
     short i;
 
-    if (logical < (long)kRomVol + 2 || rec_word(d + kRomKind) != kRomDisk)
+    if (logical < (long)kItemVol + 2 || rec_word(d + kItemKind) != kKindDisk)
         return false;
-    v = rec_word(d + kRomVol);
+    v = rec_word(d + kItemVol);
     if (!vol_name(v, name))
         return false;
 #if FDROP_FINDER5       /* only Finder 5.1's disk record carries a name */
@@ -2291,10 +2619,7 @@ static short rom_record(const unsigned char *d, long logical)
     short off = kRom11Name;
 
     for (;;) {
-        const unsigned char *nm = d + off;
-
-        if (logical >= (long)off + 2 && nm[0] >= 1 && nm[0] <= 63
-            && logical == (long)off + 1 + nm[0])
+        if (name_ends(d, logical, off))
             return off;
 #if FDROP_FINDER5
         if (off == kRom51Name)
@@ -2322,9 +2647,9 @@ static Boolean rom_root(long cont)
     if ((cont & 1L) != 0 || cont < (long)lo || cont + 4 > (long)hi)
         return false;
     r = (const unsigned char *)(*(long *)cont & 0x00FFFFFFL);
-    if (r < lo + 8 || r + kRomCont + 4 > hi)
+    if (r < lo + 8 || r + kItemCont + 4 > hi)
         return false;
-    up = blob_long(r + kRomCont) & 0x00FFFFFFL;
+    up = blob_long(r + kItemCont) & 0x00FFFFFFL;
     return (Boolean)(up < (long)lo || up >= (long)hi);
 }
 
@@ -2348,11 +2673,11 @@ static long rom_desk(short *lay)
         short v, x;
         unsigned char vn[32];
 
-        if (k == 0 && logical > (long)kRomCont + 4
-            && ((rec_word(d + kRomKind) == kRomDisk
+        if (k == 0 && logical > (long)kItemCont + 4
+            && ((rec_word(d + kItemKind) == kKindDisk
                  && rom_disk(d, logical, 0, vn))
-                || rec_word(d + kRomKind) == kRomFolder
-                || rec_word(d + kRomKind) == kRomTrash))
+                || rec_word(d + kItemKind) == kKindFolder
+                || rec_word(d + kItemKind) == kKindTrash))
             k = kRom11Name;     /* 1.1g's nameless disk, folder or Trash */
         else if (k == 0)
             continue;
@@ -2361,9 +2686,9 @@ static long rom_desk(short *lay)
         v = rec_word(d + kRomWhere);
         x = rec_word(d + kRomWhere + 2);
         if (sv >= v && sv < v + kRomIcon && sh >= x && sh < x + kRomIcon
-            && rom_root(blob_long(d + kRomCont))) {
+            && rom_root(blob_long(d + kItemCont))) {
             *lay = k;
-            return blob_long(d + kRomCont);
+            return blob_long(d + kItemCont);
         }
     }
     return 0L;
@@ -2446,160 +2771,6 @@ static long rom_proc(const unsigned char *f)
 
 
 /*
- * Whether the File Manager finds a visible file of that name on that
- * volume with that FILE NUMBER.  An MFS volume has no directories, so
- * the number in the Finder's record is the check a wrong record fails.
- * _GetFileInfo, which the 64K ROM has.  The name is copied out of the
- * Finder's heap first, because it is in a relocatable block.
- */
-static Boolean mfs_file(short vol, const unsigned char *name, long num)
-{
-    ParamBlockRec pb;
-    unsigned char nm[64];
-    short         i;
-
-    /* The ROM route's deepest frame, as cat_entry is the other's: the
-       low-water mark is taken here too. */
-    stk_low();
-    if (name[0] < 1 || name[0] > 63)
-        return false;
-    if (!vol_name(vol, nm))             /* a volume: see vol_name */
-        return false;
-    for (i = 0; i <= (short)name[0]; i++)
-        nm[i] = name[i];
-    for (i = 0; i < (short)sizeof pb; i++)
-        ((unsigned char *)&pb)[i] = 0;
-    pb.fileParam.ioNamePtr = nm;
-    pb.fileParam.ioVRefNum = vol;
-    if (PBGetFInfoSync(&pb) != noErr)
-        return false;
-    if (pb.fileParam.ioFlNum != num)
-        return false;
-    /* not fInvisible */
-    return (Boolean)((pb.fileParam.ioFlFndrInfo.fdFlags & 0x4000) == 0);
-}
-
-/*
- * One file of the drop: believed once the File Manager finds that name
- * on that volume with that file number, then queued.  On an OFFLINE
- * volume nothing is asked (vol_online): it is queued as its record says.
- * Answers 0, or the step that refuses the drop.
- */
-static short rom_file(const unsigned char *d, short k, short base, short *n,
-                      short room)
-{
-    short   v = rec_word(d + kRomVol);
-    long    num = blob_long(d + ROM_NUM(k));
-    Boolean off = (Boolean)!vol_online(v);
-
-    if (off) {
-        if (vcb_of(v) == 0)
-            return kStepRomFileUnknown;  /* no such volume */
-    } else if (!mfs_file(v, d + k, num))
-        return kStepRomFileUnknown;     /* not a file the volume agrees on */
-    if (d[k] > kNameMax)
-        return kStepRomNameTooLong;     /* a name a drop cannot carry */
-    if (*n >= room)
-        return kStepNoRoom;             /* more than the list can take */
-    put_drop((short)(base + *n), v, 0L, d + k);
-    *n = (short)(*n + 1);
-    return 0;
-}
-
-/*
- * The record a handle names, with its logical size, or 0 if `h` is not
- * the handle of a relocatable block in this heap.  This is blk_next's
- * reading of a block header run backwards, checked to come back to the
- * same place: the master pointer is in the heap, its block is in the
- * heap, relocatable and of a size that fits, and that block's header
- * names `h` as its handle.  A value that is not a live handle cannot
- * pass all of that.  24-bit addresses only, as everywhere in the sender.
- */
-static const unsigned char *rec_of(long h, long *logical)
-{
-    const unsigned char *lo = rec_first();
-    const unsigned char *end = heap_end();
-    const unsigned char *mp = (const unsigned char *)h;
-    const unsigned char *p;
-    long size;
-
-    if (mp < lo || mp + 4 > end || (h & 1L) != 0L)
-        return 0;
-    {
-        /* Bound the master pointer BEFORE taking 8 off it: a NIL or
-           purged handle holds 0 to 7, which would wrap past zero and
-           pass both bounds below. */
-        unsigned long v = (unsigned long)blob_long(mp) & 0x00FFFFFFUL;
-
-        if (v < (unsigned long)lo + 8UL || v > (unsigned long)end)
-            return 0;
-        p = (const unsigned char *)v - 8;
-    }
-    if (p + 8 > end || ((long)p & 1L) != 0L)
-        return 0;
-    size = blob_long(p) & 0x00FFFFFFL;
-    if ((p[0] & 0xC0) != 0x80 || size < 8L || size > (long)(end - p)
-        || (long)heap_start() + blob_long(p + 4) != h)
-        return 0;
-    *logical = size - 8L - (long)(p[0] & 0x0F);
-    return p + 8;
-}
-
-/*
- * A FOLDER of an MFS volume, handed over as the files in it.  An MFS
- * volume has no directories: the folder is the Finder's arrangement, and
- * the File Manager has no name for it.  But every file in it is a record
- * whose container is the folder's handle, and the File Manager does know
- * each of those.  So the files go, each as a drop of its own, and so do
- * the files of folders within it, up to kRomDepth deep.  Only the
- * folder's handle is needed, not its name.
- *
- * ONE pass over the heap, and each file found is followed UP: its
- * container, that folder's container, and so on, until the dragged
- * folder or something that is not a folder.  Going up, nothing has to be
- * held, and the limit is the depth itself.  A chain that is still all
- * folders past kRomDepth refuses the drag: it cannot be told without
- * going further, and a loop of folders would never end.
- */
-static short rom_folder(long folder, short base, short *n, short room)
-{
-    const unsigned char *at = rec_first();
-    const unsigned char *d;
-    long h, logical;
-
-    while ((d = blk_next(&at, &h, &logical)) != 0) {
-        const unsigned char *f;
-        long  c, fl;
-        short k, step, up;
-
-        if (logical < (long)kRomCont + 4 || rec_word(d + kRomKind) == kRomFolder)
-            continue;
-        k = rom_record(d, logical);
-        if (k == 0)
-            continue;                   /* not an item */
-        /* Up through the folders it is in, to the dragged one or not. */
-        c = blob_long(d + kRomCont);
-        for (up = 0; c != folder; up++) {
-            if (up >= kRomDepth)
-                return kStepRomTooDeep;  /* folders deeper than that */
-            f = rec_of(c, &fl);
-            if (f == 0 || fl < (long)kRomCont + 4
-                || rec_word(f + kRomKind) != kRomFolder)
-                break;                  /* reached something that is no folder */
-            c = blob_long(f + kRomCont);
-        }
-        if (c != folder)
-            continue;                   /* in some other folder */
-        step = rom_file(d, k, base, n, room);
-        if (step != 0)
-            return step;
-    }
-    if (at == 0)
-        return kStepHeapUnwalkable;     /* the heap could not be walked */
-    return 0;
-}
-
-/*
  * What the press was on: every SELECTED item of the window it was in,
  * each a file the File Manager finds by its number, or nothing.
  * FDROP_STATE ends as kDragNotIcons when this is not a drag of the
@@ -2636,10 +2807,10 @@ static void resolve_rom(void)
     while ((d = blk_next(&at, &h, &logical)) != 0) {
         short k;
 
-        if (logical < (long)kRom11Name || blob_long(d + kRomCont) != cont)
+        if (logical < (long)kRom11Name || blob_long(d + kItemCont) != cont)
             continue;
         k = rom_record(d, logical);
-        if (w == 0 && rec_word(d + kRomKind) == kRomDisk
+        if (w == 0 && rec_word(d + kItemKind) == kKindDisk
             && (d[ROM_SEL(k != 0 ? k : lay)] & kSelBit) != 0) {
             /*
              * A DISK on the desktop, selected: handed over as the Drag
@@ -2657,12 +2828,12 @@ static void resolve_rom(void)
                 FDROP_STEP = kStepNoRoom;
                 return;
             }
-            put_drop((short)(base + n), rec_word(d + kRomVol), kRootParID, vn);
+            put_drop((short)(base + n), rec_word(d + kItemVol), kRootParID, vn);
             n = (short)(n + 1);
             continue;
         }
-        if ((rec_word(d + kRomKind) == kRomFolder
-             || rec_word(d + kRomKind) == kRomTrash)
+        if ((rec_word(d + kItemKind) == kKindFolder
+             || rec_word(d + kItemKind) == kKindTrash)
             && (d[k != 0 ? ROM_SEL(k) : kRom11Sel] & kSelBit) != 0) {
             short step;
 
@@ -2673,7 +2844,7 @@ static void resolve_rom(void)
              * drag still arrives.
              */
             FDROP_STATE = kDragRefused;
-            step = rom_folder(h, base, &n, room);
+            step = mfs_folder(h, 0, base, &n, room);
             if (step != 0) {
                 FDROP_STEP = step;
                 return;
@@ -2691,7 +2862,7 @@ static void resolve_rom(void)
             continue;
         FDROP_STATE = kDragRefused;     /* the Finder's: all of it, or none */
         {
-            short step = rom_file(d, k, base, &n, room);
+            short step = mfs_take(d, k, base, &n, room);
 
             if (step != 0) {
                 FDROP_STEP = step;

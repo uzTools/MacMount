@@ -18,11 +18,12 @@ library asks.
 2.1, 3.0, 3.1 and 3.2 takes a drop on the 64K ROM and on the Plus ROM,
 out of the disk's window and off the desktop; on System 3.4 on a 512Ke;
 on Systems 3.3 and 4.1 on the 64K ROM, with Finder 5.5 and with Finder
-5.4, from an HFS volume; and on System 3.3 on a 512Ke from an HFS disk
-(`dragdrop/NOTES.md`, the entries on the 64K ROM, on System 1.1, on
-System 3.0, on every System from 1.1 to 3.2, on System 3.4, on Finders
-5.4 and 5.5 on the 64K ROM, and on System 3.3 on a 512Ke). What is still
-missing:
+5.4, from an HFS volume and from MFS disks alone; and on System 3.3 on a
+512Ke from an HFS disk and from MFS disks alone (`dragdrop/NOTES.md`,
+the entries on the 64K ROM, on System 1.1, on System 3.0, on every
+System from 1.1 to 3.2, on System 3.4, on Finders 5.4 and 5.5 on the
+64K ROM, on System 3.3 on a 512Ke, and on Finders 5.4 to 6.1.8 taking
+a drop from an MFS volume). What is still missing:
 
 - **System 4.0 has not taken a drop.** Apple's 400K System 4.0 disk
   **freezes on the emulated 512K, 512Ke and 1 MB Plus with nothing
@@ -74,3 +75,18 @@ addressing.
 **What closes it:** one of those five machines, real or emulated, under
 6.0.8L: a file out of a window, two files in one drag, a file off the
 desktop, and one of the Finder's own drags with a host open.
+
+## 5. An ejected MFS disk on the 64K ROM under Finder 5.5
+
+On the emulated 512K, Command-E on a 400K MFS floppy brings the
+Finder's own "Please insert the disk" at once, with the floppy's window
+open or closed and with no accessory open at all, so the dimmed icons a
+drag would start from are never there to press. On the Plus ROM the
+same floppy ejects and its files are taken unchecked, as the rule for
+an ejected disk says (`dragdrop/NOTES.md`, the entry on Finders 5.4 to
+6.1.8 taking a drop from an MFS volume). Read from the code and not
+run: the 64K ROM takes the same path.
+
+**What closes it:** a real Macintosh 512K under System 3.3 or 4.1, a
+second floppy drive and an MFS floppy ejected with Command-E: a file
+off it, and the disk's own icon.

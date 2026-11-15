@@ -1,7 +1,7 @@
 # BENCH.md — FinderDrop on real Macintoshes, in order
 
-Sessions 1 to 3 have been run, on a Plus (`dragdrop/NOTES.md`, the
-bench entries); before them the sender had run only on emulators, and
+Sessions 1 to 5 have been run, on a Plus and an SE/30
+(`dragdrop/NOTES.md`, the bench entries); Session 7 is new; before them the sender had run only on emulators, and
 the one real machine this library had met, an LC475 under System 7.6.1,
 took its drops through the Drag Manager. This file is the plan for
 closing that:
@@ -75,6 +75,12 @@ so write 800K for both and one set serves the two machines.
       started from and not only from the floppy.
 - [ ] **System 6.0.8 on the Plus and on the SE/30**, each with its own
       MultiFinder and Font/DA Mover.
+- [ ] **For Session 7:** a 400K MFS floppy. Any old single-sided
+      floppy is one; or write Apple's System 4.0 disk image (the share's
+      `OS/System 4`) to a 400K floppy on the LC475 with Disk Copy. Its
+      files will be dragged and one of them put in a folder, so use a
+      copy. Do not start up from it: put it in after the machine has
+      started from its own disk.
 - [ ] **For Session 4 only:** a System 6.0.4 or earlier that boots the
       SE/30 (it shipped with 6.0.3), on floppies like everything else.
 - [ ] **For Session 5 only:** an AppleShare server the System 6 machine
@@ -217,6 +223,44 @@ taken drops.
       Manager."
 - [ ] **iMac G3, Mac OS 9:** the same two. This is the 68K code under
       the PowerPC's emulator, which only an emulated machine has run.
+
+## Session 7 — an MFS floppy, on the Plus and on the SE/30
+
+Finders 5.4 to 6.1.8 take a 400K floppy's files since this was written,
+and only emulated machines have done it (`dragdrop/NOTES.md`, the entry
+on Finders 5.4 to 6.1.8 taking a drop from an MFS volume). An MFS
+volume has no directories, so every file arrives in directory 0. Run
+it on the Plus under System 6.0.8 without MultiFinder, then on the
+SE/30 under 6.0.8 with MultiFinder; the accessory either time, the
+diagnostic build.
+
+- [ ] **Put the MFS floppy in and open its window.** Expect its files,
+      and "Floppy" or whatever its name is, as on any disk.
+- [ ] **Drag one file out of its window.** Expect "file NAME on DISK
+      (−2), directory 0" (the number is the volume's and may differ).
+- [ ] **Select two files, drag both.** Expect two lines, directory 0.
+- [ ] **New Folder in the floppy's window, drag a file into it, then
+      drag the folder.** Expect one line naming the FILE, directory 0:
+      an MFS folder exists only in the Finder, so it arrives as the
+      files in it.
+- [ ] **Open the folder, drag the file out of the folder's window.**
+      Expect the same line again.
+- [ ] **Put a file of the floppy on the desktop, drag it from there.**
+      Expect one line, directory 0.
+- [ ] **Drag the floppy's own icon.** Expect "disk NAME on NAME,
+      directory 1".
+- [ ] **Throw a file of the floppy away (do not empty the Trash), then
+      drag the Trash.** Expect that file, directory 0, and nothing else.
+- [ ] **Command-E with the floppy's window in front, then drag a dimmed
+      file.** Expect one line naming it, directory 0, and no "Please
+      insert the disk": the accessory asks the File Manager nothing about
+      a file in directory 0.
+- [ ] **A file of the startup disk and a file of the floppy, both on
+      the desktop, selected together and dragged.** Expect two lines:
+      the startup disk's in directory 2, the floppy's in directory 0.
+
+If a drop is refused, photograph the hex words: they say where it
+stopped.
 
 ## If one is ever to hand
 

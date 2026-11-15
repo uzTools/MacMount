@@ -706,7 +706,7 @@ answer: that this volume's root holds a visible FILE of that name.
 Desktop files can be on several volumes at once, each in its own root,
 and the record's vRefNum says which. MFS volumes are refused by design:
 the sender believes a name because PBGetCatInfo finds it where the record
-says, and that is an HFS call.
+says, and that is an HFS call. *Since 2026-11-15 they are taken: the entry on Finders 5.4 to 6.1.8 taking a drop from an MFS volume.*
 
 *How to repeat it:* in a control panel built on the library, driven by
 that program's own emulator harness, which is not part of FinderDrop.
@@ -1013,7 +1013,7 @@ file, selected alone and dragged onto the panel, is refused whole: the
 outline is over the panel, the Finder puts the icon back, no row
 appears, and the log has no `loaded`. It says `step 188` with no `dg04`.
 That is the Trash's pattern, refused at `hfs_volume` before `takeable` is
-asked, which is the test the code says an MFS volume meets. The call
+asked, which is the test the code says an MFS volume meets. *Since 2026-11-15 they are taken: the entry on Finders 5.4 to 6.1.8 taking a drop from an MFS volume.* The call
 sites are each Finder's own, 326/448 and 398/580.
 
 *And the Finder's mark for "on the desktop" is the HFS one on MFS too.*
@@ -2855,7 +2855,7 @@ out of its window at step 96, where `container_dir` asks `hfs_volume`
 about the window's disk, and off the desktop at step 88, where the item's
 own volume is asked the same. Taking an
 MFS file on these Finders would want a check other than the catalog's,
-as Finder 1.1g's route has, and that is not a few lines; not done.
+as Finder 1.1g's route has, and that is not a few lines; not done. *Since 2026-11-15 they are taken: the entry on Finders 5.4 to 6.1.8 taking a drop from an MFS volume.*
 
 Not run: a real 512K, or an HD20 and the `Hard Disk 20` file's own
 floppy driver; System 4.1's System file whole; System 4.0, which does
@@ -4301,3 +4301,212 @@ this same ROM and were not run.
 
 *Kept outside the repository*, with the script that rebuilt it, beside
 `rom_traps.py`.
+
+### Finders 5.4 to 6.1.8 take a drop from an MFS volume
+
+*Built and run 2026-11-15 on emulated Macintoshes; decided by the
+maintainer: MFS must be supported on these Finders, since any old 400K
+floppy is MFS and a Plus or SE/30 under System 6.0.8 reads one.* Until
+now the route through these Finders' own drag routine refused every
+item of an MFS volume, at step 96 out of its window and at 88 off the
+desktop; and with MFS disks alone, as on a Macintosh 512K without the
+`Hard Disk 20` file, it found no desktop and refused every drag at 90
+(the entries on an MFS file on the desktop and on Finders 5.4 and 5.5
+on the 64K ROM).
+
+**What the Finder's records hold for MFS**, read out of RAM snapshots
+taken with the button held, under Finder 6.1.8 (System 6.0.8, Plus,
+1 MB), 5.5 (System 4.1 on a 512Ke and on a 512K, System 3.3 on a 512K)
+and 5.4 (System 4.0's Finder under System 4.1 on a 512K). The record is
+the one the sender already reads, and it is Finder 5.1's (the route
+through the ROM's) with the name four bytes further in, so every field
+both routes read is at the same offset into the block's data:
+
+| field | into the data | from the name | an HFS item | an MFS item |
+|---|---|---|---|---|
+| what it is | +0x00 | −98 | 0 file, 4 disk, 8 folder (the desktop's own record too), 12 the Trash | the same |
+| its container's handle | +0x0E | −84 | the window's record, or the desktop's | the same; a file in a Finder folder names the folder's record |
+| selected, bit 0x02 | +0x15 | −77 | | the same |
+| its volume | +0x22 | −64 | | the same |
+| its fdFlags | +0x26 | −60 | fOnDesk on the desktop | the same |
+| its number | +0x3C | −38 | the catalog node ID (`DragMe` 16, `DragTwo` 17) | the MFS file number (1 to 5 for the five files written in that order) |
+| its directory | +0x56 | −12 | the parent's ID; 1 for a disk | **0, for every record of the volume, the disk's included** |
+
+The byte before the selected one read 0x80 on every HFS file and disk
+and 0x40 on every MFS one (0x00 on a folder of either); nothing reads
+it. A file moved into a Finder folder of an MFS disk keeps directory 0
+and its container becomes the folder's record; a file on the desktop
+gets fOnDesk and the desktop's container; a file thrown away gets the
+Trash's record as its container, as an HFS file does. The disk's own
+record is kind 4 with directory 0 and its window's title as its name.
+
+**The rule chosen.** An MFS volume is told by the signature on its VCB
+(0xD2D7), read off the VCB so an ejected one is not touched.
+
+- **The desktop** is the container of every disk's record, as before;
+  a disk's record is one with directory 1, as before, or one of kind 4
+  with directory 0 on an MFS volume (`disk_record`). So it is found with
+  MFS disks alone.
+- **A file**, out of the disk's window, a Finder folder's window or off
+  the desktop, is believed as the route through the ROM believes one:
+  `_GetFileInfo` must find that name on that volume with the file
+  number the record holds, visible (`mfs_file`, now shared by both
+  routes). It is handed over as volume, directory 0, name. Its record
+  must be on the window's volume, and its fOnDesk must say whether it is
+  on the desktop, as for an HFS file.
+- **A window** of an MFS volume needs no directory: the disk's record
+  must carry the volume's name, a folder's record must be a folder of
+  that volume, and the items in it are checked one by one
+  (`container_dir`, `mfs_item`).
+- **A Finder folder**, selected in a window (or on the desktop, read
+  from the code and not run), arrives as the files in it and in the folders within it, up to 32 deep, by
+  the walk up from each file the route through the ROM already makes
+  (`mfs_folder`, `kFolderDepth`); past that the drag is refused (step
+  69).
+- **The disk's icon** arrives as a disk: volume, directory 1, the
+  volume's name off its VCB.
+- **The Trash** arrives as before -- the startup disk's Trash folder,
+  where there is one -- and the MFS files in it arrive as those files.
+  Only MFS files are taken out of it: an HFS item thrown away is in the
+  Trash's record too, and is not a file to hand over as directory 0.
+- **An ejected MFS disk**: nothing is read. Its files are handed over
+  as their records say, unchecked, as for an ejected HFS disk.
+
+Nothing about an HFS item changed: the same tests, in the same order,
+reached by the same branches.
+
+*The code.* `mfs_file`, `mfs_take` (was `rom_file`), `mfs_folder` (was
+`rom_folder`) and `rec_of` moved from `FDROP_ROM_ROUTE` to
+`FDROP_SENDER`, with the record's shared offsets (`kItem...`,
+`kKind...`), and `name_ends` is the one test both routes know a record
+by. The steps 66, 69 and 70 keep their numbers and are both routes'
+now (`kStepMfsFileUnknown`, `kStepMfsTooDeep`, `kStepNameTooLong`); no
+step was added. `check_switches.sh` moves those names to the sender's
+list and adds `mfs_volume`, `mfs_item` and `disk_record` to the own
+route's; it passes.
+
+*The bytes*, the example accessory as a `DRVR`, before and after:
+
+| build | before | after |
+|---|---|---|
+| everything | 10660 | 11166 (+506) |
+| the smallest sender (the 64K ROM, Systems 1.1 and 2.0) | 5590 | 5590 |
+| the 64K ROM, Systems 1.1 to 3.2 | 5780 | 5780 |
+| the 64K ROM, Systems 3.3 and 4.1 | 5904 | 7048 (+1144) |
+| Systems 1.1 to 3.2 on any ROM | 7188 | 7188 |
+| Systems 4.0 to 6.0.8 alone | 6336 | 7474 (+1138) |
+| System 4.0 and later (a control panel) | 7214 | 8316 (+1102) |
+| the Drag Manager alone | 3064 | 3064 |
+
+A build with the route through the ROM already carried the MFS code,
+so it adds nothing there, and the builds without the own route are the
+same size as before. What each switch adds to the full build: `FDROP_OWN_ROUTE` 2972 (was 2466),
+`FDROP_ROM_ROUTE` 2348 (was 2944, the shared code having moved out of
+it), `FDROP_FINDER5` 486 (526), `FDROP_RECEIVER` 858 (846),
+`FDROP_ROM64K` 518 (518), `FDROP_ROMPLUS` 1202 (1210).
+
+*The runs.* Each is one boot of a fresh disk, the example accessory as
+committed with this entry, every gesture in the same boot one after
+the other, a second 400K MFS floppy `Floppy` holding `Alpha`, `Beta`,
+`Gamma`, `Delta` and `Eps`. The folder is made with New Folder in the
+floppy's window and `Delta` dragged into it; `Eps` is dragged to the
+desktop by the Finder, and later to the Trash. Every result was read
+off the accessory's list in a frame from that boot, with the step and
+count words out of a RAM snapshot taken with the button down and after
+it (step 4 held, step 5 after, every drop). "Taken" means the list
+gained exactly the line or lines named:
+
+| gesture | what the list gained |
+|---|---|
+| a file out of the floppy's window | file Alpha on Floppy (−2), directory 0 |
+| two files | file Beta, file Gamma, directory 0 |
+| the folder | file Delta, directory 0 |
+| a file out of the folder's window | file Delta, directory 0 |
+| a file off the desktop | file Eps, directory 0 |
+| the disk's icon | disk Floppy on Floppy (−2), directory 1 |
+| the Trash, `Eps` in it | file Eps, directory 0 |
+| a file of the floppy ejected with Command-E | the file, directory 0; no alert |
+
+| System, machine | Finder | disks | all eight |
+|---|---|---|---|
+| 6.0.8, Plus at 1 MB, single Finder | 6.1.8 | HFS startup disk and the floppy | taken, `Alpha` off the ejected floppy's window |
+| 6.0.8, Plus at 1 MB, MultiFinder | 6.1.8 | the same | taken, the same |
+| 4.1, 512Ke (Plus ROM, 512 KB) | 5.5 | Apple's 800K HFS System Tools and the floppy | taken, `Delta` off the ejected floppy's folder window |
+| 3.3, 512Ke | 5.5 | MFS alone: the MFS startup floppy `Early` and the floppy | taken, the same |
+| 4.1, 512K (64K ROM) | 5.5 | MFS alone | the first seven taken; the eighth not run (below) |
+| 3.3, 512K | 5.5 | MFS alone | the first seven taken; the eighth not run |
+| 4.1 with Finder 5.4, 512K | 5.4 | MFS alone | the first seven taken; the eighth not run |
+
+The ejected floppy's VCB read drive number 0 in the snapshot taken
+during that drag, in all four of those runs, so the item was handed
+over as its record said and nothing asked for the disk.
+
+**On the 64K ROM an MFS floppy cannot be ejected and dragged from.**
+Command-E brings the Finder's own "Please insert the disk: Floppy" at
+once -- with the floppy's window open or closed, and with no accessory
+open at all (three runs) -- so there are no dimmed icons to press. The
+same floppy on the Plus ROM ejects quietly. Not the library's, and the
+case is `dragdrop/OPEN_ITEMS.md`'s now.
+
+*Mixed*, 6.0.8 single Finder, the HFS startup disk's `DragMe` and the
+floppy's `Eps` both on the desktop: `Eps` alone, file Eps on Floppy
+(−2), directory 0; `DragMe` alone, file DragMe on Macintosh (−1),
+directory 2; both selected together and dragged as one, both lines,
+each with its own directory. Both then thrown away and the Trash
+dragged: file Eps, directory 0, alone -- `DragMe`'s record had the
+Trash as its container too, read in RAM, and is left to the Trash
+folder, which System 6 has not got. An HFS file and an MFS file in one
+window cannot be, so that is the only way the Finder lets the two be
+dragged together.
+
+*The controls*, the library before this change (a25c473), the same
+gestures on the same disks, by their steps read from RAM:
+
+| System, machine | out of the window, two, the folder, the folder's window | off the desktop, the disk's icon | the Trash | ejected |
+|---|---|---|---|---|
+| 6.0.8, Plus, single Finder | 96 each | 88 each | 85 | 96 |
+| 4.1, 512K, MFS alone | 90 each | 90 each | 90 | (not run) |
+
+and the list said "Received: 0" at the end of each. So every case in
+the tables above could have failed, and did before.
+
+*Regressions*, the same library, each one boot of a fresh disk, read
+off that boot's frames; every one received what the same run received
+before this change, line for line where the earlier run is on record:
+
+| run | build | received |
+|---|---|---|
+| 6.0.8, single Finder and MultiFinder: the disk, a folder and `DragMe` in one drag off the desktop, then four of the Finder's own drags | full | disk Macintosh, directory 1; folder DragFolder and file DragMe, directory 2; the Finder's drags as before |
+| 4.1, 512K, `Hard Disk 20`: a file and two files out of the HFS disk `Work`'s window, the Finder's drag to the desktop, the file off the desktop, the Finder's drag to the Trash | full | `DragMe`; `DragMe` and `DragTwo`; `DragMe`; all directory 2 |
+| 4.1, Plus ROM at 512 KB, the control panel | full | file A Test.img on MMTest (−2), directory 2 |
+| 1.1, 128K, through the ROM | the smallest sender, 5590 | file DragMe on Early (−1), directory 0 |
+| 3.0, 512Ke, through the ROM | full | file DragMe on Early (−1), directory 0 |
+| 7.5.3, Plus at 4 MB, through the Drag Manager | full | "Through the Drag Manager. Received: 1", file DragMe, directory 2 |
+| the goodbye runs: an application launched over the accessory (6.0.8), and the accessory opened with Option over one under MultiFinder | full | the trap table, the trampoline and the unit table at each stage as before: pass-through once the accessory had gone, no driver left |
+| the title bar, single Finder and MultiFinder: a drop on the content, then a release on the title bar | diagnostic, 12392 | one line; the title-bar release the Finder's |
+| 3.2, 512K | the 64K ROM, 1.1 to 3.2 (5780) | file DragMe on Early (−1), directory 0 |
+| 4.1, 512K, MFS alone | the 64K ROM, 3.3 and 4.1 (7048) | file Alpha on Floppy (−2), directory 0 |
+| 4.1, 512K, `Hard Disk 20` | the same | file DragMe on Work (−2), directory 2 |
+| 3.0, 512Ke | 1.1 to 3.2 on any ROM (7188) | file DragMe on Early (−1), directory 0 |
+| 6.0.8, single Finder: a folder and a file off the desktop | 4.0 to 6.0.8 alone (7474) | folder DragFolder, file DragMe, directory 2 |
+| 6.0.8, single Finder | 4.0 and later (8316) | file DragMe on Macintosh (−1), directory 2 |
+| 7.5.3 | the Drag Manager alone (3064) | file DragMe, directory 2 |
+
+Not run: a real Macintosh (`dragdrop/BENCH.md`, Session 7); an MFS
+floppy ejected on the 64K ROM (above); the Finder's stack under
+`FDROP_STK` on the new path, whose deepest call is two frames
+deeper than the HFS one's (`mfs_item`, `mfs_folder`, `mfs_take` and
+`mfs_file`, against `takeable` and `cat_entry`); a folder nested more than one deep, and one past 32; a
+name longer than 31 on an MFS floppy, on these Finders; System 4.0 itself, which
+does not boot; a control panel or the application on an MFS floppy,
+though they call the same library.
+
+*How to repeat it:* `mfsown/` beside `dragshell.py`: `run6.sh` (6.0.8,
+`single` for the single Finder), `run41.sh` (4.1 on the 512Ke) and
+`run64.sh` (3.3 and 4.1 on the 512K or 512Ke, MFS alone), each reading
+its steps from one of the `ctl*` files there; `batch1.sh` and
+`batch2.sh` are the controls, the mixed run and the regressions.
+`dragshell.py` gained `--mfs` (the `--floppy` disk MFS on System 6),
+`--stock` (another vmac disk in place of System6.hfv) and a `P:` step
+(a drag with RAM held mid-drag); `dragown64.py` gained `--floppy`.
+`recdump.py` there prints every byte of each record before its name.
