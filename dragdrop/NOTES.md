@@ -4208,3 +4208,29 @@ File > Quit, then a Finder drag where the accessory had been moved the
 file, the trampoline a pass-through and the accessory gone from the unit
 table (`mfgoodbye.py --app-bin`, `dragshellapp.py`, beside
 `dragshell.py`).
+
+### An SE/30 under Systems 6.0.8 and 6.0.3: bench Session 4
+
+*Run 2026-11-15 on a real Macintosh SE/30, its built-in screen, the
+bench kit rebuilt from fddf78e, and a startup floppy made from Apple's
+System Tools 6.0.3 disk with its installer folder taken off and the
+diagnostic accessory put into its System file (DRVR 21).* Reported:
+"all clear" for each part.
+
+| System | what | result |
+|---|---|---|
+| 6.0.8, no MultiFinder | the diagnostic control panel: a file out of a window, two files, a file off the desktop, the folder, the disk | each taken |
+| 6.0.8, no MultiFinder | a file released on the Control Panel's title bar | the Finder's |
+| 6.0.8, MultiFinder | the accessory from the Finder's Apple menu, one drop | taken |
+| 6.0.8, MultiFinder | the example application: a drop on its window; the accessory opened from its Apple menu with Option, a drop, File > Quit, a Finder drag where the accessory had been | taken; the file moved |
+| 6.0.3, no MultiFinder | the accessory opened, a file dropped, closed, twenty times | no crash |
+
+The SE/30's ROM has Color QuickDraw and its processor an instruction
+cache: the first three rows are the first sender runs on a machine with
+either, and the last the first under a System below 6.0.5 on that ROM,
+where `tramp_flush` has no `_HWPriv` to call. What the rows do not say:
+whether the Finder's windows were colour ports (nothing records which
+branch of `port_origin` ran), and whether the cache was on (not checked
+on the machine). `dragdrop/OPEN_ITEMS.md` says what is left of both.
+The 6.0.3 floppy was booted on an emulated Plus first, and the same
+System with the accessory took three drops there.

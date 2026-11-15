@@ -53,9 +53,11 @@ Almost everything here was run on emulated Macintoshes, not real ones.
   9.2.2, and one real machine, an LC475 under System 7.6.1.
 - **The sender:** every System from 1.1 to 6.0.8 except 4.0, on an
   emulated Macintosh 128K, 512K, 512Ke and Plus, with and without
-  MultiFinder; and on one real machine, a Macintosh Plus under System
-  6.0.8, with and without MultiFinder, in all three examples: a file,
-  two files, a long name, the desktop, a folder and a disk, all taken.
+  MultiFinder; and on two real machines, all three examples: a
+  Macintosh Plus under System 6.0.8, with and without MultiFinder (a
+  file, two files, a long name, the desktop, a folder and a disk, all
+  taken), and an SE/30 under 6.0.8, with and without MultiFinder, and
+  under 6.0.3.
 
 `dragdrop/NOTES.md` has every run, what it measured and how to repeat
 it; `dragdrop/OPEN_ITEMS.md` has what has not been run.

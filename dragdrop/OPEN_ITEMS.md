@@ -42,23 +42,24 @@ because its ROM's `_GetTrapAddress` flushes the instruction cache and
 without `_HWPriv`). Two kinds of machine could not be read:
 
 - **The IIx-family ROM** -- IIx, IIcx and SE/30 -- **on a System
-  below 6.0.5.** No image of that ROM is here. 6.0.5 checks whether a `$0178`
-  ROM has `_HWPriv` before installing it, which suggests some of them
-  do, but that is an inference. If one lacks it, the question is whether
-  its `_GetTrapAddress` begins with `jsr ([$06F4])` as the Macintosh II's
-  does.
+  below 6.0.5.** Run on a real SE/30 under System 6.0.3: the example
+  accessory opened, given a drop and closed twenty times, with no crash
+  (`dragdrop/NOTES.md`, the entry on bench Session 4). That is evidence
+  and not proof: a stale instruction cache fails by chance, the ROM has
+  not been read, and whether the cache was on was neither checked on
+  the machine nor looked up. The IIx and IIcx share that ROM family and
+  were not run.
 - **A 68000-ROM machine with a 68020 or 68030 accelerator below 6.0.5.**
   Apple installs `_HWPriv` there only from 6.0.5 and `_CacheFlush`
   never; whether the cache is on at all is up to the accelerator.
 
 **What closes it:** decode an SE/30 or IIx ROM with the decoder the
 entry describes -- whether OS `$98` is implemented, and the first
-instructions of OS `$46`. Then, on a real SE/30 or IIx on 6.0.4, open a
-host, close it, open it again and drag, twenty times, with the cache on.
-For an accelerated Plus there is no Apple answer to read, so that one is
-a bench run or a sentence saying it is unsupported.
+instructions of OS `$46` -- which turns the SE/30's twenty clean rounds
+into a reason. For an accelerated Plus there is no Apple answer to read,
+so that one is a bench run or a sentence saying it is unsupported.
 
-## 3. A network volume and a colour port, which nothing has exercised
+## 3. A network volume, and a colour port that may not have been exercised
 
 Each is written to be safe by construction, and neither has met the
 machine it is for. The ejected disk itself has been run, on Systems
@@ -83,11 +84,13 @@ one after it).
   volume on System 6, read from a machine that has one, and a drop from
   it onto a program that then opens the file.
 - **A colour port.** The three places that want a port's origin read it
-  from the PixMap when the port is a `CGrafPort`. Every sender run has
-  been on a Macintosh Plus, and the Macintosh II emulator here does not
-  boot the System 6 disk. *What closes it:* System 6 on a Macintosh II,
-  real or emulated, with and without MultiFinder: a drop out of a Finder
-  window, and one onto a host whose window is a colour window.
+  from the PixMap when the port is a `CGrafPort`. A real SE/30, whose ROM
+  has Color QuickDraw, took every drop under System 6.0.8 with and
+  without MultiFinder; whether its Finder's windows were colour ports
+  there is not known, since nothing records which branch ran. *What
+  closes it:* System 6 on a Macintosh II with a colour screen, with and
+  without MultiFinder: a drop out of a Finder window, and one onto a
+  host whose window is a colour window.
 
 ## 4. System 6.0.8L has not been run
 
