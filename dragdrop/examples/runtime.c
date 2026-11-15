@@ -6,14 +6,14 @@
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  *
- * The 68000 has no 32-bit
- * multiply or divide, so GCC calls __mulsi3, __udivsi3 and __umodsi3, and
- * a struct copy is a call to memcpy whatever the source says. libgcc's are
- * not compiled -mpcrel and would put absolute addresses in a resource that
- * is never relocated; these are, and build.sh's two-address link is
- * what proves nothing else slipped in. Byte-wise, because the 68000 faults
- * on a misaligned word. Signed division appearing in the link is a signal
- * to read rather than a symbol to add.
+ * The 68000 has no 32-bit multiply or divide, so GCC calls __mulsi3,
+ * __udivsi3 and __umodsi3, and a struct copy is a call to memcpy whatever
+ * the source says.  libgcc's are not compiled -mpcrel and would put
+ * absolute addresses in a resource that is never relocated; these are,
+ * and build.sh's two-address link proves nothing else slipped in.
+ * Byte-wise, because the 68000 faults on a misaligned word.  If signed
+ * division appears in the link, find the code that asked for it rather
+ * than adding the symbol.
  */
 #include <stddef.h>
 #include <stdint.h>

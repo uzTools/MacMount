@@ -10,8 +10,9 @@
  * while open (its code holds FinderDrop's trap patches), periodic time
  * (accRun, which is when FinderDrop runs), Control calls for its
  * window's events, and the goodbye kiss: the Control call that comes
- * instead of Close when the heap it lives in goes from under it.  Its name, which the Apple menu shows, begins with a
- * NUL byte, as every desk accessory's does.
+ * instead of Close when the heap it lives in goes from under it.  Its
+ * name, which the Apple menu shows, begins with a NUL byte, as every
+ * desk accessory's does.
  *
  * Each stub hands the parameter block and the DCE to the C function.
  * Control and Prime finish through jIODone unless the call was immediate.

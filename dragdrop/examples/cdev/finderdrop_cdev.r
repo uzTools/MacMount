@@ -1,9 +1,9 @@
 /*
  * finderdrop_cdev.r — the FinderDrop example control panel, as a Control
- * Panel file:
- * the code, the rectangle it lives in, its one item, a machine mask and
- * an icon, all at resource ID -4064, which is where the Control Panel
- * looks.  Built by build.sh, which runs Rez where the code resource is.
+ * Panel file: the code, the rectangle it lives in, its one item, a
+ * machine mask and an icon, all at resource ID -4064, which is where the
+ * Control Panel looks.  Built by build.sh, which runs Rez where the code
+ * resource is.
  *
  * SPDX-License-Identifier: 0BSD
  * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
@@ -17,9 +17,9 @@ data 'cdev' (-4064, "FinderDrop", locked) {
 };
 
 /*
- * The rectangle Apple's own General panel occupies on System 6.0.8,
- * measured off the screen: left 87, where the icon list ends, to the window's right
- * at 321 and bottom at 253.  System 7 gives the panel a window this size.
+ * The rectangle Apple's own General panel occupies on System 6.0.8: from
+ * left 87, where the icon list ends, to the window's right at 321 and
+ * bottom at 253.  System 7 gives the panel a window this size.
  */
 data 'nrct' (-4064, "FinderDrop", purgeable) {
     $"0001"                     /* one rectangle                       */

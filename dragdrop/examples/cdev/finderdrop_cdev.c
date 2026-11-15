@@ -7,16 +7,16 @@
  * A control panel that does nothing but be dropped on: drag files,
  * folders or disks from the Finder onto its area and it lists each one.
  * It is the smallest complete use of FinderDrop in a cdev, written to be
- * read, and it doubles as a debugger -- build it with -DFDROP_DIAG=1 and
- * the panel also shows the library's diagnostic words.
+ * read.  It doubles as a debugger: built with -DFDROP_DIAG=1, the panel
+ * also shows the library's diagnostic words.
  *
  * It runs wherever there is a Control Panel that takes cdevs: System 4.1
- * (4.0 has them too) to Mac OS 9.  Where the system has a Drag Manager
- * FinderDrop uses it; everywhere else it follows the Finder's own icon
- * drag with two trap patches -- except System 7.0 and 7.1 without Apple's
- * Macintosh Drag and Drop extension, whose Finder it does not read, so
- * nothing arrives there.  This file cannot tell which, and does not
- * need to: the calls are the same.
+ * to Mac OS 9 (4.0 takes them too).  Where the system has a Drag Manager
+ * FinderDrop uses it.  Everywhere else it follows the Finder's own icon
+ * drag with two trap patches, except on System 7.0 and 7.1 without
+ * Apple's Macintosh Drag and Drop extension, whose Finder it does not
+ * read, so nothing arrives there.  This file cannot tell which happens, and does not need to: the
+ * calls are the same.
  *
  * A CDEV'S LIFE is a series of calls from the Control Panel, one message
  * each: initDev when the panel is chosen, nulDev over and over while it
@@ -32,22 +32,21 @@
  *   fdrop_remove(window)    closeDev, FIRST
  *   fdrop_have_drag_manager()   only to say which door is open
  *
- * The window is the Control Panel's own -- the dialog it passes in.
+ * The host window is the Control Panel's own: the dialog it passes in.
  * The queue FinderDrop keeps the drops in is ours: kDrops entries inside
- * the state handle, which stays LOCKED from initDev to closeDev because
+ * the state handle, which stays LOCKED from initDev to closeDev, because
  * FinderDrop writes there from inside the Finder's drag, when nothing
  * could notice that it had moved.
  *
  * WHAT A DROP IS.  Every item arrives as three things: a volume reference
- * number, a directory ID and a name -- an FSSpec in all but type.  A file
+ * number, a directory ID and a name, an FSSpec in all but type.  A file
  * or a folder is its volume, the directory it is IN, and its name.  A
  * disk is its volume, directory 1 (the parent of every root) and the
- * volume's name.  A folder on an MFS volume (Systems 1 to 3), which the
- * File Manager has no name for, arrives as the files in it, each with
- * directory 0.  The Trash arrives as the startup disk's Trash folder
- * where the system keeps one, and is left out where it does not (System
- * 6).  What an item IS, the program asks the File Manager -- see
- * what_is() below.
+ * volume's name.  A folder on an MFS volume, which the File Manager has
+ * no name for, arrives as the files in it, each with directory 0.  The
+ * Trash arrives as the startup disk's Trash folder where the system
+ * keeps one, and is left out where it does not (System 6).  What an item
+ * IS, the program asks the File Manager: see what_is() below.
  *
  * WHAT A CDEV MUST NOT DO, and this one does not:
  *
@@ -330,7 +329,7 @@ static void draw(CdevState *x, DialogPtr dlg, short numItems)
 #if FDROP_DIAG
     {
         /* The debugging view: the library's own words, in hex, eight to
-         * a line.  fdrop.c says what each one holds. */
+         * a line.  fdrop.h and fdrop.c say what each one holds. */
         short diag[FDROP_DIAG_WORDS];
 
         row = (short)(4 + 2 * kShown);

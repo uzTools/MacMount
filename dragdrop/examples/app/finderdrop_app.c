@@ -6,20 +6,20 @@
  *
  * An application that does nothing but be dropped on: drag files,
  * folders or disks from the Finder onto its window and it lists each one.
- * It is the smallest complete use of FinderDrop in an application, written
- * to be read, and it doubles as a debugger -- build it with
- * -DFDROP_DIAG=1 and the window also shows the library's diagnostic words.
+ * It is the smallest complete use of FinderDrop in an application,
+ * written to be read.  It doubles as a debugger: built with
+ * -DFDROP_DIAG=1, the window also shows the library's diagnostic words.
  *
  * WHERE AN APPLICATION CAN BE DROPPED ON.  Only where the Finder is still
  * running beside it: under MultiFinder (System 4.2 to 6.0.8), and on
  * System 7.5 and later, or System 7 with Apple's Macintosh Drag and Drop
  * extension, where FinderDrop uses the Drag Manager.  A plain System 7.0
- * or 7.1 sends it nothing.  Without
- * MultiFinder, launching an application quits the Finder, so there is
- * nothing to drag from; FinderDrop then installs nothing, and this window
- * says so.  On System 6 under MultiFinder the Finder comes to the front
- * when its icon is pressed, so drop on the part of this window the
- * Finder's windows leave showing.
+ * or 7.1 sends it nothing.  Without MultiFinder, launching an
+ * application quits the Finder, so there is nothing to drag from;
+ * FinderDrop then installs nothing, and this window says so.  On System
+ * 6 under MultiFinder the Finder comes to the front when its icon is
+ * pressed, so drop on the part of this window the Finder's windows leave
+ * showing.
  *
  * THE CALLS A HOST MAKES, and where this file makes them:
  *
@@ -32,23 +32,22 @@
  *
  * THE QUEUE IS OURS, and sized by asking the heap.  FinderDrop keeps the
  * drops in memory this file hands it, and a drag of more items than it
- * holds is refused whole.  So the queue is a pointer -- it must not move
- * while FinderDrop is installed -- made when the window is, as big as a
- * sixteenth of the largest free block allows (queue_size).  Without a
+ * holds is refused whole.  The queue is a pointer, because it must not
+ * move while FinderDrop is installed, made when the window is, as big as
+ * a sixteenth of the largest free block allows (queue_size).  Without a
  * Drag Manager that is what one drag can bring.  With one, room() is
  * called when a drag needs more, in this application's own context, and
  * makes a queue big enough for it: as many items as the heap holds.
  *
  * WHAT A DROP IS.  Every item arrives as three things: a volume reference
- * number, a directory ID and a name -- an FSSpec in all but type.  A file
+ * number, a directory ID and a name, an FSSpec in all but type.  A file
  * or a folder is its volume, the directory it is IN, and its name.  A
  * disk is its volume, directory 1 (the parent of every root) and the
- * volume's name.  A folder on an MFS volume (Systems 1 to 3), which the
- * File Manager has no name for, arrives as the files in it, each with
- * directory 0.  The Trash arrives as the startup disk's Trash folder
- * where the system keeps one, and is left out where it does not (System
- * 6).  What an item IS, the program asks the File Manager -- see
- * what_is() below.
+ * volume's name.  A folder on an MFS volume, which the File Manager has
+ * no name for, arrives as the files in it, each with directory 0.  The
+ * Trash arrives as the startup disk's Trash folder where the system
+ * keeps one, and is left out where it does not (System 6).  What an item
+ * IS, the program asks the File Manager: see what_is() below.
  *
  * TWO THINGS AN APPLICATION MUST DO FOR IT:
  *
@@ -150,8 +149,8 @@ static Boolean room(WindowPtr onto, short needed)
 
 /* Append to a Pascal string, which is what DrawString wants.  Every
  * string this file builds is LINE_BYTES long, and a longer one is cut
- * short: a line holds a name of up to 63 bytes and a volume's of up to
- * 27 beside its words, which can come to 136. */
+ * short: a name of up to 63 bytes and a volume's of up to 27, with the
+ * words beside them, can come to 136. */
 static void put_c(unsigned char *s, char c)
 {
     if (s[0] < LINE_BYTES - 1)
@@ -331,7 +330,7 @@ static void draw(void)
 #if FDROP_DIAG
     {
         /* The debugging view: the library's own words, in hex, fourteen
-         * to a line.  fdrop.c says what each one holds. */
+         * to a line.  fdrop.h and fdrop.c say what each one holds. */
         short diag[FDROP_DIAG_WORDS];
 
         row = (short)(2 + kShown);

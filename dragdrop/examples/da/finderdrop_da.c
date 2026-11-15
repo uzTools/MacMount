@@ -7,16 +7,16 @@
  * A desk accessory that does nothing but be dropped on: drag files,
  * folders or disks from the Finder onto its window and it lists each one.
  * It is the smallest complete use of FinderDrop in a DA, written to be
- * read, and it doubles as a debugger -- build it with -DFDROP_DIAG=1 and
- * the window also shows the library's diagnostic words.
+ * read.  It doubles as a debugger: built with -DFDROP_DIAG=1, the window
+ * also shows the library's diagnostic words.
  *
  * It runs on every Macintosh from System 1.1 on a 64K ROM to Mac OS 9.
  * Where the system has a Drag Manager (System 7.5, or 7 with Apple's
- * Macintosh Drag and Drop) FinderDrop uses it; everywhere else it follows
- * the Finder's own icon drag with two trap patches -- except System 7.0
- * and 7.1 without that extension, whose Finder it does not read, so
- * nothing arrives there.  This file cannot
- * tell which, and does not need to: the calls are the same.
+ * Macintosh Drag and Drop) FinderDrop uses it.  Everywhere else it
+ * follows the Finder's own icon drag with two trap patches, except on
+ * System 7.0 and 7.1 without that extension, whose Finder it does not
+ * read, so nothing arrives there.  This file cannot tell which happens,
+ * and does not need to: the calls are the same.
  *
  * THE CALLS A HOST MAKES, and where this file makes them:
  *
@@ -29,21 +29,22 @@
  *   fdrop_have_drag_manager()   only to say which door is open
  *
  * THE QUEUE IS OURS.  FinderDrop keeps the drops in memory this file
- * hands it: kDrops entries of FDROP_ENTRY_BYTES, inside the state block,
- * which is a pointer and so never moves -- the one thing FinderDrop asks
- * of it, since it writes there from inside the Finder's drag.  A drag of
- * more than kDrops items is refused whole and the icons go back.
+ * hands it: kDrops entries of FDROP_ENTRY_BYTES, inside the state block.
+ * The block is a pointer, so it never moves, which is the one thing
+ * FinderDrop asks of it: it writes there from inside the Finder's drag.
+ * A drag of more than kDrops items is refused whole and the icons go
+ * back.
  *
  * WHAT A DROP IS.  Every item arrives as three things: a volume reference
- * number, a directory ID and a name -- an FSSpec in all but type.  A file
+ * number, a directory ID and a name, an FSSpec in all but type.  A file
  * or a folder is its volume, the directory it is IN, and its name.  A
  * disk is its volume, directory 1 (the parent of every root) and the
  * volume's name.  On an MFS volume (the 400K floppies of Systems 1 to 3)
  * there are no directories, the directory is 0, and a folder the Finder
- * shows there arrives as the files in it.  The Trash
- * arrives as the startup disk's Trash folder where the system keeps one,
- * and is left out where it does not (System 6).  What an item IS, the
- * program asks the File Manager -- see what_is() below.
+ * shows there arrives as the files in it.  The Trash arrives as the
+ * startup disk's Trash folder where the system keeps one, and is left
+ * out where it does not (System 6).  What an item IS, the program asks
+ * the File Manager: see what_is() below.
  *
  * WHAT A DESK ACCESSORY MUST NOT DO, and this one does not:
  *
@@ -61,10 +62,10 @@
  *     goodbye kiss, a Control call with csCode -1, which the header asks
  *     for (dNeedGoodbye) and da_control answers with fdrop_remove.
  *     Without MultiFinder, launching an application closes the DA first
- *     and no goodbye comes (measured: dragdrop/NOTES.md).
+ *     and no goodbye comes.
  *
- * The header -- the DRVR's flags, its five entry points and its name --
- * is da_header.S.  build.sh builds FinderDrop.drvr; put it in a System
+ * The header (the DRVR's flags, its five entry points and its name) is
+ * da_header.S.  build.sh builds FinderDrop.drvr; put it in a System
  * file as a DRVR (Font/DA Mover, or ResEdit) and choose "FinderDrop" from
  * the Apple menu.
  */
@@ -120,9 +121,9 @@ short da_close(void *pb, DCtlPtr dce);
 
 /* Append to a Pascal string, which is what DrawString wants.  Every
  * string this file builds is LINE_BYTES long, and a longer one is cut
- * short: a line holds a name of up to 63 bytes and a volume's of up to
- * 27 beside its words, which can come to 136 -- and the last line is
- * directly in front of FinderDrop's queue in DAState. */
+ * short: a name of up to 63 bytes and a volume's of up to 27, with the
+ * words beside them, can come to 136, and the last line sits directly
+ * in front of FinderDrop's queue in DAState. */
 static void put_c(unsigned char *s, char c)
 {
     if (s[0] < LINE_BYTES - 1)
@@ -306,10 +307,10 @@ static void line_at(short row, const unsigned char *s)
 #if FDROP_DIAG
 /*
  * The debugging view: the library's own words, in hex, fourteen to a
- * line.  fdrop.c says what each one holds.  Some of them change every
+ * line.  fdrop.h and fdrop.c say what each one holds.  Some change every
  * time the idle Finder asks where the mouse is, so this is redrawn on
- * its own, each line drawn over the last in srcCopy and only the rest of
- * its row erased: erasing the window first made it flicker.
+ * its own: each line is drawn over the last in srcCopy and only the rest
+ * of its row erased, so the window does not flicker.
  */
 static void draw_diag(DAState *x)
 {
@@ -466,8 +467,8 @@ short da_control(CntrlParam *pb, DCtlPtr dce)
          * and Close may never run: under MultiFinder, an accessory
          * opened with Option over an application is in that
          * application's heap, and when it quits this call is all that
-         * comes.  So the patches go now.  Nothing is disposed of -- the
-         * heap is going anyway -- and the window is still drawn if asked;
+         * comes.  So the patches go now.  Nothing is disposed of (the
+         * heap is going anyway), and the window is still drawn if asked;
          * a Close that does come finds the patches gone.
          */
         unhook(x);
