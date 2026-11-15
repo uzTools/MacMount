@@ -4234,3 +4234,28 @@ branch of `port_origin` ran), and whether the cache was on (not checked
 on the machine). `dragdrop/OPEN_ITEMS.md` says what is left of both.
 The 6.0.3 floppy was booted on an emulated Plus first, and the same
 System with the accessory took three drops there.
+
+### A file server under System 6: an AppleShare volume's file and the volume itself are taken
+
+*Run 2026-11-15 on the real SE/30 of the entry above, System 6.0.8
+without MultiFinder, the AppleShare client installed with the 6.0.8
+Installer, the diagnostic accessory; the server an LC475 under System
+7.6.1 sharing a folder of its own disk by File Sharing, guest access,
+over LocalTalk between the two printer ports.* The question was
+`dragdrop/OPEN_ITEMS.md`'s: a volume whose VCB has no drive number is
+handed over unchecked, as an ejected disk is, and nobody had seen
+whether a server volume is one, nor what the File Manager then does.
+Read off photographs:
+
+| dragged onto the accessory | received |
+|---|---|
+| `READ-FIRST.txt`, out of the server volume `MacMountBench`'s window | file READ-FIRST.txt on MacMountBench (−2), directory 2 |
+| the server volume's own icon | disk MacMountBench on MacMountBench (−2), directory 1 |
+
+No alert either time. The accessory's `what_is()` asked the File
+Manager about each and was answered ("file", "disk"), so whichever way
+the sender treated the volume, the item it handed over was one the
+File Manager knows. The volume's drive number itself was not read.
+Putting the file on the desktop first could not be done: the Finder
+refuses it from a shared volume ("Items from shared volumes may not be
+moved onto the desktop"). The open item on a network volume is closed.

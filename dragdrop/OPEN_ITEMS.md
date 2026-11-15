@@ -59,31 +59,10 @@ instructions of OS `$46` -- which turns the SE/30's twenty clean rounds
 into a reason. For an accelerated Plus there is no Apple answer to read,
 so that one is a bench run or a sentence saying it is unsupported.
 
-## 3. A network volume, and a colour port that may not have been exercised
+## 3. A colour port that may not have been exercised
 
-Each is written to be safe by construction, and neither has met the
-machine it is for. The ejected disk itself has been run, on Systems
-1.1 to 3.2, 4.1 and 6.0.8, both ROMs, in all three hosts
-(`dragdrop/NOTES.md`, the entry on a drag from an ejected disk and the
-one after it).
-
-- **A volume with no drive may be a network volume.** A volume whose
-  VCB's drive number is 0 is what an ejected or offline disk has, and
-  the sender asks nothing of it during the drag: its name comes off the
-  VCB, and its files and folders are handed over as the Finder recorded
-  them, unchecked, for the program's own first File Manager call to
-  find. Read from the code, not run: if an AppleShare volume's drive
-  number is 0 too, a drop from a file server is taken that way -- it
-  was refused before an ejected disk's drops were taken -- and that first call goes to
-  the server through its external file system. What nobody has seen is
-  whether the File Manager then treats a server volume with no drive as
-  offline and puts up "Please insert the disk" for it, which no server
-  can answer. With a floppy, Command-period at that alert was run on 1.1
-  and 6.0.8: the alert goes, the call returns −53 and the machine
-  carries on. *What closes it:* the `vcbDrvNum` of a mounted AppleShare
-  volume on System 6, read from a machine that has one, and a drop from
-  it onto a program that then opens the file.
-- **A colour port.** The three places that want a port's origin read it
+It is written to be safe by construction, and has not provably met the
+machine it is for. The three places that want a port's origin read it
   from the PixMap when the port is a `CGrafPort`. A real SE/30, whose ROM
   has Color QuickDraw, took every drop under System 6.0.8 with and
   without MultiFinder; whether its Finder's windows were colour ports

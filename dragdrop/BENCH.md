@@ -189,17 +189,23 @@ emulator here.
 
 ## Session 5 — a file server, System 6
 
-A volume with no drive is what an ejected disk is, and the sender hands
-its files over unchecked (`dragdrop/OPEN_ITEMS.md`: a volume with no
-drive may be a network volume). Whether a file server's volume is one
-of those, nothing here could look.
+Run on the SE/30 (`dragdrop/NOTES.md`, the entry on a file server).
+What the setup took, for the next time:
 
-- [ ] **Mount an AppleShare volume on the Plus or the SE/30. Drag a
-      file out of its window onto the accessory.** Expect it listed as
-      "file". "Please insert the disk" naming the server is the finding:
-      photograph it, and note whether Command-period gets out.
-- [ ] **Drag a file from the local disk** straight afterwards, to show
-      the sender itself was working.
+- The LC475 is the server: File Sharing on, a folder on its own disk
+  shared, Guest allowed in Users & Groups. It cannot share a volume it
+  has mounted from the NAS.
+- AppleTalk on the LC475 must be set to the printer port, and Apple's
+  LocalTalk Bridge extension, if installed, turned off first: it holds
+  the printer port itself, and the machine froze when both wanted it.
+- On System 6 the AppleShare client is installed with the Installer
+  ("AppleShare (workstation software)"); the `AppleShare` file copied
+  into the System Folder alone gave "Some AppleShare resources were not
+  installed at system startup time".
+- In the drag: a file out of the server volume's window, and the server
+  volume's own icon. A file cannot be put on the desktop from a server
+  volume: the Finder refuses it ("Items from shared volumes may not be
+  moved onto the desktop").
 
 ## Session 6 — the machines with a Drag Manager
 

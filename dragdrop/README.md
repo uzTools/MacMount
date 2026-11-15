@@ -57,7 +57,8 @@ Almost everything here was run on emulated Macintoshes, not real ones.
   Macintosh Plus under System 6.0.8, with and without MultiFinder (a
   file, two files, a long name, the desktop, a folder and a disk, all
   taken), and an SE/30 under 6.0.8, with and without MultiFinder, and
-  under 6.0.3.
+  under 6.0.3; on the SE/30, also a file and the volume itself off a
+  file server, an AppleShare volume over LocalTalk.
 
 `dragdrop/NOTES.md` has every run, what it measured and how to repeat
 it; `dragdrop/OPEN_ITEMS.md` has what has not been run.
