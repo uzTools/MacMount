@@ -29,10 +29,18 @@ mkdir -p "$OUT"
 rm -f "$OUT"/*.o "$OUT"/*.code.bin "$OUT"/*.bin
 
 DEFS="$*"
-APPFLAGS="-c -Os -std=c99 -m68000 --param=min-pagesize=0 \
+# Retro68's compiler writes every function's name after it, for MacsBug.
+# Built one section per function, the linker can drop them: about 2.4 KB
+# of this application.  MACSBUG=1 keeps them, for stepping through it.
+if [ "${MACSBUG:-0}" = 1 ]; then
+    SECT=""; STRIP=""
+else
+    SECT="-ffunction-sections"; STRIP="-Wl,--mac-strip-macsbug"
+fi
+APPFLAGS="-c -Os $SECT -std=c99 -m68000 --param=min-pagesize=0 \
  -Wall -Wextra -Werror -Wno-pointer-sign -I$HERE -I$LIB $DEFS"
-# The library halves: -mpcrel, one text blob each (no -ffunction-sections).
-LIBFLAGS="-c -Os -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
+# The library halves: -mpcrel.
+LIBFLAGS="-c -Os $SECT -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
  --param=min-pagesize=0 -Wall -Wextra -Werror -I$HERE -I$LIB $DEFS"
 
 $CC $APPFLAGS -o "$OUT/finderdrop_app.o" "$HERE/finderdrop_app.c"
@@ -41,7 +49,7 @@ $CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/fdrop_asm.o" "$LIB/fdrop.S"
 
 # Link as a Retro68 application: the library objects FIRST so their text
 # leads the CODE resource and every PC-relative reach inside them is short.
-$CC -o "$OUT/FinderDropApp.code.bin" \
+$CC $STRIP -o "$OUT/FinderDropApp.code.bin" \
     "$OUT/fdrop_asm.o" "$OUT/fdrop.o" "$OUT/finderdrop_app.o"
 
 $REZ -I"$REZTPL" "$T/RIncludes/Retro68APPL.r" "$HERE/finderdrop_app.r" \

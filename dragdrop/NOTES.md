@@ -4190,3 +4190,21 @@ bytes and the diagnostic control panel 11402.
 
 *How to repeat it:* `tb-batch1.sh`, `tb-batch2.sh` and `tb-batch3.sh`
 beside `dragshell.py`.
+
+### The example application without MacsBug names
+
+*Run 2026-11-15 on an emulated Plus at 1 MB, System 6.0.8 under
+MultiFinder.* Retro68's compiler writes each function's name after it,
+for MacsBug; the accessory and the control panel discard those in their
+linker scripts, and the application kept them, inline in its text,
+because it was not built one section per function. Built with
+`-ffunction-sections` and linked with Retro68's `--mac-strip-macsbug`,
+its CODE resource went from 27520 to 25088 bytes with no function name
+left in it; `MACSBUG=1` builds it as before, byte for byte past the
+MacBinary header. Run as built: a file dropped on the application's
+window taken ("Received: 1, room for 3"), and the accessory opened from
+the application's Apple menu with Option held, a file dropped on it,
+File > Quit, then a Finder drag where the accessory had been moved the
+file, the trampoline a pass-through and the accessory gone from the unit
+table (`mfgoodbye.py --app-bin`, `dragshellapp.py`, beside
+`dragshell.py`).

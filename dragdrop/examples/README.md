@@ -58,6 +58,12 @@ nothing. The accessory leaves out what its own build cannot need as the
 library does: without a door that can hand it a folder it makes no
 catalog call to ask what an item is.
 
+The application is built one section per function so that the linker
+can drop the name Retro68's compiler writes after every function for
+MacsBug, about 2.4 KB of it; `MACSBUG=1 sh dragdrop/examples/app/build.sh`
+keeps them, for stepping through it. The accessory and the control panel
+drop them in their linker scripts.
+
 `sh dragdrop/examples/check_switches.sh` compiles the library with each
 switch off and fails if a function or a state word of that switch is
 still in it.
