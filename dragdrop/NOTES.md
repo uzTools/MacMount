@@ -4055,3 +4055,32 @@ and during a drag the Finder runs its own loop and the accessory gets
 no time. Cosmetic, and the example's, not the library's. An emulator
 screenshot of the same window once came out with its first line
 missing, which was such a redraw caught half way.
+
+### MultiFinder on the same Plus: bench Session 3
+
+*Run 2026-11-15 on the real Macintosh Plus of the two entries above,
+1 MB, System 6.0.8 with MultiFinder set at startup, the diagnostic
+builds of the example desk accessory and application off the bench
+kit.* Reported.
+
+| what | result |
+|---|---|
+| the accessory, chosen from the Finder's Apple menu: a file out of a window, two files, a file off the desktop | each taken |
+| a file let go on the accessory's title bar | not taken: the Finder's |
+| the example application, the Finder's window clicked forward, a file dragged onto the application's window | taken |
+| the accessory and the application open at once, one file onto each | each listed its own |
+| TeachText launched, the accessory chosen from TeachText's Apple menu with Option held, a file dropped on it, TeachText quit, a Finder drag let go where the accessory's window had been | the drop taken while TeachText ran; afterwards the file moved, as a Finder drag does |
+
+The last row is the case the goodbye call was added for (the entry on
+an accessory opened with Option under MultiFinder), and the first time
+it has run on hardware. It needed TeachText: the example application
+has no menu bar, so there is no Apple menu of its own to open the
+accessory from, and an accessory chosen with Option while the Finder is
+in front goes into the Finder's layer, which the application quitting
+does not touch.
+
+*The title bar*, as the first bench entry read from the code: without
+MultiFinder the window under the pointer is found by its structure
+region and a drop on the title bar is taken (Session 1); under
+MultiFinder a window in another layer is found by its visible region,
+and the same drop is the Finder's. Now measured both ways.
