@@ -4580,7 +4580,8 @@ Bench, 2026-11-17, the diagnostic accessory from d3d69d7 on the
 `FinderDrop 4.0` floppy (System 4.0, Finder 5.4). Taken: a file, two
 files, the 31-character name, a folder, a file from the folder's
 window, a file off the desktop, the disk; refused on the title bar;
-taken again after a close and reopen. From an MFS floppy: several
+taken again after a close and reopen. From an MFS floppy: a file, a
+file from a folder's window, the disk, several
 files, a folder and the Trash each arriving as the files in them, and
 ejected (dimmed) files taken with no disk asked for, the accessory
 reading none. Quick drops: about twenty after d3d69d7, none reported going through, against
