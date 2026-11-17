@@ -56,7 +56,8 @@ Almost everything here was run on emulated Macintoshes, not real ones.
   MultiFinder; and on two real machines, all three examples: a
   Macintosh Plus under System 6.0.8, with and without MultiFinder (a
   file, two files, a long name, the desktop, a folder and a disk, all
-  taken), and an SE/30 under 6.0.8, with and without MultiFinder, and
+  taken), the same set and an MFS floppy's files, folder, Trash and
+  ejected files under System 4.0, and an SE/30 under 6.0.8, with and without MultiFinder, and
   under 6.0.3; on the SE/30, also a file and the volume itself off a
   file server, an AppleShare volume over LocalTalk.
 
@@ -72,7 +73,7 @@ there is one. Oldest first:
 |---|---|---|---|
 | 1.1g, 1.1, 4.1 | 1.1, 2.0 | from the ROM's drag routine, which these Finders call | all, on the 64K ROM and the Plus ROM |
 | 5.0 to 5.3 | 2.1 to 3.2 | the same, with these Finders' own layout of their records | all, on both ROMs |
-| 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all but System 4.0 and 6.0.8L |
+| 5.4 to 6.1.8 | 3.3 to 6.0.8 | from the Finder's own drag routine, recognised by its code | all but 6.0.8L; System 4.0 on a real Plus only |
 | 7.0 to 7.1 | 7.0 to 7.1 | only with Apple's Drag and Drop extension, through the Drag Manager (below) | |
 | 7.5 and later | 7.5 to Mac OS 9.2.2, and 7.0 or 7.1 with Apple's Drag and Drop extension | not by the sender: there is a Drag Manager, and the library takes the drop through it | 7.5.3, 8.1 and 9.2.2, and a real LC475 under 7.6.1 |
 
@@ -96,8 +97,8 @@ out of a window, off the desktop, in a folder or in the Trash, with HFS
 volumes mounted or with MFS disks alone, as on a Macintosh 512K.
 
 System 4.0 stops with the pointer frozen under emulation, on every
-machine tried, so its Finder, 5.4, was run under Systems 3.3 and 4.1
-instead.
+machine tried, so it has run on a real Plus only; its Finder, 5.4, was
+also run under Systems 3.3 and 4.1 under emulation.
 System 6.0.8L ships Finder 6.1.8 with 6.0.8's code, byte for byte. Its
 System file stops at startup on every machine emulated here, naming the
 five models it runs on, so it has not been run (`dragdrop/NOTES.md`, the

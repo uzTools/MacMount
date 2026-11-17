@@ -4573,3 +4573,19 @@ frame pixel-identical to the earlier run's but for the clock; the title
 bar both ways, the list identical; both goodbye runs, the same stages.
 Not run: a real Macintosh; a quick drag on Finder 5.4 or under
 MultiFinder; the release between a pass's calls, alone.
+
+## System 4.0 and an MFS floppy on a real Macintosh Plus
+
+Bench, 2026-11-17, the diagnostic accessory from d3d69d7 on the
+`FinderDrop 4.0` floppy (System 4.0, Finder 5.4). Taken: a file, two
+files, the 31-character name, a folder, a file from the folder's
+window, a file off the desktop, the disk; refused on the title bar;
+taken again after a close and reopen. From an MFS floppy: several
+files, a folder and the Trash each arriving as the files in them, and
+ejected (dimmed) files taken with no disk asked for, the accessory
+reading none. Quick drops: about twenty after d3d69d7, none reported going through, against
+one in three to five before it (System 4.0 and 6.0.8). Two drops in
+quick succession on the same icon open it as a double-click, which
+the Finder alone does not do after a drag (`dragdrop/OPEN_ITEMS.md`).
+A selection of six arrived in the Finder's record order, 5 4 3 2 1 6
+for a row of six selected right to left.

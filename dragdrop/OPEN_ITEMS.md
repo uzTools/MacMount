@@ -12,29 +12,7 @@ library asks.
 
 ---
 
-## 1. The floor: System 4.0 does not boot under emulation
-
-**Done, and not repeated here:** a desk accessory on Systems 1.1, 2.0,
-2.1, 3.0, 3.1 and 3.2 takes a drop on the 64K ROM and on the Plus ROM,
-out of the disk's window and off the desktop; on System 3.4 on a 512Ke;
-on Systems 3.3 and 4.1 on the 64K ROM, with Finder 5.5 and with Finder
-5.4, from an HFS volume and from MFS disks alone; and on System 3.3 on a
-512Ke from an HFS disk and from MFS disks alone (`dragdrop/NOTES.md`,
-the entries on the 64K ROM, on System 1.1, on System 3.0, on every
-System from 1.1 to 3.2, on System 3.4, on Finders 5.4 and 5.5 on the
-64K ROM, on System 3.3 on a 512Ke, and on Finders 5.4 to 6.1.8 taking
-a drop from an MFS volume). What is still missing:
-
-- **System 4.0 has not taken a drop.** Apple's 400K System 4.0 disk
-  **freezes on the emulated 512K, 512Ke and 1 MB Plus with nothing
-  added to it**: the desktop draws and the pointer never moves again,
-  and the same with Finder 5.5 in place of its own, so it is the System
-  file. Its Finder, 5.4, has taken drops under Systems 3.3 and 4.1 instead.
-
-**What closes it:** a System 4.0 that boots under emulation, or on a
-real machine.
-
-## 2. A cache with no `_HWPriv` and no flush: a 68000-ROM machine with an accelerator
+## 1. A cache with no `_HWPriv` and no flush: a 68000-ROM machine with an accelerator
 
 `tramp_flush` flushes through `_HWPriv` where the trap exists. Where it
 does not, the Macintosh II and the IIx-family ROM (IIx, IIcx, SE/30) on
@@ -50,7 +28,7 @@ whether the cache is on at all is up to the accelerator.
 Plus, so it is a bench run with the accelerator's cache on, or a
 sentence saying it is unsupported.
 
-## 3. A colour port that may not have been exercised
+## 2. A colour port that may not have been exercised
 
 It is written to be safe by construction, and has not provably met the
 machine it is for. The three places that want a port's origin read it
@@ -62,7 +40,7 @@ machine it is for. The three places that want a port's origin read it
   without MultiFinder: a drop out of a Finder window, and one onto a
   host whose window is a colour window.
 
-## 4. System 6.0.8L has not been run
+## 3. System 6.0.8L has not been run
 
 Its Finder is 6.1.8 with the code of 6.0.8's, byte for byte, so the
 recognition is the one already run. Its System file is not: it stops at
@@ -76,7 +54,7 @@ addressing.
 6.0.8L: a file out of a window, two files in one drag, a file off the
 desktop, and one of the Finder's own drags with a host open.
 
-## 5. An ejected MFS disk on the 64K ROM under Finder 5.5
+## 4. An ejected MFS disk on the 64K ROM under Finder 5.5
 
 On the emulated 512K, Command-E on a 400K MFS floppy brings the
 Finder's own "Please insert the disk" at once, with the floppy's window
@@ -91,7 +69,7 @@ run: the 64K ROM takes the same path.
 second floppy drive and an MFS floppy ejected with Command-E: a file
 off it, and the disk's own icon.
 
-## 6. Two quick drops in succession open the file
+## 5. Two quick drops in succession open the file
 
 On a real Macintosh Plus, System 4.0 (Finder 5.4), a file dropped on
 the accessory and pressed again at once is opened by the Finder, as a
