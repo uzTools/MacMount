@@ -140,7 +140,7 @@ make unconditionally:
 | `fdrop_install(window, queue, capacity, room)` | the window opens; the queue is the program's (below) |
 | `fdrop_remove(window)` | the window closes, before the code is unloaded; for a desk accessory that is its Close routine, which also runs when an application is launched over it, AND the goodbye kiss, whichever comes first (below) |
 | `fdrop_idle()` | every null event |
-| `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
+| `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call, in no promised order (the Finder's records' order in memory, or the Drag Manager's); a program that wants one sorts what it took |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
 | `fdrop_refused(window)` | whether a drag was refused for want of room since last asked, so the program can say why the icons went back |
 | `fdrop_requeue(window, queue, capacity, &old)` | a bigger queue, from the `room` function or the program's own code; the old one comes back to be freed |
