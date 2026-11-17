@@ -2338,6 +2338,61 @@ static void resolve_drag(void)
 
 #endif  /* FDROP_OWN_ROUTE */
 
+#if FDROP_OWN_ROUTE
+/*
+ * ---- a drag released within a pass ----
+ *
+ * A quick flick of an icon can be over before the drag routine has made
+ * a second pass, or released between two calls of one pass.  Two rules
+ * keep such a drag the one it was:
+ *
+ *   The RELEASE of the press being followed is not a new drag: MBTicks
+ *   moves on, but the button is up, later than the press, the drag's
+ *   final call has not been seen, and the frame holds the same start
+ *   point (same_gesture).  A new press moves MBTicks with the button
+ *   down, or ends a drag whose final call was seen.
+ *
+ *   A new drag of the routine already recognised is armed at its FIRST
+ *   action-procedure _GetMouse (fdrop_answer), not at the _FindWindow
+ *   after it: the frame's action procedure must hold the very call site
+ *   recognised before (finder_drag_call on FDROP_FWRET), and the call
+ *   must return into it.  The outline's site, learned in that same
+ *   routine, is kept.  A drag released before its first pass had no
+ *   answered call at all, and the Finder took the host window for the
+ *   desktop (NOTES.md, "A quick drag is taken").
+ */
+static Boolean same_gesture(const unsigned char *f, long mb)
+{
+    if (mb == FDROP_GEST)
+        return true;
+    return (Boolean)((*(unsigned char *)kMBStateAddr & kButtonUp) != 0
+                     && mb - FDROP_GEST > 0L && FDROP_FIN == kFinNotYet
+                     && blob_long(f + kDragStart) == FDROP_START);
+}
+
+/* A new drag, in the frame at `a6`, whose action procedure's _FindWindow
+   returns to `fw`. */
+static void drag_arm(const unsigned char *f, long a6, long fw, long mb)
+{
+    if (fw != FDROP_FWRET)
+        FDROP_OUTSITE = 0;              /* another routine: learned again */
+    FDROP_DRAGRET = blob_long(f + 4);
+    FDROP_START   = blob_long(f + kDragStart);
+    FDROP_GEST    = mb;
+    FDROP_FWRET   = fw;
+    FDROP_LASTGM  = 0;
+    FDROP_STATE   = kDragUnread;
+    FDROP_PEND    = 0;
+    FDROP_FAKED   = 0;
+    FDROP_ACT     = 0;
+    FDROP_OVER    = 0;
+    FDROP_FIN     = kFinNotYet;
+    FDROP_SEQ     = (short)(FDROP_SEQ + 1);
+    FDROP_STEP    = kStepRecognised;
+    FDROP_DRAGFP  = a6;                 /* last: it is what arms _GetMouse */
+}
+#endif  /* FDROP_OWN_ROUTE */
+
 /*
  * Called from the _FindWindow patch with the point, the caller's return
  * address and the caller's A6.  It watches, and never changes the answer.
@@ -2367,23 +2422,10 @@ void fdrop_look(long packed, long ret, long a6)
     if (!finder_drag_call(ret, a6))
         return;
     mb = *(long *)kMBTicksAddr;
-    if (a6 != FDROP_DRAGFP || mb != FDROP_GEST
-        || blob_long(f + 4) != FDROP_DRAGRET) {     /* a new drag */
-        FDROP_DRAGRET = blob_long(f + 4);
-        FDROP_START   = blob_long(f + kDragStart);
-        FDROP_GEST    = mb;
-        FDROP_FWRET   = ret;
-        FDROP_OUTSITE = 0;
-        FDROP_LASTGM  = 0;
-        FDROP_STATE   = kDragUnread;
-        FDROP_PEND    = 0;
-        FDROP_FAKED   = 0;
-        FDROP_OVER    = 0;
-        FDROP_FIN     = kFinNotYet;
-        FDROP_SEQ     = (short)(FDROP_SEQ + 1);
-        FDROP_STEP    = kStepRecognised;
-        FDROP_DRAGFP  = a6;               /* last: it is what arms _GetMouse */
-    } else if (ret != FDROP_FWRET || FDROP_FIN != kFinNotYet) {
+    if (a6 != FDROP_DRAGFP || blob_long(f + 4) != FDROP_DRAGRET
+        || !same_gesture(f, mb))
+        drag_arm(f, a6, ret, mb);       /* a new drag */
+    else if (ret != FDROP_FWRET || FDROP_FIN != kFinNotYet) {
         FDROP_FIN = kFinBadShape;       /* a second call site, or a pass
                                            after the release */
     }
@@ -3057,12 +3099,17 @@ long fdrop_answer(Point *pt, long ret, long a6)
 #if FDROP_OWN_ROUTE
     if (blob_long(f + 4) != FDROP_DRAGRET)
         return 0;
+    mb = *(long *)kMBTicksAddr;
+    proc = blob_long(f + kDragAction);
+    if (!same_gesture(f, mb) && FDROP_FWRET != 0L
+        && ret - proc > 0L && ret < FDROP_FWRET
+        && finder_drag_call(FDROP_FWRET, a6))
+        drag_arm(f, a6, FDROP_FWRET, mb);   /* a new drag, at its first
+                                               action procedure */
     /*
      * The same press, still held, or the release that ends it, which
-     * moves MBTicks on: a button that is up, later than the press.  Only
-     * the final call may arrive that way.
+     * moves MBTicks on: a button that is up, later than the press.
      */
-    mb = *(long *)kMBTicksAddr;
     held = (Boolean)(mb == FDROP_GEST);
     if (!held && ((*(unsigned char *)kMBStateAddr & kButtonUp) == 0
                   || mb - FDROP_GEST <= 0L))
@@ -3072,18 +3119,16 @@ long fdrop_answer(Point *pt, long ret, long a6)
         return 0;
     }
 
-    proc = blob_long(f + kDragAction);
     if (ret - proc > 0L && ret < FDROP_FWRET) {
-        if (!held)
-            return 0;
-        /* The action procedure's. */
+        /* The action procedure's, held or released. */
         site = FDROP_LASTGM;
         FDROP_LASTGM = 0;
         FDROP_FAKED = 0;
         FDROP_ACT = 0;
-        if (site == 0)
-            return 0;                   /* nothing before it to learn from */
-        if (FDROP_OUTSITE == 0) {
+        if (site == 0) {
+            if (FDROP_OUTSITE == 0)
+                return 0;               /* nothing before it to learn from */
+        } else if (FDROP_OUTSITE == 0) {
             FDROP_OUTSITE = site;
             DG(kDgOutlineSite, (short)(site - proc));
         } else if (site != FDROP_OUTSITE) {
@@ -3105,8 +3150,7 @@ long fdrop_answer(Point *pt, long ret, long a6)
 
     /* The drag routine's own. */
     if (FDROP_OUTSITE == 0 || ret == FDROP_OUTSITE) {
-        if (held)
-            FDROP_LASTGM = ret;           /* the outline: the truth */
+        FDROP_LASTGM = ret;               /* the outline: the truth */
         return 0;
     }
     DG(kDgFinalSite, (short)(ret - proc));

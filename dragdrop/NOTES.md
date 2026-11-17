@@ -4510,3 +4510,66 @@ its steps from one of the `ctl*` files there; `batch1.sh` and
 `--stock` (another vmac disk in place of System6.hfv) and a `P:` step
 (a drag with RAM held mid-drag); `dragown64.py` gained `--floppy`.
 `recdump.py` there prints every byte of each record before its name.
+
+### A quick drag is taken: a release inside the drag routine's first pass, or between two calls of a pass
+
+*Found on a real Plus (6.0.8 single Finder, and 4.0's Finder 5.4), one
+drop in three to five; reproduced and fixed 2026-11-17 on an emulated
+Plus at a Plus's speed (`mv-1M-1x`).* A quick flick of an icon onto the
+accessory went through it to the desktop, or moved the icon within its
+own window, with step 1 left in the step word and nothing else written:
+the bench photograph read `SEQ*100+STEP` 1601.
+
+**Why.** The drag was recognised at the action procedure's
+`_FindWindow`, which comes AFTER that pass's `_GetMouse`, and the outline's
+call site was learned afresh in every drag from the pass before the
+first answered one. So the first pass of every drag was the Finder's
+whatever the pointer was over, and a drag released before a second pass
+(the button up before the drag routine's first action procedure, on a
+quick flick) ended with the host window taken for the desktop. Read in
+RAM after such a drop: `FDROP_GEST` equal to the release's `MBTicks`,
+`FDROP_OUTSITE` 0, `FDROP_LASTGM` the final call's site, one recognition.
+And the release itself moved `MBTicks`, which `fdrop_look` read as a new
+drag and `fdrop_answer` refused in the action procedure: a release between
+a pass's calls threw away what that pass had answered (read from the code;
+not caught in a run).
+
+**The fix** (`same_gesture`, `drag_arm`). The release of the press being
+followed is not a new drag (the button up, later than the press, the final
+call not yet seen, the same start point in the frame). A new drag of the
+routine already recognised is armed at its FIRST action-procedure
+`_GetMouse`: the frame's action procedure must hold the call site
+recognised before (`finder_drag_call` on `FDROP_FWRET`) and the call must
+return into it; the outline's site learned in that routine is kept. The
+action procedure's call is answered held or released. No step added.
+The very first drag after the accessory opens is still recognised only
+at its `_FindWindow`, as before.
+
+*The runs*, 6.0.8 single Finder, diagnostic accessory, `DragMe` on the
+desktop to the accessory, `F:` steps (`dragshell.py`: press, N moves DT
+apart, HOLD, release; 2 to 6 ticks press to release): before (d3e30fd),
+the first quick drag went to the desktop, step 1, the icon lost under the
+window; after, twelve quick drags of nine timings: ten taken (Received
+10, `SEQ` 10, step 5 each), two too quick for the Finder to call a drag
+(`SEQ` unchanged, the icon not moved). `fastdrag/` beside `dragshell.py`
+repeats it (`run.sh`, `st.py` reads the state words).
+
+**TeachText refused three times** at the bench, then taken: nothing in
+the code refuses an application (`takeable` asks name, place, visibility).
+A snap-back with nothing taken is a refusal whose step was not photographed;
+not reproduced.
+
+*The bytes*: the example accessory 11360 (+194), Systems 4.0 to 6.0.8
+alone 7674 (+200), a control panel 8516 (+200), the diagnostic build
+12616; builds without the own route unchanged (5590, 5780, 7188, 3064).
+
+*Regressions*, the previous entry's set (`regress.sh` in `fastdrag/`), each one
+boot: the MFS gesture runs on 6.0.8 single Finder and MultiFinder, 4.1 on
+the 512Ke and Finder 5.4 on the 512K, step and count words per drop equal
+to the earlier runs' line for line; the HFS 6.0.8 runs both ways, 4.1 with
+`Hard Disk 20`, the control panel on 4.1, the ROM route (1.1 smallest,
+3.0 full), 7.5.3 through the Drag Manager and the trimmed builds, every
+frame pixel-identical to the earlier run's but for the clock; the title
+bar both ways, the list identical; both goodbye runs, the same stages.
+Not run: a real Macintosh; a quick drag on Finder 5.4 or under
+MultiFinder; the release between a pass's calls, alone.

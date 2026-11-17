@@ -30,7 +30,7 @@ ROM_ROUTE="rom_answer rom_arm resolve_rom rom_desk rom_root rom_record
  rom_disk rom_proc rom_body rom_drag_routine FDROP_ROMDRAG FDROP_ROMWRAP
  FDROP_ROMMODE"
 OWN_ROUTE="resolve_drag finder_drag_call takeable container_dir cat_entry
- hfs_volume mfs_volume mfs_item disk_record startup_trash desktop_handle
+ hfs_volume mfs_volume mfs_item disk_record same_gesture drag_arm startup_trash desktop_handle
  shown_in rec_by_handle rec_next same_pstr FDROP_FWRET FDROP_OUTSITE
  FDROP_LASTGM FDROP_FAKED"
 RECEIVER="FDROP_RECEIVE FDROP_TRACKING drag_files call_room record_drop
