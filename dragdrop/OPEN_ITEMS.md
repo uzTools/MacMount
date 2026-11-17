@@ -90,3 +90,20 @@ run: the 64K ROM takes the same path.
 **What closes it:** a real Macintosh 512K under System 3.3 or 4.1, a
 second floppy drive and an MFS floppy ejected with Command-E: a file
 off it, and the disk's own icon.
+
+## 6. Two quick drops in succession open the file
+
+On a real Macintosh Plus, System 4.0 (Finder 5.4), a file dropped on
+the accessory and pressed again at once is opened by the Finder, as a
+double-click: "An application can't be found for this document." The
+Finder alone does not do this after a drag. The suspected cause, not
+yet read from the code: a drop that is taken is handed back to the
+Finder as a drag that ended where it began, which the Finder counts as
+a click. The suspected fix is to end it as an abandoned drag instead,
+the way a release outside every window and the desktop ends; estimated
+at a few bytes of code and no heap, more if a Finder needs its own
+handling.
+
+**What closes it:** the change, a quick double drop on the emulator
+under the single Finder and MultiFinder and on Finder 5.4, then on a
+real Plus.
