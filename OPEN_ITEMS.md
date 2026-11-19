@@ -352,6 +352,19 @@ anybody noticing.
   image they cannot copy — and it arrives with the write path, not
   before it.
 
+- **Double-clicking an image to load and mount it** — a far goal, and
+  deferred on purpose (CLAUDE.md, what not to do). The Finder opens a
+  document by launching the application its creator names, never a
+  control panel, so it takes a small helper application: launched by
+  the double-click, it adds the file to `.MacMount`'s list and mounts
+  it through `mac/mm_mac.c`, the panel's own capture and mount, then
+  quits back to the Finder. Two costs keep it far: it is a second file
+  beside the one the user carries, and most images have no type a
+  helper could claim (Disk Copy's `dImg`/`dCpy` belongs to Disk Copy,
+  and an ISO or a raw dump usually has none). The shape worth building
+  is the narrow one: the panel stamps a type of ours on an image it
+  loads, and from then on a double-click mounts it.
+
 ## 2. Missing, in the order that unblocks the most
 
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing. The
