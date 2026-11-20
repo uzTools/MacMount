@@ -1,5 +1,7 @@
 # FinderDrop
 
+Version 0.1 (`FDROP_VERSION` in `fdrop.h`).
+
 Dragging files, folders and disks out of a Finder window or off the
 desktop and onto a program's own window — a desk accessory's, a control panel's or an
 application's — on every Macintosh from System 1.1 to Mac OS 9.2.2,

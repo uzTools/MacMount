@@ -26,6 +26,10 @@
 #ifndef FDROP_H
 #define FDROP_H
 
+/* The version: a string, and major * 100 + minor as a number. */
+#define FDROP_VERSION     "0.1"
+#define FDROP_VERSION_NUM 1
+
 /*
  * One queued drop.  Defined here, outside the C declarations, so that
  * fdrop.S could use it too.  A window (4), a volume (2), a directory (4)

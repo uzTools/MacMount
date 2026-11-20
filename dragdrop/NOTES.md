@@ -4249,8 +4249,8 @@ Read off photographs:
 
 | dragged onto the accessory | received |
 |---|---|
-| `READ-FIRST.txt`, out of the server volume `MacMountBench`'s window | file READ-FIRST.txt on MacMountBench (−2), directory 2 |
-| the server volume's own icon | disk MacMountBench on MacMountBench (−2), directory 1 |
+| `READ-FIRST.txt`, out of the server volume `BenchVolume`'s window | file READ-FIRST.txt on BenchVolume (−2), directory 2 |
+| the server volume's own icon | disk BenchVolume on BenchVolume (−2), directory 1 |
 
 No alert either time. The accessory's `what_is()` asked the File
 Manager about each and was answered ("file", "disk"), so whichever way

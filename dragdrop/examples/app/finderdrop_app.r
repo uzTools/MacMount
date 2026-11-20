@@ -25,3 +25,9 @@ resource 'SIZE' (-1) {
     384 * 1024,                 /* preferred size */
     256 * 1024                  /* minimum size */
 };
+
+/* Version 0.1; keep in step with FDROP_VERSION in fdrop.h. */
+data 'vers' (1) {
+    $"0010 8000 0000 03302E31"                      /* 0.1, release */
+    $"0E46696E64657244726F7020302E31"              /* "FinderDrop 0.1" */
+};
