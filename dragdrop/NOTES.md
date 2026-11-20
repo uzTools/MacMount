@@ -4601,8 +4601,17 @@ ROM it supports whatever the Finder (kDgInstall 1, 3 or 5 with the route
 off: the 1.1-3.2 build on 6.0.8, the 4.0-6.0.8 and control-panel builds
 on 3.0, the 64K 3.3/4.1 build on 1.1), and those patches let the drag
 through. Builds with no route for MultiFinder or the Drag Manager answer
-kDgInstall 8. Not run: 4.1 on the 64K ROM, 1.1 on the Plus ROM (no RAM
-dump), the Drag Manager-only build (the checker fails on it), 7.1 without
-the Drag Manager (no image), and whether the Finder's drag result is
-identical to a run without the library. Script and table:
-mm-scripts/switchmatrix (outside the repository).
+kDgInstall 8. Gaps filled 2026-11-20 with the same accessory: 4.1 on the
+64K ROM (dragown64, HFS disk), 1.1 on the Plus ROM (a 1 MB Plus), and the
+Drag Manager-only build on every System (the checker now reads
+`fdrop_install`, which that build has). Controls all taken; the Drag
+Manager-only build took a drop on 7.5.3 only and left kDgInstall 0
+elsewhere. Not as expected: on 4.1 on the 64K ROM the smallest sender, the
+64K 1.1-3.2 build and the 1.1-3.2 any-ROM build answer kDgInstall 7 and
+take nothing (the 64K ROM route patches whatever the System; the trap
+table is not readable there). On 1.1 on the Plus ROM the 4.0-6.0.8 and
+4.0-and-later builds answer kDgInstall 1 and take nothing, with the trap
+table changed, like the earlier rows on 3.0. Not run: 7.1 without the
+Drag Manager (the share holds install disks, not a bootable image) and
+the comparison of the Finder's drag with a run without the library.
+Script and table: mm-scripts/switchmatrix (outside the repository).
