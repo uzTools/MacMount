@@ -179,8 +179,8 @@
  * FDROP_OWN_ROUTE looks at it, but a build for the later ROMs patches it
  * regardless, because there its trampoline may be taken over by another
  * copy of the library that does want it (fdrop.c, the trampoline).  On
- * the 64K ROM there is never a second copy, so a build with neither has
- * one patch, on _GetMouse, and a trampoline of one jump.
+ * the 64K ROM no trampoline is ever taken over, so a build with neither
+ * has one patch, on _GetMouse, and a trampoline of one jump.
  *
  * FDROP_ASK_DRAGMGR: whether the machine is asked for a Drag Manager.
  * The receiver needs the answer, and so does a sender that could find
@@ -362,9 +362,9 @@ static inline Boolean fdrop_finder_alongside(WindowPtr onto)
  * True is not a promise.  The sender still installs nothing on a machine
  * whose trap table it cannot identify; nor on the 64K ROM when neither
  * heap gives it a trampoline the ROM can reach (fdrop.c, patch_install),
- * nor there when _GetMouse is already patched in RAM, by another copy of
- * the library or anything else, since that ROM's table is recognised by
- * _GetMouse's ROM entry (fdrop.c, rom64_present).
+ * nor there when _GetMouse, _FindWindow and _Button are all patched in
+ * RAM, since that ROM's table is recognised by a ROM entry of one of them
+ * (fdrop.c, rom64_present).
  *
  * `onto` is the window fdrop_install would be given, as in
  * fdrop_finder_alongside.

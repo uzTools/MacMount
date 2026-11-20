@@ -119,10 +119,12 @@ Finder's. A desk accessory opened with
 Option held lives in an application's heap and must answer the goodbye
 call (below, "What a program provides").
 
-**On the 64K ROM, one copy, and nothing else on `_GetMouse`.** Once
-anything has patched `_GetMouse` before `fdrop_install` — a second copy
-of this library, or any other program — the sender installs nothing.
-The program is not told why: the drop simply does not happen.
+**On the 64K ROM, beside a patch of `_GetMouse`.** That ROM's trap
+table is recognised by a trap whose entry still points into the ROM —
+`_GetMouse`, `_FindWindow` or `_Button`, any one — so a `_GetMouse`
+already patched in RAM, by another program or by a second copy of this
+library, is chained to as on the other ROMs. Only a machine with all
+three patched installs no sender, and is not told why.
 
 **System 7.0, 7.0.1 and 7.1 with Apple's Drag and Drop extension
 installed**, which brings the Drag Manager. Without the extension
@@ -289,7 +291,8 @@ a session may hold a few more of them.
    system heap, for the first pass-through, and takes that one over
    rather than allocating another: a session holds as many trampolines
    as copies were ever open at once, not one per close. Not on the 64K
-   ROM, where a second copy installs no sender at all (above).
+   ROM, where each copy allocates its own and chains to the one before
+   it.
 4. **A call is answered only for this copy's own window**, and every
    other call is passed on unchanged, so the copy behind sees what it
    would have seen alone.

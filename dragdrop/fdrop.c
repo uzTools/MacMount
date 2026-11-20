@@ -399,18 +399,26 @@ static unsigned short *rom64_slot(unsigned short trap)
 }
 
 /*
- * Whether this is the 64K ROM's word-offset table: decode _GetMouse's
- * entry at 0x0400 as the ROM does, and require it to be the address the
- * trap itself reports.  On any other ROM the word decodes to something
- * else, so this cannot pass by accident.
+ * Whether this is the 64K ROM's word-offset table: decode a trap's entry
+ * at 0x0400 as the ROM decodes a ROM entry, and require it to be the
+ * address the trap itself reports.  On any other ROM the word decodes to
+ * something else, so this cannot pass by accident.  One trap whose entry
+ * still points into the ROM is proof enough of the table, so three are
+ * tried: _GetMouse may be patched in RAM by another program, or by
+ * another copy of this library, and the patch then chains to it.
  */
-static Boolean rom64_present(void)
+static Boolean rom64_is_rom(unsigned short trap)
 {
     unsigned long rombase = *(unsigned long *)kRom64RomBase;
-    unsigned long entry = (unsigned long)*rom64_slot(kGetMouse);
-    unsigned long decoded = (entry << 1) + rombase;   /* ROM entries only */
+    unsigned long entry = (unsigned long)*rom64_slot(trap);
 
-    return (Boolean)(decoded == trap_addr64(kGetMouse));
+    return (Boolean)((entry << 1) + rombase == trap_addr64(trap));
+}
+
+static Boolean rom64_present(void)
+{
+    return (Boolean)(rom64_is_rom(kGetMouse) || rom64_is_rom(kFindWindow)
+                     || rom64_is_rom(0xA974));      /* _Button */
 }
 
 /*

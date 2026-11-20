@@ -4615,3 +4615,19 @@ table changed, like the earlier rows on 3.0. Not run: 7.1 without the
 Drag Manager (the share holds install disks, not a bootable image) and
 the comparison of the Finder's drag with a run without the library.
 Script and table: mm-scripts/switchmatrix (outside the repository).
+
+## The 64K ROM's table is recognised by any trap still in the ROM
+
+2026-11-20, emulated 128K, System 1.1, diagnostic accessory: a counting
+pass-through (`addq.l #1`, `jmp` to the ROM's routine) written into the
+top of the system heap and `_GetMouse`'s word entry pointed at it before
+the accessory opened. `rom64_present` once decoded `_GetMouse`'s entry
+alone, so that installed no sender; it now takes `_GetMouse`,
+`_FindWindow` or `_Button`, whichever still decodes into the ROM. Full
+and smallest builds: the drop taken (`LASTN` 1), the foreign counter
+rising throughout, and on close the entry back to the foreign patch's
+word, still counting. A second copy now installs too and chains to the
+first (the 64K branch of `patch_remove` keeps a covered trampoline as a
+pass-through); that is read from the code, not run. Not run: System 2.0,
+whose run with these coordinates took no drop with or without the patch.
+Cost: 54 bytes (48 in the 3.3/4.1 build).
