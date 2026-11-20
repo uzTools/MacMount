@@ -23,6 +23,12 @@ choose one, and write it into `CLAUDE.md` in the same commit:
 
 Everything below works either way, apart from the last section.
 
+**Decided 2026-11-20 by the maintainer:** the rule is amended — MacMount
+builds FinderDrop from its repository, pinned to a tagged release
+(`CLAUDE.md`). The licence is 0BSD (`dragdrop/LICENSE`, already there).
+The first release is **0.1**, a proof of concept. The repository's name
+and visibility are decided when the split happens.
+
 ## 1. Extract, with its history
 
 The three source files were in `mac/` until the library was given this

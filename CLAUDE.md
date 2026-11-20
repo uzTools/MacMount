@@ -44,7 +44,10 @@ strings — may send a reader looking for a program that is not public.
 Other programs may meet MacMount at a drive queue entry or at
 `ToExtFS`, and they are separate programs, never shared libraries: no
 source is shared, and nothing is built, shipped or versioned together.
-Integrating them, when they are ready to be published, is
+**One exception, ruled by the maintainer on 2026-11-20: FinderDrop**, the
+drag library in `dragdrop/`. Once it has a repository of its own,
+MacMount builds it from there, pinned to a tagged release, rather than
+keeping a copy that would drift (`FINDERDROP-SPLIT.md`). Integrating them, when they are ready to be published, is
 `OPEN_ITEMS.md` §2.40.
 
 **Third-party tools needed to BUILD keep their URLs** — `Retro68` is a
