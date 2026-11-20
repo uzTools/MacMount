@@ -74,14 +74,28 @@ off it, and the disk's own icon.
 On a real Macintosh Plus, System 4.0 (Finder 5.4), a file dropped on
 the accessory and pressed again at once is opened by the Finder, as a
 double-click: "An application can't be found for this document." The
-Finder alone does not do this after a drag. The suspected cause, not
-yet read from the code: a drop that is taken is handed back to the
-Finder as a drag that ended where it began, which the Finder counts as
-a click. The suspected fix is to end it as an abandoned drag instead,
-the way a release outside every window and the desktop ends; estimated
-at a few bytes of code and no heap, more if a Finder needs its own
-handling.
+Finder alone does not do this after a drag that moved something.
 
-**What closes it:** the change, a quick double drop on the emulator
+*Reproduced on the emulator*, 6.0.8 single Finder on a Plus at 1x
+(`DoubleTime` 20 ticks): a drop the accessory takes, then a press on
+the same icon about 0.3 s after the release, puts up "The file
+"DragMe" could not be opened/printed". A taken drop is ended for the
+Finder as a drag of offset zero back into the window it came from
+(`fdrop_answer` and `rom_answer` clear the result at A6+30), and the
+Finder treats that as a click.
+
+*Not the fix: ending it as an abandoned drag.* With `0x80008000` written
+into the result instead, the drop is still taken, but the Finder moves
+the icon to the top-left corner of the desktop: no Finder tests for
+that value (NOTES.md, "The drag routine is the same in every Finder
+from 5.4 to 6.1.8"), so it is applied as an offset. Whatever ends the
+drag without a click has to be found in the Finder's own handling of
+the result, or in what it keeps of the last click; that has not been
+read.
+
+Not run: a drag the Finder alone brings back to where it began, then a
+quick press, which says whether any offset of zero is a click.
+
+**What closes it:** a change, a quick double drop on the emulator
 under the single Finder and MultiFinder and on Finder 5.4, then on a
 real Plus.
