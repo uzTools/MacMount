@@ -4648,3 +4648,26 @@ chain from there down to the ROM (the harness chain walk stopped at the
 first node), and the other copy's count after each drop was read from
 the diag words, not the windows' item lists. 128K and the 3.3/4.1 own
 route were not run.
+
+### Three checks, 2026-11-20 (4e5e2b7, emulated)
+
+*The own route's stack on MFS*, `-DFDROP_DIAG=1 -DFDROP_STK=1`: room at
+`resolve_drag` / low water. 6.0.8 single Finder, Plus 1 MB: file from an
+MFS floppy's window 31242 / 30955; files from a Finder folder's window
+31242 / 30849. 4.1 at 512 KB (512Ke): 31428 / 31141, folder 31035. HFS
+on the same build, 6.0.8: 31202 / 30911 (the older figures above, 31398
+and 31155, predate later code). MFS is no deeper than HFS beyond about 60
+bytes; 4.1 has 186 more room than 6.0.8. 4.1 HFS not re-run.
+
+*Quick drags under MultiFinder*, 6.0.8, thirteen drags from an MFS
+floppy's window at the `fastdrag/` timings: 13 taken (`SEQ` +1 and step 5
+each), none through, none counted as a click; room 14858, low 14571. The
+desktop-icon variant of those step files never reached the accessory
+under MultiFinder (Received 0, even the slow drag); not investigated.
+
+*Two copies, 64K ROM, System 1.1 at 512K*: `_GetMouse` and `_FindWindow`
+both run entry, newest copy's trampoline, older copy's trampoline, ROM
+(`_GetMouse` enters at the trampoline +6). Closing a copy, in either
+order, changes nothing: its trampoline stays in the chain, disabled.
+Reopening a copy puts a new trampoline on top; closing both leaves the
+two first trampolines and drops the reopened ones.
