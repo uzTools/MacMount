@@ -4631,3 +4631,20 @@ first (the 64K branch of `patch_remove` keeps a covered trampoline as a
 pass-through); that is read from the code, not run. Not run: System 2.0,
 whose run with these coordinates took no drop with or without the patch.
 Cost: 54 bytes (48 in the 3.3/4.1 build).
+
+## Two copies at once on the 64K ROM (run)
+
+System 1.1 on a 512K 64K-ROM machine (a 128K machine says "not enough
+memory" to the second accessory), the example accessory twice with
+`-DFDROP_DIAG=1`, as DRVR 19 "FinderDrop" and DRVR 20 "FinderDrop 2".
+Both report kDgInstall 7 (patched, word table, ROM route) with distinct
+trampolines. Open A, open B; a drop on A's own part of the screen was
+taken by A only, one on B's by B only; close A, drop on B taken; reopen A,
+drop on A taken; close B first, drop on A taken; reopen B, drop on B
+taken; close both, then a plain Finder drag moved DragMe: _GetMouse still
+works. No crash at any close. _GetMouse's table entry led to the newest
+copy's trampoline (read: B's, then A's after A's reopen). Not read: the
+chain from there down to the ROM (the harness chain walk stopped at the
+first node), and the other copy's count after each drop was read from
+the diag words, not the windows' item lists. 128K and the 3.3/4.1 own
+route were not run.
