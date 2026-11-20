@@ -4249,8 +4249,8 @@ Read off photographs:
 
 | dragged onto the accessory | received |
 |---|---|
-| `READ-FIRST.txt`, out of the server volume `BenchVolume`'s window | file READ-FIRST.txt on BenchVolume (−2), directory 2 |
-| the server volume's own icon | disk BenchVolume on BenchVolume (−2), directory 1 |
+| `READ-FIRST.txt`, out of the server volume's window (its name, which names another program, shown here as `<server>`) | file READ-FIRST.txt on <server> (−2), directory 2 |
+| the server volume's own icon | disk <server> on <server> (−2), directory 1 |
 
 No alert either time. The accessory's `what_is()` asked the File
 Manager about each and was answered ("file", "disk"), so whichever way
