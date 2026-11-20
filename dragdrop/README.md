@@ -345,6 +345,11 @@ needs nothing of its own; it comes with `FDROP_ROMPLUS`.
 | `FDROP_DIAG` | off unless given: `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes | |
 | `FDROP_STK` | off unless given, with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap | |
 
+A switch left off does not stop the patches going in: a build patches
+on any ROM it supports, and on a Finder it has no route for, those
+patches pass every drag through untaken (run on every build against
+Systems 1.1, 3.0, 6.0.8 and 7.5.3; `dragdrop/NOTES.md`).
+
 **A build holds nothing of a switch that is off** -- not its functions,
 not its state words, not a store or a call made on its behalf.
 `dragdrop/examples/check_switches.sh` checks that by name, switch by

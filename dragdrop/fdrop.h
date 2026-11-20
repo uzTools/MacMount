@@ -156,6 +156,9 @@
  * installs nothing, as any build does on a machine it cannot identify.
  * So a build without FDROP_ROMPLUS takes nothing on a 512Ke or a Plus,
  * even under System 1.1.
+ * On a ROM it does support, a build patches whatever the Finder: one it
+ * has no route for (FDROP_ROM_ROUTE, FDROP_FINDER5, FDROP_OWN_ROUTE) is
+ * met at each drag, and the patches pass that drag through untaken.
  */
 #ifndef FDROP_ROM64K
 #define FDROP_ROM64K  1
