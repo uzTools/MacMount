@@ -61,6 +61,10 @@ Almost everything here was run on emulated Macintoshes, not real ones.
   under 6.0.3; on the SE/30, also a file and the volume itself off a
   file server, an AppleShare volume over LocalTalk.
 
+One known limit: a file the program has just taken, pressed again
+within the double-click time, is opened by the Finder as if
+double-clicked (`dragdrop/OPEN_ITEMS.md`). A short pause avoids it.
+
 `dragdrop/NOTES.md` has every run, what it measured and how to repeat
 it; `dragdrop/OPEN_ITEMS.md` has what has not been run.
 
