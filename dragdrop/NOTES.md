@@ -4671,3 +4671,14 @@ both run entry, newest copy's trampoline, older copy's trampoline, ROM
 order, changes nothing: its trampoline stays in the chain, disabled.
 Reopening a copy puts a new trampoline on top; closing both leaves the
 two first trampolines and drops the reopened ones.
+
+## A desktop drag under MultiFinder, and a drag of one tick
+
+2026-11-20, emulated 6.0.8: a file dragged slowly off the desktop onto the
+diagnostic accessory is taken under MultiFinder as under the single Finder
+(step 5, kDgEnd 101); an earlier "Received 0" was the harness
+(mm-scripts' fastdrag/run.sh always passes --single). A drag of three
+moves in 0.02 s, about one tick, is not taken under MultiFinder: step 1,
+kDgEnd 1, released before the pointer was ever read over the window. That
+is faster than a hand; the quick drags that were taken lasted 2 to 6
+ticks.
