@@ -1303,23 +1303,16 @@ static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
 
 static Boolean startup_trash(const unsigned char *name, short *vol)
 {
-    HParamBlockRec pb;
     unsigned char  vn[32];
     Boolean        isDir = false;
     long           own;
     unsigned short fl;
-    short          k;
 
-    for (k = 0; k < (short)sizeof(pb); k++)
-        ((char *)&pb)[k] = 0;
-    pb.volumeParam.ioNamePtr  = vn;
-    pb.volumeParam.ioVRefNum  = *(short *)0x0210L;      /* BootDrive */
-    pb.volumeParam.ioVolIndex = 0;
-    if (PBHGetVInfoSync(&pb) != noErr
-        || pb.volumeParam.ioVSigWord != kSigHFS
-        || !vol_online(pb.volumeParam.ioVRefNum))
+    /* Off the VCB, which every ROM has: PBHGetVInfo is missing on the
+       64K ROM, where an MFS startup disk has no Trash folder. */
+    *vol = *(short *)0x0210L;           /* BootDrive */
+    if (!hfs_volume(*vol, vn) || !vol_online(*vol))
         return false;
-    *vol = pb.volumeParam.ioVRefNum;
     return (Boolean)(cat_entry(name, *vol, kRootDirID, &isDir, &own, &fl)
                      == noErr && isDir);
 }
@@ -1702,6 +1695,21 @@ static short mfs_take(const unsigned char *d, short k, short base, short *n,
         return kStepMfsFileUnknown;     /* not a file the volume agrees on */
     if (d[k] > kNameMax)
         return kStepNameTooLong;        /* a name a drop cannot carry */
+    {
+        short i, j;
+
+        for (i = 0; i < *n; i++) {      /* the same file already queued? */
+            const unsigned char *e = queue_at((short)(base + i));
+
+            if (rec_word(e + 4) != v || blob_long(e + 6) != 0L
+                || e[10] != d[k])
+                continue;
+            for (j = 1; j <= d[k] && e[10 + j] == d[k + j]; j++)
+                ;
+            if (j > d[k])
+                return kStepOneItemTwice;
+        }
+    }
     if (*n >= room)
         return kStepNoRoom;             /* more than the list can take */
     put_drop((short)(base + *n), v, 0L, d + k);

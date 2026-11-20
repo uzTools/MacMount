@@ -3680,7 +3680,7 @@ disk". So:
 |---|---|---|
 | a file or folder in the disk's window, or on the desktop | own route (HFS) | its volume, the directory its window shows, its name |
 | a file or folder in a FOLDER's window on that disk | own route | the directory its own record names: the window's folder cannot be found by name without the catalog |
-| a file, or a folder's files | through the ROM (MFS) | its volume, directory 0, its name; the file-number check is not made |
+| a file, or a folder's files | through the ROM (MFS) | its volume, directory 0, its name; the file-number check is not made on an offline volume; one file in two records is refused |
 | the disk's own icon | both | its volume, directory 1 and the name off the VCB -- the whole of its check, so nothing differs; Finder 1.1g's disk record, which has no name, is now recognised by it |
 
 *Why nothing is checked when the drop is taken.* A check at take time
@@ -4692,3 +4692,7 @@ ROM's routine reaches through a RAM vector. Declared now; +6 bytes in the
 full accessory. Run on an emulated 128K under System 1.1, full and
 smallest builds: installed (kDgInstall 7) and the drop taken (step 5).
 The review found nothing else above low severity.
+
+### An MFS file in two records is refused, and the startup Trash is found off the VCB
+
+`mfs_take` now asks the same question the HFS path does (the same volume, directory 0 and name already queued: `kStepOneItemTwice`), on both routes, since the own route's `mfs_item` and the ROM route's sender both go through it. `startup_trash` reads the startup volume's signature off its VCB instead of calling `PBHGetVInfo`, which the 64K ROM lacks: no Trash on an MFS-only startup disk, by design rather than by an unset field, and the Trash when the Hard Disk 20 HFS patch is loaded.
