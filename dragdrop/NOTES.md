@@ -4682,3 +4682,13 @@ moves in 0.02 s, about one tick, is not taken under MultiFinder: step 1,
 kDgEnd 1, released before the pointer was ever read over the window. That
 is faster than a hand; the quick drags that were taken lasted 2 to 6
 ticks.
+
+## _GetTrapAddress names the registers an OS trap may trash
+
+2026-11-20, from an independent review: the one inline trap call,
+`_GetTrapAddress` in `trap_addr64` (64K ROM only), declared D0 and A0 and
+not D1, D2 and A1, which an OS trap may trash (`fdrop.h`) and the 64K
+ROM's routine reaches through a RAM vector. Declared now; +6 bytes in the
+full accessory. Run on an emulated 128K under System 1.1, full and
+smallest builds: installed (kDgInstall 7) and the drop taken (step 5).
+The review found nothing else above low severity.

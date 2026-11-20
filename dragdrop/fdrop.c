@@ -388,8 +388,10 @@ static unsigned long trap_addr64(unsigned short trap)
 
     /* _GetTrapAddress.  An OS trap returns its result in D0, so D0 is an
        output as well as an input: declared as an input only, the
-       compiler could assume it still holds `trap` afterwards. */
-    __asm__ volatile(".short 0xA146" : "+d"(d0), "=a"(a0) : : "cc");
+       compiler could assume it still holds `trap` afterwards.  D1, D2
+       and A1 are an OS trap's to trash (fdrop.h), and the 64K ROM's
+       routine goes through a RAM vector that may be patched. */
+    __asm__ volatile(".short 0xA146" : "+d"(d0), "=a"(a0) : : "d1", "d2", "a1", "cc");
     return a0;
 }
 
