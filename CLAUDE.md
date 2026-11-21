@@ -1622,7 +1622,7 @@ expensive.
   and 6.0.8 do, and refuses rather than guesses on any other — do not
   make it search for those offsets again without reading
   `dragdrop/PARKED.md` first. **It is a library with a repository of
-  its own** (https://github.com/jarreboum/FinderDrop, a git submodule at
+  its own** (https://github.com/uzTools/FinderDrop, a git submodule at
   `dragdrop/` pinned to a tested commit; `dragdrop/README.md`; the move was
   `FINDERDROP-SPLIT.md`, which also says why FinderDrop's documents never
   name MacMount), **FinderDrop**: it
