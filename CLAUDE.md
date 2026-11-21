@@ -46,7 +46,8 @@ Other programs may meet MacMount at a drive queue entry or at
 source is shared, and nothing is built, shipped or versioned together.
 **One exception, ruled by the maintainer on 2026-11-20: FinderDrop**, the
 drag library in `dragdrop/`. Once it has a repository of its own,
-MacMount builds it from there, pinned to a tagged release, rather than
+MacMount builds it from there as a git submodule pinned to a tested
+commit of its `main` (tags mark only milestones), rather than
 keeping a copy that would drift (`FINDERDROP-SPLIT.md`). Integrating them, when they are ready to be published, is
 `OPEN_ITEMS.md` §2.40.
 

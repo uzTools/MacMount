@@ -24,8 +24,11 @@ choose one, and write it into `CLAUDE.md` in the same commit:
 Everything below works either way, apart from the last section.
 
 **Decided 2026-11-20 by the maintainer:** the rule is amended — MacMount
-builds FinderDrop from its repository, pinned to a tagged release
-(`CLAUDE.md`). The licence is 0BSD (`dragdrop/LICENSE`, already there).
+builds FinderDrop from its repository, as a submodule pinned to a
+tested commit of its `main` (`CLAUDE.md`; amended 2026-11-21: tags mark
+only milestones). Published 2026-11-21 at
+https://github.com/jarreboum/FinderDrop as one commit, no history; v0.1
+tagged. The licence is 0BSD (`dragdrop/LICENSE`, already there).
 The first release is **0.1**, a proof of concept. The repository's name
 and visibility are decided when the split happens.
 
