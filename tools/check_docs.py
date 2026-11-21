@@ -114,12 +114,12 @@ NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
                "multiversal/")
 
 
-# Directories that hold a library on its way to a repository of its own,
-# each with documents of its own (dragdrop/README.md).  They are checked
-# like the top level's, and a library's documents are reached through its
-# README rather than each being named in CLAUDE.md: the README is what
-# leaves with them.
-LIBRARIES = ["dragdrop"]
+# Directories that hold a library with documents of its own.  None now:
+# FinderDrop (dragdrop/) is a git submodule, and its documents are its
+# own repository's to keep true.  Paths into it are still checked here.
+LIBRARIES = []
+# Submodules whose headings START-HERE.md may route to.
+SUBMODULES = ["dragdrop"]
 
 
 def markdown_files():
@@ -202,7 +202,11 @@ def main():
     if os.path.exists(router_path):
         router = open(router_path, encoding="utf-8").read()
         headings = {}
-        for doc in markdown_files():
+        routable = list(markdown_files())
+        for lib in SUBMODULES:
+            routable += [lib + "/" + n for n in sorted(
+                os.listdir(os.path.join(REPO, lib))) if n.endswith(".md")]
+        for doc in routable:
             body = open(os.path.join(REPO, doc), encoding="utf-8").read()
             headings[doc] = set(
                 h.replace("`", "").replace("*", "").strip()

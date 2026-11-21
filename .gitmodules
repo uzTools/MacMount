@@ -1,0 +1,3 @@
+[submodule "dragdrop"]
+	path = dragdrop
+	url = https://github.com/jarreboum/FinderDrop

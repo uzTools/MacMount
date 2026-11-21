@@ -1621,8 +1621,9 @@ expensive.
   sender is for the Finders that lay their item records out the way 4.1
   and 6.0.8 do, and refuses rather than guesses on any other — do not
   make it search for those offsets again without reading
-  `dragdrop/PARKED.md` first. **It is a library on its way to a
-  repository of its own** (`dragdrop/README.md`; the move is
+  `dragdrop/PARKED.md` first. **It is a library with a repository of
+  its own** (https://github.com/jarreboum/FinderDrop, a git submodule at
+  `dragdrop/` pinned to a tested commit; `dragdrop/README.md`; the move was
   `FINDERDROP-SPLIT.md`, which also says why FinderDrop's documents never
   name MacMount), **FinderDrop**: it
   includes nothing of ours (the panel hands it its drop queue), owns the `fdrop`

@@ -113,12 +113,12 @@ what its `VERIFIED.md` sections above rest on.
 
 ## 4. In MacMount, afterwards
 
-- [ ] Take `dragdrop/` out, and bring the library in the way the decision
+- [x] Take `dragdrop/` out, and bring the library in the way the decision
       at the top says.
-- [ ] `LIBRARIES` in `tools/check_docs.py` loses `dragdrop`, and the
+- [x] `LIBRARIES` in `tools/check_docs.py` loses `dragdrop`, and the
       references to `dragdrop/…` in MacMount's documents become references
       to the library's repository by name.
-- [ ] `CLAUDE.md`, `START-HERE.md` and `README.md` stop routing here.
+- [x] `CLAUDE.md`, `START-HERE.md` and `README.md` stop routing here.
 
 ## Until the split: keeping `dragdrop/` movable
 

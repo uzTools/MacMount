@@ -25,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       # A release with a missing or empty asset is worse than no release:
       # it looks finished. Check before publishing, not after.

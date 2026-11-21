@@ -22,6 +22,9 @@ cd "$(dirname "$0")"
 
 fail() { echo "CI: FAILED: $*" >&2; exit 1; }
 
+# dragdrop/ is FinderDrop, a submodule pinned to a tested commit.
+git submodule update --init dragdrop || fail "FinderDrop submodule"
+
 echo "=== documentation points at things that exist ==="
 python3 tools/check_docs.py || fail "documentation checks"
 
