@@ -241,7 +241,7 @@ $(M68K_BUILD)/core_complete.elf: $(CORE_ABS_OBJ) driver/drvr.ld
 # exemption is stated where it applies.
 LOWMEM_WARN = $(M68K_WARN) -Wno-array-bounds
 MAC_WARN = $(LOWMEM_WARN)
-MAC_INC  = $(INC) -Idriver -Imac -Idragdrop -I$(M68K_BUILD)
+MAC_INC  = $(INC) -Idriver -Imac -Ifinderdrop -I$(M68K_BUILD)
 
 # The panel's messages: mac/mm_strings.txt is where they are written, and
 # this makes the enum mm_cdev.c numbers them by and the 'STR#' Rez puts
@@ -252,18 +252,18 @@ $(M68K_BUILD)/mm_strings.h $(M68K_BUILD)/mm_strings.r: mac/mm_strings.txt \
 	@mkdir -p $(M68K_BUILD)
 	python3 tools/make_strings.py mac/mm_strings.txt $(M68K_BUILD)
 
-# The drag library (dragdrop/README.md), and everything its two halves
+# The drag library (finderdrop/README.md), and everything its two halves
 # are built from: its own header, and the configuration MacMount hands it.
-DRAG_HDR = dragdrop/fdrop.h
+DRAG_HDR = finderdrop/fdrop.h
 
 # WHICH OF THE LIBRARY IS BUILT, said once and handed to everything that
 # reads it: the library's two halves, and mac/mm_cdev.c, because
-# dragdrop/fdrop.h has static inline functions that read the same
+# finderdrop/fdrop.h has static inline functions that read the same
 # switches (fdrop_can_drop is one) and a host built with other values is
 # asking about a library it was not linked with.
 #
 # The panel leaves out what a control panel can never reach
-# (dragdrop/README.md, "Build switches"):
+# (finderdrop/README.md, "Build switches"):
 #
 #   FDROP_ROM_ROUTE=0   Systems 1.1 to 3.2, whose Finders drag through
 #                       the ROM.  There is no cdev before System 4.0.
@@ -326,19 +326,19 @@ $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 # because the assembly holds every byte of state the C uses and both
 # address it PC-relative.  A trap patch has no A5 world to reach a global
 # through, so there is nowhere else it could live.
-$(M68K_BUILD)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
+$(M68K_BUILD)/fdrop.o: finderdrop/fdrop.c $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(DRAG_DEFS) \
 	    $(MAC_INC) -c $< -o $@
 
 # The include paths, because the assembly takes the three switches' defaults
-# and the diagnostic words' count from dragdrop/fdrop.h rather than
+# and the diagnostic words' count from finderdrop/fdrop.h rather than
 # repeating them: a .S file goes through the C preprocessor, and the
 # header's C half is guarded with __ASSEMBLER__.  One number, in one
 # place, for both halves.
-$(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
+$(M68K_BUILD)/fdrop_asm.o: finderdrop/fdrop.S $(DRAG_HDR) \
                              $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_DEFS) $(DRAG_DEFS) -Idragdrop -Imac -Iinclude \
+	$(M68K_CC) $(MAC_DEFS) $(DRAG_DEFS) -Ifinderdrop -Imac -Iinclude \
 	    -c $< -o $@
 
 # mm_log.o is pulled to the FRONT of the core objects, and that is not
@@ -595,14 +595,14 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 
 # ---- and the same panel with no trap patches in it ----
 #
-# The sender -- the half of dragdrop/fdrop.c that makes dragging work where
+# The sender -- the half of finderdrop/fdrop.c that makes dragging work where
 # there is no Drag Manager -- is two trap patches and a read of the
 # Finder's heap, and it is the most invasive thing this program does.  So
 # the installer carries a build without it and lets the user say which
 # they want (decision 43).
 #
 # Nothing is #if-ed out beyond three calls and the static functions only
-# they reach (dragdrop/fdrop.c says which): with those gone the sender is
+# they reach (finderdrop/fdrop.c says which): with those gone the sender is
 # unreachable and --gc-sections drops it, which is why this is a second
 # LINK rather than a second implementation.  No -Wno-unused-function: it
 # used to be here, and a host vendoring the library with -Werror had no
@@ -632,7 +632,7 @@ CDEV_CODE_CEILING = 75000
 
 NODRAG = $(M68K_BUILD)/nodrag
 
-$(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
+$(NODRAG)/fdrop.o: finderdrop/fdrop.c $(DRAG_HDR) \
                      $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(NODRAG_DEFS) \
@@ -644,14 +644,14 @@ $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
 # the other, and the no-drag link failed on an undefined symbol while the
 # ordinary one succeeded.  The two halves of the sender are built with
 # the same flags or they are not the same sender.
-$(NODRAG)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
+$(NODRAG)/fdrop_asm.o: finderdrop/fdrop.S $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_DEFS) $(NODRAG_DEFS) -Idragdrop -Imac -Iinclude \
+	$(M68K_CC) $(MAC_DEFS) $(NODRAG_DEFS) -Ifinderdrop -Imac -Iinclude \
 	    -c $< -o $@
 
 # And the host's own object, a third time over: mac/mm_cdev.c includes
-# dragdrop/fdrop.h, whose inline functions read the switches, so this
+# finderdrop/fdrop.h, whose inline functions read the switches, so this
 # panel's copy is compiled with this panel's values.  It calls none of
 # them today and the two objects come out the same bytes; the rule is
 # here so that the day it calls one, each panel asks about the library

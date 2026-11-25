@@ -1464,7 +1464,7 @@ static void say(MMPanel *pan, const unsigned char *message)
  */
 #ifdef MM_DRAG_SPIKE
 /*
- * The spike for the drag library (dragdrop/NOTES.md): where a System 6
+ * The spike for the drag library (finderdrop/NOTES.md): where a System 6
  * Finder keeps the fact that an icon is SELECTED.
  *
  * It decides nothing.  It writes the Finder's whole application heap to
@@ -1477,7 +1477,7 @@ static void say(MMPanel *pan, const unsigned char *message)
  *
  * The zone is the FINDER's: a cdev under System 6 runs in the Finder's
  * application heap, which is the whole reason `calibrate` in
- * dragdrop/fdrop.c can read icon positions out of it at all.
+ * finderdrop/fdrop.c can read icon positions out of it at all.
  *
  * The dumps go to a volume of their own, so that nothing is written to
  * the volume whose window the icons are in.

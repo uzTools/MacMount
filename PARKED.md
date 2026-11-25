@@ -24,7 +24,7 @@ found out why the code is shaped the way it is.
 **The numbers are `OPEN_ITEMS.md`'s and they move with the entry.** Source
 comments cite `§2.4`; a section keeps its number for life wherever it
 lives, and no number is ever reused there. §2.16, the drag sender on
-System 7, is the drag library's now and is `dragdrop/PARKED.md`.
+System 7, is the drag library's now and is `finderdrop/PARKED.md`.
 
 ---
 

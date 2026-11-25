@@ -115,11 +115,11 @@ NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
 
 
 # Directories that hold a library with documents of its own.  None now:
-# FinderDrop (dragdrop/) is a git submodule, and its documents are its
+# FinderDrop (finderdrop/) is a git submodule, and its documents are its
 # own repository's to keep true.  Paths into it are still checked here.
 LIBRARIES = []
 # Submodules whose headings START-HERE.md may route to.
-SUBMODULES = ["dragdrop"]
+SUBMODULES = ["finderdrop"]
 
 
 def markdown_files():

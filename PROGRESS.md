@@ -1652,7 +1652,7 @@ write — and the cdev 36480 → 38740. It still took its mount slot at the
 
 The floor target has no Drag Manager at all, so one was written: not a
 general one, but the half MacMount needs, which is the **sender**.
-`dragdrop/fdrop.c` and `dragdrop/fdrop.S` patch `_HFSDispatch` and
+`finderdrop/fdrop.c` and `finderdrop/fdrop.S` patch `_HFSDispatch` and
 `_FindWindow`, work out which file a press landed on, hold the mouse, and
 hand back a volume, a directory and a name. So `do_load` was split:
 `load_file` takes those three, and both Standard File and a drop reach it.
@@ -1715,8 +1715,8 @@ then had to refuse one at a time; a shallower one would refuse a gesture
 the list could have held.
 
 **So it is one number, and the places that could disagree cannot.**
-`FDROP_MAX_DROPS` and `FDROP_DROP_BYTES` live in `dragdrop/fdrop.h` and
-`dragdrop/fdrop.S` **includes that header** — a `.S` goes through the C
+`FDROP_MAX_DROPS` and `FDROP_DROP_BYTES` live in `finderdrop/fdrop.h` and
+`finderdrop/fdrop.S` **includes that header** — a `.S` goes through the C
 preprocessor. That matters more than it looks: the blob has no length on
 the C side, so storage that had drifted smaller than the code writing into
 it would be a write past the end of the queue with nothing to catch it.
@@ -2379,7 +2379,7 @@ them with the catalog finally saying where they are. The machine reports
 what its own `PBGetCatInfo` returned beside it, so the numbers come from
 two readers sharing no code, and they agree.
 
-`frame_probe` in `dragdrop/fdrop.c` is the instrument, `FDROP_DIAG` only
+`frame_probe` in `finderdrop/fdrop.c` is the instrument, `FDROP_DIAG` only
 and ten new diagnostic words. It asks for every offset at which BOTH
 placed items differ from the catalog by the SAME vector, which is the
 rule that makes an answer worth having: one item alone makes any four
@@ -2528,7 +2528,7 @@ against a stashed tree.
 
 ## M73 — the sender stops reconciling three Finders and writes two down
 
-**`PARKED.md` §2.16 was written first** (now `dragdrop/PARKED.md`), on purpose: it is the record
+**`PARKED.md` §2.16 was written first** (now `finderdrop/PARKED.md`), on purpose: it is the record
 of what this deletes and what rebuilding it would cost, so that the
 System 7 half is parked rather than lost (decision 36's shape).
 
@@ -5213,9 +5213,9 @@ all is still an open question.
 ## M114 — the drag library's first host of its own, and the floor measured below 4.1
 
 The drag library is to serve a control panel, a desk accessory and an
-application from System 1.1 up (`dragdrop/OPEN_ITEMS.md`), and it had
+application from System 1.1 up (`finderdrop/OPEN_ITEMS.md`), and it had
 never run outside MacMount's panel. **It now has a shell desk
-accessory** — `dragdrop/examples/da`, 6 KB of `DRVR` — that opens a window,
+accessory** — `finderdrop/examples/da`, 6 KB of `DRVR` — that opens a window,
 makes the seven calls, and lists each drop with one black square per
 file for a harness to count. On System 6.0.8 under MultiFinder it took
 a drop with nothing of MacMount's running, which is the first run of the
@@ -5234,7 +5234,7 @@ ROM has a dispatch table the library does not know, so it installs
 nothing there by design. Every row of that table was read off the
 accessory's window with eleven new diagnostic counters (`dg41` to
 `dg51`), which are the only change to the library and cost an ordinary
-build nothing. `dragdrop/NOTES.md` has the entry; `dragdrop/OPEN_ITEMS.md`
+build nothing. `finderdrop/NOTES.md` has the entry; `finderdrop/OPEN_ITEMS.md`
 §1 is now four bounded pieces, the first of them a recognition anchored
 on the ROM rather than on the Finder.
 
@@ -5260,7 +5260,7 @@ outside the repository locates Mini vMac's RAM in its process and dumps
 it mid-drag; every offset and frame here was measured that way, and three
 earlier conclusions turned out to be readings of the wrong thing — a
 press on the icon's name, a display showing a stale copy, and a field
-that matched by coincidence on one machine. `dragdrop/NOTES.md` has all
+that matched by coincidence on one machine. `finderdrop/NOTES.md` has all
 three, so that they are not taken for results again.
 
 ## M116 — System 1.1's desktop
@@ -5271,7 +5271,7 @@ has no window to say which container its items are in, so the press
 says it: the selected record whose folder is the desktop and whose icon,
 in global coordinates, holds the start point. From there it is the
 window's path, File Manager check and all. A disk selected with the file
-refuses the drag whole, as on every later Finder. `dragdrop/NOTES.md`
+refuses the drag whole, as on every later Finder. `finderdrop/NOTES.md`
 has the record fields and the runs.
 
 ## M117 — System 3.0
@@ -5287,7 +5287,7 @@ had left the Plus ROM's System 3 untouched. A file off System 3.0's
 desktop needed one more change: its Finder leaves the folder word 0, so
 the desktop is now recognised as the root container rather than by the
 folder. System 6.0.8 turned out to carry the same patch, and the panel
-was run again on 4.1 and 6.0.8 for that reason. `dragdrop/NOTES.md` has
+was run again on 4.1 and 6.0.8 for that reason. `finderdrop/NOTES.md` has
 the record table, the patch and the runs.
 
 ## M118 — every System from 1.1 to 3.2
@@ -5309,7 +5309,7 @@ changed for it. What changed is install: without MultiFinder an
 application has replaced the Finder and nothing can be dragged onto it,
 so the sender now installs only where a Finder can be running beside
 its host — MultiFinder present, or the current application being the
-shell. The runs are in `dragdrop/NOTES.md`.
+shell. The runs are in `finderdrop/NOTES.md`.
 
 ## M120 — the shell control panel
 
@@ -5319,12 +5319,12 @@ Control Panel hands back, the patches in at `initDev` and out at
 `closeDev` before anything else goes; it took a drop on 4.1 and 6.0.8
 through the sender and on 7.5 through the Drag Manager. What it cost to
 learn is that System 6's Control Panel lists no cdev file without a
-`BNDL`, which `dragdrop/NOTES.md` records.
+`BNDL`, which `finderdrop/NOTES.md` records.
 
 ## M121 — the drag library is FinderDrop
 
 The library has its name, chosen for the repository it is going to:
-**FinderDrop**, `finderdrop`. Its files are `dragdrop/fdrop.c`,
+**FinderDrop**, `finderdrop`. Its files are `finderdrop/fdrop.c`,
 `fdrop.S` and `fdrop.h`, a host's settings file is `fdrop_config.h`,
 and everything it exports is `fdrop_` or `FDROP_`. The old names —
 mm_drag, mmd_, MMD_ and MM_DRAG_ — read as MacMount's own prefix, which
@@ -5348,7 +5348,7 @@ refused whole. Finder 1.1g's nameless disk record is found by its kind
 word; every disk is believed only once the File Manager names its
 volume with the icon's name.
 
-**The shells became the library's examples**, `dragdrop/examples/`: a
+**The shells became the library's examples**, `finderdrop/examples/`: a
 desk accessory, a control panel and an application, each the smallest
 complete use of FinderDrop in its form, commented to be read, listing
 what arrived as file, folder or disk, and showing the library's
@@ -6069,7 +6069,7 @@ once, and each codec a resource of its own").
 ## M154 — The panel builds the drag library for the machines it runs on
 
 FinderDrop gained a build switch for each era and each ROM
-(`dragdrop/README.md`, "Build switches"), and the panel built all of
+(`finderdrop/README.md`, "Build switches"), and the panel built all of
 them. It now passes `-DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0`: the route
 for Systems 1.1 to 3.2, whose Finders drag through the ROM, and the
 64K ROM's trap table, neither of which a control panel whose floor is

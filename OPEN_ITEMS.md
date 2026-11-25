@@ -234,7 +234,7 @@ anybody noticing.
 - **Double-click to mount, drag-onto-icon, type/creator claiming.**
   Deferred ergonomics. (Dragging a file onto the panel's own *window* is
   a different thing and is built; what is left of it is in
-  `dragdrop/OPEN_ITEMS.md`.)
+  `finderdrop/OPEN_ITEMS.md`.)
 
 - **Auto-mount at startup.** It was in part 2 for four milestones on the
   strength of one observation — System 6 never blocked it — which is a
@@ -369,8 +369,8 @@ anybody noticing.
 
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing. The
 drag sender's System 7 half, which was §2.16, is the drag library's and
-is in `dragdrop/PARKED.md`, with what is still open about dragging in
-`dragdrop/OPEN_ITEMS.md`. Neither number is reused.
+is in `finderdrop/PARKED.md`, with what is still open about dragging in
+`finderdrop/OPEN_ITEMS.md`. Neither number is reused.
 
 ### 2.45 What Session 7 left in the panel — the fix list
 

@@ -45,10 +45,12 @@ Other programs may meet MacMount at a drive queue entry or at
 `ToExtFS`, and they are separate programs, never shared libraries: no
 source is shared, and nothing is built, shipped or versioned together.
 **One exception, ruled by the maintainer on 2026-11-20: FinderDrop**, the
-drag library in `dragdrop/`. Once it has a repository of its own,
-MacMount builds it from there as a git submodule pinned to a tested
-commit of its `main` (tags mark only milestones), rather than
-keeping a copy that would drift (`FINDERDROP-SPLIT.md`). Integrating them, when they are ready to be published, is
+drag library. MacMount builds it from its own repository as a git
+submodule at `finderdrop/`, pinned to a tested commit of its `main`
+(tags mark only milestones), rather than keeping a copy that would
+drift. **FinderDrop's own documents do not name MacMount**: a run made
+in this panel is "a control panel built on the library" there, and
+MacMount's runs stay in MacMount's records. Integrating them, when they are ready to be published, is
 `OPEN_ITEMS.md` §2.40.
 
 **Third-party tools needed to BUILD keep their URLs** — `Retro68` is a
@@ -1529,7 +1531,7 @@ Enough orientation to stop a cold session rebuilding something:
   selection out of its heap. The offsets that takes are **written down**
   for System 4.1 and 6.0.8, which agree; System 7.0.1 and 7.1 without
   Apple's Drag and Drop extension therefore load through Standard File
-  and not by dragging (`dragdrop/PARKED.md` is what that cost and what
+  and not by dragging (`finderdrop/PARKED.md` is what that cost and what
   rebuilding it needs). The list survives the panel being closed and
   reopened.
 - **System 4.1 is the FLOOR now, and was a tier for the drag sender
@@ -1615,17 +1617,15 @@ expensive.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator
   claiming. These are deferred ergonomics, deliberately. **Dragging a file
   onto the panel's own window is a different thing and is built, both
-  ways** — `dragdrop/fdrop.c` is a Drag Manager receiver where there is one
+  ways** — `finderdrop/fdrop.c` is a Drag Manager receiver where there is one
   and a sender that patches two traps where there is not, chosen by
   `Gestalt('drag')` and nothing else, both ending in the same call. The
   sender is for the Finders that lay their item records out the way 4.1
   and 6.0.8 do, and refuses rather than guesses on any other — do not
   make it search for those offsets again without reading
-  `dragdrop/PARKED.md` first. **It is a library with a repository of
+  `finderdrop/PARKED.md` first. **It is a library with a repository of
   its own** (https://github.com/uzTools/FinderDrop, a git submodule at
-  `dragdrop/` pinned to a tested commit; `dragdrop/README.md`; the move was
-  `FINDERDROP-SPLIT.md`, which also says why FinderDrop's documents never
-  name MacMount), **FinderDrop**: it
+  `finderdrop/` pinned to a tested commit; `finderdrop/README.md`), **FinderDrop**: it
   includes nothing of ours (the panel hands it its drop queue), owns the `fdrop`
   file names and the `fdrop_` and `FDROP_` symbols (mm_drag and mmd_
   in older records), and what is learned about the Finder goes in its

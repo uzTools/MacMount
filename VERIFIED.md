@@ -50,7 +50,7 @@ not boot in 1 MB.
 The 7.5 tier is driven by the mouse as well as by the probe, and it is
 the only Plus tier with a **Drag Manager**: `Gestalt('drag')` is absent on
 6.0.8 and 7.0.1 and present here, on the same machine, so the two doors
-in `dragdrop/fdrop.c` are chosen by asking rather than by version — with the
+in `finderdrop/fdrop.c` are chosen by asking rather than by version — with the
 answer changing and nothing else changing with it. Its coordinates are
 its own: a stock 7.5.3 has forty-three control panels, so `panel.py`
 finds MacMount by typing its name rather than by a coordinate, and a
@@ -2896,7 +2896,7 @@ nothing else changed. The same gesture and none of the same code.
 **7.5.3 refused every drag until this run, and what it found was ours.**
 An `HFSFlavor` ends in a `Str63` and the Finder sends only as much of the
 name as the name has: `A Test.img` arrives as **28 bytes** where the
-structure measures 80, and `dragdrop/fdrop.c` required `sizeof`. Mac OS 8.1
+structure measures 80, and `finderdrop/fdrop.c` required `sizeof`. Mac OS 8.1
 sends the whole structure, which is why the check passed there and the
 defect reached exactly one system.
 
@@ -3068,7 +3068,7 @@ refused and flew back.
 after the release are answered, the second clearing the offset in the
 drag's frame; the outline's is told the truth. Files are read from the
 Finder's own records by walking its heap block by block, out of a
-window or off the desktop (`dragdrop/NOTES.md`). Every row is the
+window or off the desktop (`finderdrop/NOTES.md`). Every row is the
 ordinary build, booted with `--panel`, unless it says diagnostic; the
 evidence is the run's photographs, its saved log, and the host check
 named.
@@ -3105,7 +3105,7 @@ screen's left edge, and the drag routine pins the pointer so that the
 whole dragged region stays on the screen (Finder 5.5 CODE 2 +0x482,
 `_PinRect`). The sender tells that call the truth.
 
-*Measured on the way, and each its own entry in `dragdrop/NOTES.md`:*
+*Measured on the way, and each its own entry in `finderdrop/NOTES.md`:*
 the offset is summed by the outline's `_GetMouse`, so answering only the
 last one would have moved the icon inside its own window; `MBTicks`
 moves at the release, so the second sender's "the last read says where
@@ -3161,7 +3161,7 @@ and at 1 MB, with the drag sender built in or left out. That was
 MultiFinder that has none (`MACOS-NOTES.md`). And with that fixed, the
 sender as it stood recognised no drag (no `step` in the log): its
 patches were swapped out with the DA Handler's layer, and the panel was
-not in the Finder's window list (`dragdrop/NOTES.md`).
+not in the Finder's window list (`finderdrop/NOTES.md`).
 
 | | 4 MB | 1 MB |
 |---|---|---|
@@ -3223,7 +3223,7 @@ the cells left empty, ran MultiFinder at 512 KB and the MFS refusal, the
 same shipped panel and `FDROP_DIAG` for refusals and the 6.0.8 crash;
 `.tmp/tests5-evidence/<run>/`.
 
-**The Finders the survey read and nobody had run** (`dragdrop/NOTES.md`,
+**The Finders the survey read and nobody had run** (`finderdrop/NOTES.md`,
 the drag routine in every Finder from 5.4 to 6.1.8). Each System booted
 off its own System Tools floppy, made into a stock disk by
 `tools/vmac/mkstock.py` (below), at 1 MB. The drag-routine site in
@@ -3344,7 +3344,7 @@ eight slots and pass; their heaps were not dumped.
 café.img" "C Long name • with spaces ü.img"` -- 1, 19 and 31 bytes, the
 second with three Mac Roman bytes past 0x7F, the third with spaces and a
 bullet -- and all three selected and dragged in ONE gesture
-(`dragdrop/NOTES.md`):
+(`finderdrop/NOTES.md`):
 
 | | 4.1, 512 KB | 4.2 (Finder 6.0) | 4.3 (6.0) | 6.0 (6.1) | 6.0.2 (6.1) | 6.0.3 (6.1) | 6.0.4 (6.1.4) | 6.0.5 (6.1.5) | 6.0.7 (6.1.7) | 6.0.8 (6.1.8) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -3385,7 +3385,7 @@ the panel.
 
 The first run of each failed in the harness and not the panel: its host
 check wanted fdFldr -2, Inside Macintosh I's desktop, and both Finders
-leave fdFldr 0 and mark the file fOnDesk as on HFS (`dragdrop/NOTES.md`).
+leave fdFldr 0 and mark the file fOnDesk as on HFS (`finderdrop/NOTES.md`).
 The same runs again with the check asking fOnDesk pass
 (`s41-refuse-mfs-r2`, `s608-refuse-mfs-r2`). 4.1 at 512 KB answers
 `open -32 4` in both, where the same machine with an HFS third disk
@@ -3397,7 +3397,7 @@ the survey's 182 for every 6.x Finder, against 4.1's 122 (326/448); and
 6.1.5 learns exactly 6.1.8's 398/580, as one CODE byte for byte should.
 Nothing told the sender any of these: it learns them from the drag.
 
-*No defect in `dragdrop/` or `mac/` was found by any of these, and none
+*No defect in `finderdrop/` or `mac/` was found by any of these, and none
 was changed.* What the runs did find was in the harness: the ring reader
 did not recognise a diagnostic build's `dg00` lines as log lines, so a
 run that only refused had no log to read (`RING_LINE`, `panel.py`);
@@ -6597,7 +6597,7 @@ The one stack in this program nothing had measured. `fdrop_track` runs
 inside a trap patch, so what it spends is whoever's stack was current
 when the Finder called `_FindWindow` — the Finder's own, in the middle
 of handling a press. `MM_STK_PROBE` cannot ask about it, because it asks
-about the panel's; `FDROP_STK` in `dragdrop/fdrop.c` is what does, and
+about the panel's; `FDROP_STK` in `finderdrop/fdrop.c` is what does, and
 this is its first run.
 
 `panel.py --drop`, which drags an image out of a Finder window onto the
@@ -6641,7 +6641,7 @@ So the deeper starting point is paid for by the smaller frames, and the
 headroom is what it was.
 
 **And a third time the same day, after the heap walk replaced the
-pairing and the sweeps** (`dragdrop/NOTES.md`, the Finder's records).
+pairing and the sweeps** (`finderdrop/NOTES.md`, the Finder's records).
 The probe moved with the code: the low-water mark is now taken in
 `cat_entry`, the parameter block under `resolve_drag` that every File
 Manager question on the drag path goes through, where it used to be
@@ -6667,7 +6667,7 @@ longer one would not be either. What bounds it is the panel, not the
 drag.
 
 *What this does NOT say.* The tier that has never run the sender is
-System 7.0.1, where it is parked (`dragdrop/PARKED.md`, once `PARKED.md` §2.16) — and 7.0.1 is
+System 7.0.1, where it is parked (`finderdrop/PARKED.md`, once `PARKED.md` §2.16) — and 7.0.1 is
 where decision 42 found a control panel with 3639 bytes under it, which
 is the figure that made this look alarming in the first place. A rebuild
 there takes its own run. Both runs here were at 1 MB, which is where the
@@ -7183,7 +7183,7 @@ whether the sender is needed.
 **What can say is Session 2**, on the Plus under System 6.0.8, where
 `Gestalt('drag')` fails and the sender is the whole of the mechanism.
 That has never run on hardware. Until it does, "dragging works" is a
-statement about the Drag Manager and not about `dragdrop/fdrop.c`'s
+statement about the Drag Manager and not about `finderdrop/fdrop.c`'s
 trap-patching half.
 
 ## The LC475 mounts, unmounts, and asks before the Trash takes a volume
@@ -7583,15 +7583,15 @@ ever. It is not.
 
 ## The drag library's shell desk accessory, on 6.0.8 and below the floor
 
-2026-10-22. The library's own host — `dragdrop/examples/da`, a desk
+2026-10-22. The library's own host — `finderdrop/examples/da`, a desk
 accessory that lists what is dropped on it — was run with no panel of
 MacMount's anywhere: on **System 6.0.8 under MultiFinder at 1 MB** it
 took a file dragged off the desktop (`drops: 1`, volume -1, directory 2,
 one drag recognised to step 105), and on **System 1.1 and 3.0 on a
 512Ke** and **3.0 on the 64K ROM** the sender recognised nothing, each
 for a reason now measured. The table, the reasons and how to repeat it
-are `dragdrop/NOTES.md`, the entry on the System 3 Finders; what it
-costs to go lower is `dragdrop/OPEN_ITEMS.md` §1. The driver that made
+are `finderdrop/NOTES.md`, the entry on the System 3 Finders; what it
+costs to go lower is `finderdrop/OPEN_ITEMS.md` §1. The driver that made
 the runs is outside this repository (§3 there). MacMount's own build is
 unchanged: the library's additions are diagnostic words behind
 `FDROP_DIAG`.
@@ -7609,9 +7609,9 @@ of the emulated RAM after the release, three times with the shipping
 build. **MacMount's own panel was run again on 4.1 and 6.0.8** with the
 changed library and a dropped image loaded and mounted on both; `ci.sh`
 is green with the panel's margin unchanged. The table, the mechanism and
-the readings that were wrong on the way are `dragdrop/NOTES.md`, the
+the readings that were wrong on the way are `finderdrop/NOTES.md`, the
 entry on System 1.1; System 2 and System 3 are
-`dragdrop/OPEN_ITEMS.md` §1.
+`finderdrop/OPEN_ITEMS.md` §1.
 
 ## A drag off System 1.1's desktop onto a desk accessory
 
@@ -7624,7 +7624,7 @@ whether or not it crossed the accessory, moved by the Finder exactly as
 far as the pointer went. The window drag of the entry above was run
 again and still taken. Each read out of a RAM snapshot after the
 release, shipping build. `ci.sh` green, the panel's margin unchanged at
-1011 bytes. `dragdrop/NOTES.md`, the entry on Finder 1.1g's desktop.
+1011 bytes. `finderdrop/NOTES.md`, the entry on Finder 1.1g's desktop.
 
 ## A drag onto a desk accessory on System 3.0, both ROMs
 
@@ -7641,7 +7641,7 @@ System 6.0.8 carries the same patch, so the path is live there now:
 **the shell took a file off 6.0.8's desktop, and MacMount's panel loaded
 and mounted a dropped image on 4.1 and 6.0.8**, after the change.
 `ci.sh` green, the panel's margin unchanged at 1011 bytes.
-`dragdrop/NOTES.md`, the entry on System 3.0. Finders 5.2 and 5.3 and
+`finderdrop/NOTES.md`, the entry on System 3.0. Finders 5.2 and 5.3 and
 System 2 have not been run.
 
 ## A drag onto a desk accessory on every System from 1.1 to 3.2
@@ -7656,7 +7656,7 @@ window and a drag across the accessory back into it were left to the
 Finder. The disks are Apple's 400K MFS releases from Macintosh Garden;
 each outcome read out of a RAM snapshot after the release, shipping
 build. With System 1.1 and 3.0 above, that is every System from 1.1 to
-3.2. `dragdrop/NOTES.md`, the entry on every System from 1.1 to 3.2.
+3.2. `finderdrop/NOTES.md`, the entry on every System from 1.1 to 3.2.
 
 ## An application under MultiFinder takes a drop through the sender
 
@@ -7672,17 +7672,17 @@ Finder's. With the Finder alone the application now shows `patched: no`
 beside its host. After that change the desk accessory still took drops
 on System 1.1, 3.0 and 6.0.8, MacMount's panel loaded and mounted a
 dropped image on 4.1 and 6.0.8, and `ci.sh` is green with the panel's
-margin unchanged at 1011 bytes. `dragdrop/NOTES.md`, the entry on
+margin unchanged at 1011 bytes. `finderdrop/NOTES.md`, the entry on
 MultiFinder.
 
 ## The drag library's shell control panel takes a drop through both doors
 
-2026-10-22. `dragdrop/examples/cdev`, installed as a Control Panel file and
+2026-10-22. `finderdrop/examples/cdev`, installed as a Control Panel file and
 driven by `tools/vmac/panel.py --panel`, took an image file dragged out
 of a Finder window on System 4.1 at 512 KB and System 6.0.8 through the
 sender (`patched: yes`, `drops: 1`) and on System 7.5.3 through the Drag
 Manager (`patched: no`, `drops: 1`), each read off the panel in the
-emulator's screen. `dragdrop/NOTES.md`, the entry on the shell control
+emulator's screen. `finderdrop/NOTES.md`, the entry on the shell control
 panel.
 
 ## A drag onto a desk accessory on System 3.4
@@ -7692,7 +7692,7 @@ panel.
 the shell desk accessory merged into its System file, a file dragged out
 of the disk's window was taken through the Finder's own drag routine:
 `patched: yes`, `drops: 1`. Read out of a RAM snapshot after the release
-and off the screen. `dragdrop/NOTES.md`, the entry on System 3.4.
+and off the screen. `finderdrop/NOTES.md`, the entry on System 3.4.
 
 ## Folders and disks dragged onto the panel, and FinderDrop's three examples
 
@@ -7707,14 +7707,14 @@ whole on both: nothing loaded, the image still on the desktop. These
 replace the "refused whole" outcome the `--desk-refuse disk` and
 `folder` rows above record, which was the rule until this change.
 
-The library's three examples (`dragdrop/examples/`) ran as committed:
+The library's three examples (`finderdrop/examples/`) ran as committed:
 the desk accessory on System 1.1 (128K), 3.0 (512Ke) and 6.0.8; the
 control panel on 4.1 and 6.0.8 through FinderDrop's patches and on 7.5.3
 through the Drag Manager; the application under MultiFinder on 6.0.8 and
 on 7.5.3, where a disk and a folder arrived through the Drag Manager in
 the form FinderDrop's own path now gives them. A folder of an MFS disk
 is refused whole (System 3.0). `ci.sh` green; the panel's addressing
-margin is 748 bytes (`OPEN_ITEMS.md` §2.32). `dragdrop/NOTES.md`, the
+margin is 748 bytes (`OPEN_ITEMS.md` §2.32). `finderdrop/NOTES.md`, the
 entries on folders and disks and on the examples.
 
 ## A folder of an MFS disk, dragged onto a desk accessory, arrives as its files
@@ -7725,7 +7725,7 @@ accessory, delivered DragMe (directory 0) and stayed in its window; a
 folder holding that folder delivered the same; an empty folder was
 refused and put back. On System 1.1 (Finder 1.1g, 128K) the disk's own
 "Empty Folder", holding DragMe, delivered DragMe. Read out of RAM
-snapshots and off the screen. `dragdrop/NOTES.md`, the entry on MFS
+snapshots and off the screen. `finderdrop/NOTES.md`, the entry on MFS
 folders.
 
 ## The Trash in a drag: Apple's folder where there is one, left out where there is not
@@ -7740,7 +7740,7 @@ which keeps no Trash folder — a trashed folder was measured still at the
 disk's root — an empty Trash dragged with DragMe delivered DragMe, and
 **MacMount's panel on 4.1 and 6.0.8 loaded the image dragged together
 with the Trash** (`loaded 1`, no box). These replace the "refused whole"
-outcome recorded above for `--desk-refuse trash`. `dragdrop/NOTES.md`,
+outcome recorded above for `--desk-refuse trash`. `finderdrop/NOTES.md`,
 the entry on the Trash.
 
 ## The 0.8.0 download, dragged onto
@@ -8997,7 +8997,7 @@ two clean builds of one commit, with the flags and without:
 modules are the same bytes too. `FDROP_FINDER5=0` beside
 `FDROP_ROM_ROUTE=0`, and `FDROP_ROM64K=0` in the panel without the
 sender, each change no byte of either library object, and neither is
-passed. `sh dragdrop/examples/check_switches.sh` passes.
+passed. `sh finderdrop/examples/check_switches.sh` passes.
 
 **On Mini vMac's Plus**, `tools/vmac/panel.py --panel` given the
 23986-byte panel in every row but the one that says before; each run's
@@ -9016,7 +9016,7 @@ drop run for lacking; the frames named were looked at.
 | System 6.0.8, 1 MB, MultiFinder | `--multifinder --ring-log` with each of the three | mounted; both rows (the frame: two loads leave too little in the ring for `--ring-log`); mounted and still on the desktop |
 | System 7.5.3, 4 MB | `--system 7.5 --drop` | through the Drag Manager: the Finder's own outline and the highlight in the mid-drag frame, the row, `mount 7 1600` |
 | System 7.0.1, 4 MB | `--system 7` | the panel opens, two images load through Standard File and mount, `open -32 8` |
-| System 7.0.1, 4 MB | `--system 7 --drop` | nothing arrives, as before (`dragdrop/PARKED.md`): the list empty after the drop, the file where it was, and the harness fails the run for having no mount |
+| System 7.0.1, 4 MB | `--system 7 --drop` | nothing arrives, as before (`finderdrop/PARKED.md`): the list empty after the drop, the file where it was, and the harness fails the run for having no mount |
 
 **The Finder's own drags with the panel open**, which is where this
 build differs from the one before on a Plus: the full library finds the
@@ -9045,3 +9045,31 @@ volume, a file of an MFS volume, and a folder's own window, on any
 System; System 4.2, 4.3 and the 6.0.x between; the panel without the
 sender on any machine, its bytes being the ones it had. Nothing here is
 a real Macintosh. `dist/` was not rebuilt.
+
+### FinderDrop at `finderdrop/`, pinned at 961aee5 (2026-11-25)
+
+The submodule moved from `dragdrop/` to `finderdrop/`, and its pin from
+b329035 to 961aee5: one File Manager question and one queue for both
+file systems, the drag step kept only in an `FDROP_DIAG` build, and
+comment and document changes. Measured from two builds of this tree,
+one at each pin:
+
+| | b329035 | 961aee5 |
+|---|---|---|
+| the dragging panel's code resource, `MacMount.cdev` | 25362 | **25194** |
+| `fdrop.o`, text | 7454 | 7300 |
+| `fdrop_asm.o`, text | 240 | 238 |
+
+`./ci.sh` green. Run in Mini vMac with a plain build, not `FDROP_DIAG`:
+
+- `panel.py --drop --system 6`, System 6.0.8 at 1 MB: the image dragged
+  out of the Finder window loads (`loaded 1 0`), the row mounts
+  (`mount 7 1600`, `open -32 8`), and the Finder opens the volume and
+  lists `Read Me`.
+- `panel.py --drop-many --system 4`, System 4.1 at 512 KB: two selected
+  images arrive from one gesture (`loaded 1 0`, `loaded 2 0`), as two
+  rows, raw and Disk Copy 4.2; `open -32 6`.
+
+Not run: System 7.0.1, the Drag Manager door, a folder's window, the
+fresh-window case. Nothing here is a real Macintosh. `dist/` was not
+rebuilt.

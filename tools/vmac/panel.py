@@ -148,15 +148,15 @@ SYSTEMS = {
     # System 7.5.3, the same emulated Plus again and the lowest system
     # with a Drag Manager as standard.  Here for the drag and for
     # nothing else: every other question this file asks is already
-    # answered on 6.0.8 and 7.0.1, and the receiver in dragdrop/fdrop.c
+    # answered on 6.0.8 and 7.0.1, and the receiver in finderdrop/fdrop.c
     # was measured only on machines a Plus is not.  Same disk probe.py
     # pins, for the reason it pins one.
     "7.5": ("System75.hfv", "4M"),
     # The Finders between 4.1's and 6.0.8's, for the drag sender and
-    # nothing else: dragdrop/NOTES.md's survey reads one recognition in
+    # nothing else: finderdrop/NOTES.md's survey reads one recognition in
     # all of them, and these are where that reading is RUN.  Each is the
     # stock System Tools floppy of its release, copied into vmac/ as it
-    # came (dragdrop/NOTES.md says how to fetch them), at the 1 MB the
+    # came (finderdrop/NOTES.md says how to fetch them), at the 1 MB the
     # primary target and the drag-sender tiers were measured at.  One per
     # drag-routine site in the survey's table -- CODE 2 +0x3A6 (Finder
     # 6.0), +0x3AA (6.1), +0x45A (6.1.4 on) -- and a few more because
@@ -1374,7 +1374,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         name by code of ours that is not running in the panel at all.
 
         There is no Drag Manager on this machine.  The Finder is dragging
-        nothing, because the press never reached it: dragdrop/fdrop.S patches
+        nothing, because the press never reached it: finderdrop/fdrop.S patches
         _HFSDispatch and _FindWindow, and the file under the pointer is
         worked out from the folder the window is showing.
 
@@ -2577,7 +2577,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if desktop_only:
         # Files ON THE DESKTOP dragged onto the panel, on a system with no
-        # Drag Manager -- dragdrop/NOTES.md, the desktop's items.  The
+        # Drag Manager -- finderdrop/NOTES.md, the desktop's items.  The
         # images are put there by the Finder's own drag, out of MMTest's
         # window and before the panel exists, and the window is then
         # closed, so the press is on the desktop and on nothing else.
@@ -2829,7 +2829,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if many_only:
         # Several files in ONE drag, on a machine with no Drag Manager —
-        # dragdrop/README.md.  The Drag Manager tier has done this since
+        # finderdrop/README.md.  The Drag Manager tier has done this since
         # M58 because the Finder does the sending there; here the sender
         # is ours, and what it has to work out for itself is which icons
         # the Finder considers selected.
@@ -2856,7 +2856,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         return steps + [("log", log_app)]
 
     if spike_only:
-        # The spike behind dragdrop/NOTES.md's selected flag: photograph the Finder's heap in
+        # The spike behind finderdrop/NOTES.md's selected flag: photograph the Finder's heap in
         # three known states — nothing selected, one icon selected, two —
         # and let the host work out which byte says so.
         #
@@ -2925,7 +2925,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if placed_only:
         # The same drag, from a window whose icons the CATALOG places —
-        # dragdrop/NOTES.md, the catalog's fdLocation.
+        # finderdrop/NOTES.md, the catalog's fdLocation.
         #
         # There is no `place` step because the boot before this one did
         # the placing and then shut the machine down, which is what makes
@@ -2949,7 +2949,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             # window already open when the panel starts has never been
             # read since. Measured — with the folder opened first, no
             # press in it ever reached `file_at` and the run measured the
-            # volume root twice. It is dragdrop/NOTES.md's folder that
+            # volume root twice. It is finderdrop/NOTES.md's folder that
             # pairs with nothing, met from the other side.
             return [("boot", boot),
                     ("volwindow", open_image_volume),
@@ -2997,7 +2997,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("in-the-trash", settle=3.0)
 
     if finder_drag_only:
-        # Ordinary Finder drags with the panel open: dragdrop/fdrop.c
+        # Ordinary Finder drags with the panel open: finderdrop/fdrop.c
         # must leave every drag that does not end on the panel alone.
         return [("boot", boot),
                 ("volwindow", open_image_volume), ("place", place_icons),
@@ -3023,7 +3023,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if drop_only and in_folder:
         # The same drag, out of a FOLDER's window rather than a disk's
-        # own — dragdrop/NOTES.md's folder pairing, which is that such
+        # own — finderdrop/NOTES.md's folder pairing, which is that such
         # a window pairs with no folder and every press in it is refused.
         # Nothing is placed: the press is where the Finder laid the icon
         # out, which is what a user meets.
@@ -3040,11 +3040,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if drop_only:
         # An image loaded by being dragged onto the panel, and then
-        # mounted from the row the drag made — dragdrop/README.md.
+        # mounted from the row the drag made — finderdrop/README.md.
         #
         # No Standard File anywhere in it, which is the point: every other
         # run here reaches load_file through the Load button, and this one
-        # reaches the same function through dragdrop/fdrop.c.  What says it
+        # reaches the same function through finderdrop/fdrop.c.  What says it
         # is the same function is the step after — the row mounts, exactly
         # as a row made by the button does, with nothing downstream of the
         # load knowing which door the file came in by.
@@ -4819,7 +4819,7 @@ def main():
     ap.add_argument("--drop-many", action="store_true",
                     help="select two images in the Finder and drag them "
                          "onto the panel in ONE gesture, on a system with "
-                         "no Drag Manager — dragdrop/README.md — and then "
+                         "no Drag Manager — finderdrop/README.md — and then "
                          "drag a THIRD, unselected one, which has to "
                          "arrive alone.  With no --image3 the folder holds "
                          "two, which is the case the calibration has the "
@@ -4829,7 +4829,7 @@ def main():
                     help="dump the Finder's application heap to a volume "
                          "of its own, in three known selection states, so "
                          "that the host can find where the Finder keeps "
-                         "which icons are selected — dragdrop/NOTES.md.  "
+                         "which icons are selected — finderdrop/NOTES.md.  "
                          "Needs a cdev built with MAC_DEFS=-DMM_DRAG_SPIKE "
                          "and answers nothing on its own")
     ap.add_argument("--fresh", action="store_true",
@@ -4841,7 +4841,7 @@ def main():
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, on a system that has "
                          "no Drag Manager, and then mount the row the drag "
-                         "made — dragdrop/README.md.  The only run here "
+                         "made — finderdrop/README.md.  The only run here "
                          "that reaches the panel's loading path without "
                          "Standard File")
     ap.add_argument("--placed", action="store_true",
@@ -4850,7 +4850,7 @@ def main():
                          "Finder write fdLocation into the catalog; the "
                          "second drags one of them onto the panel with "
                          "the catalog now saying where they are — "
-                         "dragdrop/NOTES.md.  Every other drag run here "
+                         "finderdrop/NOTES.md.  Every other drag run here "
                          "has a catalog of 0,0, so this is the only one "
                          "in which the catalog half of file_at is the "
                          "half that answers.  Needs a panel built "
@@ -4864,7 +4864,7 @@ def main():
                          "so one press then measures the frame in TWO "
                          "windows at once — which is what says whether it "
                          "belongs to the Finder or to the window it is "
-                         "drawing in (dragdrop/PARKED.md)")
+                         "drawing in (finderdrop/PARKED.md)")
     ap.add_argument("--delete-sheet", action="store_true",
                     help="load an image whose cue sheet is found beside it "
                          "(decision 30a), close the panel, DELETE the "
@@ -5853,7 +5853,7 @@ def main():
         # Macintosh I gives as the desktop's: Finders 5.5 and 6.1.8 both
         # left fdFldr 0 on a file they had put on an MFS desktop, with
         # fdFlags 0x0101 and the desktop spot in fdLocation
-        # (s41-refuse-mfs, s608-refuse-mfs; dragdrop/NOTES.md).
+        # (s41-refuse-mfs, s608-refuse-mfs; finderdrop/NOTES.md).
         if not flags & 0x0001:
             raise SystemExit("panel: %s's fdFlags are 0x%04X, without "
                              "fOnDesk: the Finder moved it off the desktop"
