@@ -24,6 +24,10 @@ fail() { echo "CI: FAILED: $*" >&2; exit 1; }
 
 # finderdrop/ is FinderDrop, a submodule pinned to a tested commit.
 git submodule update --init finderdrop || fail "FinderDrop submodule"
+# ...and whether FinderDrop's main has moved past it.  Reported, never
+# fatal; said again at the end so it is not scrolled away.
+FDROP_STATUS=$(sh tools/finderdrop_status.sh)
+echo "$FDROP_STATUS"
 
 echo "=== documentation points at things that exist ==="
 python3 tools/check_docs.py || fail "documentation checks"
@@ -98,4 +102,5 @@ done
 echo "    MMProbe and MMLog built"
 
 echo
+echo "$FDROP_STATUS"
 echo "CI: all green"
