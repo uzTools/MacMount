@@ -9121,8 +9121,18 @@ as a plain image, it does exactly the same. Its `CODE` (18749) reads the
 ROM's version byte, disables interrupts and points the exception
 vectors at the ROM's reset entry, and `CODE` (20465) is encrypted: the
 check talks to the drive, not to the driver, and no mounted image can
-answer it. Whether the game runs at all under Mini vMac was not
-established.
+answer it.
+
+**The cracked copy says which** (the Garden's `Temple_Trilogy_hacked`,
+a raw 400K disk). It differs from the MOOF's decode in ONE block, 695,
+in Trilogy's resource fork: 201 bytes of code that address the VIA at
+`$EFE1FE` and build the program's jump table themselves, replaced by an
+ordinary table of `_LoadSeg` entries. Block 536, the missing sector, is
+zeroes in the crack too. Mounted by MacMount as a plain image on 6.0.8
+at 1 MB, it draws the title screen — "Epyx presents Temple of Apshai
+Trilogy" — within five seconds. So the game runs under Mini vMac, the
+black screen is the protection failing, and the protection is a test of
+the drive hardware that runs before the program has a jump table.
 
 **Speed**, MMTime on Mini vMac's 1x Plus at 4 MB, all 80 tracks of
 Temple of Apshai expanded a step at a time (calibration 152 ticks

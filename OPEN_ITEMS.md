@@ -379,7 +379,8 @@ anybody noticing.
   (decision 52), and that is all a volume can do. A check that bypasses
   the driver — Temple of Apshai Trilogy takes the exception vectors and
   runs encrypted code — asks hardware no mounted image has, and fails
-  with the MOOF exactly as with a copy (`VERIFIED.md`).
+  with the MOOF exactly as with a copy, while the cracked copy, whose
+  only change is that code, starts at once (`VERIFIED.md`).
 
 ## 2. Missing, in the order that unblocks the most
 
