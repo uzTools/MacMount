@@ -6085,3 +6085,23 @@ unchanged at 19864, and `.MacMount` at 7616, byte for byte. The floor
 still answers six slots, and every drag that arrived before arrives
 (`VERIFIED.md`, "The panel without the library's two oldest paths").
 `dist/` was not rebuilt and is behind the source by this change.
+
+## M155 — A MOOF mounts, a track at a time
+
+Applesauce's MOOF — a 3.5-inch disk as the bits its drive head read — is
+decoded by `src/mm_moof.c` and taken by the two routes a compressed image
+takes (decision 52): mounted where it is through the decoder block, its
+codec `'MMdc'` (16), or expanded into a file the user names. Each side of
+each cylinder is a chunk of kind GCR (400K, 800K) or MFM (1.4 MB), and
+the scan, the expansion and the cache needed nothing else. A sector the
+disk does not have — copy protection's missing data field — is marked as
+the drive would answer it: a mounted MOOF's read of it fails, and an
+expansion writes zeroes and says so. A2R, a MOOF track stored as flux,
+and a Twiggy are refused by name. Three real MOOFs agree byte for byte
+with Disk Copy 4.2 images of the same disks; the copy-protected Temple of
+Apshai Trilogy mounts with its one missing sector missing, and its game
+does not pass its own check either way, because the check talks to the
+drive. A track decodes in about 0.8 s on a Plus, from more than 3 s at
+first. `.MacMount` 7616 → 7610, and the floor still answers six slots
+(`VERIFIED.md`, "A MOOF decoded a track at a time"). `dist/` was not
+rebuilt and is behind the source by this change.

@@ -18,8 +18,10 @@
 #define DC_CODEC mm_demand_dart_fast
 #elif MM_DC_CODEC == 8
 #define DC_CODEC mm_demand_dart_best
+#elif MM_DC_CODEC == 16
+#define DC_CODEC mm_demand_track
 #else
-#error "MM_DC_CODEC is one of 1, 2, 4, 8"
+#error "MM_DC_CODEC is one of 1, 2, 4, 8, 16"
 #endif
 
 MMStatus mm_dccodec_entry(MMDemand *d, const MMChunk *c, uint8_t *slot);

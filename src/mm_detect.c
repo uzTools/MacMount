@@ -1030,6 +1030,63 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
  * kMMErrUnsupported is a UDIF this cannot address, named: a chunk needing
  * a decoder, or a block map that will not read.
  */
+/*
+ * A MOOF or an A2R: Applesauce's two images of a floppy, recognised by
+ * the signature at the front (decision 52).  A MOOF is refused for an
+ * extent map the way a compressed image is — its sectors are not in the
+ * file until a track is decoded — and named kMMFormatMOOF so the panel
+ * offers the two things it offers a compressed image.  One with a track
+ * stored as flux, or of a disk that is not a 3.5-inch Macintosh one, is
+ * named for that; an A2R is out of scope and named so.
+ *
+ * Asked before UDIF: a MOOF's last 512 bytes are track bits or its META
+ * text, and asking the end of the file first gains nothing here.
+ */
+static MMStatus detect_moof(const MMReader *r, uint32_t base, uint32_t avail,
+                            uint8_t *buf, MMImageInfo *info)
+{
+    MMFormatId refused = kMMFormatUnknown;
+    uint32_t   flux = 0, head;
+    MMStatus   st;
+
+    head = (avail < MM_MOOF_HEAD_BYTES) ? avail : MM_MOOF_HEAD_BYTES;
+    if (head < 8u || r->read(r->ctx, base, buf, head) != kMMOk)
+        return kMMErrNotFound;
+
+    if (mm_eq(buf, "A2R", 3) && buf[4] == 0xFFu && buf[5] == 0x0Au
+        && buf[6] == 0x0Du && buf[7] == 0x0Au) {
+        info->refused = kMMFormatA2R;
+        return kMMErrUnsupported;
+    }
+
+    st = mm_moof_check(buf, head, avail, &refused, &flux);
+    if (st == kMMErrNotFound)
+        return kMMErrNotFound;
+    info->refused = refused;
+    if (st != kMMOk || refused != kMMFormatMOOF)
+        return kMMErrUnsupported;
+
+    /* A track stored as flux timings is one nothing here decodes; the
+       FLUX map is 160 entries at the block INFO names. */
+    if (flux != 0u) {
+        if (flux > avail / 512u || avail - flux * 512u < 160u
+            || r->read(r->ctx, base + flux * 512u, buf, 160u) != kMMOk) {
+            info->refused = kMMFormatMOOFDisk;
+            return kMMErrUnsupported;
+        }
+        if (mm_moof_flux_used(buf, 160u)) {
+            info->refused = kMMFormatMOOFFlux;
+            return kMMErrUnsupported;
+        }
+    }
+
+    /* Where it starts and how long it is, for the scan: a compressed
+       image's two numbers, and for the same reason (detect_named). */
+    info->compressedAt    = base;
+    info->compressedBytes = avail;
+    return kMMErrUnsupported;
+}
+
 static MMStatus detect_udif(const MMReader *r, uint32_t base, uint32_t avail,
                             uint8_t *buf, MMExtentMap *map, MMImageInfo *info)
 {
@@ -1526,6 +1583,11 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
      * detect_udif.
      */
     if (!isNdif) {
+        st = detect_moof(r, base, avail, buf, info);
+        if (st == kMMErrUnsupported) {
+            info->denial = write_denial(info);
+            return st;
+        }
         st = detect_udif(r, base, avail, buf, map, info);
         if (st == kMMErrUnsupported) {
             info->denial = write_denial(info);

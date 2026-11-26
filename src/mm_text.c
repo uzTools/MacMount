@@ -36,6 +36,11 @@ const char *mm_status_text(MMStatus st)
     case kMMErrNoSpace:     return "Buffer too small";
     case kMMErrFragmented:  return "Image file is too fragmented to mount";
     case kMMErrIO:          return "Could not read the image file";
+    /* A MOOF's sector the disk does not have (decision 52): the drive's
+       own three answers, which the panel only sees if it reads one. */
+    case kMMErrNoSector:    return "A sector of the disk is not on it";
+    case kMMErrNoDataMark:  return "A sector of the disk has no data";
+    case kMMErrBadData:     return "A sector of the disk is damaged";
     default:                return "Unknown error";
     }
 }
@@ -233,6 +238,21 @@ const char *mm_format_text(MMFormatId id)
         return "Cue sheet: it cannot be read";
     case kMMFormatCueTooMany:
         return "Cue sheet: too many tracks to read";
+    /*
+     * Applesauce's two (decision 52).  A MOOF is decoded rather than
+     * refused, so its sentence is the one a compressed image gets — what
+     * it is, as the box that offers to mount or expand it names it.  The
+     * two that cannot be say which half of the format stopped them, and
+     * an A2R says what it is, which its holder knows as "the flux".
+     */
+    case kMMFormatMOOF:
+        return "MOOF: a floppy as its drive read it";
+    case kMMFormatMOOFFlux:
+        return "MOOF: flux tracks, cannot be mounted";
+    case kMMFormatMOOFDisk:
+        return "MOOF: not a Macintosh 3.5-inch disk";
+    case kMMFormatA2R:
+        return "A2R: a flux capture, cannot be mounted";
     default:
         return "Format not supported";
     }
@@ -316,6 +336,12 @@ const char *mm_format_hint_text(MMFormatId id)
      */
     case kMMFormatCueAudio:
         return "Rip the disc to one file with a sheet beside it.";
+    /* Both of these are made by the same program, and it writes the
+       disk the other way too: the way out is a file its holder can make
+       from the one they have. */
+    case kMMFormatMOOFFlux:
+    case kMMFormatA2R:
+        return "Applesauce can save the disk as a MOOF.";
     default:
         return "";
     }

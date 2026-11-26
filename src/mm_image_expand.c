@@ -213,7 +213,12 @@ static uint32_t chunk_window(const MMChunk *c)
            through, and "best" keeps its own 4 KB history in the tree's
            block.  The smallest window does. */
         return MM_CODEC_WINDOW_MIN;
-    else
+    else if (c->kind == kMMChunkGCR || c->kind == kMMChunkMFM) {
+        /* Not a window at all but the track's sectors and their marks,
+           decoded whole before any of it is written. */
+        reach = mm_moof_track_buffer(c);
+        return (reach > MM_CODEC_WINDOW_MIN) ? reach : MM_CODEC_WINDOW_MIN;
+    } else
         return 0u;
     while (need < c->volBytes && need < reach)
         need <<= 1;
@@ -318,6 +323,30 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
         if (st == kMMOk && x->blockOut != MM_DART_BLOCK_BYTES)
             st = kMMErrCorrupt;
         break;
+    case kMMChunkGCR:
+    case kMMChunkMFM: {
+        /*
+         * A MOOF track (decision 52): its sectors decoded into the window,
+         * then written as one run.  A sector the disk does not have is
+         * written as zeroes and COUNTED — the copy is a raw image and
+         * cannot say a sector was missing, so the panel says it instead.
+         */
+        uint8_t *out   = x->codec.window;
+        uint8_t *marks = out + c->volBytes;
+        uint32_t k, n = c->volBytes / 512u;
+
+        st = mm_moof_track(&x->codec, &x->src, c, x->volumeBytes, out,
+                           marks);
+        if (st != kMMOk)
+            break;
+        for (k = 0; k < n; k++)
+            if (marks[k] != MM_MOOF_GOOD) {
+                mm_zero(out + k * 512u, 512u);
+                x->missing++;
+            }
+        st = put_run(x, out, c->volBytes);
+        break;
+    }
     default:
         st = kMMErrUnsupported;
         break;

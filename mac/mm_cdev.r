@@ -80,6 +80,9 @@ data 'MMdc' (4, "MacMount decoder: DART fast", purgeable) {
 data 'MMdc' (8, "MacMount decoder: DART best", purgeable) {
     $$read("MacMount.dccodec8")
 };
+data 'MMdc' (16, "MacMount decoder: MOOF tracks", purgeable) {
+    $$read("MacMount.dccodec16")
+};
 
 /*
  * The text module (mac/mm_txmod.h): the words a row is described in, and

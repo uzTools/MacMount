@@ -167,7 +167,8 @@ changed, not a second engine (decision 23). *`mm_transfer_write` is still
 here and still tested; what is parked is what a write landed in, not how
 it got there. In the driver today `writeBlocks` is null on every mount.*
 
-**In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M),
+**In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M), a
+**MOOF** (decision 52),
 Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
 subchannel), **Mode 2 Form 1 / XA**, **plain Mode 2**, a **2336-byte
@@ -312,6 +313,14 @@ The list is streamed through the caller's scratch rather than held, since
 it is as long as the disk has chunks. `mm_build_map` refuses this
 container by name as it refuses NDIF, and `mm_build_map_udif` compiles it
 — out of the data fork, with no second fork to open.
+
+**A MOOF is in scope by the same two routes, and it is not compressed:**
+Applesauce's image of a 3.5-inch disk holds each track as the bits the
+drive head read — GCR for 400K and 800K, MFM for 1.4 MB — so a sector is
+not in the file until its fields are found on the track and decoded.
+That is a compressed image's position exactly, so a track is a chunk
+(decision 52). An A2R, the same tool's raw flux capture, is out of scope
+and refused by name, and so is a MOOF holding a track as flux.
 
 **A compressed DART, NDIF or UDIF cannot be described by an extent map**,
 and detection still refuses each by method: the map has no decode step
@@ -1436,6 +1445,42 @@ and what tells you when a new situation is the same shape.
     the ARCHIVE's volume reference number and file ID (decision 41's
     pair), and the archive's open file goes with the mount.
 
+52. **A MOOF is a floppy's tracks, decoded a track at a time by the two
+    routes a compressed image takes — and a sector the disk does not
+    have stays missing.** Asked for by the maintainer, 2026-11-26.
+
+    *What it cost is a chunk kind, not a container.* Each side of each
+    cylinder is an `MMChunk` of kind GCR or MFM, whose `fileBytes`
+    counts BITS, because a track is a loop that is not a whole number of
+    bytes and a sector straddling its seam decodes only if the reader
+    wraps at the exact bit. The scan, the expansion and the decoder
+    block take it as they take a DART block; the decoder is `'MMdc'`
+    (16), and nothing below detection learned anything else.
+
+    *What only a MOOF can say* is that a sector is not there: copy
+    protection wrote an address field with no data field behind it, and
+    every other format stores whatever bytes its tool chose. The decoder
+    marks each sector with the drive's answer — no address, no data,
+    bad checksum — and a mounted MOOF's read of such a sector FAILS. An
+    expansion cannot carry that, so it writes zeroes, counts them, and
+    the panel says so after it.
+
+    **The driver hands that failure back as `ioErr`, not as the Sony
+    driver's own number, and that is measured, not overlooked.** The
+    three statuses carry `sectNFErr`, `noDtaMkErr` and `badDCksum` and
+    the driver's log shows which; passing the number to the caller cost
+    26 bytes of `.MacMount` and the floor's sixth mount slot. The one
+    protected disk tried — Temple of Apshai Trilogy — behaves the same
+    with the error and with zeroes, because its check does not ask the
+    driver: it takes the exception vectors and decrypts code that talks
+    to the drive. No mounted image answers that. Change this when a
+    program is found that asks the driver which error, and not before.
+
+    *What the CRC is not for.* The header's CRC covers the whole file,
+    four megabytes read before a 1.4 MB disk could mount on a Plus;
+    every sector's own checksum and address field already decide what
+    is believed (decision 22).
+
 ## Cutting a release
 
 **Never tag one unasked.** Committing and pushing needs no permission;
@@ -1640,8 +1685,9 @@ expensive.
   `src/mm_hfsplus.c` parses a volume header to decide that, and walks the
   HOST volume to find where a file's bytes are, and nothing more.
 - Do not add a compressed format's codec beyond what is here (ADC,
-  deflate, DART's two), and do not put a codec in the driver: what
-  decodes a mounted image is the panel's block (decision 51).
+  deflate, DART's two, and a MOOF's GCR and MFM tracks — decision 52),
+  and do not put a codec in the driver: what decodes a mounted image is
+  the panel's block (decision 51).
 - Do not present a disc's audio tracks as anything. Synthesising an AIFF
   in front of a track is a second kind of virtual volume — and Apple's
   own module did not do it either, which is what settled it: its `NCOD`

@@ -60,7 +60,8 @@ MMStatus mm_dcmod_start(MMDemandMac *b, const MMImageExpand *x,
  * THE CACHE AND THE CODECS ARE SEPARATE RESOURCES, and a mount copies the
  * cache and only the codecs its image needs.  'MMdc' (0) is the cache:
  * this entry, src/mm_demand.c, the transfer engine.  'MMdc' (1), (2),
- * (4) and (8) are ADC, deflate and DART's two methods, the ID being the
+ * (4), (8) and (16) are ADC, deflate, DART's two methods and a MOOF's
+ * tracks (decision 52), the ID being the
  * codec's MM_DEMAND_ bit, each with its entry at offset 0
  * (mac/mm_dccodec.c) — an MMDemandDecode, whose copy's address goes in
  * `codecs` above.  Nothing is shared between the copies but that table:

@@ -148,9 +148,11 @@ int main(void)
                   : mm_detect(&dr, scratch, sizeof scratch, &gdw, &info);
     p = cat(b, "detect "); p = num(p, st); p = cat(p, " refused "); num(p, info.refused); out(b);
 
-    if (info.refused == kMMFormatDARTFast || info.refused == kMMFormatDARTBest) {
-        /* A DART's blocks are chunks of the same engine (src/mm_image_scan.c);
-           the expansion, a block per step, timed step by step. */
+    if (info.refused == kMMFormatDARTFast || info.refused == kMMFormatDARTBest
+        || info.refused == kMMFormatMOOF) {
+        /* A DART's blocks are chunks of the same engine (src/mm_image_scan.c),
+           and so are a MOOF's tracks; the expansion, a chunk per step, timed
+           step by step. */
         MMBlockIO io; unsigned long t0, t, tot = 0, mx = 0, n = 0;
         uint32_t w; uint8_t *wb;
         st = mm_image_expand_scan(&gx, &info, &dr, (const MMReader *)0, scratch, sizeof scratch);

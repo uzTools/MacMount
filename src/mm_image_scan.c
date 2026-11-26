@@ -228,6 +228,30 @@ MMStatus mm_image_expand_scan(MMImageExpand *x, const MMImageInfo *info,
         if (st != kMMOk)
             return st;
 
+    } else if (info->refused == kMMFormatMOOF) {
+        /*
+         * A MOOF's tracks (decision 52): every one of them a chunk, read
+         * out of the header detection read, which is all the scan needs.
+         */
+        uint8_t *head = (uint8_t *)scratch;
+
+        if (scratchLen < MM_MOOF_HEAD_BYTES)
+            return kMMErrNoSpace;
+        if (info->compressedBytes < MM_MOOF_HEAD_BYTES
+            || info->compressedAt > data->size
+            || info->compressedBytes > data->size - info->compressedAt)
+            return kMMErrRange;
+        st = data->read(data->ctx, info->compressedAt, head,
+                        MM_MOOF_HEAD_BYTES);
+        if (st != kMMOk)
+            return st;
+        st = mm_moof_scan(head, MM_MOOF_HEAD_BYTES, info->compressedAt,
+                          info->compressedBytes, &sink);
+        if (st != kMMOk)
+            return st;
+        if (x->volumeBytes != mm_moof_volume_bytes(head, MM_MOOF_HEAD_BYTES))
+            return kMMErrCorrupt;
+
     } else {
         return kMMErrParam;
     }

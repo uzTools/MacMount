@@ -40,7 +40,25 @@ typedef enum {
     kMMErrRange,        /* an offset or size does not fit in 31 bits       */
     kMMErrNoSpace,      /* a caller-supplied buffer or table is too small  */
     kMMErrFragmented,   /* the image file is in too many pieces to mount   */
-    kMMErrIO            /* the injected reader or block interface failed   */
+    kMMErrIO,           /* the injected reader or block interface failed   */
+    /*
+     * A SECTOR THE DISK DOES NOT HAVE, which only a MOOF can say: it is
+     * the one format here holding the bits a drive head read rather than
+     * the bytes a sector decoded to.  Three, because a real Macintosh
+     * drive gives three different answers and copy protection may ask
+     * which (decision 52): no address field for it on the track, an
+     * address field with no data field behind it, and a data field whose
+     * checksum fails.
+     *
+     * THEY CARRY THE SONY DRIVER'S OWN NUMBERS — sectNFErr, noDtaMkErr,
+     * badDCksum — which is what the driver's log shows for a refused
+     * read.  What the driver HANDS BACK is ioErr, as for any failed
+     * read: passing the number on cost the floor a mount slot, and no
+     * program was found that asks for it (VERIFIED.md).
+     */
+    kMMErrNoSector   = -81, /* no address field for it on the track        */
+    kMMErrNoDataMark = -71, /* an address field and no data field          */
+    kMMErrBadData    = -72  /* a data field whose checksum fails           */
 } MMStatus;
 
 const char *mm_status_text(MMStatus st);
@@ -310,7 +328,21 @@ typedef enum {
      * chunk of its data half, so these two are only ever compressed.
      */
     kMMChunkDartFast,
-    kMMChunkDartBest
+    kMMChunkDartBest,
+    /*
+     * A MOOF TRACK, one side of one cylinder, as the bits the drive head
+     * read (decision 52): GCR for a 400K or 800K disk, MFM for a 1.4 MB
+     * one.  The chunk is every sector on that track, in sector order.
+     *
+     * fileBytes COUNTS BITS FOR THESE TWO, not bytes: a track is a loop
+     * whose length is not a whole number of bytes, and a sector that
+     * straddles the loop's seam decodes only if the reader wraps at the
+     * exact bit.  mm_chunk_stored_bytes is the bytes it occupies.  A
+     * track the disk does not have is fileBytes 0 — every sector on it
+     * then reads as missing, which is what a drive would say.
+     */
+    kMMChunkGCR,
+    kMMChunkMFM
 } MMChunkKind;
 
 typedef struct {
@@ -320,6 +352,12 @@ typedef struct {
     uint32_t fileBytes;
     uint16_t kind;         /* MMChunkKind                              */
 } MMChunk;
+
+/* The bytes of the file a chunk's stored form occupies: fileBytes, but
+   for a MOOF track, whose fileBytes counts bits. */
+#define mm_chunk_stored_bytes(c) \
+    (((c)->kind == kMMChunkGCR || (c)->kind == kMMChunkMFM) \
+        ? ((c)->fileBytes + 7u) / 8u : (c)->fileBytes)
 
 /*
  * Where a walked chunk goes.
@@ -341,6 +379,8 @@ typedef struct {
     MMStatus (*chunk)(void *ctx, const MMChunk *c);
     void     *ctx;
 } MMChunkSink;
+
+
 
 /* ------------------------------------------------------------------ */
 /* Detection                                                           */
@@ -596,7 +636,23 @@ typedef enum {
      * good image that it was broken.  Last in the list so that no value
      * before it moves.
      */
-    kMMFormatNDIFTooLong
+    kMMFormatNDIFTooLong,
+    /*
+     * MOOF, Applesauce's image of a 3.5-inch disk as the drive head read
+     * it, and A2R, its raw flux capture.  The first is not a refusal of
+     * the FORMAT: a MOOF is decoded a track at a time, like a compressed
+     * image, and mounted where it is or expanded (decision 52), and the
+     * name is what detection hands the panel to say so — the way
+     * kMMFormatNDIFCompressed is.  The two after it are the MOOFs that
+     * cannot be: a track stored as flux timings rather than bits, which
+     * needs a phase-locked loop nothing here has, and a disk that is not
+     * a Macintosh 3.5-inch one (a Twiggy).  A2R is out of scope, named
+     * so its holder learns Applesauce saves the same disk as a MOOF.
+     */
+    kMMFormatMOOF,          /* decodable, like a compressed image           */
+    kMMFormatMOOFFlux,      /* a track stored as flux timings               */
+    kMMFormatMOOFDisk,      /* not a 400K, 800K or 1.4 MB disk              */
+    kMMFormatA2R            /* a flux capture: out of scope                 */
 } MMFormatId;
 
 /* A whole short sentence, not just a name: it is what the panel shows in
@@ -2575,6 +2631,80 @@ typedef struct {
     uint32_t flushAt;        /* half of it: what may wait unflushed     */
 } MMCodecWork;
 
+/* ------------------------------------------------------------------ */
+/* MOOF: a 3.5-inch disk as the drive head read it (src/mm_moof.c)     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A MOOF holds every track of a disk as the bits that went past the head
+ * — GCR for 400K and 800K, MFM for 1.4 MB — so a sector's bytes are not
+ * in the file until something finds its fields on the track and decodes
+ * them.  That is a compressed image's position exactly, and it takes the
+ * same two routes (decision 52): a track is a chunk, decoded into a cache
+ * slot when the volume asks for a block on it, or into the file an
+ * expansion writes.
+ *
+ * WHAT ONLY A MOOF CAN SAY is that a sector is not there.  Copy
+ * protection of the period wrote tracks a duplicator could not copy — a
+ * sector's address field with no data field behind it, most often — and
+ * checked for the drive's error.  Every other format here stores bytes,
+ * so it stores that sector as whatever the tool that made it chose.  A
+ * MOOF stores the track, and the track says there is no data field.  So
+ * the decoder reports, per sector, which of a drive's answers a read of
+ * it would get (MM_MOOF_*), and a mount hands that answer back.
+ */
+#define MM_MOOF_HEAD_BYTES   1536u   /* header, INFO, TMAP and the TRKS
+                                        array: all detection reads     */
+#define MM_MOOF_MAX_SECTORS  18u     /* on any track of any disk type   */
+#define MM_MOOF_TRACKS       80u
+
+/* What a drive would answer for one sector, as the decoder found it. */
+#define MM_MOOF_GOOD         0u
+#define MM_MOOF_NO_SECTOR    1u      /* no address field: sectNFErr     */
+#define MM_MOOF_NO_DATA      2u      /* address, no data: noDtaMkErr    */
+#define MM_MOOF_BAD_DATA     3u      /* checksum fails: badDCksum       */
+
+/*
+ * Is this a MOOF, and one we decode?  `head` is the first
+ * MM_MOOF_HEAD_BYTES of it (fewer is kMMErrTruncated).  kMMErrNotFound
+ * for anything without the signature; kMMOk with *refused kMMFormatMOOF
+ * for one we decode, or kMMFormatMOOFDisk for a disk type we do not;
+ * *fluxBlock is where its FLUX map is, 0 for none — the caller reads the
+ * MM_MOOF_TRACKS * 2 bytes there and asks mm_moof_flux_used.
+ */
+MMStatus mm_moof_check(const uint8_t *head, uint32_t len, uint32_t avail,
+                       MMFormatId *refused, uint32_t *fluxBlock);
+int      mm_moof_flux_used(const uint8_t *fluxMap, uint32_t len);
+
+/*
+ * The disk's tracks as chunks, one per side of each cylinder in volume
+ * order, handed to `sink`.  `base` is where the MOOF begins in the file,
+ * which its block numbers count from; `avail` how much of the file it
+ * is.  Every track entry is checked against the file before it is
+ * believed: a chunk never points outside the MOOF.
+ */
+MMStatus mm_moof_scan(const uint8_t *head, uint32_t len, uint32_t base,
+                      uint32_t avail, const MMChunkSink *sink);
+
+/* The volume a MOOF of this size holds: 409600, 819200 or 1474560. */
+uint32_t mm_moof_volume_bytes(const uint8_t *head, uint32_t len);
+
+/* And a track, decoded. */
+/*
+ * Decode track chunk c: every sector into out, at its index * 512, and
+ * what a drive would answer for each into marks[0 .. sectors).  The
+ * track's bits come through w from src (mm_codec_reset is this
+ * function's to call).  A sector not marked MM_MOOF_GOOD has no bytes
+ * worth reading in out.  kMMOk unless the file cannot be read — a track
+ * with every sector missing is still a track.
+ */
+MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
+                       uint32_t volumeBytes, uint8_t *out, uint8_t *marks);
+
+/* The buffer mm_moof_track needs for chunk c: its sectors and its marks,
+   as a power of two. */
+uint32_t mm_moof_track_buffer(const MMChunk *c);
+
 /*
  * The window, `bytes` long: a power of two from MM_CODEC_WINDOW_MIN to
  * MM_CODEC_WINDOW_BYTES.  Half of it may wait unflushed, which is what
@@ -2742,6 +2872,10 @@ typedef struct {
     uint8_t      buf[2048];
     MMCodecWork  codec;
     uint32_t     blockOut;         /* a DART block's bytes so far      */
+    /* Sectors of a MOOF the disk does not have, written as zeroes: the
+       copy cannot say they were missing, so a copy-protection check
+       that asks for one of them fails on the copy (decision 52). */
+    uint16_t     missing;
     /* One image is one container, so it needs one of these at most:
        a UDZO's tables or a "best" DART's tree.  ADC needs neither. */
     union {
@@ -2887,7 +3021,7 @@ typedef MMStatus (*MMDemandFileRead)(void *ctx, uint32_t firstBlock,
  * image needs it (mac/mm_dcmod.h), so the cache reaches it through this
  * table and never by name.
  */
-#define MM_DEMAND_CODECS  4u
+#define MM_DEMAND_CODECS  5u
 
 /*
  * WHERE THE "BEST" METHOD'S TREE IS: in the slot being decoded into, past
@@ -2948,16 +3082,18 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x);
 #define MM_DEMAND_DEFLATE    0x02u
 #define MM_DEMAND_DART_FAST  0x04u
 #define MM_DEMAND_DART_BEST  0x08u
+#define MM_DEMAND_TRACK      0x10u   /* a MOOF's GCR and MFM tracks     */
 
 uint16_t mm_demand_codecs(const MMImageExpand *x);
 
-/* The four codecs (src/mm_demand_codecs.c), and all four put in d's
+/* The five codecs (src/mm_demand_codecs.c), and all four put in d's
    table — what a caller that links them, such as the tests, does before
    mm_demand_init. */
 MMStatus mm_demand_adc(MMDemand *d, const MMChunk *c, uint8_t *slot);
 MMStatus mm_demand_deflate(MMDemand *d, const MMChunk *c, uint8_t *slot);
 MMStatus mm_demand_dart_fast(MMDemand *d, const MMChunk *c, uint8_t *slot);
 MMStatus mm_demand_dart_best(MMDemand *d, const MMChunk *c, uint8_t *slot);
+MMStatus mm_demand_track(MMDemand *d, const MMChunk *c, uint8_t *slot);
 void     mm_demand_all_codecs(MMDemand *d);
 
 /* Fill d from a scan; `slots` buffers of slotBytes each, at `mem`, and

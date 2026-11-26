@@ -10,7 +10,7 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: thirty-three files made by period software with
+So these are the other half: forty files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
 Internet Archive; three are members of an archive, because a real DART is
 not to be had any other way; and three come over FTP from Macintosh
@@ -818,6 +818,61 @@ SAMPLES = [
         # size.  It is a .wav and not raw frames -- 44 bytes of RIFF in
         # front of the samples -- which is what a ripper writes and what
         # anything measuring a track against a file has to allow for.
+    ),
+    # APPLESAUCE'S MOOF, and the reason there are pairs of them
+    # (decision 52).  A MOOF is a floppy's tracks as the drive head read
+    # them, and src/mm_moof.c decodes them; an encoder written beside a
+    # decoder only agrees with it.  So three of these come with a Disk
+    # Copy 4.2 image of the SAME disk, made by somebody else's tools, and
+    # tests/unit_moof.c compares the two byte for byte, tags included:
+    # 400K GCR (Moonmist), 1.4 MB MFM and 800K GCR (Chessmaster 3000's two
+    # disks).  The fourth is copy-protected — Temple of Apshai Trilogy,
+    # whose track 48 has sector 8's address field and no data field — and
+    # it is what says a missing sector comes back as missing.  All four
+    # are in the Macintosh Garden's "moof-a-day" uploads; be sparing with
+    # that host.  The two Chessmaster pairs are one zip, fetched once.
+    (
+        "Moonmist.moof",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/moonmist_moof_dc42.zip",
+        "36087568977eb5f95ce09e05a4674bb470d8f05b59e8eb610bc7f4008dfd172d",
+        "Moonmist.moof",
+    ),
+    (
+        "Moonmist.dc42",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/moonmist_moof_dc42.zip",
+        "db6cc0d43c05d66d6ab1013648d53ac8e2c2ba9f27be13454f27fad409a476e8",
+        "Moonmist.dc42",
+    ),
+    (
+        "Chessmaster3000-1.moof",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/Chessmaster_3000_1.4_MB_disks_in_DC42_and_MOOF.zip",
+        "3fce56ca36f54f4b737f196d239ab3e83560d213271ec8cad1ccd35dfb25ffdf",
+        "Chessmaster 3000 disk 1.moof",
+    ),
+    (
+        "Chessmaster3000-1.dc42",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/Chessmaster_3000_1.4_MB_disks_in_DC42_and_MOOF.zip",
+        "6aa83f31a8b5f61f7d954658080077d4901f1cf240186eb5c671b5c25b29977a",
+        "Chessmaster 3000 disk 1.dc42",
+    ),
+    (
+        "Chessmaster3000-2.moof",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/Chessmaster_3000_1.4_MB_disks_in_DC42_and_MOOF.zip",
+        "d7f7eef712f9110bbc7de9acb2e32c7627b2ca86771b428d28a7864c911ec09b",
+        "Chessmaster 3000 disk 2.moof",
+    ),
+    (
+        "Chessmaster3000-2.dc42",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/Chessmaster_3000_1.4_MB_disks_in_DC42_and_MOOF.zip",
+        "6c0997a42fa9c664b03e3ec285d82983f47b86711be2a30afb0fb41981f240b9",
+        "Chessmaster 3000 disk 2.dc42",
+    ),
+    (
+        "TempleOfApshai.moof",
+        "ftp://mirror:mirror@ftp.macintosh.garden/games/Temple_of_Apshai_Trilogy_moof-a-day_collection.zip",
+        "86b7220846ce883f08a4975db9135576ff09fe9c885efeae7cc372cd5e38da72",
+        "Temple of Apshai Trilogy (moof-a-day collection)/"
+        "Temple of Apshai Trilogy.moof",
     ),
 ]
 

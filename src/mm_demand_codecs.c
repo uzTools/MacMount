@@ -1,5 +1,5 @@
 /*
- * mm_demand_codecs.c — the four codecs as the decoding cache calls them
+ * mm_demand_codecs.c — the five codecs as the decoding cache calls them
  * (mm_demand.c, MMDemandDecode): one chunk into one slot.
  *
  * SEPARATE FROM THE CACHE BECAUSE THEY TRAVEL SEPARATELY.  On a Macintosh
@@ -118,10 +118,26 @@ MMStatus mm_demand_dart_best(MMDemand *d, const MMChunk *c, uint8_t *slot)
     return st;
 }
 
+/*
+ * A MOOF track (decision 52): its sectors into the slot and, behind them,
+ * what a drive would answer for each — which mm_demand_read consults
+ * before it hands any of them back.  Read through the cache's 8 KB, as
+ * the other codecs' input is.
+ */
+MMStatus mm_demand_track(MMDemand *d, const MMChunk *c, uint8_t *slot)
+{
+    if (d->slotBytes < mm_moof_track_buffer(c))
+        return kMMErrParam;
+    codec_start(d, c, slot, d->slotBytes);
+    return mm_moof_track(&d->codec, &d->reader, c, d->volumeBytes, slot,
+                         slot + c->volBytes);
+}
+
 void mm_demand_all_codecs(MMDemand *d)
 {
     d->decode[0] = mm_demand_adc;
     d->decode[1] = mm_demand_deflate;
     d->decode[2] = mm_demand_dart_fast;
     d->decode[3] = mm_demand_dart_best;
+    d->decode[4] = mm_demand_track;
 }

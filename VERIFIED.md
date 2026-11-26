@@ -9073,3 +9073,86 @@ one at each pin:
 Not run: System 7.0.1, the Drag Manager door, a folder's window, the
 fresh-window case. Nothing here is a real Macintosh. `dist/` was not
 rebuilt.
+
+### A MOOF decoded a track at a time (2026-11-26)
+
+Decision 52 as built: `src/mm_moof.c`, the tracks as chunks of the
+chunked-image engine, `'MMdc'` (16) for the decoder block.
+
+**On the host**, `tests/unit_moof.c`. Synthetic MOOFs written by an
+encoder in the test — 400K, 800K and 1.4 MB, each with every track
+rotated by 0, 8000 and 12345 bits, so a sector is cut by the seam at a
+bit that is not a byte boundary — expanded and read through the cache
+with one slot and two: identical. The three ways a sector can be
+missing, one of each on each disk type: the expansion zero-fills and
+counts exactly those, the cache refuses exactly those blocks with
+`kMMErrNoSector`, `kMMErrNoDataMark` and `kMMErrBadData`. Refused by
+name: a Twiggy, a track in a FLUX map, an A2R, a file cut inside its
+header; a TRK entry pointing past the file is `kMMErrCorrupt` at the
+scan. A MOOF inside MacBinary counts its blocks from the MOOF.
+
+**Against somebody else's bytes**, `fixtures/real`: three MOOFs that
+Applesauce wrote, each with a Disk Copy 4.2 image of the same disk —
+Moonmist (400K GCR), Chessmaster 3000 disk 1 (1.4 MB MFM) and disk 2
+(800K GCR) — identical byte for byte, and the tags too where the DC42
+kept them. That the comparison can fail was checked by changing one
+byte of Moonmist's DC42: four failures. Temple of Apshai Trilogy, which
+is copy-protected: 799 of 800 sectors; track 48 sector 8 has its
+address field and no data field, its block (536) is the whole of a
+512-byte file named `RN1…` with no type, and it comes back as
+`kMMErrNoDataMark`. The A2R flux capture of the same disk, decoded
+separately on the host with a naive timing reader, gave the same 799
+sectors byte for byte and the same one missing. 1214440 checks.
+
+**In Mini vMac**, the dragging build:
+
+| system | image | route | result |
+|---|---|---|---|
+| 7.0.1, 4 MB | Temple of Apshai | Load Compressed, Mount | "Mounted compressed, 400K"; the MFS volume `Temple Trilogy` opened, Finder, System, Trilogy |
+| 7.0.1, 4 MB | Chessmaster 3000 disk 1 (MFM) | Load Compressed, Mount | `mount 7 2880`; `disk 1`, 1.3 MB, the installer |
+| 6.0.8, 1 MB | Temple of Apshai | the no-room box: Expand… | expanded; "Some sectors of that disk have no data…" said once; loaded as "Raw image, MFS, 400K" |
+| 6.0.8, 4 MB, panel built with a 86016-byte `sysz` (not shipped) | Temple of Apshai | Load Compressed, Mount | mounted; the volume shows Trilogy and its System Folder |
+
+**The protection is not passed, and the error is not why.** Trilogy,
+launched from the MOOF mounted compressed on 6.0.8 and on 7.0.1, goes to
+a black screen within five seconds and answers no key or click.
+Launched from the same disk decoded with zeroes in that sector, mounted
+as a plain image, it does exactly the same. Its `CODE` (18749) reads the
+ROM's version byte, disables interrupts and points the exception
+vectors at the ROM's reset entry, and `CODE` (20465) is encrypted: the
+check talks to the drive, not to the driver, and no mounted image can
+answer it. Whether the game runs at all under Mini vMac was not
+established.
+
+**Speed**, MMTime on Mini vMac's 1x Plus at 4 MB, all 80 tracks of
+Temple of Apshai expanded a step at a time (calibration 152 ticks
+against 107 on a real Plus, so a real Plus is about 0.7 of these):
+
+| decoder | 80 tracks | mean per track |
+|---|---|---|
+| a bit at a time through a function | over 25200 ticks — not done at 420 s | over 4.5 s |
+| 32 bits held, GCR bytes framed by whole shifts | 9616 | 2.00 s |
+| and bytes taken from the codec's buffer | 8551 | 1.78 s |
+| and three bytes at once away from the seam | **5610** | **1.17 s** |
+
+A compressed mount on 7.0.1 at 1x took more than a minute from Mount to
+the volume on the desktop, with the slower decoder.
+
+**The floor**, System 4.1 at 512 KB: **`open -32 6`**, with `.MacMount`
+at 7610 bytes. Handing a missing sector back as the Sony driver's own
+error (a table: 7658; a pass-through of negative statuses: 7636) gave
+**`open -32 5`** both times, and the same tree without it gave six —
+so it is `ioErr` (decision 52). The 6 bytes under the 7616 before this
+work come from `MMStatus` having negative members.
+
+**What it cost**: `'MMdc'` (16) 2630 bytes, copied into a MOOF's block
+only; a GCR slot is 8 KB and an MFM one 16 KB. The panel's code resource
+25194 → 25200; three sentences in its `STR#`. `dist/` was not rebuilt.
+
+**Not run**: a real Macintosh; a MOOF at the floor (its heap gives no
+decoder block, so it is the expansion there, which the 6.0.8 run
+covers); the remaining ~70 MOOFs on the Garden; System 7.5 and later.
+The seven new entries in `tools/get_real_samples.py` are pinned by the
+SHA-256 of files downloaded by hand from those same zips; the script
+itself was refused by the host's login rate limit before it reached
+them, and has not fetched them.

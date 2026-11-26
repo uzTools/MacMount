@@ -432,7 +432,7 @@ $(M68K_BUILD)/MacMount.capmod: $(CAPMOD_OBJ) mac/module.ld
 # needs: 'MMdc' (0) is mm_demand and the transfer engine, and (1), (2),
 # (4) and (8) are ADC, deflate and DART's two methods, the ID being the
 # codec's MM_DEMAND_ bit — mac/mm_dccodec.c compiled once per codec.
-DCMOD_CODECS = 1 2 4 8
+DCMOD_CODECS = 1 2 4 8 16
 DCMOD_BINS   = $(M68K_BUILD)/MacMount.dcmod \
                $(patsubst %,$(M68K_BUILD)/MacMount.dccodec%,$(DCMOD_CODECS))
 DCMOD_OBJ    = $(M68K_BUILD)/mm_dcmod.o $(CORE_M68K_OBJ)

@@ -1175,6 +1175,14 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     if (status != kMMOk) {
         mm_log_event(&st->log, "readerr", (int32_t)vblock, (int32_t)status);
         pb->ioParam.ioActCount = 0;
+        /*
+         * ioErr for everything, a MOOF's missing sector included
+         * (decision 52): the read fails, as it does on the disk, and the
+         * log above names which of the drive's three answers it was.
+         * Handing back the Sony driver's own number cost 26 bytes here
+         * and the floor's sixth mount slot, for no program found that
+         * asks which number (VERIFIED.md).
+         */
         return (short)ioErr;
     }
 

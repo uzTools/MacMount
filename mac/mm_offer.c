@@ -367,6 +367,7 @@ int mm_offer_run(MMOffer *o)
     MMStatus       st;
     Boolean        kept        = false;
     Boolean        checkOnly   = (Boolean)(o->checkOnly != 0);
+    uint16_t       missing     = 0;
 
     /* The look inside is over; its cache is the first thing back. */
     if (o->peek != 0) {
@@ -498,6 +499,7 @@ int mm_offer_run(MMOffer *o)
     }
 
     kept = (Boolean)(st == kMMOk && mm_image_expand_done(image));
+    missing = image->missing;
     (void)mm_mac_expand_end(&job, kept ? 1 : 0);
     drop(mem, hist);
 
@@ -519,6 +521,14 @@ int mm_offer_run(MMOffer *o)
 
     o->vRefNum = reply.vRefNum;
     pcopy(o->name, reply.fName, (unsigned char)(sizeof o->name - 1));
+    /*
+     * A MOOF whose disk has sectors with no data (decision 52): the copy
+     * is a raw image and cannot say so, so this does, once — copy
+     * protection that checks for them fails on the copy and not on the
+     * MOOF mounted as it is.
+     */
+    if (missing != 0)
+        o->say(o->panel, kSExpandedMissing);
     return 1;
 }
 

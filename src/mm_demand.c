@@ -117,6 +117,12 @@ uint32_t mm_demand_slot_bytes(const MMImageExpand *x)
                it: 32 KB either way. */
             need = MM_DEMAND_LZH_AT + (uint32_t)sizeof(MMLzhufWork);
             break;
+        case kMMChunkGCR:
+        case kMMChunkMFM:
+            /* A track's sectors and their marks: 8 KB for GCR, 16 for
+               MFM. */
+            need = mm_moof_track_buffer(c);
+            break;
         default:
             return 0;
         }
@@ -140,6 +146,8 @@ static uint16_t demand_codec(uint16_t kind)
     case kMMChunkDeflate:  return MM_DEMAND_DEFLATE;
     case kMMChunkDartFast: return MM_DEMAND_DART_FAST;
     case kMMChunkDartBest: return MM_DEMAND_DART_BEST;
+    case kMMChunkGCR:
+    case kMMChunkMFM:      return MM_DEMAND_TRACK;
     default:               return 0;
     }
 }
@@ -199,7 +207,10 @@ MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
             return kMMErrCorrupt;
         if (c->kind != kMMChunkFill
             && (c->fileOffset > fileBytes
-                || c->fileBytes > fileBytes - c->fileOffset))
+                || mm_chunk_stored_bytes(c) > fileBytes - c->fileOffset))
+            return kMMErrCorrupt;
+        if ((c->kind == kMMChunkGCR || c->kind == kMMChunkMFM)
+            && c->volBytes > MM_MOOF_MAX_SECTORS * DEMAND_BLOCK)
             return kMMErrCorrupt;
         if (c->kind == kMMChunkRaw && c->fileBytes != c->volBytes)
             return kMMErrCorrupt;
@@ -346,6 +357,29 @@ MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
             st = demand_slot(d, i, &slot);
             if (st != kMMOk)
                 return st;
+            /*
+             * A MOOF track's sectors come with what a drive would say
+             * about each, behind them in the slot (decision 52), and a
+             * sector the disk does not have is that answer rather than
+             * bytes: the read stops at it with the drive's own error.
+             * Copy protection asks for exactly this.
+             */
+            if (c->kind == kMMChunkGCR || c->kind == kMMChunkMFM) {
+                uint32_t k   = within / DEMAND_BLOCK;
+                uint32_t end = (within + n + DEMAND_BLOCK - 1u)
+                             / DEMAND_BLOCK;
+
+                for (; k < end; k++) {
+                    uint8_t m = slot[c->volBytes + k];
+
+                    if (m == MM_MOOF_NO_SECTOR)
+                        return kMMErrNoSector;
+                    if (m == MM_MOOF_NO_DATA)
+                        return kMMErrNoDataMark;
+                    if (m != MM_MOOF_GOOD)
+                        return kMMErrBadData;
+                }
+            }
             while (left > 0u) {
                 uint32_t piece = (left > 32768u) ? 32768u : left;
 

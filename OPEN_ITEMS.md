@@ -365,12 +365,41 @@ anybody noticing.
   is the narrow one: the panel stamps a type of ours on an image it
   loads, and from then on a double-click mounts it.
 
+- **A2R, and a MOOF track stored as flux.** Both are timings between
+  flux transitions rather than bits, and turning them into bits is a
+  phase-locked loop over 1.25 to 2.25 revolutions of a track — eleven
+  megabytes for one 400K disk in the one A2R tried. Out of scope by the
+  maintainer's ruling of 2026-11-26, and refused by name with the way
+  out: Applesauce saves the same disk as a MOOF. Measured, so the next
+  person does not assume it impossible: a naive reader of the Temple of
+  Apshai A2R's timings recovered the same 799 sectors the MOOF did.
+
+- **Copy protection that talks to the drive.** A mounted MOOF reports a
+  sector the disk does not have the way the disk does, as a failed read
+  (decision 52), and that is all a volume can do. A check that bypasses
+  the driver — Temple of Apshai Trilogy takes the exception vectors and
+  runs encrypted code — asks hardware no mounted image has, and fails
+  with the MOOF exactly as with a copy (`VERIFIED.md`).
+
 ## 2. Missing, in the order that unblocks the most
 
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing. The
 drag sender's System 7 half, which was §2.16, is the drag library's and
 is in `finderdrop/PARKED.md`, with what is still open about dragging in
 `finderdrop/OPEN_ITEMS.md`. Neither number is reused.
+
+### 2.47 A MOOF decodes at about 0.8 s a track on a Plus
+
+Measured with MMTime at 1x (`VERIFIED.md`, "A MOOF decoded a track at a
+time"): 1.17 s a track on the emulator, which runs a Plus at about 0.7 of
+real speed. A real drive reads a track in a fifth of that, so a game
+loading off a MOOF mounted compressed on a Plus is several times slower
+than off its floppy; a 68030 should be four or more times faster. What is
+left in `src/mm_moof.c` is the GCR data field, a call per disk byte and
+32-bit arithmetic for the Sony checksums; an assembly loop for that field
+is the obvious next step and has not been tried. MFM's sync search is
+still a bit at a time, which matters less: no Plus has a 1.4 MB drive,
+but MacMount mounts the image anyway.
 
 ### 2.45 What Session 7 left in the panel — the fix list
 

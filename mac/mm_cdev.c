@@ -3480,7 +3480,8 @@ static Boolean expandable(MMFormatId id)
 {
     return (Boolean)(id == kMMFormatDARTFast || id == kMMFormatDARTBest
                   || id == kMMFormatNDIFCompressed
-                  || id == kMMFormatUDIFCompressed);
+                  || id == kMMFormatUDIFCompressed
+                  || id == kMMFormatMOOF);
 }
 
 /*
@@ -3810,7 +3811,13 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     short   hit;
 
     pan->expandWhy[0] = 0;
-    pstr(msg, canDemand ? kSCompressedAsk : kSCompressedNoRoom);
+    /* A MOOF is not compressed, and saying it is would be a statement
+       about the file that is false: its sectors are a floppy's tracks,
+       decoded the same two ways (decision 52). */
+    if (pan->cap.info.refused == kMMFormatMOOF)
+        pstr(msg, canDemand ? kSTracksAsk : kSTracksNoRoom);
+    else
+        pstr(msg, canDemand ? kSCompressedAsk : kSCompressedNoRoom);
     GetPort(&save);
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
               (ConstStr255Param)"\p");
