@@ -382,6 +382,31 @@ anybody noticing.
   with the MOOF exactly as with a copy, while the cracked copy, whose
   only change is that code, starts at once (`VERIFIED.md`).
 
+  **What that check is**, read out of the program (2026-11-26): `CODE`
+  18749 decrypts `CODE` 15141 (an XOR keystream, key `99C3FF21` stored
+  beside it) and calls it. That code points the Sony driver's
+  `JRdData` vector (`$022E`) at its own routine, sets a tag buffer with
+  `_Control` csCode 8, and issues `_Read` with ioRefNum −5 — `.Sony`
+  itself, not the volume's driver — for track 48 sector 8 on the drive
+  the program was launched from. When the Sony driver has found that
+  sector's address field and jumps through `JRdData` to read its data
+  field, the routine instead takes 717 raw disk bytes straight off the
+  IWM's registers, and the program then requires the signature
+  `AB CD EF EF`, a key, and at least 60 of 85 records further on — the
+  `B9 CD AA xx AB 99` pattern the MOOF shows after that address field.
+  Failing, `CODE` 0 plays a sound and fills memory with ones.
+
+  So it asks two things no mounted image has: a drive number `.Sony`
+  owns, and an IWM whose data register yields the next disk byte on
+  every read. Routing `.Sony` calls to MacMount answers the first and
+  not the second, because the routine polls one hardware address and
+  ordinary memory returns the same byte each time. Answering it means
+  emulating the IWM — on a 68030 by trapping its addresses through the
+  MMU, on a 68000 not at all — which is an emulator, not a disk mounter.
+  What a mounted MOOF CAN answer is a protection that reads through the
+  driver and looks at the error; none has been found yet, and the
+  Sony-number pass-through decision 52 declined is what it would want.
+
 ## 2. Missing, in the order that unblocks the most
 
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing. The
