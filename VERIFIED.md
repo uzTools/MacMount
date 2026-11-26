@@ -9134,6 +9134,15 @@ Trilogy" — within five seconds. So the game runs under Mini vMac, the
 black screen is the protection failing, and the protection is a test of
 the drive hardware that runs before the program has a jump table.
 
+**And on System 7.0.1 at 4 MB**, the same cracked disk mounted the same
+way: the title screen, then Return to the game's own menu bar —
+Character, Inn Keeper, Game — and Character's first item opens a file
+dialog on `Temple Trilogy`. One thing to know before trying it there: a
+CLICK on the title screen lands outside the game, which draws straight
+onto the screen and has no window, so System 7 switches to the Finder
+and the game cannot be brought back ("could not be opened, because it
+is in use"). A key goes to the game.
+
 **Speed**, MMTime on Mini vMac's 1x Plus at 4 MB, all 80 tracks of
 Temple of Apshai expanded a step at a time (calibration 152 ticks
 against 107 on a real Plus, so a real Plus is about 0.7 of these):
