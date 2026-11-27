@@ -9175,3 +9175,33 @@ The seven new entries in `tools/get_real_samples.py` are pinned by the
 SHA-256 of files downloaded by hand from those same zips; the script
 itself was refused by the host's login rate limit before it reached
 them, and has not fetched them.
+
+### The Garden's MOOFs, swept (2026-11-27)
+
+Every MOOF the Macintosh Garden lists under `/games` outside the
+"extras" archives — 50 downloads through the website's own mirror, one
+at a time — 67 disk images, each detected and every track decoded by
+the shipping core (a host tool over `src/`, not committed):
+
+| | images |
+|---|---|
+| every sector present | 30 |
+| sectors missing, as the disk has them | 36 |
+| refused by name: flux tracks (Fraction Action) | 1 |
+| decoder failure of any kind | **0** |
+
+**Fifteen of them come with a Disk Copy 4.2 image of the same disk**
+(eight `_moof_dc42` archives and OIDS): every sector the MOOF has is
+byte for byte the DC42's — 400K and 800K, Prince of Persia's three
+disks, SimAnt, SimEarth, Starflight 2, Tristan. Compared with the
+host-side prototype the C decoder was first checked against.
+
+**What the 36 are missing is copy protection, and it comes in three
+shapes**: one or two sectors with an address field and no data field
+(the commonest — Archon, Frogger, Lode Runner, Skyfox, Shanghai and
+twenty more); a sector whose data checksum fails (Exodus: Ultima III,
+King's Quest, Mac Vegas, The Surgeon, OIDS); and a whole track with no
+sectors at all, or none readable (Dragonworld, GATO, Squire,
+Millionaire, Run for the Money, Shadowgate, Uninvited, Le Cavalier de
+la Nuit). Which of them check through the driver and which through the
+drive, as Temple of Apshai does, has not been looked at.
