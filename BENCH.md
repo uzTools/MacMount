@@ -74,110 +74,7 @@ first byte that differs. A file the Finder will not copy is a result —
 photograph the alert.
 
 
-**N is this machine's answer with what was installed at the time**:
-7.6.1, 12 MB, Apple's CD-ROM software resident and a CD 300 attached,
-nothing disabled.
-
-- [x] **Install the panel.** `dist/MacMount.bin` off the share, decoded on
-      the machine, into the System Folder.
-- [x] **Check the icon on the DECODED file** (`MacMount`, not the `.bin` —
-      the wrapper is `BINA`/`SITx` and draws generic). Expect a **3.5-inch
-      diskette**. Generic on the decoded file → rebuild the desktop,
-      Command-Option at startup. *Ran: it draws.*
-- [x] **Load an image while it is still on the share.** Expect "That
-      volume has no disk driver." (`kMMHostNoDriver`).
-- [x] **Copy an image down and mount it.** Expect the volume, padlocked,
-      real name and size. *Ran: mounts and unmounts by button and by
-      double-click; a write is refused, "the disk is locked".*
-- [x] **Run MMLog** — **load first, then MMLog, then mount**: the panel
-      opens the driver on load, not on open, and MMLog says "not
-      installed" until then. Expect `open -32 N`, `loaded`, `mount`,
-      `readnow`. Write **N** down. *Ran: **N = 8**, the ceiling.*
-- [x] **The ejectable A/B is closed** (`OPEN_ITEMS.md` §2.38).
-      `MacMount-eject.bin` hung this machine at **Eject Disk**,
-      2026-09-30, and the shipping panel keeps the non-ejectable value.
-      Do not install either eject build except to reproduce that.
-
-Record: N **and what was installed when it was measured**. Drag-and-drop
-here proves nothing about the sender — 7.6.1 has a real Drag Manager and
-the receiver is in both builds. That is Session 2.
-
-## Session 7 — the LC475 again: every container, and the bytes
-
-*Run after Session 0, before the Plus; numbered 7 because the numbers
-are identifiers.* The LC475 has mounted plain images and nothing else,
-so everything below is the first time on metal. Panel **0.8.1** from the
-kit — delete the decoded 0.7.0 first. Copy each image to the internal
-disk before loading it. **(C)** is a copy-back. Every image named here
-is in the kit's `3-TestImages`, under Real or Synthetic.
-
-- [x] **The containers**, each mounted, its row photographed, and (C):
-      - `HFS 800K.img` — the baseline; if this fails, stop.
-      - `BCS Utilities 3.image` — MFS, in Disk Copy 4.2.
-      - `DiskCopy 6.2.smi.bin` — NDIF: stored chunks and empty ones.
-      - `Jurassic Park.dmg` — UDIF, uncompressed.
-      - `Lineshare 3.2.image.bin` — Disk Copy 4.2 in MacBinary.
-- [x] **The discs**, through Apple's translator already installed, (C):
-      - `PFAFF.nrg` — Nero, disc-at-once.
-      - `BIGDISK.CUE` with its `.BIN` — Mode 2 XA. Load the CUE.
-      - `iMac Cards.cue` with its `.bin` (126 MB — if the disk has
-        room) — an HFS volume behind a partition map inside a CD track.
-      - `Span.cue` with `t01`–`t03` — one volume across three
-        files.
-      - `Fortune Cookie.cue` with its `.iso` and `.wav`. Photograph
-        the names: the disc carries Joliet names as well, and which set
-        the translator shows is the finding. The copy-back takes either.
-      - `Firmware Restore.dmg` — **expect the ISO 9660 volume**, not
-        the HFS+ partition (decision 31). A blank or a refusal is a fault.
-- [x] **The expansions** — each puts up a box AT LOAD: Expand…, Load
-      Compressed, Cancel (decisions 50 and 51; a DART offered only
-      Expand… before fix35). Then (C):
-      - `Studio8 Program.dart` — DART's RLE method: Expand…, save it.
-      - `AppleShare 3.8.smi.bin` — NDIF, ADC. **Load Compressed** and
-        Mount: it mounts as it is, nothing written. Then Unload it, load
-        it again and **Expand…** — 9.4 MB, so have **10 MB free**.
-      - `AppleShare 1of5.smi.bin` with `2of5`–`5of5`, the same image cut
-        into five. **Twice.** First as copied, still MacBinary: expect
-        "segments are missing" — what marks a segment is in its resource
-        fork, which is still inside the wrapper (`OPEN_ITEMS.md` part 1).
-        Photograph it. Then **decode all five** with StuffIt Expander
-        into one folder and load the decoded first segment: it should
-        expand as one, the box saying 9.4M as it did under emulation on
-        2026-10-25. Its copy-back takes all five `.bin` files from the
-        share, in order, before the folder.
-      - `UDIF udzo.dmg` — `.dmg`, deflate.
-      - `AUX ReadMe SE.dart` — DART's LZH method. No copy-back can
-        check this one here; open a text file on it and photograph it.
-      Then MMLog: the system heap after three expansions, against before.
-- [x] **The refusals**, each photographed — the line under the list is
-      the result:
-      - `NDIF compressed.bin` — offers to expand, then refuses
-        by method: its chunks are a codec this program has not got.
-      - `Span t01.bin` alone — refused by name, saying to load
-        the sheet.
-      - `UDF disc.img` — refused by name.
-- [x] **An audio CD** — `Audio only.cue` with its `.bin`.
-      Expect a drive and no data, the row counting five tracks. With
-      Apple's `Audio CD Access` installed — 7.6.1 has it — expect an
-      "Audio CD" volume of five empty track files. Photograph it.
-- [x] **Dragging, 0.8.1's half.** Onto the panel's window: three images
-      at once; a FOLDER holding images (new in 0.8.1 — its images load);
-      a mix of images and things that are not, where the refusals should
-      be said ONCE, at the end.
-- [x] **MMLog after a disc mount, the `readnow` lines.** Every emulator
-      finishes a read inside the call. Whether this SCSI driver defers is
-      the one asynchronous path no machine has shown.
-- [x] **Eight at once, from different containers** — fill the slots with
-      the images above, open a file on the last, then Unmount them all.
-- [x] **Insert a floppy while a volume is up.** `OPEN_ITEMS.md` §2.39 is
-      a fault seen once and never reproduced; if it says "unreadable",
-      that is the second sighting — photograph and stop.
-
-*Run 2026-10-26/27, all of it; results in `VERIFIED.md`. It found the
-deferred-read fault on BIGDISK and three faults in expanding, all fixed
-and run again here; what it left is the fix list there.*
-
-### Session 7b — the fix list, on `MacMount-fix35.bin`
+## Session 7b — the fix list, on `MacMount-fix35.bin`
 
 `OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix35
 is fix25 with the decoders rewritten (M144 to M153), so four more lines at
@@ -357,7 +254,7 @@ this. **(C)** is a copy-back.
 
 - [ ] **Mount an image off the internal disk.** `HFS 800K.img`,
       (C). Then MMLog: `open -32 N` on a G3.
-- [ ] **The same container set as Session 7**, (C) on each: BCS
+- [ ] **These containers**, (C) on each: BCS
       Utilities 3, DiskCopy 6.2, Jurassic Park, BIGDISK.CUE, Fortune
       Cookie (photograph the names — Mac OS 9's translator may show
       Joliet ones), Firmware Restore (expect the ISO). Apple's own ISO
