@@ -51,10 +51,9 @@ typedef enum {
      * checksum fails.
      *
      * THEY CARRY THE SONY DRIVER'S OWN NUMBERS — sectNFErr, noDtaMkErr,
-     * badDCksum — which is what the driver's log shows for a refused
-     * read.  What the driver HANDS BACK is ioErr, as for any failed
-     * read: passing the number on cost the floor a mount slot, and no
-     * program was found that asks for it (VERIFIED.md).
+     * badDCksum — and are the only negative statuses, so the driver
+     * hands any negative status back as it is: a mounted image answers
+     * as the same floppy inserted would.  Nothing else may be negative.
      */
     kMMErrNoSector   = -81, /* no address field for it on the track        */
     kMMErrNoDataMark = -71, /* an address field and no data field          */

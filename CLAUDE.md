@@ -967,27 +967,29 @@ and what tells you when a new situation is the same shape.
     how far *down* to go, never how far up.
 
     *And the FLOOR is where it comes down, which is this paragraph's own
-    prediction arriving.* System 4.1 at 512 KB answers **six**, out of
-    the driver's own ring — `open -32 6` — where the primary target
-    answers eight. Half the RAM and two slots fewer, with **not one
+    prediction arriving.* System 4.1 at 512 KB answers **five**, out of
+    the driver's own ring — `open -32 5` — where the primary target
+    answers eight. Half the RAM and three slots fewer, with **not one
     constant changed** to get there, which is the whole of why the
     capacity is asked for rather than stated. Six of them were fed at
     once once — six volumes on the desktop across four geometries, one
     opened and read while the other five were up.
 
-    *The number has MOVED FIVE TIMES, and what moved it was the
+    *The number has MOVED SIX TIMES, and what moved it was the
     driver's size rather than any decision here.* It was five; the
     expansion work grew `.MacMount` and the floor answered **three**;
     dropping the MacsBug names gave 700 bytes back and it answered
     **six**; the host-identity guard, 164 bytes of `DRVR` spent so a
     swapped disk cannot be read as the image's, took one back and it
     answered **five**; the thinning of M129 and M130 took 264 bytes off the `DRVR`
-    and it answers **six**. Nothing about the gate changed on any of
-    the five. So the figure above is what the
+    and it answered **six**; a MOOF's missing sector failing with the
+    Sony driver's own number, 20 bytes, took one back and it answers
+    **five** (decision 52). Nothing about the gate changed on any of
+    the six. So the figure above is what the
     floor granted on the day it was last measured and not a property of
     this program — which is the difference between a capacity asked for
     and a capacity stated, said once here so that a future session
-    reading "six" treats it as a measurement to repeat rather than a
+    reading "five" treats it as a measurement to repeat rather than a
     number to preserve.
 41. **The list of LOADED images outlives a visit, and the session is what
     holds it. Nothing displayed is remembered — every row is captured
@@ -1465,16 +1467,18 @@ and what tells you when a new situation is the same shape.
     expansion cannot carry that, so it writes zeroes, counts them, and
     the panel says so after it.
 
-    **The driver hands that failure back as `ioErr`, not as the Sony
-    driver's own number, and that is measured, not overlooked.** The
-    three statuses carry `sectNFErr`, `noDtaMkErr` and `badDCksum` and
-    the driver's log shows which; passing the number to the caller cost
-    26 bytes of `.MacMount` and the floor's sixth mount slot. The one
-    protected disk tried — Temple of Apshai Trilogy — behaves the same
-    with the error and with zeroes, because its check does not ask the
-    driver: it takes the exception vectors and decrypts code that talks
-    to the drive. No mounted image answers that. Change this when a
-    program is found that asks the driver which error, and not before.
+    **A mounted image behaves as the same floppy inserted after boot** —
+    the maintainer's rule, 2026-11-27. So the failure carries the Sony
+    driver's own number: the three statuses ARE `sectNFErr`,
+    `noDtaMkErr` and `badDCksum`, the only negative statuses there are,
+    and the driver passes a negative status through. That cost 20 bytes
+    of `.MacMount` and the floor's sixth mount slot, measured, and the
+    rule outranks the slot. No protected game yet found asks the driver
+    (Temple of Apshai and the Garden's others check the drive, or behave
+    the same either way); the rule is why, not a program. What the rule
+    cannot reach is the drive NUMBER: a game that reasons about drives 1
+    and 2 sees MacMount's as a third drive, exactly as it sees a real
+    floppy in a third drive (`VERIFIED.md`).
 
     *What the CRC is not for.* The header's CRC covers the whole file,
     four megabytes read before a 1.4 MB disk could mount on a Plus;

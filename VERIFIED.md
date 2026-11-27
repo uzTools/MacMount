@@ -9264,3 +9264,24 @@ Le Cavalier de la Nuit the empty desktop, GATO straight back to the
 Finder, King's Quest a failure before its check. **A mounted MOOF
 behaves as the same disk inserted in a drive**, and what stops these
 games there is that they are not the disk the Mac started from.
+
+### A MOOF's missing sector fails with the Sony driver's own number (2026-11-27)
+
+The maintainer's rule: a mounted image behaves as the same floppy
+inserted after boot. So `.MacMount` passes a negative status through —
+the three missing-sector statuses are `sectNFErr`, `noDtaMkErr` and
+`badDCksum` themselves. On System 6.0.8 at 4 MB, Temple of Apshai's MOOF
+mounted compressed (the large-`sysz` test panel), a small test program:
+
+| request | result |
+|---|---|
+| `PBRead` to the volume's driver (refNum −32, drive 7), block 536 — the sector with no data field | **−71**, `noDtaMkErr` |
+| the same, block 535 | 0 |
+| `FSOpen` of `RN1…`, the file that block is | 0 |
+| `FSRead` of it | −36 |
+
+The file-level −36 is the File Manager's translation of a failed device
+read, and it is the same File Manager in front of a real floppy.
+`.MacMount` 7610 → **7636** bytes; the floor, System 4.1 at 512 KB:
+**`open -32 5`**, one slot fewer, measured on this build. `dist/` was
+not rebuilt.

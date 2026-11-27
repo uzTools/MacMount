@@ -1176,14 +1176,16 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         mm_log_event(&st->log, "readerr", (int32_t)vblock, (int32_t)status);
         pb->ioParam.ioActCount = 0;
         /*
-         * ioErr for everything, a MOOF's missing sector included
-         * (decision 52): the read fails, as it does on the disk, and the
-         * log above names which of the drive's three answers it was.
-         * Handing back the Sony driver's own number cost 26 bytes here
-         * and the floor's sixth mount slot, for no program found that
-         * asks which number (VERIFIED.md).
+         * A MOOF's sector the disk does not have (decision 52) fails
+         * with the number the Sony driver gives for it, because a
+         * mounted image behaves as the same floppy inserted would. Those
+         * three statuses ARE the Sony driver's numbers and the only
+         * negative ones (MMStatus), so this is one test; only a MOOF
+         * mounted where it is produces them, synchronously, so this is
+         * the only place they arrive. It costs the floor a mount slot,
+         * measured (VERIFIED.md) and accepted by the maintainer.
          */
-        return (short)ioErr;
+        return (short)((int)status < 0 ? (int)status : ioErr);
     }
 
     mm_log_event(&st->log, "read", (int32_t)vblock, (int32_t)blocks);
