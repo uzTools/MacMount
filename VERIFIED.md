@@ -9234,6 +9234,24 @@ of the missing sectors, mounted as a plain image:
 no protection in the Garden's MOOFs has been found that a mounted image
 answers, and the ones that could be told apart check something a read
 does not reach — or check nothing a launch from another disk passes
-through. Two things found on the way are not protection and are open:
-King's Quest's partial path on an MFS volume, and an MFS application
-kept on the desktop of a disk that is not the startup disk.
+through. **And the baseline: each disk booted on its own in Mini vMac**, as a
+startup floppy, from the same zero-filled copy — where a protection
+that checks the disk must fail, because the copy has zeroes and Mini
+vMac's floppy is not a drive:
+
+| disk | booted from its own floppy |
+|---|---|
+| Frogger | its title and options, and a game played to the high-score box |
+| Millionaire, Exodus, Run for the Money, Mac Attack, Squire | each starts: its own title or menu |
+| King's Quest 1.10 | **"Please insert the ORIGINAL Game Disk 1"** — its check, reached and failed |
+| Dragonworld A | a system error, ID 14 |
+| GATO 1.3 | a system error at startup, ID 03 |
+| Le Cavalier de la Nuit | the same empty desktop as above |
+
+**So the −43 is not MacMount's.** King's Quest launched from a real
+floppy in the SECOND drive, with System 6 booted from the first, does
+not find its files either and asks for the startup disk instead: the
+game assumes it was booted from its own disk in the internal drive, and
+from any other disk it goes wrong before its check. Launched from a
+mounted volume it never reached the check at all. Millionaire's desktop
+application is the same assumption arriving differently.
