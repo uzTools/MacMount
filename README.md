@@ -438,7 +438,7 @@ there, and the two panels keep their published names.
 | `mac/mm_cdev.c` | the control panel |
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
-| `finderdrop/` | dropping a file onto the panel, with and without a Drag Manager — FinderDrop, a git submodule pinned to a tested commit of its own repository (`finderdrop/README.md`) |
+| `finderdrop/` | dropping a file onto the panel, with and without a Drag Manager — FinderDrop, a git submodule of its own repository, built at its latest `main` (`ci.sh` stages the pin) (`finderdrop/README.md`) |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
 | `tools/get_real_samples.py` | fetches files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |

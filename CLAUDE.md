@@ -46,9 +46,11 @@ Other programs may meet MacMount at a drive queue entry or at
 source is shared, and nothing is built, shipped or versioned together.
 **One exception, ruled by the maintainer on 2026-11-20: FinderDrop**, the
 drag library. MacMount builds it from its own repository as a git
-submodule at `finderdrop/`, pinned to a tested commit of its `main`
-(tags mark only milestones), rather than keeping a copy that would
-drift. **FinderDrop's own documents do not name MacMount**: a run made
+submodule at `finderdrop/`, rather than keeping a copy that would
+drift. **Every build takes its latest `main`** (ruled 2026-11-27: every
+FinderDrop commit is tested where it is made): `ci.sh` fetches it and,
+once green, stages the new pin, so a commit records the FinderDrop it
+was built with. A release builds at the pin (`MM_FINDERDROP=pinned`). **FinderDrop's own documents do not name MacMount**: a run made
 in this panel is "a control panel built on the library" there, and
 MacMount's runs stay in MacMount's records. Integrating them, when they are ready to be published, is
 `OPEN_ITEMS.md` §2.40.
@@ -1499,8 +1501,9 @@ rather than this machine.
 
 ```sh
 # bump MM_VERSION in include/macmount.h FIRST
+./ci.sh                        # takes FinderDrop's main; commit the pin it stages
 sh tools/make_dist.sh          # rebuilds dist/ from current source
-# commit dist/ + docs, ./ci.sh green, push main FIRST
+# commit dist/ + docs, MM_FINDERDROP=pinned ./ci.sh green, push main FIRST
 git tag -a v0.1.0 -m "..."     # annotated; the message is the tag's
 git push origin v0.1.0
 ```
@@ -1674,7 +1677,7 @@ expensive.
   make it search for those offsets again without reading
   `finderdrop/PARKED.md` first. **It is a library with a repository of
   its own** (https://github.com/uzTools/FinderDrop, a git submodule at
-  `finderdrop/` pinned to a tested commit; `finderdrop/README.md`), **FinderDrop**: it
+  `finderdrop/` built at its latest `main`; `finderdrop/README.md`), **FinderDrop**: it
   includes nothing of ours (the panel hands it its drop queue), owns the `fdrop`
   file names and the `fdrop_` and `FDROP_` symbols (mm_drag and mmd_
   in older records), and what is learned about the Finder goes in its

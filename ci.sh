@@ -22,11 +22,10 @@ cd "$(dirname "$0")"
 
 fail() { echo "CI: FAILED: $*" >&2; exit 1; }
 
-# finderdrop/ is FinderDrop, a submodule pinned to a tested commit.
-git submodule update --init finderdrop || fail "FinderDrop submodule"
-# ...and whether FinderDrop's main has moved past it.  Reported, never
-# fatal; said again at the end so it is not scrolled away.
-FDROP_STATUS=$(sh tools/finderdrop_status.sh)
+# finderdrop/ is FinderDrop, a submodule built at its latest main
+# (MM_FINDERDROP=pinned keeps the pin: a release).  Said again at the end
+# so it is not scrolled away, and staged there once everything is green.
+FDROP_STATUS=$(sh tools/finderdrop_update.sh) || fail "FinderDrop submodule"
 echo "$FDROP_STATUS"
 
 echo "=== documentation points at things that exist ==="
@@ -103,4 +102,9 @@ echo "    MMProbe and MMLog built"
 
 echo
 echo "$FDROP_STATUS"
+# Green: the FinderDrop that was built is the pin the next commit records.
+if [ "$(git -C finderdrop rev-parse HEAD)" != "$(git ls-files -s finderdrop | awk '{print $2}')" ]; then
+    git add finderdrop || fail "staging the FinderDrop pin"
+    echo "FinderDrop: the pin is staged at $(git -C finderdrop rev-parse --short HEAD); commit it"
+fi
 echo "CI: all green"

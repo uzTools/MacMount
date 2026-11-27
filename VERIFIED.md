@@ -9074,6 +9074,38 @@ Not run: System 7.0.1, the Drag Manager door, a folder's window, the
 fresh-window case. Nothing here is a real Macintosh. `dist/` was not
 rebuilt.
 
+### FinderDrop pinned at 28a91d5, and built at its main from now on (2026-11-27)
+
+The pin moved from 961aee5 to 28a91d5. The library change in between is
+one: in an HFS window a Finder record counts as under the press only if
+its directory is the window's. The Finder keeps records of the System
+and the Finder at (0,0) and (0,64) of the startup disk's window, so an
+icon placed in that corner was refused (FinderDrop's `NOTES.md`, "An
+icon in the top-left corner of a startup disk's window was refused";
+run there on its example accessory, not in this panel). Measured from
+two builds of this tree, one at each pin:
+
+| | 961aee5 | 28a91d5 |
+|---|---|---|
+| the dragging panel's code resource, `MacMount.cdev` | 25200 | **25256** |
+| `fdrop.o`, text | 7300 | 7356 |
+
+`./ci.sh` green. Run in Mini vMac with a plain build:
+
+- `panel.py --drop --system 6`, System 6.0.8 at 1 MB: the image dragged
+  out of the Finder window loads (`loaded 1 0`), the row mounts
+  (`mount 7 1600`, `open -32 8`), and the Finder opens the volume and
+  lists `Read Me`.
+- `panel.py --drop-many --system 4`, System 4.1 at 512 KB: two images
+  from one gesture (`loaded 1 0`, `loaded 2 0`); `open -32 5`.
+
+Not run in this panel: the corner case itself, System 7.0.1, the Drag
+Manager door. Nothing here is a real Macintosh. `dist/` was not rebuilt.
+
+From this commit `ci.sh` builds at FinderDrop's latest `main` and stages
+the pin when green (`tools/finderdrop_update.sh`); a release keeps the
+pin with `MM_FINDERDROP=pinned`.
+
 ### A MOOF decoded a track at a time (2026-11-26)
 
 Decision 52 as built: `src/mm_moof.c`, the tracks as chunks of the
