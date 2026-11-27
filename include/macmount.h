@@ -2661,6 +2661,10 @@ typedef struct {
                                         array: all detection reads     */
 #define MM_MOOF_MAX_SECTORS  18u     /* on any track of any disk type   */
 #define MM_MOOF_TRACKS       80u
+/* What a read of each sector leaves in TagData+1 onwards: the sector
+   number the driver last stored, then the twelve tag bytes.  Kept for a
+   track behind its marks, MM_MOOF_MAX_SECTORS of them. */
+#define MM_MOOF_TAG_BYTES    13u
 
 /* What a drive would answer for one sector, as the decoder found it:
    0 for a sector that reads, and otherwise the Sony driver's status for
@@ -2695,14 +2699,17 @@ uint32_t mm_moof_volume_bytes(const uint8_t *head, uint32_t len);
 /* And a track, decoded. */
 /*
  * Decode track chunk c: every sector into out, at its index * 512, and
- * what a drive would answer for each into marks[0 .. sectors).  The
+ * what a drive would answer for each into marks[0 .. sectors), and —
+ * unless `tags` is null — what a read of each leaves in TagData, at
+ * MM_MOOF_TAG_BYTES apiece (zeroes for a sector that does not read).  The
  * track's bits come through w from src (mm_codec_reset is this
  * function's to call).  A sector not marked MM_MOOF_GOOD has no bytes
  * worth reading in out.  kMMOk unless the file cannot be read — a track
  * with every sector missing is still a track.
  */
 MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
-                       uint32_t volumeBytes, uint8_t *out, uint8_t *marks);
+                       uint32_t volumeBytes, uint8_t *out, uint8_t *marks,
+                       uint8_t *tags);
 
 /* The buffer mm_moof_track needs for chunk c: its sectors and its marks,
    as a power of two. */
@@ -3044,6 +3051,20 @@ typedef struct MMDemandTag {
        alone: MMDevice.readBlocks, with the block as ctx. */
     MMStatus (*read)(void *ctx, uint32_t firstBlock, uint32_t count,
                      void *buf);
+    /*
+     * What the last read put in the caller's buffer, in bytes.  A MOOF
+     * read the Sony driver would fail still hands back what that driver
+     * read before it gave up, and the driver reports this as ioActCount.
+     */
+    uint32_t         delivered;
+    /*
+     * Where a MOOF sector's tags go, as the Sony driver puts them: the
+     * fourteen bytes of TagData (low memory on a Macintosh) after each
+     * sector read, and — while *tagBuf is set, by Control csCode 8 — the
+     * twelve tag bytes of each into it, in request order.  Null for none.
+     */
+    uint8_t         *tagData;
+    uint8_t *const  *tagBuf;
     uint32_t         volumeBytes;
     uint32_t         fileBytes;
     MMDemandFileRead fileRead;

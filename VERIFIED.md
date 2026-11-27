@@ -9409,3 +9409,66 @@ one counted from a fixed point. A program that reads the low-memory tag
 buffer after a read sees the data field's sector number on a real
 Macintosh, and nothing a mounted image could put there.
 
+### A failed MOOF read hands back what the Sony driver read, and the tags go where it puts them (2026-11-27)
+
+Two more parts of decision 52's rule, read out of the same ROM source.
+**The count**: the Sony driver reads a request track by track, puts each
+sector it reads in its place in the buffer as it passes under the head,
+and adds 512 to `ioActCount` for each, so a read that fails hands back
+every sector of the tracks before and the good sectors of the track it
+failed on — the retries go round that track enough times to have read
+every one. `.MacMount` answered 0. **The tags**: each sector read leaves
+`TagData` (`$2FA`) holding the sector number the driver last stored —
+the data field's, for GCR — and the twelve tag bytes, and while a
+program has set a separate tag buffer with Control csCode 8 the twelve
+go there too, at the sector's place in the request. The SuperDrive's
+driver leaves the ID field, its CRC and the data field's CRC there, each
+followed by two chip registers.
+
+Built: the decoder keeps each sector's thirteen bytes behind its marks;
+the decoder block delivers every good sector of a track before it
+returns a missing one's error, counts what it delivered, and writes the
+tags; `.MacMount` reports that count and answers csCode 8, keeping the
+pointer in its block.
+
+**On the host**: every synthetic disk read block by block checks
+`TagData`, and read whole checks the count, that a missing sector's
+bytes and everything past the failing track are left alone, and the
+separate buffer. 1655826 checks. Three mutations each failed it: the
+read stopping at the first missing sector (156 failures), the separate
+buffer written at the wrong place (284), and the address's sector number
+in `TagData+1` instead of the data field's (8).
+
+**On Mini vMac's Plus, System 7.0.1 at 4 MB**, mounted compressed, read
+through `.MacMount` by a small test program (not committed) the way a
+program reads a floppy, checksums compared with the host decoder's:
+
+| image | request | result |
+|---|---|---|
+| Temple of Apshai | block 536 | −71, `ioActCount` 0, the buffer untouched |
+| Temple of Apshai | blocks 526–539, separate tag buffer set | −71, `ioActCount` 5120: 526–535 delivered and equal to the host's, 536–539 untouched; each delivered sector's tags in its place, none after |
+| Temple of Apshai | block 535; block 537 | 0; `TagData` `00 07` and `00 00` — track 48 sector 7, track 49 sector 0 |
+| Temple of Apshai | blocks 526–527, buffer cleared by csCode 8 with 0 | 0; nothing written to the old buffer |
+| Frogger | block 67 | **0**, equal to the host's, `TagData` `00 00`: the data field's number, where the address says 7 |
+| Frogger | blocks 60–71 | 0, `ioActCount` 6144, every block equal to the host's |
+
+Frogger's tags say what that sector is: block 66 carries file block
+`$12` and block 67 `$13`, so the sector a mount refused to read before
+is the next block of a real file.
+
+**What it cost**: `.MacMount` 7636 → 7644 bytes, `MMDriver` four bytes
+more; the floor, System 4.1 at 512 KB, **`open -32 5`** as before.
+`'MMdc'` (0) 3476 → 3724, `'MMdc'` (16) 3976 → 4316, `'MMex'` 28544 →
+28862, `'MMcp'` 28650 → 28778. `dist/` was not rebuilt.
+
+**What is not followed**: after a read that FAILS, `TagData+1` on a
+real Macintosh is the number of the last address field the driver read,
+which depends on where the disk was; this leaves `TagData` as the last
+sector it delivered. A multi-sector read leaves the tags of the last
+sector in VOLUME order where a drive leaves the last in rotation order,
+and a single-sector read — the one a protection check makes — is the
+same either way. The SuperDrive's two chip registers are written as 0.
+A request the transfer engine splits into several calls counts only the
+last; one aligned to blocks, which is every one the File Manager makes,
+is a single call. DART images carry tags too and do not write them.
+

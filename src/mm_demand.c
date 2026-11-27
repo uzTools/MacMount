@@ -236,6 +236,9 @@ MMStatus mm_demand_init(MMDemand *d, const MMImageExpand *x, uint8_t *mem,
         return kMMErrParam;
 
     d->read        = mm_demand_read;
+    d->delivered   = 0;
+    d->tagData     = (uint8_t *)0;      /* the caller's to set */
+    d->tagBuf      = (uint8_t *const *)0;
     d->inflate     = tables;
     d->volumeBytes = x->volumeBytes;
     d->fileBytes   = fileBytes;
@@ -315,6 +318,25 @@ static MMStatus demand_slot(MMDemand *d, uint32_t i, uint8_t **out)
     return kMMOk;
 }
 
+/*
+ * What the Sony driver does with a sector's tags once it has read it:
+ * TagData's first byte is the high byte of the sector number it stored,
+ * which is 0, then the thirteen the decoder kept; and the twelve tag
+ * bytes again into the separate buffer, at the sector's place in the
+ * request, while one is set.
+ */
+static void demand_tags(MMDemand *d, const uint8_t *tag, uint32_t index)
+{
+    uint8_t *sep;
+
+    if (d->tagData) {
+        d->tagData[0] = 0;
+        mm_copy_fwd(d->tagData + 1, tag, MM_MOOF_TAG_BYTES);
+    }
+    if (d->tagBuf && (sep = *d->tagBuf) != 0)
+        mm_copy_fwd(sep + index * 12u, tag + 1, 12u);
+}
+
 MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
                         void *buf)
 {
@@ -330,6 +352,7 @@ MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
         return kMMErrRange;
     at  = firstBlock * DEMAND_BLOCK;
     len = count * DEMAND_BLOCK;
+    d->delivered = 0;
 
     while (len > 0u) {
         uint32_t       i      = demand_find(d, at);
@@ -360,21 +383,34 @@ MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
             /*
              * A MOOF track's sectors come with what a drive would say
              * about each, behind them in the slot (decision 52), and a
-             * sector the disk does not have is that answer rather than
-             * bytes: the read stops at it with the drive's own error.
-             * Copy protection asks for exactly this.
+             * read behaves as the Sony driver's: every sector of the
+             * track that reads is delivered, with its tags, and one that
+             * does not is that driver's error once the track is done —
+             * the bytes before it, and the good ones after it on this
+             * track, already in the buffer and counted.
              */
             if (c->kind == kMMChunkGCR || c->kind == kMMChunkMFM) {
-                uint32_t k   = within / DEMAND_BLOCK;
-                uint32_t end = (within + n + DEMAND_BLOCK - 1u)
-                             / DEMAND_BLOCK;
+                const uint8_t *marks = slot + c->volBytes;
+                const uint8_t *tags  = marks + MM_MOOF_MAX_SECTORS;
+                uint32_t       k     = within / DEMAND_BLOCK;
+                uint32_t       end   = k + n / DEMAND_BLOCK;
+                MMStatus       bad   = kMMOk;
 
-                for (; k < end; k++) {
-                    uint8_t m = slot[c->volBytes + k];
-
-                    if (m != MM_MOOF_GOOD)
-                        return (MMStatus)-(int)m;
+                for (; k < end; k++, to += DEMAND_BLOCK) {
+                    if (marks[k] != MM_MOOF_GOOD) {
+                        if (bad == kMMOk)
+                            bad = (MMStatus)-(int)marks[k];
+                        continue;
+                    }
+                    mm_copy_fwd(to, slot + k * DEMAND_BLOCK, DEMAND_BLOCK);
+                    d->delivered += DEMAND_BLOCK;
+                    demand_tags(d, tags + k * MM_MOOF_TAG_BYTES,
+                                (uint32_t)(to - (uint8_t *)buf)
+                                / DEMAND_BLOCK);
                 }
+                if (bad != kMMOk)
+                    return bad;
+                break;
             }
             while (left > 0u) {
                 uint32_t piece = (left > 32768u) ? 32768u : left;
@@ -387,6 +423,8 @@ MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
             break;
         }
         }
+        if (c->kind != kMMChunkGCR && c->kind != kMMChunkMFM)
+            d->delivered += n;
         out += n;
         at  += n;
         len -= n;

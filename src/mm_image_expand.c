@@ -336,7 +336,7 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
         uint32_t k, n = c->volBytes / 512u;
 
         st = mm_moof_track(&x->codec, &x->src, c, x->volumeBytes, out,
-                           marks);
+                           marks, (uint8_t *)0);
         if (st != kMMOk)
             break;
         for (k = 0; k < n; k++)

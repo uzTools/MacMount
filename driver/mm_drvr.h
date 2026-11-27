@@ -692,6 +692,12 @@ typedef struct MMDriver {
      */
     MMDiscTOC toc;
     MMMount *tocOwner;                 /* the mount it is, or null       */
+    /*
+     * The separate tag buffer a Control call (csCode 8) set, or null —
+     * one for the driver, as the Sony driver keeps one.  A MOOF mounted
+     * where it is copies each sector's tags there (MMDemand.tagBuf).
+     */
+    uint8_t *tagBuf;
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];

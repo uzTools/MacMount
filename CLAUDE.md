@@ -1480,7 +1480,13 @@ and what tells you when a new situation is the same shape.
     them from `noNybErr` to `sectNFErr`, the only negative statuses
     there are, and the driver passes a negative status through. That cost 20 bytes
     of `.MacMount` and the floor's sixth mount slot, measured, and the
-    rule outranks the slot. No protected game yet found asks the driver
+    rule outranks the slot. **The same rule reaches the rest of a read:**
+    a failed one hands back what the Sony driver would have read — every
+    sector of the tracks before it and the good ones of the track it
+    failed on, in the buffer and in `ioActCount` — and a sector's tags go
+    where that driver puts them, `TagData` in low memory and the
+    separate buffer Control csCode 8 sets. Eight bytes of `.MacMount`
+    and four of its block, and the floor kept its five slots. No protected game yet found asks the driver
     (Temple of Apshai and the Garden's others check the drive, or behave
     the same either way); the rule is why, not a program. What the rule
     cannot reach is the drive NUMBER: a game that reasons about drives 1

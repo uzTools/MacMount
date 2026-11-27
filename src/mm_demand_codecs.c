@@ -130,7 +130,8 @@ MMStatus mm_demand_track(MMDemand *d, const MMChunk *c, uint8_t *slot)
         return kMMErrParam;
     codec_start(d, c, slot, d->slotBytes);
     return mm_moof_track(&d->codec, &d->reader, c, d->volumeBytes, slot,
-                         slot + c->volBytes);
+                         slot + c->volBytes,
+                         slot + c->volBytes + MM_MOOF_MAX_SECTORS);
 }
 
 void mm_demand_all_codecs(MMDemand *d)

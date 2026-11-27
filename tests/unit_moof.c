@@ -423,6 +423,12 @@ static MMStatus moof_file_read(void *ctx, uint32_t firstBlock,
  * be wherever a sector is good; `bad` lists the volume blocks that must
  * come back as `badErr` instead.  Returns the expansion's missing count.
  */
+/* Set by the synthetic tests, whose tags are known: the disk type, and a
+   block whose data field names another sector (GCR) or whose ID field
+   has size code 3 (MFM). */
+static uint32_t g_tagType;
+static uint32_t g_otherBlock = 0xFFFFFFFFu;
+
 static uint32_t moof_check(const char *name, const uint8_t *file,
                            uint32_t len, const uint8_t *golden,
                            uint32_t goldenLen, const uint32_t *bad,
@@ -523,9 +529,65 @@ static uint32_t moof_check(const char *name, const uint8_t *file,
             }
         }
         /* The whole volume in one read: only where nothing is missing,
-           and refused with a missing sector's error otherwise. */
+           and refused with a missing sector's error otherwise.  And a
+           read of every block on its own leaves TagData as the Sony
+           driver would, for the synthetic disks whose tags are known. */
+        if (g_tagType != 0u) {
+            uint8_t tagData[14];
+            uint32_t c, s;
+
+            d->tagData = tagData;
+            for (c = 0; c < x->count; c++)
+                for (s = 0; s < x->chunk[c].volBytes / 512u; s++) {
+                    uint32_t blk = x->chunk[c].volOffset / 512u + s;
+                    uint32_t sides = (g_tagType == 1u) ? 1u : 2u;
+                    uint32_t trk = c / sides, sd = c % sides;
+
+                    for (k = 0; k < nBad; k++)
+                        if (bad[k] == blk)
+                            break;
+                    if (k < nBad)
+                        continue;
+                    memset(tagData, 0xEE, sizeof tagData);
+                    if (d->read(d, blk, 1u, got) != kMMOk)
+                        continue;
+                    CHECK_EQ(tagData[0], 0u);
+                    if (g_tagType == 3u) {
+                        /* sector from 1, then the ID field, its CRC,
+                           registers we write as 0, the data's CRC */
+                        CHECK_EQ(tagData[1], s + 1u);
+                        CHECK_EQ(tagData[2], trk);
+                        CHECK_EQ(tagData[3], sd);
+                        CHECK_EQ(tagData[4], s + 1u);
+                        CHECK_EQ(tagData[5], blk == g_otherBlock
+                                             ? 0x23u : 0x22u);
+                        CHECK(tagData[8] == 0u && tagData[9] == 0u);
+                        CHECK(tagData[12] == 0u && tagData[13] == 0u);
+                    } else {
+                        /* the data field's sector number, then the
+                           tags, whose first byte the encoder made the
+                           sector's own */
+                        CHECK_EQ(tagData[1], blk == g_otherBlock
+                                             ? (s + 1u) % 12u : s);
+                        CHECK_EQ(tagData[2], s);
+                        CHECK_EQ(tagData[3], 0u);
+                        CHECK_EQ(tagData[13], 0u);
+                    }
+                }
+            d->tagData = (uint8_t *)0;
+        }
         {
-            MMStatus st = d->read(d, 0u, goldenLen / 512u, got);
+            uint8_t       *sep  = (uint8_t *)malloc(goldenLen / 512u * 12u);
+            uint8_t *const sepP = sep;
+            MMStatus       st;
+
+            if (sep && g_tagType != 0u && g_tagType != 3u) {
+                memset(sep, 0xEE, goldenLen / 512u * 12u);
+                d->tagBuf = &sepP;
+            }
+            memset(got, 0xA5, goldenLen);
+            st = d->read(d, 0u, goldenLen / 512u, got);
+            d->tagBuf = (uint8_t *const *)0;
 
             if (nBad == 0u) {
                 CHECK_EQ(st, kMMOk);
@@ -539,7 +601,70 @@ static uint32_t moof_check(const char *name, const uint8_t *file,
                     if (bad[k] < bad[first])
                         first = k;
                 CHECK_EQ(st, badErr[first]);
+
+                /* What the Sony driver hands back having failed: every
+                   track before, and the good sectors of the track it
+                   failed on, in place — and nothing where a sector that
+                   does not read would go. */
+                {
+                    uint32_t c = 0, endBlk, want, blk;
+
+                    while (x->chunk[c].volOffset + x->chunk[c].volBytes
+                           <= bad[first] * 512u)
+                        c++;
+                    endBlk = (x->chunk[c].volOffset
+                              + x->chunk[c].volBytes) / 512u;
+                    want = endBlk;
+                    for (k = 0; k < nBad; k++)
+                        if (bad[k] < endBlk)
+                            want--;
+                    CHECK_EQ(d->delivered, want * 512u);
+                    for (blk = 0; blk < endBlk; blk++) {
+                        int isBad = 0;
+
+                        for (k = 0; k < nBad; k++)
+                            if (bad[k] == blk)
+                                isBad = 1;
+                        if (isBad)
+                            CHECK(got[blk * 512u] == 0xA5
+                                  && got[blk * 512u + 511u] == 0xA5);
+                        else if (memcmp(got + blk * 512u,
+                                        golden + blk * 512u, 512) != 0) {
+                            CHECK(0 && "delivered block differs");
+                            break;
+                        }
+                    }
+                    CHECK(got[endBlk * 512u] == 0xA5);
+
+                    /* The separate tag buffer: each delivered sector's
+                       tags at its place in the request. */
+                    if (sep && g_tagType != 0u && g_tagType != 3u) {
+                        uint32_t idx = 0;
+
+                        for (c = 0; c < x->count; c++) {
+                            uint32_t s0 = x->chunk[c].volOffset / 512u;
+                            uint32_t ns = x->chunk[c].volBytes / 512u, q;
+
+                            for (q = 0; q < ns && s0 + q < endBlk; q++) {
+                                int isBad = 0;
+
+                                for (k = 0; k < nBad; k++)
+                                    if (bad[k] == s0 + q)
+                                        isBad = 1;
+                                idx = s0 + q;
+                                CHECK_EQ(sep[idx * 12u],
+                                         isBad ? 0xEEu : q);
+                            }
+                        }
+                        CHECK_EQ(sep[endBlk * 12u], 0xEEu);
+                    }
+                }
             }
+            if (nBad == 0u && sep && g_tagType != 0u && g_tagType != 3u)
+                CHECK_EQ(sep[(goldenLen / 512u - 1u) * 12u],
+                         (goldenLen / 512u - 1u
+                          - x->chunk[x->count - 1u].volOffset / 512u));
+            free(sep);
         }
     }
 
@@ -593,9 +718,11 @@ static void synthetic(uint32_t type, uint32_t bytes, const char *name)
         CHECK(moof != 0);
         if (!moof)
             continue;
+        g_tagType = type;
         CHECK_EQ(moof_check(name, moof, len, vol, bytes,
                             (const uint32_t *)0, (const MMStatus *)0, 0u),
                  0u);
+        g_tagType = 0;
         free(moof);
     }
     free(vol);
@@ -622,8 +749,10 @@ static void spoiled(uint32_t type, uint32_t bytes, const char *name)
 
     moof = make_moof(type, vol, 12345u, sp, 3u, &len);
     CHECK(moof != 0);
+    g_tagType = type;
     if (moof)
         CHECK_EQ(moof_check(name, moof, len, vol, bytes, bad, err, 3u), 3u);
+    g_tagType = 0;
     free(moof);
     free(vol);
 }
@@ -683,8 +812,12 @@ static void rules(uint32_t type, uint32_t bytes, uint32_t rotate,
 #undef RULE
     moof = make_moof(type, vol, rotate, sp, n, &len);
     CHECK(moof != 0);
+    g_tagType = type;
+    g_otherBlock = block_of(type, 3, 0, 4);  /* SEC_OTHER, or SEC_SIZE */
     if (moof)
         CHECK_EQ(moof_check(name, moof, len, vol, bytes, bad, err, nb), nb);
+    g_tagType = 0;
+    g_otherBlock = 0xFFFFFFFFu;
     free(moof);
     free(vol);
 }

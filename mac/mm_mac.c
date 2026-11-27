@@ -3060,6 +3060,8 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
  * belongs to (decision 41's pair), and the archive's open file goes with
  * the mount as any image's does.
  */
+static MMDriver *drvr_block(short drvrRef);
+
 OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
                           short drvrRef, MMMountSpec *spec,
                           short *driveOut, short *vRefOut)
@@ -3087,6 +3089,20 @@ OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
     spec->imageRefNum    = cap->file.refNum;
     spec->toc            = (const MMDiscTOC *)0;
     spec->demand         = block;
+
+    /*
+     * Where a MOOF's tags go (decision 52): TagData in low memory, as a
+     * floppy's read leaves them, and the separate buffer a Control call
+     * to .MacMount set, which lives in the driver's block.  The block's
+     * MMDemand comes first (mac/mm_dcmod.h).
+     */
+    {
+        MMDriver *st = drvr_block(drvrRef);
+
+        ((MMDemand *)block)->tagData = (uint8_t *)0x02FA;     /* TagData */
+        ((MMDemand *)block)->tagBuf  = st ? (uint8_t *const *)&st->tagBuf
+                                          : (uint8_t *const *)0;
+    }
 
     return mount_spec(cap, spec, drvrRef, driveOut, vRefOut);
 }

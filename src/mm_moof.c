@@ -245,7 +245,8 @@ MMStatus mm_moof_scan(const uint8_t *head, uint32_t len, uint32_t base,
 
 uint32_t mm_moof_track_buffer(const MMChunk *c)
 {
-    uint32_t need = c->volBytes + MM_MOOF_MAX_SECTORS, size = 512u;
+    uint32_t need = c->volBytes + MM_MOOF_MAX_SECTORS
+                  + MM_MOOF_MAX_SECTORS * MM_MOOF_TAG_BYTES, size = 512u;
 
     while (size < need)
         size <<= 1;
@@ -426,10 +427,10 @@ static int gcr_six(BitIn *b)
  * 512 — under the Sony driver's three running checksums, which are
  * part of the decoding rather than beside it: each byte is stored XORed
  * with a sum of the bytes before it.  Then the four checksum bytes.
- * The 512 go to `out` as they come, unless it is null; 1 if every
- * checksum agrees.
+ * The 512 go to `out` as they come and the twelve tag bytes to `tag`,
+ * unless either is null; 1 if every checksum agrees.
  */
-static int gcr_data(BitIn *b, uint8_t *out)
+static int gcr_data(BitIn *b, uint8_t *out, uint8_t *tag)
 {
     uint32_t c1 = 0, c2 = 0, c3 = 0, carry, n = 0, g;
     int      w[4], i;
@@ -460,6 +461,8 @@ static int gcr_data(BitIn *b, uint8_t *out)
         c3 += v + carry;
         if (out && n >= 12u)
             out[n - 12u] = (uint8_t)v;
+        else if (tag && n < 12u)
+            tag[n] = (uint8_t)v;
         n++;
 
         carry = 0;
@@ -471,6 +474,8 @@ static int gcr_data(BitIn *b, uint8_t *out)
         c2 += v + carry;
         if (out && n >= 12u)
             out[n - 12u] = (uint8_t)v;
+        else if (tag && n < 12u)
+            tag[n] = (uint8_t)v;
         n++;
         if (n == 524u)
             break;
@@ -484,6 +489,8 @@ static int gcr_data(BitIn *b, uint8_t *out)
         c1 += v + carry;
         if (out && n >= 12u)
             out[n - 12u] = (uint8_t)v;
+        else if (tag && n < 12u)
+            tag[n] = (uint8_t)v;
         n++;
     }
 
@@ -614,7 +621,7 @@ static int gcr_slips(BitIn *b)
  */
 static void gcr_track(BitIn *b, uint32_t track, uint32_t side,
                       uint32_t sectors, uint8_t *out, uint8_t *marks,
-                      Track *t)
+                      uint8_t *tags, Track *t)
 {
     uint32_t good = 0, since = 0, k = 0;
     int      pending = 0, nib;
@@ -684,10 +691,17 @@ static void gcr_track(BitIn *b, uint32_t track, uint32_t side,
             }
         }
         if (dk == 3u) {
-            int keep = (sec != EV_ANY && marks[sec] != MM_MOOF_GOOD);
+            int      keep = (sec != EV_ANY && marks[sec] != MM_MOOF_GOOD);
+            uint8_t *tag  = (keep && tags) ? tags + sec * MM_MOOF_TAG_BYTES
+                                           : 0;
 
-            (void)gcr_nibble(b);                /* its sector: not read */
-            if (!gcr_data(b, keep ? out + sec * MOOF_BLOCK : 0))
+            /* Its sector number: never compared, but the driver puts
+               it in TagData+1, which a program may read. */
+            nib = gcr_nibble(b);
+            if (tag)
+                tag[0] = (nib >= 0x96) ? kGcrFrom96[nib - 0x96] : 0xFFu;
+            if (!gcr_data(b, keep ? out + sec * MOOF_BLOCK : 0,
+                          tag ? tag + 1 : 0))
                 o = 2;                                  /* badDCksum */
             else if (!gcr_slips(b))
                 o = 3;                                  /* badDBtSlp */
@@ -779,7 +793,7 @@ static int mfm_mark(BitIn *b)
  */
 static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
                       uint32_t sectors, uint8_t *out, uint8_t *marks,
-                      Track *t)
+                      uint8_t *tags, Track *t)
 {
     uint32_t good = 0;
     int      mark = -1;
@@ -822,6 +836,7 @@ static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
         if (mark == 0xFB) {
             int      keep = (sec != EV_ANY && marks[sec] != MM_MOOF_GOOD), v;
             uint8_t *to = out + (keep ? sec : 0u) * MOOF_BLOCK;
+            uint8_t  crcHi = 0;
 
             mark = -1;
             crc = crc_byte(crc_byte(crc_byte(0xFFFFu, 0xA1u), 0xA1u), 0xA1u);
@@ -833,8 +848,35 @@ static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
                 crc = crc_byte(crc, (uint32_t)v);
                 if (keep && k < MOOF_BLOCK)
                     to[k] = (uint8_t)v;
+                if (k == MOOF_BLOCK)
+                    crcHi = (uint8_t)v;
             }
             o = (crc == 0u) ? 0 : 2;                    /* badDCksum */
+            if (keep && tags) {
+                /*
+                 * What the SuperDrive's driver leaves in TagData: the
+                 * sector number at +1, then the ID field as it came —
+                 * cylinder, side, sector, size code with $20 in it —
+                 * and its CRC, then the data field's CRC, each followed
+                 * by the chip's error and handshake registers, which are
+                 * the hardware's and not in the bits: 0 here.
+                 */
+                uint8_t *tg = tags + sec * MM_MOOF_TAG_BYTES;
+
+                tg[0]  = (uint8_t)id[2];
+                tg[1]  = (uint8_t)id[0];
+                tg[2]  = (uint8_t)id[1];
+                tg[3]  = (uint8_t)id[2];
+                tg[4]  = (uint8_t)(id[3] | 0x20);
+                tg[5]  = (uint8_t)id[4];
+                tg[6]  = (uint8_t)id[5];
+                tg[7]  = 0;
+                tg[8]  = 0;
+                tg[9]  = crcHi;
+                tg[10] = (uint8_t)v;
+                tg[11] = 0;
+                tg[12] = 0;
+            }
             if (o == 0 && keep) {
                 marks[sec] = MM_MOOF_GOOD;
                 good++;
@@ -851,7 +893,8 @@ static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
 /* ------------------------------------------------------------------ */
 
 MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
-                       uint32_t volumeBytes, uint8_t *out, uint8_t *marks)
+                       uint32_t volumeBytes, uint8_t *out, uint8_t *marks,
+                       uint8_t *tags)
 {
     BitIn    b;
     Track    t;
@@ -878,6 +921,8 @@ MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
     none = (c->kind == kMMChunkMFM) ? 67u : 66u;
     for (i = 0; i < sectors; i++)
         marks[i] = none;
+    if (tags)
+        mm_zero(tags, sectors * MM_MOOF_TAG_BYTES);
     if (c->fileBytes == 0u)
         return kMMOk;                       /* a track the disk lacks */
 
@@ -896,9 +941,9 @@ MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
     bits_start(&b);
 
     if (c->kind == kMMChunkGCR)
-        gcr_track(&b, track, side, sectors, out, marks, &t);
+        gcr_track(&b, track, side, sectors, out, marks, tags, &t);
     else
-        mfm_track(&b, track, side, sectors, out, marks, &t);
+        mfm_track(&b, track, side, sectors, out, marks, tags, &t);
     ev_settle(&t, sectors, marks, none);
     return b.err;
 }

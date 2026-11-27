@@ -6121,3 +6121,16 @@ now read, as they did on a Plus, and 100 change which error they give.
 3132 → 3976 (`VERIFIED.md`, "A MOOF's sector answers what the Sony
 driver's read loop answers"). `dist/` was not rebuilt.
 
+## M157 — A failed MOOF read hands back what it read, and the tags
+
+A mounted MOOF's read that the Sony driver would fail now hands back what
+that driver would have read — every sector of the tracks before and the
+good ones of the track that failed, in the buffer and in `ioActCount` —
+and every sector read leaves `TagData` as that driver does, with Control
+csCode 8's separate tag buffer answered too. Checked on the emulated Plus
+with Temple of Apshai and Frogger against the host decoder; Frogger's
+relabelled sector turns out to be the next block of a real file.
+`.MacMount` 7636 → 7644 and the floor still answers five slots
+(`VERIFIED.md`, "A failed MOOF read hands back what the Sony driver
+read"). `dist/` was not rebuilt.
+

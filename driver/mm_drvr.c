@@ -33,6 +33,7 @@
 #define kVerifyCode      5
 #define kFormatCode      6
 #define kEjectCode       7
+#define kTagBufCode      8      /* the Sony driver's tgBuffCode     */
 /*
  * THE EJECTABLE VARIANT — off in every shipping build.
  *
@@ -1176,6 +1177,16 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         mm_log_event(&st->log, "readerr", (int32_t)vblock, (int32_t)status);
         pb->ioParam.ioActCount = 0;
         /*
+         * A MOOF read the Sony driver would have failed: what it hands
+         * back is what it read before giving up — every sector of the
+         * tracks before, and the good ones of the track it failed on —
+         * which the decoder counted (MMDemand.delivered).  A negative
+         * status comes from nowhere else, so ctx is that block.
+         */
+        if ((int)status < 0)
+            pb->ioParam.ioActCount =
+                (long)((const MMDemand *)mnt->dev.ctx)->delivered;
+        /*
          * A MOOF's sector the disk does not have (decision 52) fails
          * with the number the Sony driver gives for it, because a
          * mounted image behaves as the same floppy inserted would. Those
@@ -1782,8 +1793,9 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
     mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
 
     /*
-     * THE TABLE OF CONTENTS, which is the one call here that somebody
-     * else's program makes.  Everything else a Control call can ask is
+     * THE TABLE OF CONTENTS, which is one of the two calls here that
+     * somebody else's program makes — the Sony driver's tag buffer,
+     * below, is the other.  Everything else a Control call can ask is
      * either ours (mount, unmount) or the Disk Driver's vocabulary; this
      * is Apple's CD-ROM driver's, answered because a translator asking a
      * drive what is on the disc has no other way to find out.
@@ -1817,6 +1829,16 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
 
     case kKillCode:
         /* Nothing is queued yet, so there is nothing to kill. */
+        return (short)noErr;
+
+    case kTagBufCode:
+        /*
+         * The Sony driver's separate tag buffer: a floppy's reads copy
+         * each sector's twelve tag bytes there while it is set, and a
+         * MOOF's decoder does the same through MMDemand.tagBuf (decision
+         * 52).  Any drive, or none, as the Sony driver asks.
+         */
+        st->tagBuf = (uint8_t *)ctl_pointer(pb->cntrlParam.csParam);
         return (short)noErr;
 
     case kFormatCode:
