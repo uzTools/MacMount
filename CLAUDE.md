@@ -1464,16 +1464,21 @@ and what tells you when a new situation is the same shape.
     *What only a MOOF can say* is that a sector is not there: copy
     protection wrote an address field with no data field behind it, and
     every other format stores whatever bytes its tool chose. The decoder
-    marks each sector with the drive's answer — no address, no data,
-    bad checksum — and a mounted MOOF's read of such a sector FAILS. An
-    expansion cannot carry that, so it writes zeroes, counts them, and
-    the panel says so after it.
+    marks each sector with the drive's answer, and **the answer is the
+    Sony driver's own read loop run over the track** as the ROM's source
+    spells it out — not a reading of what a sector "should" be: a data
+    mark more than 48 disk bytes behind its address is missing, a data
+    field naming another sector is READ, slip marks are checked, and a
+    sector with no address field answers with whatever error its track
+    leaves the driver holding, which may be its neighbour's. A mounted
+    MOOF's read of such a sector FAILS. An expansion cannot carry that,
+    so it writes zeroes, counts them, and the panel says so after it.
 
     **A mounted image behaves as the same floppy inserted after boot** —
     the maintainer's rule, 2026-11-27. So the failure carries the Sony
-    driver's own number: the three statuses ARE `sectNFErr`,
-    `noDtaMkErr` and `badDCksum`, the only negative statuses there are,
-    and the driver passes a negative status through. That cost 20 bytes
+    driver's own number: the statuses ARE the Sony driver's, nine of
+    them from `noNybErr` to `sectNFErr`, the only negative statuses
+    there are, and the driver passes a negative status through. That cost 20 bytes
     of `.MacMount` and the floor's sixth mount slot, measured, and the
     rule outranks the slot. No protected game yet found asks the driver
     (Temple of Apshai and the Garden's others check the drive, or behave

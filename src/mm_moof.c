@@ -273,8 +273,13 @@ typedef struct {
     uint32_t        left;       /* bits still to append before giving up */
     uint32_t        acc;        /* the next n bits, from bit 31 down   */
     uint32_t        n;
+    uint32_t        done;       /* bits appended since the start, every lap */
     MMStatus        err;
 } BitIn;
+
+/* How far round the loop the decoder has READ: what was appended, less
+   what is still held.  A lap past b->bits is the same field again. */
+#define bits_at(b)  ((b)->done - (b)->n)
 
 static void bits_start(BitIn *b)
 {
@@ -305,6 +310,7 @@ static void bits_fill(BitIn *b)
                    | (uint32_t)p[2]) << (8u - b->n);
         b->n    += 24u;
         b->pos  += 24u;
+        b->done += 24u;
         b->left -= 24u;
         w->inPos += 3u;
         return;
@@ -335,6 +341,7 @@ static void bits_fill(BitIn *b)
         b->acc |= ((uint32_t)(byte >> (8u - k))) << (32u - b->n - k);
         b->n    += k;
         b->pos  += k;
+        b->done += k;
         b->left -= k;
         if (k < 8u && b->pos != b->bits)
             b->left = 0;                /* the budget ended mid-byte  */
@@ -419,7 +426,8 @@ static int gcr_six(BitIn *b)
  * 512 — under the Sony driver's three running checksums, which are
  * part of the decoding rather than beside it: each byte is stored XORed
  * with a sum of the bytes before it.  Then the four checksum bytes.
- * The 512 go to `out` as they come; 1 if every checksum agrees.
+ * The 512 go to `out` as they come, unless it is null; 1 if every
+ * checksum agrees.
  */
 static int gcr_data(BitIn *b, uint8_t *out)
 {
@@ -450,7 +458,7 @@ static int gcr_data(BitIn *b, uint8_t *out)
         }
         v = (b1 ^ c1) & 0xFFu;
         c3 += v + carry;
-        if (n >= 12u)
+        if (out && n >= 12u)
             out[n - 12u] = (uint8_t)v;
         n++;
 
@@ -461,7 +469,7 @@ static int gcr_data(BitIn *b, uint8_t *out)
         }
         v = (b2 ^ c3) & 0xFFu;
         c2 += v + carry;
-        if (n >= 12u)
+        if (out && n >= 12u)
             out[n - 12u] = (uint8_t)v;
         n++;
         if (n == 524u)
@@ -474,7 +482,7 @@ static int gcr_data(BitIn *b, uint8_t *out)
         }
         v = (b3 ^ c2) & 0xFFu;
         c1 += v + carry;
-        if (n >= 12u)
+        if (out && n >= 12u)
             out[n - 12u] = (uint8_t)v;
         n++;
     }
@@ -490,59 +498,207 @@ static int gcr_data(BitIn *b, uint8_t *out)
     }
 }
 
-static void gcr_track(BitIn *b, uint32_t track, uint32_t side,
-                      uint32_t sectors, uint8_t *out, uint8_t *marks)
+/* ------------------------------------------------------------------ */
+/* What a drive answers                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A sector's mark is the Sony driver's status for a read of it, negated
+ * — 0 for one that reads — and what decides it is the driver's own read
+ * loop, which the ROM's source spells out: read the address field going
+ * past; a field of another sector costs a count of 64, an error costs a
+ * count of 9 and starts the 64 again, an address of another TRACK sends
+ * it to recalibrate; and it hands back whatever error it was holding
+ * when a count runs out.  So a sector's answer depends on the rest of
+ * its track, and a track is reduced to the fields on it, once round, in
+ * the order they pass: an event each.
+ *
+ *   0x80 | n   a field the driver gives up on whatever it wanted: an
+ *              address field whose checksum (69) or slip marks (70)
+ *              are wrong, another track's address (80), or 1500 disk
+ *              bytes with no address mark in them (67)
+ *   s | o<<5   sector s's address field, and what reading its data
+ *              field after it gave: 0 good, 1 no data mark (71), 2 a
+ *              checksum (72), 3 slip marks (73).  31 is a sector the
+ *              track cannot hold, which is only ever another sector.
+ *
+ * The driver starts wherever the disk happens to be, so a track with two
+ * kinds of error can answer either; this starts at the point the decoder
+ * begins counting, which is one of the answers a drive gives.  What it
+ * cannot follow is time — the driver sleeps a sector's length after an
+ * address it does not want, and a real drive's speed wanders — and a
+ * track with more than MOOF_EVENTS fields is judged on the first of them.
+ */
+#define MOOF_EVENTS  48u
+#define EV_ERR       0x80u
+#define EV_ANY       31u        /* a sector number no track holds      */
+
+typedef struct {
+    uint8_t  ev[MOOF_EVENTS];
+    uint32_t n;
+    uint32_t from, to;          /* the lap counted: bits_at in [from, to) */
+} Track;
+
+static void ev_add(Track *t, uint32_t at, uint32_t v)
 {
-    uint32_t good = 0;
-    int      n0 = 0, n1 = 0, n2;
-    int      addr = -1;             /* the sector the last address named */
+    if (at >= t->from && at < t->to && t->n < MOOF_EVENTS)
+        t->ev[t->n++] = (uint8_t)v;
+}
+
+/* The status a read of sector `want` ends with, negated: the driver's
+   counts run against the track's events, round and round. */
+static uint8_t ev_answer(const Track *t, uint32_t want, uint8_t none)
+{
+    uint32_t i = 0, step;
+    int      readErr = 8, wrong = 64;
+
+    if (t->n == 0u)
+        return none;
+    for (step = 0; step < 1024u; step++) {
+        uint32_t v = t->ev[i], m;
+
+        if (++i == t->n)
+            i = 0;
+        if (v & EV_ERR) {
+            m = v & 0x7Fu;
+            if (m == 80u)
+                return 80u;             /* seekErr: off to recalibrate */
+        } else if ((v & 31u) != want) {
+            if (--wrong < 0)
+                return 81u;             /* sectNFErr                   */
+            continue;
+        } else {
+            m = 70u + (v >> 5);         /* 71, 72 or 73                */
+            if (m == 70u)
+                return 0u;
+        }
+        if (--readErr < 0)
+            return (uint8_t)m;
+        wrong = 64;
+    }
+    return 81u;
+}
+
+static void ev_settle(const Track *t, uint32_t sectors, uint8_t *marks,
+                      uint8_t none)
+{
+    uint32_t k;
+
+    for (k = 0; k < sectors; k++)
+        if (marks[k] != MM_MOOF_GOOD)
+            marks[k] = ev_answer(t, k, none);
+}
+
+/* ------------------------------------------------------------------ */
+/* A GCR track                                                         */
+/* ------------------------------------------------------------------ */
+
+/* The marks, as the driver's tables hold them. */
+static const uint8_t kGcrAddrMark[3] = { 0xD5, 0xAA, 0x96 };
+static const uint8_t kGcrDataMark[3] = { 0xD5, 0xAA, 0xAD };
+
+/* Two slip marks, $DE $AA: 1 if both are there. */
+static int gcr_slips(BitIn *b)
+{
+    return gcr_nibble(b) == 0xDE && gcr_nibble(b) == 0xAA;
+}
+
+/*
+ * The track as the driver reads it.  Its matchers are copied as they
+ * are, including that a byte which breaks a mark is not tried as the
+ * start of the next one: $D5 $D5 $AA $96 is not an address mark to the
+ * driver, so it is not one here.  An address field is believed by its
+ * checksum, its slip marks, its track and side, in that order; the data
+ * field must begin within 48 disk bytes of it, and its sector number is
+ * not compared with anything, because the driver does not compare it.
+ */
+static void gcr_track(BitIn *b, uint32_t track, uint32_t side,
+                      uint32_t sectors, uint8_t *out, uint8_t *marks,
+                      Track *t)
+{
+    uint32_t good = 0, since = 0, k = 0;
+    int      pending = 0, nib;
 
     while (good < sectors) {
-        n2 = gcr_nibble(b);
-        if (n2 < 0)
-            return;
+        int      f[5], i, sum = 0, o;
+        uint32_t at, sec, dk;
 
-        if (n0 == 0xD5 && n1 == 0xAA && n2 == 0x96) {
-            /* An address field: track, sector, side, format, checksum,
-               six bits each.  Believed only for THIS track and side and
-               a sector the track can hold. */
-            int f[5], i, ok = 1;
+        if (!pending) {
+            nib = gcr_nibble(b);
+            if (nib < 0)
+                break;
+            if (++since > 1500u) {
+                ev_add(t, bits_at(b), EV_ERR | 67u);    /* noAdrMkErr */
+                since = 0;
+                k = 0;
+                continue;
+            }
+            if (nib != kGcrAddrMark[k]) {
+                k = 0;
+                continue;
+            }
+            if (++k < 3u)
+                continue;
+        }
+        pending = 0;
+        k = 0;
+        since = 0;
+        at = bits_at(b);
 
-            for (i = 0; i < 5; i++) {
-                f[i] = gcr_six(b);
-                if (f[i] < 0)
-                    ok = 0;
-            }
-            addr = -1;
-            if (ok && (f[0] ^ f[1] ^ f[2] ^ f[3]) == f[4]
-                && (uint32_t)(f[0] | ((f[2] & 1) << 6)) == track
-                && (uint32_t)((f[2] >> 5) & 1) == side
-                && (uint32_t)f[1] < sectors) {
-                addr = f[1];
-                if (marks[addr] == MM_MOOF_NO_SECTOR)
-                    marks[addr] = MM_MOOF_NO_DATA;
-            }
-            n0 = n1 = 0;
+        for (i = 0; i < 5; i++) {
+            f[i] = gcr_six(b);
+            sum |= (f[i] < 0);
+        }
+        if (sum || (f[0] ^ f[1] ^ f[2] ^ f[3] ^ f[4]) != 0) {
+            ev_add(t, at, EV_ERR | 69u);                /* badCksmErr */
             continue;
         }
-
-        if (n0 == 0xD5 && n1 == 0xAA && n2 == 0xAD && addr >= 0) {
-            int sec = gcr_six(b);
-
-            if (sec == addr && marks[addr] != MM_MOOF_GOOD) {
-                if (gcr_data(b, out + (uint32_t)addr * MOOF_BLOCK)) {
-                    marks[addr] = MM_MOOF_GOOD;
-                    good++;
-                } else {
-                    marks[addr] = MM_MOOF_BAD_DATA;
-                }
-            }
-            addr = -1;
-            n0 = n1 = 0;
+        if (!gcr_slips(b)) {
+            ev_add(t, at, EV_ERR | 70u);                /* badBtSlpErr */
             continue;
         }
-        n0 = n1;
-        n1 = n2;
+        if ((uint32_t)(f[0] | ((f[2] & 0x1F) << 6)) != track
+            || (uint32_t)((f[2] >> 5) & 1) != side) {
+            ev_add(t, at, EV_ERR | 80u);                /* seekErr */
+            continue;
+        }
+        sec = ((uint32_t)f[1] < sectors) ? (uint32_t)f[1] : EV_ANY;
+
+        /* The data mark, within 48 disk bytes.  An address mark seen on
+           the way is handed back: the driver after ANOTHER sector would
+           have read it as one. */
+        o = 1;
+        for (i = 0, dk = 0; i < 48; i++) {
+            nib = gcr_nibble(b);
+            if (nib < 0)
+                break;
+            if (nib == kGcrDataMark[dk]) {
+                if (++dk == 3u)
+                    break;
+            } else {
+                if (dk == 2u && nib == 0x96)
+                    pending = 1;
+                dk = 0;
+                if (pending)
+                    break;
+            }
+        }
+        if (dk == 3u) {
+            int keep = (sec != EV_ANY && marks[sec] != MM_MOOF_GOOD);
+
+            (void)gcr_nibble(b);                /* its sector: not read */
+            if (!gcr_data(b, keep ? out + sec * MOOF_BLOCK : 0))
+                o = 2;                                  /* badDCksum */
+            else if (!gcr_slips(b))
+                o = 3;                                  /* badDBtSlp */
+            else
+                o = 0;
+            if (o == 0 && keep) {
+                marks[sec] = MM_MOOF_GOOD;
+                good++;
+            }
+        }
+        ev_add(t, at, sec | ((uint32_t)o << 5));
     }
 }
 
@@ -578,20 +734,19 @@ static int mfm_byte(BitIn *b)
     return (int)v;
 }
 
-static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
-                      uint32_t sectors, uint8_t *out, uint8_t *marks)
+/* The next mark on the track — three $A1 syncs written with a clock bit
+   missing, which ordinary data can never produce, and the byte after
+   them — or -1 at the budget's end. */
+static int mfm_mark(BitIn *b)
 {
-    uint32_t good = 0, reg = 0;
-    int      addr = -1;
+    uint32_t reg = 0;
 
-    while (good < sectors) {
-        uint32_t syncs = 1, crc, k;
-        int      bit = bit_next(b), mark;
+    for (;;) {
+        uint32_t syncs = 1, k;
+        int      bit = bit_next(b);
 
         if (bit < 0)
-            return;
-        /* 0x4489 is A1 written with a clock bit missing, which ordinary
-           data can never produce: three of them begin every field. */
+            return -1;
         reg = ((reg << 1) | (uint32_t)bit) & 0xFFFFu;
         if (reg != 0x4489u)
             continue;
@@ -602,46 +757,75 @@ static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
             for (k = 0; k < 16u; k++) {
                 bit = bit_next(b);
                 if (bit < 0)
-                    return;
+                    return -1;
                 w = (w << 1) | (uint32_t)bit;
             }
             if (w != 0x4489u)
                 break;
             syncs++;
         }
-        if (syncs < 3u)
-            continue;
+        if (syncs == 3u)
+            return mfm_byte(b);
+    }
+}
 
-        mark = mfm_byte(b);
+/*
+ * The track as the SuperDrive's driver reads it.  An ID field is
+ * believed by its CRC, then its cylinder and side (any side byte but 0
+ * is side 1); its size code is not looked at, because the driver does
+ * not look at it.  The next mark after it must be a data mark, $FB — a
+ * deleted-data $F8 is noDtaMkErr to the driver — and an ID field met
+ * there instead is handed back, as for GCR.
+ */
+static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
+                      uint32_t sectors, uint8_t *out, uint8_t *marks,
+                      Track *t)
+{
+    uint32_t good = 0;
+    int      mark = -1;
+
+    while (good < sectors) {
+        uint32_t crc, k, at, sec;
+        int      id[6], i, o;
+
+        if (mark < 0)
+            mark = mfm_mark(b);
         if (mark < 0)
             return;
+        if (mark != 0xFE) {
+            mark = -1;
+            continue;
+        }
+        mark = -1;
+        at = bits_at(b);
         crc = crc_byte(crc_byte(crc_byte(0xFFFFu, 0xA1u), 0xA1u), 0xA1u);
-        crc = crc_byte(crc, (uint32_t)mark);
+        crc = crc_byte(crc, 0xFEu);
+        for (i = 0; i < 6; i++) {
+            id[i] = mfm_byte(b);
+            if (id[i] < 0)
+                return;
+            crc = crc_byte(crc, (uint32_t)id[i]);
+        }
+        if (crc != 0u) {
+            ev_add(t, at, EV_ERR | 69u);                /* badCksmErr */
+            continue;
+        }
+        if ((uint32_t)id[0] != track || (uint32_t)(id[1] != 0) != side) {
+            ev_add(t, at, EV_ERR | 80u);                /* seekErr */
+            continue;
+        }
+        sec = (id[2] >= 1 && (uint32_t)id[2] <= sectors)
+            ? (uint32_t)id[2] - 1u : EV_ANY;
 
-        if (mark == 0xFE) {
-            /* An ID field: cylinder, head, sector (from 1), size code. */
-            int id[6], i, ok = 1;
+        o = 1;                                          /* noDtaMkErr */
+        mark = mfm_mark(b);
+        if (mark == 0xFB) {
+            int      keep = (sec != EV_ANY && marks[sec] != MM_MOOF_GOOD), v;
+            uint8_t *to = out + (keep ? sec : 0u) * MOOF_BLOCK;
 
-            for (i = 0; i < 6; i++) {
-                id[i] = mfm_byte(b);
-                if (id[i] < 0)
-                    return;
-                crc = crc_byte(crc, (uint32_t)id[i]);
-            }
-            addr = -1;
-            if (ok && crc == 0u && (uint32_t)id[0] == track
-                && (uint32_t)id[1] == side && id[2] >= 1
-                && (uint32_t)id[2] <= sectors && id[3] == 2) {
-                addr = id[2] - 1;
-                if (marks[addr] == MM_MOOF_NO_SECTOR)
-                    marks[addr] = MM_MOOF_NO_DATA;
-            }
-        } else if ((mark == 0xFB || mark == 0xF8) && addr >= 0) {
-            /* A data field: 512 bytes and a CRC.  Kept only if no good
-               copy of the sector is in hand already. */
-            uint8_t *to = out + (uint32_t)addr * MOOF_BLOCK;
-            int      keep = (marks[addr] != MM_MOOF_GOOD), v;
-
+            mark = -1;
+            crc = crc_byte(crc_byte(crc_byte(0xFFFFu, 0xA1u), 0xA1u), 0xA1u);
+            crc = crc_byte(crc, 0xFBu);
             for (k = 0; k < MOOF_BLOCK + 2u; k++) {
                 v = mfm_byte(b);
                 if (v < 0)
@@ -650,16 +834,15 @@ static void mfm_track(BitIn *b, uint32_t track, uint32_t side,
                 if (keep && k < MOOF_BLOCK)
                     to[k] = (uint8_t)v;
             }
-            if (keep) {
-                if (crc == 0u) {
-                    marks[addr] = MM_MOOF_GOOD;
-                    good++;
-                } else {
-                    marks[addr] = MM_MOOF_BAD_DATA;
-                }
+            o = (crc == 0u) ? 0 : 2;                    /* badDCksum */
+            if (o == 0 && keep) {
+                marks[sec] = MM_MOOF_GOOD;
+                good++;
             }
-            addr = -1;
+        } else if (mark != 0xFE) {
+            mark = -1;                  /* consumed by the search      */
         }
+        ev_add(t, at, sec | ((uint32_t)o << 5));
     }
 }
 
@@ -671,7 +854,9 @@ MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
                        uint32_t volumeBytes, uint8_t *out, uint8_t *marks)
 {
     BitIn    b;
-    uint32_t track, side, sectors, i;
+    Track    t;
+    uint32_t track, side, sectors, i, lap;
+    uint8_t  none;
 
     if (!w || !src || !c || !out || !marks)
         return kMMErrParam;
@@ -681,8 +866,18 @@ MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
     if (sectors == 0u || sectors * MOOF_BLOCK != c->volBytes)
         return kMMErrCorrupt;
 
+    /*
+     * A sector's length in bits — 16 cells a byte for MFM, about six
+     * thousand bits for GCR — is how far past the seam the decoder
+     * reads, and where the lap it COUNTS begins: every field has its
+     * mark end exactly once in [S, bits + S), however the loop was cut.
+     * And a track with nothing on it is blank to the driver: no disk
+     * bytes at all is noNybErr for GCR, no mark noAdrMkErr for MFM.
+     */
+    lap  = (c->kind == kMMChunkMFM) ? 16u * 600u : 8u * 760u;
+    none = (c->kind == kMMChunkMFM) ? 67u : 66u;
     for (i = 0; i < sectors; i++)
-        marks[i] = MM_MOOF_NO_SECTOR;
+        marks[i] = none;
     if (c->fileBytes == 0u)
         return kMMOk;                       /* a track the disk lacks */
 
@@ -693,18 +888,17 @@ MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
     b.err  = kMMOk;
     b.acc  = 0;
     b.n    = 0;
-    /*
-     * Once round and a sector more: a sector cut by the seam is complete
-     * on the way past it the second time.  An MFM sector is 16 cells a
-     * byte; a GCR one about six thousand bits.
-     */
-    b.left = c->fileBytes + ((c->kind == kMMChunkMFM) ? 16u * 600u
-                                                      : 8u * 760u);
+    b.done = 0;
+    b.left = c->fileBytes + 2u * lap;
+    t.n    = 0;
+    t.from = lap;
+    t.to   = c->fileBytes + lap;
     bits_start(&b);
 
     if (c->kind == kMMChunkGCR)
-        gcr_track(&b, track, side, sectors, out, marks);
+        gcr_track(&b, track, side, sectors, out, marks, &t);
     else
-        mfm_track(&b, track, side, sectors, out, marks);
+        mfm_track(&b, track, side, sectors, out, marks, &t);
+    ev_settle(&t, sectors, marks, none);
     return b.err;
 }

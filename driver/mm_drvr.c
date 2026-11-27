@@ -1179,7 +1179,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
          * A MOOF's sector the disk does not have (decision 52) fails
          * with the number the Sony driver gives for it, because a
          * mounted image behaves as the same floppy inserted would. Those
-         * three statuses ARE the Sony driver's numbers and the only
+         * statuses ARE the Sony driver's numbers and the only
          * negative ones (MMStatus), so this is one test; only a MOOF
          * mounted where it is produces them, synchronously, so this is
          * the only place they arrive. It costs the floor a mount slot,

@@ -36,10 +36,17 @@ const char *mm_status_text(MMStatus st)
     case kMMErrNoSpace:     return "Buffer too small";
     case kMMErrFragmented:  return "Image file is too fragmented to mount";
     case kMMErrIO:          return "Could not read the image file";
-    /* A MOOF's sector the disk does not have (decision 52): the drive's
-       own three answers, which the panel only sees if it reads one. */
+    /* A MOOF's sector the disk does not have (decision 52): the Sony
+       driver's answers, which the panel only sees if it reads one, in
+       the three sentences a user can tell apart. */
+    case kMMErrNoNybble:
+    case kMMErrNoAddrMark:
+    case kMMErrSeek:
     case kMMErrNoSector:    return "A sector of the disk is not on it";
     case kMMErrNoDataMark:  return "A sector of the disk has no data";
+    case kMMErrAddrSum:
+    case kMMErrAddrSlip:
+    case kMMErrDataSlip:
     case kMMErrBadData:     return "A sector of the disk is damaged";
     default:                return "Unknown error";
     }

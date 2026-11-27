@@ -72,6 +72,18 @@ static void gcr_sync(BitOut *o, uint32_t n)
 #define SEC_NO_ADDR  1          /* no address field                    */
 #define SEC_NO_DATA  2          /* an address field and nothing after  */
 #define SEC_BAD_SUM  3          /* a data field whose checksum fails   */
+/* And what the Sony driver's own read loop makes of a track, read out
+   of the ROM's source: each of these is a rule the decoder follows
+   because the driver does. */
+#define SEC_LATE     4          /* the data mark 60 disk bytes on: too late */
+#define SEC_OTHER    5          /* a data field naming another sector: read */
+#define SEC_DSLIP    6          /* a data field's slip marks wrong     */
+#define SEC_ASLIP    7          /* an address field's slip marks wrong */
+#define SEC_ASUM     8          /* an address field's checksum wrong   */
+#define SEC_TRACK    9          /* the address names the next track    */
+#define SEC_DELETED 10          /* MFM: a deleted-data mark, $F8       */
+#define SEC_SIZE    11          /* MFM: size code 3, which nobody reads */
+#define SEC_BLANK   12          /* the whole track missing from the file */
 
 /* The Sony driver's encoding of a sector's 524 bytes: tags, then data. */
 static void gcr_data(BitOut *o, const uint8_t *in524, int spoil)
@@ -141,20 +153,25 @@ static void gcr_sector(BitOut *o, uint32_t track, uint32_t side,
     in[0] = (uint8_t)sec;                   /* a tag byte that differs */
     gcr_sync(o, 6);
     if (how != SEC_NO_ADDR) {
+        uint32_t tr = (how == SEC_TRACK) ? track + 1u : track;
+        uint32_t sb = (side << 5) | (tr >> 6);
+
         put_bits(o, 0xD5AA96u, 24);
-        put_bits(o, kGcr[track & 0x3Fu], 8);
+        put_bits(o, kGcr[tr & 0x3Fu], 8);
         put_bits(o, kGcr[sec], 8);
-        put_bits(o, kGcr[sideb], 8);
+        put_bits(o, kGcr[sb], 8);
         put_bits(o, kGcr[fmt], 8);
-        put_bits(o, kGcr[((track & 0x3Fu) ^ sec ^ sideb ^ fmt) & 0x3Fu], 8);
-        put_bits(o, 0xDEAAu, 16);
+        put_bits(o, kGcr[(((tr & 0x3Fu) ^ sec ^ sb ^ fmt)
+                          ^ (how == SEC_ASUM ? 1u : 0u)) & 0x3Fu], 8);
+        put_bits(o, (how == SEC_ASLIP) ? 0xDEFFu : 0xDEAAu, 16);
     }
-    gcr_sync(o, 6);
+    (void)sideb;
+    gcr_sync(o, (how == SEC_LATE) ? 60u : 6u);
     if (how != SEC_NO_DATA) {
         put_bits(o, 0xD5AAADu, 24);
-        put_bits(o, kGcr[sec], 8);
+        put_bits(o, kGcr[(how == SEC_OTHER) ? (sec + 1u) % 12u : sec], 8);
         gcr_data(o, in, how == SEC_BAD_SUM);
-        put_bits(o, 0xDEAAu, 16);
+        put_bits(o, (how == SEC_DSLIP) ? 0xDEFFu : 0xDEAAu, 16);
     }
 }
 
@@ -207,11 +224,16 @@ static void mfm_sector(Mfm *m, uint32_t track, uint32_t side, uint32_t sec,
     if (how != SEC_NO_ADDR) {
         mfm_sync(m); mfm_sync(m); mfm_sync(m);
         crc = crc_ccitt(crc_ccitt(crc_ccitt(0xFFFFu, 0xA1), 0xA1), 0xA1);
+        uint32_t tr = (how == SEC_TRACK) ? track + 1u : track;
+        uint32_t sz = (how == SEC_SIZE) ? 3u : 2u;
+
         mfm_byte(m, 0xFE); crc = crc_ccitt(crc, 0xFE);
-        mfm_byte(m, track); crc = crc_ccitt(crc, track);
+        mfm_byte(m, tr); crc = crc_ccitt(crc, tr);
         mfm_byte(m, side); crc = crc_ccitt(crc, side);
         mfm_byte(m, sec + 1u); crc = crc_ccitt(crc, sec + 1u);
-        mfm_byte(m, 2); crc = crc_ccitt(crc, 2);
+        mfm_byte(m, sz); crc = crc_ccitt(crc, sz);
+        if (how == SEC_ASUM)
+            crc ^= 1u;
         mfm_byte(m, crc >> 8);
         mfm_byte(m, crc & 0xFFu);
     }
@@ -222,7 +244,9 @@ static void mfm_sector(Mfm *m, uint32_t track, uint32_t side, uint32_t sec,
     if (how != SEC_NO_DATA) {
         mfm_sync(m); mfm_sync(m); mfm_sync(m);
         crc = crc_ccitt(crc_ccitt(crc_ccitt(0xFFFFu, 0xA1), 0xA1), 0xA1);
-        mfm_byte(m, 0xFB); crc = crc_ccitt(crc, 0xFB);
+        uint32_t dm = (how == SEC_DELETED) ? 0xF8u : 0xFBu;
+
+        mfm_byte(m, dm); crc = crc_ccitt(crc, dm);
         for (k = 0; k < 512u; k++) {
             mfm_byte(m, data512[k]);
             crc = crc_ccitt(crc, data512[k]);
@@ -302,7 +326,16 @@ static uint8_t *make_moof(uint32_t type, const uint8_t *vol, uint32_t rotate,
         for (s = 0; s < sides; s++) {
             BitOut   o;
             Mfm      m;
-            uint32_t k, idx = 2u * t + s, bits, blocks, r;
+            uint32_t k, idx = 2u * t + s, bits, blocks, r, qq, blank = 0;
+
+            for (qq = 0; qq < nSpoil; qq++)
+                if (spoil[qq].track == t && spoil[qq].side == s
+                    && spoil[qq].how == SEC_BLANK)
+                    blank = 1;
+            if (blank) {                    /* TMAP says no track    */
+                at += n * 512u;
+                continue;
+            }
 
             memset(trk, 0, 64u * 512u);
             o.buf = trk; o.cap = 64u * 512u; o.bits = 0;
@@ -498,8 +531,14 @@ static uint32_t moof_check(const char *name, const uint8_t *file,
                 CHECK_EQ(st, kMMOk);
                 CHECK(memcmp(got, golden, goldenLen) == 0);
             } else {
-                CHECK(st == badErr[0] || st == kMMErrNoSector
-                      || st == kMMErrNoDataMark || st == kMMErrBadData);
+                /* The read stops at the first missing block, with ITS
+                   error. */
+                uint32_t first = 0;
+
+                for (k = 1; k < nBad; k++)
+                    if (bad[k] < bad[first])
+                        first = k;
+                CHECK_EQ(st, badErr[first]);
             }
         }
     }
@@ -585,6 +624,67 @@ static void spoiled(uint32_t type, uint32_t bytes, const char *name)
     CHECK(moof != 0);
     if (moof)
         CHECK_EQ(moof_check(name, moof, len, vol, bytes, bad, err, 3u), 3u);
+    free(moof);
+    free(vol);
+}
+
+/*
+ * The Sony driver's read loop, rule by rule (src/mm_moof.c, "What a
+ * drive answers"), each on a track of its own so its answer is its own:
+ * a data mark too far behind its address, a data field naming another
+ * sector (which the driver reads), slip marks, an address's checksum, an
+ * address naming the next track, a track missing from the file — and
+ * one track where a sector with no address field answers with its
+ * NEIGHBOUR's error, because the driver hands back the last error it
+ * held, and an unreadable address field is one.
+ */
+static void rules(uint32_t type, uint32_t bytes, uint32_t rotate,
+                  const char *name)
+{
+    uint8_t *vol = pattern_volume(bytes), *moof;
+    uint32_t len, i, n = 0, nb = 0, sides = (type == 1u) ? 1u : 2u;
+    uint32_t per = (type == 3u) ? 18u : 12u;
+    Spoil    sp[16];
+    uint32_t bad[40];
+    MMStatus err[40];
+    int      gcr = (type != 3u);
+
+    if (!vol)
+        return;
+#define RULE(t_, s_, how_, e_)                                          \
+    do {                                                                \
+        sp[n].track = (t_); sp[n].side = 0; sp[n].sec = (s_);           \
+        sp[n].how = (how_); n++;                                        \
+        if ((e_) != kMMOk) {                                            \
+            bad[nb] = block_of(type, (t_), 0, (s_)); err[nb] = (e_); nb++; \
+        }                                                               \
+    } while (0)
+    RULE(2, 1, SEC_ASUM, kMMErrAddrSum);
+    RULE(4, 2, SEC_TRACK, kMMErrSeek);
+    RULE(6, 3, SEC_NO_ADDR, kMMErrAddrSum);     /* its neighbour's error */
+    RULE(6, 5, SEC_ASUM, kMMErrAddrSum);
+    if (gcr) {
+        RULE(1, 0, SEC_LATE, kMMErrNoDataMark);
+        RULE(3, 4, SEC_OTHER, kMMOk);           /* read, as the driver does */
+        RULE(5, 6, SEC_DSLIP, kMMErrDataSlip);
+        RULE(7, 7, SEC_ASLIP, kMMErrAddrSlip);
+    } else {
+        RULE(1, 0, SEC_DELETED, kMMErrNoDataMark);
+        RULE(3, 4, SEC_SIZE, kMMOk);
+    }
+    /* And a track that is not in the file: blank, to the driver. */
+    sp[n].track = 9; sp[n].side = sides - 1u; sp[n].sec = 0;
+    sp[n].how = SEC_BLANK; n++;
+    for (i = 0; i < per; i++) {
+        bad[nb] = block_of(type, 9, sides - 1u, i);
+        err[nb] = gcr ? kMMErrNoNybble : kMMErrNoAddrMark;
+        nb++;
+    }
+#undef RULE
+    moof = make_moof(type, vol, rotate, sp, n, &len);
+    CHECK(moof != 0);
+    if (moof)
+        CHECK_EQ(moof_check(name, moof, len, vol, bytes, bad, err, nb), nb);
     free(moof);
     free(vol);
 }
@@ -845,6 +945,15 @@ void test_moof(void)
     spoiled(1u, 409600u, "moof 400K spoiled");
     spoiled(2u, 819200u, "moof 800K spoiled");
     spoiled(3u, 1474560u, "moof 1.4M spoiled");
+    /* Rotated three ways, so the point the decoder starts counting from
+       falls before the spoiled field on one and after it on another:
+       the answer must not depend on it. */
+    rules(1u, 409600u, 0u, "moof 400K rules");
+    rules(1u, 409600u, 30000u, "moof 400K rules");
+    rules(2u, 819200u, 8000u, "moof 800K rules");
+    rules(2u, 819200u, 41000u, "moof 800K rules");
+    rules(3u, 1474560u, 0u, "moof 1.4M rules");
+    rules(3u, 1474560u, 60000u, "moof 1.4M rules");
     refusals();
     wrapped();
     real_pair("real/Moonmist.moof", "real/Moonmist.dc42");

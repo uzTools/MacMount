@@ -44,20 +44,25 @@ typedef enum {
     /*
      * A SECTOR THE DISK DOES NOT HAVE, which only a MOOF can say: it is
      * the one format here holding the bits a drive head read rather than
-     * the bytes a sector decoded to.  Three, because a real Macintosh
-     * drive gives three different answers and copy protection may ask
-     * which (decision 52): no address field for it on the track, an
-     * address field with no data field behind it, and a data field whose
-     * checksum fails.
+     * the bytes a sector decoded to.  What a real Macintosh drive answers
+     * for one is the Sony driver's read loop run over that track, so
+     * these are the answers that loop can end with, and copy protection
+     * may ask which (decision 52).
      *
-     * THEY CARRY THE SONY DRIVER'S OWN NUMBERS — sectNFErr, noDtaMkErr,
-     * badDCksum — and are the only negative statuses, so the driver
-     * hands any negative status back as it is: a mounted image answers
-     * as the same floppy inserted would.  Nothing else may be negative.
+     * THEY CARRY THE SONY DRIVER'S OWN NUMBERS and are the only negative
+     * statuses, so the driver hands any negative status back as it is:
+     * a mounted image answers as the same floppy inserted would.
+     * Nothing else may be negative.
      */
-    kMMErrNoSector   = -81, /* no address field for it on the track        */
-    kMMErrNoDataMark = -71, /* an address field and no data field          */
-    kMMErrBadData    = -72  /* a data field whose checksum fails           */
+    kMMErrNoNybble    = -66, /* noNybErr: a blank track, no disk bytes   */
+    kMMErrNoAddrMark  = -67, /* noAdrMkErr: disk bytes, no address mark  */
+    kMMErrAddrSum     = -69, /* badCksmErr: an address field's checksum  */
+    kMMErrAddrSlip    = -70, /* badBtSlpErr: an address field's slip marks */
+    kMMErrNoDataMark  = -71, /* noDtaMkErr: an address, no data field    */
+    kMMErrBadData     = -72, /* badDCksum: a data field's checksum       */
+    kMMErrDataSlip    = -73, /* badDBtSlp: a data field's slip marks     */
+    kMMErrSeek        = -80, /* seekErr: another track's address on it   */
+    kMMErrNoSector    = -81  /* sectNFErr: no address field for it       */
 } MMStatus;
 
 const char *mm_status_text(MMStatus st);
@@ -2657,11 +2662,10 @@ typedef struct {
 #define MM_MOOF_MAX_SECTORS  18u     /* on any track of any disk type   */
 #define MM_MOOF_TRACKS       80u
 
-/* What a drive would answer for one sector, as the decoder found it. */
+/* What a drive would answer for one sector, as the decoder found it:
+   0 for a sector that reads, and otherwise the Sony driver's status for
+   a read of it, negated — 81 for kMMErrNoSector, and so on. */
 #define MM_MOOF_GOOD         0u
-#define MM_MOOF_NO_SECTOR    1u      /* no address field: sectNFErr     */
-#define MM_MOOF_NO_DATA      2u      /* address, no data: noDtaMkErr    */
-#define MM_MOOF_BAD_DATA     3u      /* checksum fails: badDCksum       */
 
 /*
  * Is this a MOOF, and one we decode?  `head` is the first

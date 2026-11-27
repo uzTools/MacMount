@@ -6105,3 +6105,19 @@ drive. A track decodes in about 0.8 s on a Plus, from more than 3 s at
 first. `.MacMount` 7616 → 7610, and the floor still answers six slots
 (`VERIFIED.md`, "A MOOF decoded a track at a time"). `dist/` was not
 rebuilt and is behind the source by this change.
+
+## M156 — A MOOF's sector answers what the Sony driver answers
+
+A sector of a mounted MOOF now answers what the Plus's `.Sony` would,
+because the decoder runs that driver's read loop over the track, rule for
+rule as the ROM's source has it: the data mark within 48 disk bytes, the
+data field's sector number never compared, slip marks checked, MFM's
+deleted-data mark refused, and the error a read ends with being the one
+the driver holds when its counts run out — sometimes a neighbour's. Six
+of the Sony driver's statuses join the three, and the mark byte IS the
+status, negated. Across the 77 real MOOFs, two sectors that were missing
+now read, as they did on a Plus, and 100 change which error they give.
+`.MacMount` and the panel are unchanged byte for byte; `'MMdc'` (16)
+3132 → 3976 (`VERIFIED.md`, "A MOOF's sector answers what the Sony
+driver's read loop answers"). `dist/` was not rebuilt.
+

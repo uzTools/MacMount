@@ -9333,3 +9333,79 @@ read, and it is the same File Manager in front of a real floppy.
 `.MacMount` 7610 → **7636** bytes; the floor, System 4.1 at 512 KB:
 **`open -32 5`**, one slot fewer, measured on this build. `dist/` was
 not rebuilt.
+
+### A MOOF's sector answers what the Sony driver's read loop answers (2026-11-27)
+
+The rules were read out of a commented source of the Macintosh Plus and
+SE FDHD ROMs (the mac_rom project) that reassembles to ROMs
+byte-identical to the ones the harnesses here boot: the Plus v3, the
+128K and the 512K were compared with cmp. Read in it: the Plus `.Sony`'s
+address and data readers and the loop around them, and the SE FDHD's
+MFM readers, which that ROM runs through the same loop. What they say
+and the decoder did not do:
+
+| | the ROM | the decoder before |
+|---|---|---|
+| where the data mark must be | its last byte within 48 disk bytes of the address's slip marks | anywhere before the next address |
+| the data field's sector number | stored for the caller, never compared | had to equal the address's |
+| slip marks, $DE $AA | checked after each field: −70, −73 | not read |
+| an address field's track bits | five bits of the side byte | one |
+| a mark broken by a byte | that byte is not tried as the mark's start | a sliding window |
+| MFM: $F8 deleted data, size code | −71; not looked at | accepted; required to be 2 |
+| what a read ends with | the error held when a count runs out: 9 errors, 64 other sectors, or another track's address at once | the sector's own state |
+
+So a sector's answer is now that loop run over its track's fields, once
+round, counted from a fixed point, and a sector with no address field
+answers with whatever error its track leaves the driver holding.
+A track missing from the file is `noNybErr` (−66) for GCR, which the
+ROM's own reader says of a blank track, and `noAdrMkErr` (−67) for MFM.
+
+**On the host**: every rule as its own spoiled track, on 400K, 800K and
+1.4 MB, each at two rotations, read through the cache with one slot and
+two and expanded — including one track where a sector with no address
+field answers −69 because its neighbour's address checksum is the only
+error on the track. 1236578 checks. That the tests can fail was checked
+by four mutations: a 200-byte data window (14 failures), the old
+sector-number comparison (61), a wrong sector ending the search at once
+(failures), and no hand-back of an address mark met during the data
+search (failures).
+
+**Against the real corpus** — the 77 MOOF files under fixtures/real,
+duplicates included, swept with the host decoder before and after:
+
+| before | after | sectors |
+|---|---|---|
+| no address field | −66, the track not in the file (Fraction Action, Millionaire, Run for the Money) | 36 |
+| no address field | −67, a track of disk bytes with no address mark (Dragonworld, GATO, Le Cavalier de la Nuit, Squire) | 48 |
+| no data field | −71, unchanged — Temple of Apshai's block 536 among them | 34 |
+| no data field | −72: track 79 of Shadowgate disk 1 and Uninvited disk 1, whose data fields name sectors 19 to 56 and fail their checksums | 16 |
+| bad checksum | −72, unchanged | 6 |
+| no data field | **read**: Frogger track 5 sector 7 (block 67) and Uninvited disk 1 track 72 sector 2, each followed by a data field that names another sector | 2 |
+
+No sector in the corpus answers `sectNFErr` any more, and no decoder
+failure of any kind. The two that now read came from a Python lister of
+the tracks' fields, written separately, and not from the decoder's own
+account.
+
+**In Mini vMac**, the Plus at 4 MB under System 7.0.1, `panel.py
+--compressed` with Frogger's MOOF and the rebuilt dragging panel:
+`open -32 8`, `mount 7 800`, the volume SIERRA on the desktop, its
+window listing SCORES. The mount's reads did not reach block 67, so
+this run says the new codec runs on a 68000 and nothing about the rule.
+
+**What it cost**: `.MacMount` 7636 bytes and the panel's code resource
+25040, both byte for byte unchanged, so the floor is not re-run.
+`'MMdc'` (0) 3494 → 3476, the read path now handing back the mark as a
+status; `'MMdc'` (16) 3132 → 3976, copied into a MOOF's block only;
+`'MMex'` 27700 → 28544; `'MMtx'` 5184 → 5250. 60 bytes of stack for a
+track's fields. `dist/` was not rebuilt.
+
+**Not run, and not followed**: a real Macintosh; a read on a 68000 of a
+sector whose answer changed. The driver sleeps a sector's length after
+an address it does not want and a real drive's speed wanders, so which
+fields it sees depends on time, which a bit stream does not carry; a
+track with two kinds of error can answer either, and this answers the
+one counted from a fixed point. A program that reads the low-memory tag
+buffer after a read sees the data field's sector number on a real
+Macintosh, and nothing a mounted image could put there.
+

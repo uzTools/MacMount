@@ -372,12 +372,8 @@ MMStatus mm_demand_read(void *ctx, uint32_t firstBlock, uint32_t count,
                 for (; k < end; k++) {
                     uint8_t m = slot[c->volBytes + k];
 
-                    if (m == MM_MOOF_NO_SECTOR)
-                        return kMMErrNoSector;
-                    if (m == MM_MOOF_NO_DATA)
-                        return kMMErrNoDataMark;
                     if (m != MM_MOOF_GOOD)
-                        return kMMErrBadData;
+                        return (MMStatus)-(int)m;
                 }
             }
             while (left > 0u) {
