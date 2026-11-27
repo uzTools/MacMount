@@ -9074,6 +9074,22 @@ Not run: System 7.0.1, the Drag Manager door, a folder's window, the
 fresh-window case. Nothing here is a real Macintosh. `dist/` was not
 rebuilt.
 
+### FinderDrop at e472780: the selection is the drag (2026-11-27)
+
+Taken by `ci.sh` itself, the first pin moved that way. The library no
+longer compares the press with an icon's position; what it hands over
+is the window's selection, which is what the Finder drags, so a list
+view, a press on an icon's name and overlapping icons are taken
+(FinderDrop's `NOTES.md`, "The selection is the drag, in every view",
+run there on its example accessory). The dragging panel's code resource
+comes out 25256 -> **25040**.
+
+`./ci.sh` green. `panel.py --drop --system 6`: `loaded 1 0`, `mount 7
+1600`, `open -32 8`. `panel.py --drop-many --system 4`: `loaded 1 0`,
+`loaded 2 0`, `open -32 5`. Not run in this panel: a list view, a
+name, an overlap. Nothing here is a real Macintosh. `dist/` was not
+rebuilt.
+
 ### FinderDrop pinned at 28a91d5, and built at its main from now on (2026-11-27)
 
 The pin moved from 961aee5 to 28a91d5. The library change in between is
