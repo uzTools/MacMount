@@ -9255,3 +9255,12 @@ game assumes it was booted from its own disk in the internal drive, and
 from any other disk it goes wrong before its check. Launched from a
 mounted volume it never reached the check at all. Millionaire's desktop
 application is the same assumption arriving differently.
+
+**And with the game on an INSERTED floppy** — System 6 booted from its
+own disk, the game's zero-filled copy in the second drive, launched
+from there — every game does what it did from a MacMount volume:
+Dragonworld its menu bar and "illegal instruction", Squire its menu,
+Le Cavalier de la Nuit the empty desktop, GATO straight back to the
+Finder, King's Quest a failure before its check. **A mounted MOOF
+behaves as the same disk inserted in a drive**, and what stops these
+games there is that they are not the disk the Mac started from.
