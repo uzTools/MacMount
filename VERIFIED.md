@@ -9205,3 +9205,35 @@ sectors at all, or none readable (Dragonworld, GATO, Squire,
 Millionaire, Run for the Money, Shadowgate, Uninvited, Le Cavalier de
 la Nuit). Which of them check through the driver and which through the
 drive, as Temple of Apshai does, has not been looked at.
+
+**Their protection, screened and then run.** Each protected disk's own
+applications (System, Finder and MiniFinder left out) were searched for
+writes to the Sony driver's jump vectors (`$0222`–`$024A`), the IWM's
+and VIA's addresses, calls addressed to `.Sony`, and encrypted `CODE`;
+the 28 clean disks were searched the same way as a control. No clean
+disk has encrypted code; 18 protected disks do, as Temple of Apshai
+does. Seven more hook `JRdData` or address the IWM in plain code
+(Déjà Vu, Lode Runner, MacMatch, Shadowgate, Uninvited, Ground Zero,
+OIDS). Ten show neither, and those were run — System 6.0.8 at 4 MB, the
+panel built with a larger `sysz` so the MOOF mounts compressed, and
+every result repeated from the same disk decoded with zeroes in place
+of the missing sectors, mounted as a plain image:
+
+| disk | from the MOOF | from the zero-filled copy |
+|---|---|---|
+| Dragonworld A | its menu bar, then "illegal instruction" | identical screen |
+| King's Quest 1.10 | launches; `FSOpen` of `:kq1:words.tok` fails, −43 | identical screen |
+| Squire 1.1 | plays: its menu, initials, the investment screen | plays, the same |
+| Le Cavalier de la Nuit | an empty desktop and menu bar, stuck | identical screen |
+| GATO 1.3 | quits straight back to the Finder | the same |
+| Exodus: Ultima III | "This disk is write-protected", before any check | not run: every mount is read-only |
+| Millionaire | its application is on the desktop (`fdFldr` −2), which a non-startup MFS volume does not draw | not run |
+| Frogger, Mac Attack, Run for the Money | self-booting: the game is the startup application, invisible or the only one | not run |
+
+**Not one behaves differently with the read error than without it.** So
+no protection in the Garden's MOOFs has been found that a mounted image
+answers, and the ones that could be told apart check something a read
+does not reach — or check nothing a launch from another disk passes
+through. Two things found on the way are not protection and are open:
+King's Quest's partial path on an MFS volume, and an MFS application
+kept on the desktop of a disk that is not the startup disk.

@@ -404,8 +404,18 @@ anybody noticing.
   emulating the IWM — on a 68030 by trapping its addresses through the
   MMU, on a 68000 not at all — which is an emulator, not a disk mounter.
   What a mounted MOOF CAN answer is a protection that reads through the
-  driver and looks at the error; none has been found yet, and the
-  Sony-number pass-through decision 52 declined is what it would want.
+  driver and looks at the error. **None has been found in 36 protected
+  disks** (`VERIFIED.md`, "The Garden's MOOFs, swept"): 25 hide their
+  check or reach the hardware, and of the rest, every one that runs
+  behaves the same with the error as with zeroes. The Sony-number
+  pass-through decision 52 declined is what such a protection would
+  want, and there is still no program asking for it.
+
+- **A self-booting game disk cannot be launched from a mounted volume.**
+  Frogger, Mac Attack and Run for the Money are the startup application
+  of their own disk, invisible or alone, and a volume MacMount mounts
+  is never the startup disk. Nothing to fix here; said so that the
+  next sweep does not count them as failures.
 
 ## 2. Missing, in the order that unblocks the most
 
