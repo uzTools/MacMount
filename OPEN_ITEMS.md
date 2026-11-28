@@ -408,8 +408,44 @@ anybody noticing.
   disks** (`VERIFIED.md`, "The Garden's MOOFs, swept"): 25 hide their
   check or reach the hardware, and of the rest, every one that runs
   behaves the same with the error as with zeroes. The Sony-number
-  pass-through decision 52 declined is what such a protection would
-  want, and there is still no program asking for it.
+  pass-through decision 52 built is what such a protection would want,
+  and no program has been found asking for it.
+
+- **A floppy's TAGS, for an image mounted through the map.** A 400K or
+  800K floppy carries twelve tag bytes beside every sector, and a read
+  leaves them in `TagData` (`$2FA`) and in the buffer Control csCode 8
+  sets. A mounted MOOF does that, from its decoder block (decision 52).
+  A Disk Copy 4.2 image, an uncompressed DART and a 524-byte dump do
+  not: they are read through the volume's map, which skips the tags, and
+  no compressed DART writes them either, so every DART behaves the same.
+
+  *No file depends on them.* The File Manager finds every byte through
+  the volume's directory; tags were for 1980s repair tools rebuilding a
+  damaged one, and for the Lisa. Nothing in the corpus has been found
+  reading them.
+
+  *It was built and measured, and that is why it is here* (2026-11-28):
+  the tags as a second map of the same kind — one `VExtent` over the
+  tag region, unit twelve bytes, composed and pooled like the volume's
+  map and read after each request. It worked: Moonmist's Disk Copy tags
+  read back on the emulated Plus, and equal to what its MOOF's data
+  fields carry. It cost `.MacMount` 640 bytes, and **the 512 KB floor
+  went from five mount slots to three** while 6.0.8 at 1 MB kept eight.
+  The maintainer ruled it out. What reopens it is a program that needs
+  tags from a mounted image, and then the route to price first is a
+  code block the panel copies into the system heap only for a tagged
+  mount, as decision 51 does for decoders, rather than the driver.
+
+  *Writing an image to a floppy is where tags would matter*, if that is
+  ever built: a faithful copy writes each sector's tags too, which is
+  why Disk Copy 4.2 keeps them. That writer runs in application context,
+  so it takes the tags from the image FILE — Disk Copy's tag region,
+  DART's 480 bytes after each block, the 524-byte sectors, the MOOF
+  decoder's per-sector output — and hands them to `.Sony` with csCode 8.
+  It needs nothing from `.MacMount`. One thing to know first: an
+  expansion (decision 50) writes a raw image and drops the tags, so a
+  writer starts from the original image, or expansion learns to write
+  Disk Copy 4.2.
 
 - **A self-booting game disk cannot be launched from a mounted volume.**
   Frogger, Mac Attack and Run for the Money are the startup application

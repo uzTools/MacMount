@@ -9472,3 +9472,23 @@ A request the transfer engine splits into several calls counts only the
 last; one aligned to blocks, which is every one the File Manager makes,
 is a single call. DART images carry tags too and do not write them.
 
+### Tags read through a second map: built, measured, not shipped (2026-11-28)
+
+A Disk Copy 4.2 image's tags (when it has them), an uncompressed DART's
+and a 524-byte dump's, on a 400K or 800K volume, as a tag map — one
+`VExtent` over the tag region in units of twelve bytes, composed through
+the host runs and read after each request into `TagData` and the
+csCode 8 buffer. On the host: Moonmist's and Chessmaster 3000 disk 2's
+Disk Copy tags, read through it from the file whole and in five pieces,
+equal to the tags their MOOFs' data fields carry, block for block, and
+the sector number in `TagData+1` equal to the data fields' own. On Mini
+vMac's Plus under 7.0.1, MOORead read Moonmist's Disk Copy image: blocks
+66, 67 and 60–71 left `TagData` as the file's tags, and blocks 190–193
+with the separate buffer set, across the 12-to-11-sector zone edge, put
+each block's tags in its place.
+
+What it cost, which is why it is not in the program: `.MacMount` 7644 →
+8284 bytes; **System 4.1 at 512 KB `open -32 3`**, two slots fewer;
+System 6.0.8 at 1 MB `open -32 8`, unchanged. Ruled out by the maintainer
+the same day — no file depends on tags (`OPEN_ITEMS.md` part 1).
+

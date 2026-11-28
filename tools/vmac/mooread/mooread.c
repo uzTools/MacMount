@@ -102,10 +102,14 @@ int main(void)
         rd(526, 2, 1);           /* buffer cleared: tags stay 0xEE */
     } else {
         /* Frogger: block 67 is track 5 sector 7, whose data field
-           names sector 0 */
+           names sector 0; any other image gets the same reads */
         rd(67, 1, 0);
         rd(66, 1, 0);
         rd(60, 12, 0);
+        /* and with the separate tag buffer: any image with tags */
+        setbuf((Ptr)tagbuf);
+        rd(190, 4, 1);           /* across the 12-to-11-sector zone edge */
+        setbuf((Ptr)0);
     }
 
     (void)Create("\pMacMount Log", 0, 'ttxt', 'TEXT');  /* or it exists */
