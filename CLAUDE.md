@@ -1489,9 +1489,13 @@ and what tells you when a new situation is the same shape.
     and four of its block, and the floor kept its five slots. No protected game yet found asks the driver
     (Temple of Apshai and the Garden's others check the drive, or behave
     the same either way); the rule is why, not a program. What the rule
-    cannot reach is the drive NUMBER: a game that reasons about drives 1
-    and 2 sees MacMount's as a third drive, exactly as it sees a real
-    floppy in a third drive (`VERIFIED.md`).
+    reaches last is the drive NUMBER: a floppy-sized image (400K, 720K,
+    800K, 1.44M) takes drive 2 when no drive queue entry has it, one at a
+    time — a second takes the next number as before — because a real
+    floppy is drive 1 or 2, a Plus with no external drive and an LC475
+    queue only drive 1, and a game can behave differently from a floppy
+    in a third drive (`VERIFIED.md`). It is what an external floppy
+    would be. CD and hard-disk-sized images are unchanged.
 
     *What the CRC is not for.* The header's CRC covers the whole file,
     four megabytes read before a 1.4 MB disk could mount on a Plus;

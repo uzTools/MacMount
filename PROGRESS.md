@@ -6134,3 +6134,11 @@ relabelled sector turns out to be the next block of a real file.
 (`VERIFIED.md`, "A failed MOOF read hands back what the Sony driver
 read"). `dist/` was not rebuilt.
 
+
+## M156 — A floppy-sized image takes drive 2
+
+`free_drive_number` in `mac/mm_mac.c` now gives a mount of exactly 400K,
+720K, 800K or 1.44M drive number 2 when no drive queue entry has it, so
+the image looks like an external floppy (decision 52); otherwise, and for
+every other size, it is the highest number plus one as before. The
+driver is unchanged byte for byte. `dist/` was not rebuilt.

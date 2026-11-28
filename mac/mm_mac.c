@@ -410,16 +410,32 @@ static uint32_t drive_blocks(short driveNum)
     return ((uint32_t)d->dQDrvSz2 << 16) | (uint32_t)d->dQDrvSz;
 }
 
-static short free_drive_number(void)
+/*
+ * A mounted image behaves as the same floppy inserted after boot
+ * (decision 52), and a real floppy is drive 1 or 2: a Plus with no
+ * external drive and an LC475 queue only drive 1 (VERIFIED.md, "Drive 2
+ * on real machines"), and a game can behave differently from a floppy
+ * in drive 3 or beyond.  So a floppy-sized volume takes drive 2 when no
+ * entry has it, as an external floppy would; a second one, and every
+ * other size, takes the next number after the highest as before.
+ */
+static short free_drive_number(uint32_t volumeBytes)
 {
     QHdrPtr q = &LMGetDrvQHdr();
     DrvQEl *d;
     short   highest = 0;
+    Boolean twoTaken = false;
+    Boolean floppy = (volumeBytes == 409600UL || volumeBytes == 737280UL ||
+                      volumeBytes == 819200UL || volumeBytes == 1474560UL);
 
     for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
         if (d->dQDrive > highest)
             highest = d->dQDrive;
+        if (d->dQDrive == 2)
+            twoTaken = true;
     }
+    if (floppy && !twoTaken)
+        return 2;
     return (short)(highest + 1);
 }
 
@@ -3118,7 +3134,7 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
     CntrlParam    cpb;
     ParamBlockRec vpb;
     OSErr         err;
-    short         driveNum = free_drive_number();
+    short         driveNum = free_drive_number(cap->composed.totalBytes);
 
     spec->version        = MM_MOUNT_SPEC_VERSION;
     spec->driveNumber    = driveNum;
