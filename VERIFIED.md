@@ -9440,7 +9440,7 @@ buffer written at the wrong place (284), and the address's sector number
 in `TagData+1` instead of the data field's (8).
 
 **On Mini vMac's Plus, System 7.0.1 at 4 MB**, mounted compressed, read
-through `.MacMount` by a small test program (not committed) the way a
+through `.MacMount` by MOORead (`tools/vmac/mooread/`) the way a
 program reads a floppy, checksums compared with the host decoder's:
 
 | image | request | result |
