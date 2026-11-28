@@ -9511,3 +9511,16 @@ meet a mounted image there as it would an external floppy. Mini vMac
 cannot show this: its own floppy driver installs six drives. Not run: a
 machine with an external drive connected, or an SE with two internal
 drives, where drive 2 is taken.
+
+### A floppy image takes drive 2, on QEMU's Quadra 800 (2026-11-28)
+
+M156. QEMU's Quadra 800 boots Apple's ROM and Apple's own SCSI driver,
+and queues no floppy driver at all — drives 1 and 2 are both free, the
+nearest of the three emulators to the real machines (`DriveList` there:
+`.AppleCD` drive 4, the SCSI disk drive 8; Mini vMac's floppy driver
+takes 1–6, Basilisk II's floppy or disk driver always takes 2). MMProbe
+mounted `fixtures/hfs_800k.img` and left it up; a second MMProbe run's
+drive listing then shows `.MacMount` (refNum −32) on **drive 2**. The
+fallback — drive 2 already taken — is Mini vMac's ordinary
+`panel.py --system 6`, which mounted as before. Not seen on a real
+machine yet; the LC475 is next.
