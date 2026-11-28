@@ -9492,3 +9492,22 @@ What it cost, which is why it is not in the program: `.MacMount` 7644 →
 System 6.0.8 at 1 MB `open -32 8`, unchanged. Ruled out by the maintainer
 the same day — no file depends on tags (`OPEN_ITEMS.md` part 1).
 
+
+### Drive 2 on real machines, by DriveList (2026-11-28)
+
+`tools/drivelist`, run on the maintainer's machines, photographed:
+
+| | Macintosh Plus, ROM $0075, System 6.0.8 floppy, no external drive | LC475, ROM $067B, System 7 |
+|---|---|---|
+| drive 1 | `.Sony` (−5), flags `FF 02 01 FF`, 65535 | `.Sony` (−5), flags `FF 02 01 FF`, 65535 |
+| drive 2 | **absent** | **absent** |
+| others | — | drive 5 `.CMS_SCSI2` (−35), 4194208 blocks; drive 3 `.AFPTranslator` (−42), fsID 1 |
+| entries | 1 | 3 |
+
+**The Sony driver puts drive 2 in the queue only when a drive is behind
+it**, so on these two machines the number is free — and a game that
+reasons about drives 1 and 2 (King's Quest, `VERIFIED.md` above) could
+meet a mounted image there as it would an external floppy. Mini vMac
+cannot show this: its own floppy driver installs six drives. Not run: a
+machine with an external drive connected, or an SE with two internal
+drives, where drive 2 is taken.
