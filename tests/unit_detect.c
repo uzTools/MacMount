@@ -2756,8 +2756,9 @@ void test_detect_real(void)
         CHECK_STR(info.volName, "BIGDISK");
         /* 2687 sectors of file, and a volume of 2535 blocks that FITS in
            them — which is what took fifty discs to find, since a CD-i or
-           Video CD carries one volume across every track, and such a rip
-           is refused (OPEN_ITEMS part 1). */
+           Video CD carries one volume across every track, and one track
+           of such a rip is refused alone (it mounts from its cue sheet,
+           decision 48). */
         CHECK_EQ(info.payloadBytes, 2687uL * 2048uL);
         CHECK_EQ(info.fsBytes, 2535uL * 2048uL);
         CHECK(info.fsBytes <= info.payloadBytes);

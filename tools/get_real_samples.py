@@ -641,11 +641,12 @@ SAMPLES = [
         #
         # It is also the only XA disc found whose volume FITS ITS DATA
         # TRACK.  A CD-i or Video CD carries one ISO 9660 volume across
-        # every track of the disc, so ripped one file per track it is
-        # refused for not fitting — correctly, and OPEN_ITEMS part 1.  So
-        # about fifty titles were screened by HTTP range request to find
-        # this one, and it is small because it is a setup disc rather than
-        # because anything was trimmed.
+        # every track of the disc, so ripped one file per track, a track
+        # alone is refused for not fitting — correctly; such a disc mounts
+        # from its cue sheet (decision 48).  So about fifty titles were
+        # screened by HTTP range request to find this one, a data track
+        # that mounts alone, and it is small because it is a setup disc
+        # rather than because anything was trimmed.
         #
         # What it proves that a synthetic cannot: AUTORUN.INF read through
         # the extent map at dataOffset 24 is "[autorun] / open = Setup.exe

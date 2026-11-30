@@ -570,13 +570,16 @@ typedef enum {
      * Every CD-i and Video CD carries ONE ISO 9660 volume across all of
      * the disc's tracks, so ripped one file per track — which is how the
      * Internet Archive has them — the volume does not fit its data track
-     * and decision 19 refuses it.  The refusal is right: the alternative
-     * mounts, lists its directory and reads nothing past the end of track
-     * 1.  What the NAME buys is the way out, which no user could guess
-     * from "its sizes disagree" — the pregaps are inside the track files,
-     * so the files concatenated ARE the disc and the join mounts.
-     * Measured on a real Video CD; `OPEN_ITEMS.md` part 1 is why the
-     * program does not do that joining itself.
+     * and decision 19 refuses the track alone.  The refusal is right: the
+     * alternative mounts, lists its directory and reads nothing past the
+     * end of track 1.  What the NAME buys is the way out, which no user
+     * could guess from "its sizes disagree": load the disc's cue sheet,
+     * which names every track file, and the files are joined and the
+     * volume mounts (decision 48).  Measured on a real Video CD.
+     *
+     * Also set by the capture when such a sheet IS loaded but the panel
+     * has not yet given it the workspace the join needs: the panel
+     * allocates it and asks again.
      *
      * Set only for a track framing — 2352, 2448, 2336.  A flat image
      * whose volume overruns it is a truncated file rather than a disc
