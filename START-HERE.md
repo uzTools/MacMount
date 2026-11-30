@@ -22,7 +22,7 @@ finding the rest without reading all of it.
 | measuring what an external file system must serve | `mac/mm_extfs.S` and `tools/vmac/tapfinder.py` — the ToExtFS tap, MacMount's instrument for what any translator is asked. `probe.py --selectors` measures MMProbe's own calls; `tapfinder.py` measures the **Finder's**, through a tap that outlives the application that installed it |
 | running or changing a harness (`tools/`) | `README.md` "On a real Macintosh", plus the `MACOS-NOTES.md` entries for that emulator |
 | about to claim something works | `VERIFIED.md`, the section for that tier. Nothing may be marked run there that has not been run |
-| picking up new work | `OPEN_ITEMS.md` part 2, which is ordered by what unblocks the most |
+| picking up new work | `OPEN_ITEMS.md` part 2 |
 | taking any of this to a real Macintosh | `BENCH.md`, the sessions in order — and nothing else, because it is the only document here written for somebody standing at the machine rather than at this one |
 
 **Before believing any claim about what runs, check `VERIFIED.md`.** That
@@ -69,7 +69,7 @@ being built, with the reasoning. Read it before proposing a format, a
 container or a feature; several entries exist because the thing was
 proposed and refused for a reason that is not obvious.
 
-`OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
+`OPEN_ITEMS.md` § `2. Missing` — every
 open item, each with what would close it, **and nothing that is closed**:
 §2.45 the fixes waiting for the LC475, for one.
 
