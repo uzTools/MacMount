@@ -1664,11 +1664,13 @@ scaling, and the guest is entitled to change it.
 
 The panel's "Load Image…" is drawn with the default-button ring under the
 Appearance Manager, so it looks as though Return would press it. It does
-not: a cdev of this period is called with `initDev`, `hitDev`, `nulDev` and
-so on, and ours does not handle `keyEvtDev`. There is nothing to fix unless
-the panel is given keyboard handling it has never needed — but a harness
-that assumed the ring meant what it means in a dialog would wait for a
-screen that never came.
+not press it: Return reaches the cdev as `keyEvtDev`, and the panel's
+keyboard handling (arrows, a letter, Return) makes Return mount or unmount
+the selected row, not Load. A key the panel uses is set to `nullEvent`
+before it returns, so the Control Panel does nothing more with it; left as
+a keyDown, it made the Load button flicker on every held arrow on a real
+LC475 under 7.6.1. A harness that assumed the ring meant what it means in
+a dialog would wait for a screen that never came.
 
 *Where:* `mac/mm_cdev.c`.
 

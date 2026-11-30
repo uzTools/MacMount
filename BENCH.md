@@ -74,55 +74,14 @@ first byte that differs. A file the Finder will not copy is a result —
 photograph the alert.
 
 
-## Session 7b — the fix list, on `MacMount-fix35.bin`
+## Session 7b — the Load button, on `MacMount-keys.bin`
 
-`OPEN_ITEMS.md` §2.45, each line closed by what you see here — and fix35
-is fix25 with the decoders rewritten (M144 to M153), so four more lines at
-the end. Delete any decoded fix24 or fix26 to fix34 first: fix35 is
-**123136** bytes as a `.bin`, fix34 117248. Load **seven or more**
-images so the list scrolls.
+`OPEN_ITEMS.md` §2.45. Replace the panel with `MacMount-keys.bin` (delete
+the decoded `drive2` one first) and load six or more images.
 
-- [ ] **Keys.** Up and Down move the selection; a letter selects the
-      first row starting with it; Return mounts or unmounts the selected
-      row.
-- [ ] **Scroll away.** Scroll the list so the selected row is out of
-      sight and leave it ten seconds: the list must stay where you put
-      it. Then type that row's letter: the list comes back to it.
-- [ ] **Shaded.** Every mounted row's icon is drawn grey (checkered), and
-      only those.
-- [ ] **Grey Mount says why.** Fill the slots (eight here), select an
-      unmounted row: Mount grey, and the line under the list says
-      "All mount slots in use: unmount one first."
-- [ ] **Path line.** Load `AppleShare 3.8.smi.bin` with **Load
-      Compressed** and Mount it, then load the same file again: one box,
-      "already loaded", ending **async** — and no second row.
-- [ ] **Audio disc.** `Audio only.cue`: a disc on its row and on the
-      desktop, not a floppy.
-- [ ] **Speed.** Scroll the full list up and down: are the icons drawn
-      with the rows, or after them?
-- [ ] **Expanding, timed.** `AppleShare 3.8.smi.bin`, Mount, save it as
-      a file as before: from Save to the volume on the desktop, with a
-      watch. `fix2` took **65 s** here; on an emulated Plus the decoding
-      alone is now 3.9× faster than it was then, a little ahead of Apple's
-      own. Then
-      copy a file off it, as the copy-back does, to see the bytes are
-      right.
-- [ ] **Compressed, timed.** Unload AppleShare first. Load it again:
-      the box asks — **Load Compressed**, then Mount, and time from Mount
-      to its window with a watch (13.9 s on an emulated Plus; Apple's own
-      took 23 s here). Open its Read Me, then drag the volume onto a disk
-      and time the copy.
-- [ ] **LZH, timed.** `AUX ReadMe SE.dart`: the box offers Load
-      Compressed now — take **Expand…**, then Mount, the same way: from
-      Save to **Read Me** on the desktop, with a watch. On an emulated
-      Plus its decoding takes 88 s, 3.7 min before fix30, and Apple's
-      own DART takes 6.4 min; the LC should be several times faster.
-- [ ] **LZH compressed, timed.** Unload the expanded one and its
-      archive. Load `AUX ReadMe SE.dart` again, **Load Compressed**,
-      Mount: from Mount to the **Read Me** window, with a watch (12.2 s
-      on an emulated Plus), then open its Read Me (about 18 s there,
-      TeachText launched off the volume). Then `AUX Boot Quadra.dart`,
-      1.4 MB, the same: its window shows the installer's own icon.
+- [ ] **No flicker.** Hold Up, then Down, so the selection runs through
+      the list: "Load Image…" stays still. Arrows, a letter and Return
+      still work as before.
 
 ## Session 2 — the Plus at 1 MB
 

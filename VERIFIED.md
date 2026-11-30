@@ -9535,3 +9535,38 @@ needed a restart ("King's Quest", error type 10). **The same disk from a
 real floppy in the LC475's own drive fails the same ways**, so the game
 does not run on a 68040 under System 7, and MacMount's volume behaves as
 the floppy does.
+
+### The §2.45 fix list on the LC475 (7.6.1), on `MacMount-drive2` (2026-11-30)
+
+`BENCH.md` Session 7b, run by the maintainer on the real LC475 with the
+images on its own disk and the copies going to its BlueSCSI. Every line
+passed:
+
+- **Keys**: arrows, a typed letter and Return work. One fault: holding an
+  arrow makes "Load Image…", the default button, flicker (`OPEN_ITEMS.md`
+  §2.45, fix built, not run).
+- **Scroll away**, **shaded icons**, **grey Mount's reason** ("All mount
+  slots in use: unmount one first.") and the **audio disc** drawn as a
+  disc, on its row and on the desktop.
+- **Speed**: icons are drawn with the rows, "very fast". Unmount takes a
+  just-noticeable moment, about 100 ms by eye.
+- **Path line**: `AppleShare 3.8.smi.bin` loaded again from Standard File
+  puts up one box, "That image is already loaded. Its row is selected.",
+  with "Path: extents + Device Manager, 2K buffer, async" — and no second
+  row (photographed). Dropped again, it selects the row and says nothing,
+  which is what a drop of an image already listed does by design.
+
+Timed with a watch:
+
+| Step | LC475 |
+|---|---|
+| AppleShare 3.8, loaded compressed: Mount to its window | 1.4 s |
+| its volume copied to the BlueSCSI | 42 s |
+| AppleShare 3.8 expanded (Save to volume up) | 37 s (65 s on `fix2`) |
+| the expanded volume copied to the BlueSCSI | 40 s |
+| `AUX ReadMe SE.dart` expanded | 10 s, mount instant |
+| `AUX ReadMe SE.dart` loaded compressed: Mount to window | 1.2 s |
+| `AUX Boot Quadra.dart` loaded compressed: Mount to window | 2 s |
+
+Apple's own self-mounting AppleShare took 23 s to mount here.
+

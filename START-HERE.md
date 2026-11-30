@@ -71,7 +71,7 @@ proposed and refused for a reason that is not obvious.
 
 `OPEN_ITEMS.md` § `2. Missing` — every
 open item, each with what would close it, **and nothing that is closed**:
-§2.45 the fixes waiting for the LC475, for one.
+§2.47 a MOOF's decoding speed on a Plus, for one.
 
 `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` —
 the shadow file and the merge: built, measured on the machine, wired out.

@@ -215,30 +215,14 @@ Parked work is in `PARKED.md`, under its old number (§2.4, writing into
 an image). What is open about dragging is in `finderdrop/OPEN_ITEMS.md`
 and `finderdrop/PARKED.md` (the old §2.16).
 
-### 2.45 The panel fixes waiting for the LC475
+### 2.45 The Load button flickers on a held arrow key
 
-Found on the LC475, 2026-10-26/27 (`VERIFIED.md`, "The rest of Session
-7"). All are built, all but the speed fix have run on an emulator
-(`VERIFIED.md`, "§2.45 on the emulators"), and `fix29` holds every one.
-Each line goes when it has run on the LC475; `BENCH.md` Session 7b is
-the checklist.
-
-- The "Path:" line showed the last mount's path rather than the path the
-  next mount of a file will take.
-- An audio disc was drawn as a floppy, on its row and on the desktop.
-- The scroll bar could not move far from the selection. The panel now
-  scrolls to the selection only when the selection changes.
-- Only the button's title said which rows were mounted. A mounted row's
-  icon is now drawn shaded, as the Finder draws an open disk.
-- No keyboard. Arrows move the selection, Return and Enter mount or
-  unmount, a typed letter selects the first matching row. Delete does
-  nothing: one stray key would empty a row.
-- A greyed Mount had no reason beside it (decision 3). It now says "All
-  mount slots in use: unmount one first."
-- An archive loaded twice made two rows. The duplicate check now runs
-  before a compressed image becomes a row.
-- Scrolling drew the icons visibly late. Each icon is now one `CopyBits`
-  (M132).
+Seen on the LC475 (7.6.1), 2026-11-30, on `MacMount-drive2`: moving the
+selection quickly with the arrow keys made "Load Image…", the default
+button, flicker. The panel now sets a key it has used to `nullEvent`, so
+the Control Panel does nothing more with it. Built as `MacMount-keys`,
+not yet run; it goes when the LC475 shows no flicker (`BENCH.md`
+Session 7b).
 
 ### 2.47 A MOOF decodes at about 0.8 s a track on a Plus
 

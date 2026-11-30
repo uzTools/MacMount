@@ -5676,8 +5676,17 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         break;
 
     case keyEvtDev:
-        if (cdev_key(pan, event))
+        /*
+         * A key the list used is spent: what is set to nullEvent so the
+         * Control Panel does nothing more with it.  Left as a keyDown it
+         * went on to the dialog, and on the LC475 (7.6.1) the Load
+         * button, the default button, flickered on every arrow held down
+         * (2026-11-30).
+         */
+        if (cdev_key(pan, event)) {
+            event->what = nullEvent;
             refresh(pan, dlg, numItems);
+        }
         break;
 
     case updateDev:
