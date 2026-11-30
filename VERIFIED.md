@@ -9524,3 +9524,12 @@ drive listing then shows `.MacMount` (refNum −32) on **drive 2**. The
 fallback — drive 2 already taken — is Mini vMac's ordinary
 `panel.py --system 6`, which mounted as before. Not seen on a real
 machine yet; the LC475 is next.
+
+**And on the real LC475** (2026-11-30), `MacMount-drive2` with King's
+Quest's MOOF mounted compressed: DriveList shows `.Sony` drive 1, the
+SCSI disk drive 5, and **`.MacMount` (−32) on drive 2**, flags
+`80 08 01 00`, 800 blocks. King's Quest launched from it draws "Sierra
+On-Line Presents: King's Quest" straight onto the screen and then quits
+with error 28, or error 1 on a second launch, once with a bomb that
+needed a restart — the game against a 68040 under System 7 until the
+same disk from a real floppy says otherwise.
