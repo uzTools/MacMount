@@ -9531,5 +9531,7 @@ SCSI disk drive 5, and **`.MacMount` (−32) on drive 2**, flags
 `80 08 01 00`, 800 blocks. King's Quest launched from it draws "Sierra
 On-Line Presents: King's Quest" straight onto the screen and then quits
 with error 28, or error 1 on a second launch, once with a bomb that
-needed a restart — the game against a 68040 under System 7 until the
-same disk from a real floppy says otherwise.
+needed a restart ("King's Quest", error type 10). **The same disk from a
+real floppy in the LC475's own drive fails the same ways**, so the game
+does not run on a 68040 under System 7, and MacMount's volume behaves as
+the floppy does.
