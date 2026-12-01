@@ -2767,3 +2767,16 @@ freed memory: "Its block map could not be read", at 6.0.8 and never at
 at the cdev's entry (`mac/mm_cdev.c`): a nested message draws and does
 nothing else. The boxes that came after the work they guard never showed
 it, because nothing was left to clobber.
+
+### System 6's Control Panel draws the Finder's icon, not ICN# −4064
+
+*Found on:* System 6.0.8, emulated, and in its `DRVR` 15.
+
+A cdev's list icon is found through the file's bundle — `BNDL` owned by
+the creator, `FREF` for the type, the `ICN#` it maps to — the same icon
+the Finder shows. `ICN#` −4064 is never asked for by number. So a cdev
+cannot show one icon in the list and another as a file. Inside Macintosh
+puts the bundle, the `FREF` and the whole icon family at −4064 anyway
+(V-327), and that is where ours are.
+
+*Where:* `tools/make_cdev_icons.py`, `mac/mm_cdev.r`.

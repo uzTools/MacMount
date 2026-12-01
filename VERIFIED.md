@@ -9606,3 +9606,25 @@ to x=121 and is 176 pixels wide.
   File Access, as always.
 
 Not seen on a real machine yet.
+
+### The control panel's icon, and where System 6 gets it (2026-12-01)
+
+A new icon, drawn by `tools/make_cdev_icons.py`: a CD with a floppy in
+front of it over the hub, plain, in one bit, 16 and 256 colours and a
+small member. The maintainer's choice among mockups.
+
+**System 6.0.8's Control Panel takes its list icon from the BUNDLE**, not
+from `ICN#` −4064. Read off its `DRVR` 15 in the System file: it checks
+that the file has `DITL`, `nrct`, `cdev` and `mach` at −4064, then a
+routine walks `BNDL`s by index for the one owned by the file's creator,
+takes its `FREF` for the file's type, and loads the `ICN#` that maps to.
+Nothing asks for `ICN#` −4064. Seen on emulated 6.0.8: with a framed
+icon at 128 and a plain one at −4064, the list drew the framed one. So
+the list and the Finder show one icon, and the panel carries one.
+
+**And the bundle moved to −4064.** Inside Macintosh V-327 lists seven
+resources a cdev file must hold at −4064 — `DITL`, `mach`, `nrct`,
+`ICN#`, `BNDL`, `FREF`, `cdev` — and More Macintosh Toolbox 8-20 puts the
+whole icon family there. Ours had `BNDL`, `FREF` and the family at 128,
+which worked because both readers follow the bundle. Now all at −4064;
+the 6.0.8 list draws the icon through it, emulated.

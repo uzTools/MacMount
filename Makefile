@@ -581,9 +581,10 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.hsmod \
                             $(DCMOD_BINS) \
                             $(M68K_BUILD)/MacMount.icons \
-                            $(M68K_BUILD)/mm_strings.r
+                            $(M68K_BUILD)/mm_strings.r \
+                            mac/mm_cdev_icons.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
-	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
+	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) -I$(CURDIR)/mac \
 	    $(CURDIR)/mac/mm_cdev.r -o MacMount.bin -t cdev -c MMnt
 	# And the two header fields Rez leaves wrong: the bundle bit, without
 	# which the Finder never reads the BNDL that is already there, and the
@@ -705,7 +706,8 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount.hsmod \
                                    $(DCMOD_BINS) \
                                    $(M68K_BUILD)/MacMount.icons \
-                                   $(M68K_BUILD)/mm_strings.r
+                                   $(M68K_BUILD)/mm_strings.r \
+                                   mac/mm_cdev_icons.r
 	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
 	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
 	cp $(M68K_BUILD)/MacMount.exmod $(NODRAG)/MacMount.exmod
@@ -715,7 +717,7 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
 	cp $(DCMOD_BINS) $(NODRAG)/
 	cp $(M68K_BUILD)/MacMount.icons $(NODRAG)/MacMount.icons
 	cd $(NODRAG) && $(RETRO68)/bin/Rez \
-	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
+	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) -I$(CURDIR)/mac \
 	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt
 	# The plain panel, and the plain name: this is the one published as
 	# MacMount.bin and the one a user who reads nothing ends up with.

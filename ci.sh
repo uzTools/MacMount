@@ -31,6 +31,11 @@ echo "$FDROP_STATUS"
 echo "=== documentation points at things that exist ==="
 python3 tools/check_docs.py || fail "documentation checks"
 
+# The control panel's own icons are ours, drawn by a script, and need
+# nothing fetched: checked everywhere.
+echo "=== the control panel's icons are what the script draws ==="
+python3 tools/make_cdev_icons.py --check || fail "mac/mm_cdev_icons.r is stale"
+
 # The row icons are Apple's, generated out of a Mac OS 9.2.2 System
 # Resources file by tools/make_icons.py.  That file is Apple's and is not
 # in this repository, so the check runs only where the emulator's disk

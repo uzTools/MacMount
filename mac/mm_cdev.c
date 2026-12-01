@@ -5721,9 +5721,10 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     case keyEvtDev:
         /*
          * A key the list used is spent: what is set to nullEvent so the
-         * Control Panel does nothing more with it.  (Suspected of the
-         * Load button's flicker on the LC475 and cleared: that was the
-         * list's invalidation, in refresh.)
+         * Control Panel does nothing more with it — otherwise it goes on
+         * to DialogSelect, which is what Inside Macintosh V-333 says to
+         * do.  (Suspected of the Load button's flicker on the LC475 and
+         * cleared: that was the list's invalidation, in refresh.)
          */
         if (cdev_key(pan, event)) {
             event->what = nullEvent;

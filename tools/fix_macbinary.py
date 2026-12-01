@@ -9,7 +9,7 @@ user SEES.
 **The bundle bit.**  The Finder does not read a file's `BNDL` unless
 `hasBundle` (0x2000) is set on the file, and Rez leaves the Finder flags
 at zero.  Everything the Finder needs is in `mac/mm_cdev.r` and correct
-— `ICN#` 128, a `FREF` 128 naming `cdev`, a `BNDL` 128 signed `MMnt`,
+— the `ICN#` family, a `FREF` naming `cdev` and a `BNDL` signed `MMnt`, all at −4064,
 and the signature resource beside them — and none of it is read, so a
 decoded panel shows the system's generic icon.  The flags are a 16-bit
 field split across the header: the high byte is at offset 73 and the low
