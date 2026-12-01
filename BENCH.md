@@ -74,17 +74,31 @@ first byte that differs. A file the Finder will not copy is a result —
 photograph the alert.
 
 
-## Session 7b — the list's drawing, on `MacMount-probe2.bin` and `MacMount-draw.bin`
+## Session 7b — today's panel, on `MacMount.bin`
 
-`OPEN_ITEMS.md` §2.45. Load seven images each time.
+`OPEN_ITEMS.md` §2.45 and what changed with it (`VERIFIED.md`,
+2026-11-30 and 2026-12-01). Delete every decoded MacMount panel first:
+there is one panel on the share now, `MacMount.bin`, **136832** bytes,
+and it decodes as "MacMount". Load seven images or more, a CD among
+them.
 
-- [ ] **No redraw**, on `MacMount-probe2.bin`. The number right of
-      "Load Image…" counts redraws of the button. Scroll with the arrows,
-      the scroll bar and its arrows, Unload a row and drop a file: the
-      number stays the same, and nothing flickers.
-- [ ] **Icons with the text**, on `MacMount-draw.bin` (delete the decoded
-      probe first). Scroll the list: each row's icon appears together
-      with its name, not after it.
+- [ ] **No flicker.** Scroll with the arrows, the scroll bar and its
+      arrows, Unload a row, drop a file: "Load Image…" stays still, and
+      each row's icon appears with its name, not after it.
+- [ ] **The row icons**, 24 pixels: Apple's floppy, CD and hard disk in
+      colour; on a black-and-white screen, our own CD with a grey
+      quarter.
+- [ ] **The panel's icon**, a CD with a floppy over its hub, in the
+      Control Panels folder. A Mac that has shown an older one may need
+      its desktop rebuilt (Command-Option at startup) to show it.
+- [ ] **The boxes.** Load an image twice: a Note, with the balloon, and
+      no Path line. A compressed image: the question with the Caution
+      triangle. A refusal (an ISO with no CD-ROM File Access, for one):
+      a Stop, with the hand, and no Driver line.
+- [ ] **The progress box**, which no emulator has shown in colour:
+      `AUX ReadMe SE.dart`, **Expand…**, and watch the box: the name in
+      curly quotes, a percentage, the bar in dark grey on lavender,
+      Cancel on the bar's line. Photograph it mid-way.
 
 ## Session 2 — the Plus at 1 MB
 
