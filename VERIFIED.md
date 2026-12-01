@@ -9672,3 +9672,31 @@ Seen, emulated: the Caution question and the Note on 7.0.1, the Stop on
 waits half a second a block, because a real expansion is over before the
 harness looks. Not seen: the bar's colours, since the colour harness has
 no expansion step.
+
+### The four Plus floppies rebuilt with the 1 December panel (2026-12-01)
+
+*Mini vMac, Macintosh Plus, 1 MB, each floppy the ONLY disk in the
+machine, the panel built from `26b2937`.* The
+panel grew 14K since `fix35` and MMLog 7K, which left floppy 1 with no
+free space and 3 and 4 with 2–3K — no room for the Finder's Desktop
+file. The System file's three extra alert sounds (`snd ` 2, 3, 4, 21K;
+Simple Beep stays) come off each floppy now, every other resource of the
+System file checked identical after; that leaves 21K, 56K, 23K and 24K.
+
+```
+Plus 1  NDIF 800K                                    mounts, stays up; its
+                                                     window opens, Read Me
+                                                     opens in TeachText
+Plus 2  MFS 56K.img                                  mounts, stays up
+        DART rle.dart                                the Caution box: not
+                                                     enough memory to mount
+                                                     it compressed; Expand…
+Plus 3  NRG tao.nrg (Foreign + ISO 9660 File Access) mounts, a CD
+Plus 4  High Sierra.iso (Foreign + High Sierra)      mounts, a CD
+        ISO 9660.iso, no ISO 9660 File Access        the Stop box, -57,
+                                                     "No File Access
+                                                     extension for CD-ROM
+                                                     is installed"
+```
+
+The panel's new icon is in each floppy's Control Panel list.

@@ -121,7 +121,7 @@ distrust.
 *So the image wants to be somewhere that stays put:* the boot floppy
 itself, a second floppy drive on the back port, or a SCSI hard disk.
 On the boot floppy it has to be small — a stripped System Folder and the
-123K panel leave about 130K — which is what the floppies below are built
+137K panel leave about 120K — which is what the floppies below are built
 around.
 
 **AND WITH ONE DRIVE EVERY SWAP IS A FIGHT — AND IT IS NOT THIS
@@ -152,8 +152,9 @@ costs repeated swapping, which is what "a lot of back and forth" was.
 System, panel and image on separate floppies is **six swaps** to load and
 mount; all three on ONE floppy is **zero** (`VERIFIED.md`). The kit's
 `1-Plus Floppies` holds four, each Apple's System Tools 6.0.8 floppy
-with the Installer, Monitors and Startup Device taken off and the panel
-in its System Folder, and 15 to 50K left free for the Finder. Boot the
+with the Installer, Monitors and Startup Device taken off, the System
+file's three extra alert sounds removed, and the panel in its System
+Folder, with 21 to 56K left free for the Finder. Boot the
 one whose images the step needs; nothing is ever swapped. A second drive
 is not needed, and does no harm.
 
