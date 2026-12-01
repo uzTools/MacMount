@@ -174,7 +174,7 @@ data 'mach' (-4064, "MacMount", purgeable) {
  * value, visible, the maximum, the minimum, the procID, the refCon, and
  * a Pascal string for the title.
  */
-data 'CNTL' (4064, "MacMount list", purgeable) {
+data 'CNTL' (-4048, "MacMount list", purgeable) {
     $"0036 012E 00C9 013E"      /* {54, 302, 201, 318}                 */
     $"0000"                     /* value: the top of the list          */
     $"0100"                     /* visible, and the fill byte after it */
@@ -213,7 +213,7 @@ data 'CNTL' (4064, "MacMount list", purgeable) {
  * selection in this panel they could only ever describe the last image
  * touched.  What they also carried — the path (decision 14), a truncated
  * volume's full name (decision 15) and the sentences that explain a
- * refusal — is now in the box at 4065, which appears when something
+ * refusal — is now in the box at -4047, which appears when something
  * fails and not otherwise.  The one thing that was a constant rather
  * than a report, that every mount is read-only (decision 3), is in the
  * sentence at the top.
@@ -328,7 +328,7 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     /* 13 */ {174, 121, 186, 297}, StaticText{ disabled, "" },
     /* 14 */ {186, 121, 198, 297}, StaticText{ disabled, "" },
 
-    /* 15 */ { 54, 302, 201, 318}, Control   { enabled,  4064 },
+    /* 15 */ { 54, 302, 201, 318}, Control   { enabled,  -4048 },
 
     /*
      * The controls, under the list and acting on the selection.  Mount is
@@ -434,9 +434,9 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
  * — a cdev never sees one (MACOS-NOTES.md) — so OK is clicked, and it is
  * the only item that is.
  */
-resource 'ALRT' (4065, "MacMount says", purgeable) {
+resource 'ALRT' (-4047, "MacMount says", purgeable) {
     {100, 96, 248, 416},
-    4065,
+    -4047,
     { OK, visible, silent;
       OK, visible, silent;
       OK, visible, silent;
@@ -451,7 +451,7 @@ resource 'ALRT' (4065, "MacMount says", purgeable) {
     noAutoCenter
 };
 
-resource 'DITL' (4065, "MacMount says", purgeable) {
+resource 'DITL' (-4047, "MacMount says", purgeable) {
     {
     /*  1 */ {116, 240, 136, 300}, Button    { enabled,  "OK" },
     /*
@@ -495,17 +495,17 @@ resource 'DITL' (4065, "MacMount says", purgeable) {
  * box is taller, and every message the panel has ever shown would have
  * been drawn in it — a tall box with an empty space in it, for the
  * ordinary case where there is nothing to report.  The panel picks: this
- * one when the driver has lines, 4065 when it has not.  Two resources
+ * one when the driver has lines, -4047 when it has not.  Two resources
  * cost bytes in a file; a box that is the wrong size costs every message.
  *
- * The rectangle is 212 tall against 4065's 148, and it is placed the same
+ * The rectangle is 212 tall against -4047's 148, and it is placed the same
  * way — global coordinates on a 512 by 342 screen, so the bottom edge
  * lands at 312 on a Macintosh Plus, which leaves 30 pixels under it.
  * Both grew by the same 16 pixels a line the sentence item did.
  */
-resource 'ALRT' (4066, "MacMount says, with the log", purgeable) {
+resource 'ALRT' (-4046, "MacMount says, with the log", purgeable) {
     {100, 96, 312, 416},
-    4066,
+    -4046,
     { OK, visible, silent;
       OK, visible, silent;
       OK, visible, silent;
@@ -513,7 +513,7 @@ resource 'ALRT' (4066, "MacMount says, with the log", purgeable) {
     noAutoCenter
 };
 
-resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
+resource 'DITL' (-4046, "MacMount says, with the log", purgeable) {
     {
     /*  1 */ {180, 240, 200, 300}, Button    { enabled,  "OK" },
     /*  2 */ { 10,  20,  74, 300}, StaticText{ disabled, "^0" },
@@ -544,14 +544,14 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
  * button; every other one reports something that has already happened.
  *
  * Three buttons in 280 pixels of Chicago 12, and "Load Compressed" is the
- * long one.  4069 is the same box where the system heap would not hold
+ * long one.  -4043 is the same box where the system heap would not hold
  * the decoder — the floor always, since its heap is fixed at boot — and
  * the choice it cannot make is left off rather than shown and refused.
  */
-resource 'ALRT' (4070, "MacMount asks about a compressed image",
+resource 'ALRT' (-4044, "MacMount asks about a compressed image",
                  purgeable) {
     {100, 96, 264, 416},
-    4070,
+    -4044,
     { OK, visible, silent;
       OK, visible, silent;
       OK, visible, silent;
@@ -559,7 +559,7 @@ resource 'ALRT' (4070, "MacMount asks about a compressed image",
     noAutoCenter
 };
 
-resource 'DITL' (4070, "MacMount asks about a compressed image",
+resource 'DITL' (-4044, "MacMount asks about a compressed image",
                  purgeable) {
     {
     /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "Expand\0xC9" },
@@ -569,9 +569,9 @@ resource 'DITL' (4070, "MacMount asks about a compressed image",
     }
 };
 
-resource 'ALRT' (4071, "MacMount can only expand it", purgeable) {
+resource 'ALRT' (-4043, "MacMount can only expand it", purgeable) {
     {100, 96, 264, 416},
-    4071,
+    -4043,
     { OK, visible, silent;
       OK, visible, silent;
       OK, visible, silent;
@@ -579,7 +579,7 @@ resource 'ALRT' (4071, "MacMount can only expand it", purgeable) {
     noAutoCenter
 };
 
-resource 'DITL' (4071, "MacMount can only expand it", purgeable) {
+resource 'DITL' (-4043, "MacMount can only expand it", purgeable) {
     {
     /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "Expand\0xC9" },
     /*  2 */ {132, 148, 152, 216}, Button    { enabled,  "Cancel" },
@@ -599,18 +599,18 @@ resource 'DITL' (4071, "MacMount can only expand it", purgeable) {
  * panel straight into the item's rectangle, which is read off the item
  * rather than repeated here, so moving the box moves the bar.
  */
-resource 'DLOG' (4068, "MacMount is expanding", purgeable) {
+resource 'DLOG' (-4045, "MacMount is expanding", purgeable) {
     {120, 96, 232, 416},
     dBoxProc,
     invisible,
     noGoAway,
     0,
-    4068,
+    -4045,
     "",
     noAutoCenter
 };
 
-resource 'DITL' (4068, "MacMount is expanding", purgeable) {
+resource 'DITL' (-4045, "MacMount is expanding", purgeable) {
     {
     /*  1 */ { 80, 232, 100, 300}, Button    { enabled,  "Cancel" },
     /*  2 */ { 10,  20,  42, 300}, StaticText{ disabled, "^0" },
@@ -767,7 +767,7 @@ resource 'vers' (1, purgeable) {
 };
 
 /*
- * The panel's messages, as a purgeable 'STR#' (4070) read when a sentence
+ * The panel's messages, as a purgeable 'STR#' (-4042) read when a sentence
  * is wanted — written in mac/mm_strings.txt and made by
  * tools/make_strings.py into the build directory, with the enum mm_cdev.c
  * numbers them by.  They used to be literals in the code resource, which

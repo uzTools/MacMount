@@ -9628,3 +9628,19 @@ resources a cdev file must hold at −4064 — `DITL`, `mach`, `nrct`,
 whole icon family there. Ours had `BNDL`, `FREF` and the family at 128,
 which worked because both readers follow the bundle. Now all at −4064;
 the 6.0.8 list draws the icon through it, emulated.
+
+### The panel's own resources in the cdev's range (2026-12-01)
+
+Inside Macintosh V-327: IDs −4064 to −4049 are the Control Panel's, and a
+cdev's own resources go in −4048 to −4033. Ours were at 4064–4071. Now:
+the list's `CNTL` −4048; the boxes `ALRT`/`DITL` −4047 (a message),
+−4046 (a message with the driver's log), `DLOG`/`DITL` −4045 (expanding),
+`ALRT`/`DITL` −4044 (the compressed-image question) and −4043 (the same,
+no room to mount compressed); the messages `STR#` −4042. Each box's item
+list was checked in the built file. Seen on emulated machines: −4043 on
+6.0.8 expanding a DART; −4044 and −4047 ("already loaded", with its Path
+line) on 7.0.1 with a compressed NDIF loaded twice; −4046 on 6.0.8
+refusing an ISO for want of a CD-ROM File Access; and on 7.0.1 the
+Finder draws the new icon in the Control Panels folder through the bundle
+at −4064. −4045 is seen only in the file: a small expansion is over
+before the harness photographs it.

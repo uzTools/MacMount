@@ -248,14 +248,14 @@
 #define kInfoLine       (kScrollBar + 5)
 #define kInfoItem(n)    ((short)(kInfoLine + (n)))
 
-#define kMMSayAlert     4065
+#define kMMSayAlert     (-4047)
 /*
  * The same box, one field taller, for a failure the driver had a hand in:
  * the last few things `.MacMount` logged go under the sentence and the
  * path.  Chosen at the moment of speaking rather than always, because a
  * box sized for a log is the wrong size for every message that has none.
  */
-#define kMMSayLogAlert  4066
+#define kMMSayLogAlert  (-4046)
 
 /*
  * The offer to expand a compressed archive, and the thermometer that
@@ -263,9 +263,9 @@
  * a second button: every other one reports, and this one asks before
  * writing a floppy's worth of file onto somebody's disk.
  */
-#define kMMExpandDialog 4068
-#define kMMCompressedAlert       4070
-#define kMMCompressedNoRoomAlert 4071
+#define kMMExpandDialog (-4045)
+#define kMMCompressedAlert       (-4044)
+#define kMMCompressedNoRoomAlert (-4043)
 
 /*
  * How many logged events go in it.

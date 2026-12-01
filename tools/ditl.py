@@ -34,10 +34,12 @@ SOURCE = os.path.join(REPO, "mac", "mm_cdev.r")
 
 # The panel's own DITL.  **Minus** 4064, which is not a number anybody
 # chose: it is where the Control Panel looks.  The sign matters here more
-# than anywhere else in the file — `DITL` 4064, positive, also exists and
-# is the Install box, so a lookup that drops the minus finds a real
-# resource with real rectangles in it and produces clicks on the wrong
-# dialog.  Which it did, once, while this was being written.
+# than anywhere else in the file — `DITL` 4064, positive, existed once and
+# was the Install box, so a lookup that dropped the minus found a real
+# resource with real rectangles in it and produced clicks on the wrong
+# dialog.  Which it did, once, while this was being written.  Every other
+# resource of ours is in -4048 to -4033 now, Inside Macintosh's range for
+# a cdev's own (V-327).
 PANEL_DITL = -4064
 
 # An item: its rectangle, its type, and the title a Button or a CheckBox
@@ -99,13 +101,13 @@ def rects(ident=PANEL_DITL):
 # The install box is no longer among these: installing is a separate
 # program in a separate repository, and its dialog's coordinates went
 # with it.
-SAY_ALERT = 4065
+SAY_ALERT = -4047
 # And the taller one, which is the same box with the driver's log under
 # the sentence.  A mount that fails speaks through THIS one, so its OK is
 # fifty pixels below the other's — a harness that dismisses every box at
 # one point clicks into the static text, the box stays up, and every step
 # after it photographs the same modal alert.
-SAY_LOG_ALERT = 4066
+SAY_LOG_ALERT = -4046
 
 
 def alert_ok(ident=SAY_ALERT):

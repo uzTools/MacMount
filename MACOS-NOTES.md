@@ -671,7 +671,7 @@ word longer than the box wraps forever and no number of lines saves it.
 
 **A LINE OF THE SYSTEM FONT IS 16 PIXELS, and a box sized at 13 loses
 one silently.** The same failure came back through the height rather
-than the width. `ALRT` 4065's sentence item was 52 pixels with a comment
+than the width. `ALRT` −4047's (4065 then) sentence item was 52 pixels with a comment
 saying four lines — which is 13 a line, and the Dialog Manager draws
 Chicago 12 at 16 — so it was three lines and a four-pixel sliver of the
 fourth. It survived for a year because no message had needed the fourth

@@ -10,7 +10,7 @@ Mac Roman byte, \\" a quote).  This writes two files from it, so the
 code and the resource cannot disagree about which number is which:
 
     <out>/mm_strings.h   an enum, the names numbered from 1
-    <out>/mm_strings.r   data 'STR#' (4070) holding the strings in order
+    <out>/mm_strings.r   data 'STR#' (-4042) holding the strings in order
 
 WHY THEY ARE NOT IN THE CODE.  A cdev's code resource is loaded whole
 for the length of a visit, and on 6.0.8's MultiFinder at 512 KB it is
@@ -25,7 +25,7 @@ import os
 import re
 import sys
 
-STR_ID = 4070
+STR_ID = -4042
 LINE = re.compile(r'^(k\w+)\s+"((?:[^"\\]|\\.)*)"\s*$')
 
 

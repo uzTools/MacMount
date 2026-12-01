@@ -21,7 +21,7 @@
 #include "mm_bytes.h"
 #include "mm_strings.h"
 
-#define kMMExpandDialog 4068
+#define kMMExpandDialog (-4045)
 
 /* The panel's few Pascal-string helpers, which this module cannot reach:
    it calls out to nothing but the Toolbox and MMOffer. */
