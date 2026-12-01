@@ -225,6 +225,11 @@ It now invalidates the rows only. On emulated 6.0.8 with seven images the
 probe's count no longer moves when scrolling or mounting. It goes when
 the LC475's count stays put too (`BENCH.md` Session 7b).
 
+And the icons were drawn a moment after the names: a text item draws when
+its text is set, the icons only at the next update event. `refresh` now
+runs that update itself, at once. Drawn correctly on emulated 6.0.8 and
+7.5.3; it goes when the LC475 shows icons and names together.
+
 ### 2.47 A MOOF decodes at about 0.8 s a track on a Plus
 
 Measured with MMTime (`VERIFIED.md`, "A MOOF decoded a track at a

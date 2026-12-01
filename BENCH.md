@@ -74,15 +74,17 @@ first byte that differs. A file the Finder will not copy is a result —
 photograph the alert.
 
 
-## Session 7b — the Load button, on `MacMount-probe2.bin`
+## Session 7b — the list's drawing, on `MacMount-probe2.bin` and `MacMount-draw.bin`
 
-`OPEN_ITEMS.md` §2.45. Replace the panel with `MacMount-probe2.bin`
-(delete the decoded `MacMount-probe` first) and load seven images. The
-number right of "Load Image…" counts redraws of the button.
+`OPEN_ITEMS.md` §2.45. Load seven images each time.
 
-- [ ] **No redraw.** Note the number, then scroll with the arrows, the
-      scroll bar and its arrows, Unload a row and drop a file: the number
-      stays the same, and nothing flickers.
+- [ ] **No redraw**, on `MacMount-probe2.bin`. The number right of
+      "Load Image…" counts redraws of the button. Scroll with the arrows,
+      the scroll bar and its arrows, Unload a row and drop a file: the
+      number stays the same, and nothing flickers.
+- [ ] **Icons with the text**, on `MacMount-draw.bin` (delete the decoded
+      probe first). Scroll the list: each row's icon appears together
+      with its name, not after it.
 
 ## Session 2 — the Plus at 1 MB
 

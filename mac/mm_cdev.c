@@ -2747,6 +2747,27 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             item_set(dlg, base, kInfoItem(n), kSetText, 0, line);
         }
     }
+
+    /*
+     * AND DRAWN NOW, not at the next update event.  A text item draws
+     * when its text is set, but the icons are the frame's user item,
+     * which draws only in an update — so on the LC475 the icons came a
+     * visible moment after the names (2026-12-01).  Whatever this refresh
+     * invalidated is updated here, in one pass, with the panel's font;
+     * the update event that would have followed finds nothing left.
+     */
+    {
+        GrafPtr save;
+
+        if (!EmptyRgn(((WindowPeek)dlg)->updateRgn)) {
+            GetPort(&save);
+            use_panel_font(dlg);
+            BeginUpdate((WindowPtr)dlg);
+            UpdateDialog(dlg, dlg->visRgn);
+            EndUpdate((WindowPtr)dlg);
+            SetPort(save);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ */
