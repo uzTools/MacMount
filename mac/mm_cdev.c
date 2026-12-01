@@ -229,7 +229,7 @@
 /*
  * The two lines under the buttons: what the SELECTED row could not fit
  * on itself — what else is on the disc, and the end of a description the
- * row's 183 pixels cut off.  Both at once, which is what the second line
+ * row's 176 pixels cut off.  Both at once, which is what the second line
  * bought: before it they competed for one line and the loser was
  * dropped.
  *
@@ -392,14 +392,14 @@ typedef struct {
     Str63       imageName;
 
     /* What the row shows on its second line, already cut to the width
-       the row has: it is 183 pixels wide and holds the container, the
+       the row has: it is 176 pixels wide and holds the container, the
        file system and the size. */
     Str63       typeText;
 
     /*
      * What the two lines under the list say about this row, each cut to
      * THEIR width — the panel's whole 229 pixels rather than the row's
-     * 183.  Two things end up here and both are things the row cannot
+     * 176.  Two things end up here and both are things the row cannot
      * hold: what else is on the disc ("Tracks: 1 data, 2-3 audio,
      * 0:02"), and, when the description above had to be cut, the clauses
      * that were cut off it.  One line each, so neither has to give way
@@ -1071,7 +1071,7 @@ static void fit_line(unsigned char *s, short width)
 /*
  * The same cut, and what fell off it.
  *
- * A row is 183 pixels, and a description with a wrapper, a piece count or
+ * A row is 176 pixels, and a description with a wrapper, a piece count or
  * a partition index in it does not fit: three formats out of three came
  * back cut on a fragmented volume at the floor, and the clauses being
  * lost are the two that are diagnostics — the piece count is what
@@ -1143,7 +1143,7 @@ static void split_line(const unsigned char *full, short width,
  * time — on System 6.0.8 a CD row ended "46K, …" and the audio was never
  * mentioned, photographed both for a three-track disc and for a
  * hundred-and-five-track one, so it was not a length the sentence could
- * have got under.  183 pixels do not hold both sentences and 229 hold
+ * have got under.  176 pixels do not hold both sentences and 229 hold
  * this one, which is the whole of why the line is where it is.
  */
 static void describe_tracks(MMPanel *pan, unsigned char *out)
@@ -1192,7 +1192,7 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
  * Both callers have just run a capture into pan->cap, which is the only
  * time this can be answered at all: a row does not keep one (see MMRow),
  * so this text is built at the moment of the action and cut to the row's
- * middle line.  That line is 183 pixels — x=114 to x=297 in
+ * middle line.  That line is 176 pixels — x=121 to x=297 in
  * mac/mm_cdev.r — and "2352-byte CD track, ISO 9660, 46K" fills them,
  * which is why what else is on the disc is NOT here: describe_tracks
  * says that, on a line of its own where there is room for it.
@@ -2016,20 +2016,20 @@ static short icon_at(MMMediaKind kind)
     }
 }
 
-/* One pixel of a 16x16 bitmap, as 0 or 1. */
+/* One pixel of an icon bitmap, as 0 or 1. */
 static short icon_bit(const unsigned char *bits, short row, short col)
 {
-    return (bits[row * 2 + (col >> 3)] >> (7 - (col & 7))) & 1;
+    return (bits[row * kIconRowBytes + (col >> 3)] >> (7 - (col & 7))) & 1;
 }
 
 /*
- * Draw one icon, 16 pixels square, at the top-left of `where`.
+ * Draw one icon, kIconSize (24) pixels square, at the top-left of `where`.
  *
  * ONE CopyBits, out of a 16x16 image made here: what the LC475 felt as a
  * delay when the list moved was the drawing, a MoveTo and a LineTo per
  * run of one colour and a colour set before each — about a hundred
  * QuickDraw calls an icon and five hundred a scroll (`OPEN_ITEMS.md`
- * §2.45).  Building the image is a loop over 256 bytes in memory.
+ * §2.45).  Building the image is a loop over 576 bytes in memory.
  *
  * EVERY PIXEL OF THE SQUARE, ONCE, IN ITS FINAL COLOUR — the shape's
  * from the icon, the corners outside the mask white — and no erase
@@ -2046,11 +2046,11 @@ static short icon_bit(const unsigned char *bits, short row, short col)
  *
  * In colour, `ct` is the caller's colour table, room for the icon's own
  * colours and two more: white for outside the mask and black for the
- * shading — and `buf` the caller's 256 bytes for the image, out of the
+ * shading — and `buf` the caller's 576 bytes for the image, out of the
  * application heap and not this stack, which is somebody else's
  * (decision 42).  Null, or an icon with no colours, is the one-bit member,
  * which is clean outside its mask and so is copied as it is (shaded,
- * through 32 bytes on the stack).  Either way the source is drawn with
+ * through 96 bytes on the stack).  Either way the source is drawn with
  * the foreground black and the background white, which CopyBits would
  * otherwise colourise it with.
  */
@@ -2060,7 +2060,8 @@ static void draw_media_icon(const unsigned char *blob, const Rect *where,
 {
     short                at   = icon_at(kind);
     const unsigned char *mono = &blob[at];
-    const unsigned char *mask = mono + 32;
+    const unsigned char *mask = mono + kIconMaskBytes;
+    const unsigned char *cmask = mono + 2 * kIconMaskBytes;
     short                nCol = blob[at + kIconMonoBytes];
     const unsigned char *pal  = &blob[at + kIconMonoBytes + 1];
     const unsigned char *pix  = pal + nCol * 3;
@@ -2068,7 +2069,7 @@ static void draw_media_icon(const unsigned char *blob, const Rect *where,
     Rect                 src, dst;
     short                i;
 
-    SetRect(&src, 0, 0, 16, 16);
+    SetRect(&src, 0, 0, kIconSize, kIconSize);
     dst = src;
     OffsetRect(&dst, where->left, where->top);
     GetPort(&port);
@@ -2082,16 +2083,20 @@ static void draw_media_icon(const unsigned char *blob, const Rect *where,
         PixMap         pm;
         ColorSpec     *cs;
 
-        for (i = 0; i < 256; i++) {
-            short row = (short)(i >> 4), col = (short)(i & 15);
+        /* Rows and columns counted rather than divided out of i: a
+           divide by 24 is a call into a library this link has not got. */
+        short row, col;
 
-            if (!icon_bit(mask, row, col))
-                buf[i] = (unsigned char)nCol;           /* white        */
-            else if (shaded && ((row + col) & 1) == 0)
-                buf[i] = (unsigned char)(nCol + 1);     /* black        */
-            else
-                buf[i] = pix[i];
-        }
+        i = 0;
+        for (row = 0; row < kIconSize; row++)
+            for (col = 0; col < kIconSize; col++, i++) {
+                if (!icon_bit(cmask, row, col))
+                    buf[i] = (unsigned char)nCol;       /* white        */
+                else if (shaded && ((row + col) & 1) == 0)
+                    buf[i] = (unsigned char)(nCol + 1); /* black        */
+                else
+                    buf[i] = pix[i];
+            }
 
         /* A new seed for every icon: the table's contents change from
            one to the next, and a seed QuickDraw has seen is a mapping it
@@ -2119,7 +2124,7 @@ static void draw_media_icon(const unsigned char *blob, const Rect *where,
         }
 
         pm.baseAddr   = (Ptr)buf;
-        pm.rowBytes   = (short)(16 | 0x8000);   /* a PixMap, not a BitMap */
+        pm.rowBytes   = (short)(kIconSize | 0x8000); /* a PixMap, not a BitMap */
         pm.bounds     = src;
         pm.pmVersion  = 0;
         pm.packType   = 0;
@@ -2136,16 +2141,18 @@ static void draw_media_icon(const unsigned char *blob, const Rect *where,
         CopyBits((BitMap *)&pm, &port->portBits, &src, &dst, srcCopy,
                  (RgnHandle)0);
     } else {
-        unsigned char bits[32];
+        unsigned char bits[kIconMaskBytes];
         BitMap        bm;
 
         /* Every other pixel, starting at column 0 on an even row and
-           column 1 on an odd one, and only inside the mask. */
-        for (i = 0; i < 32; i++)
+           column 1 on an odd one, and only inside the mask.  A row is
+           kIconRowBytes (4) bytes, so bit 2 of the index is the row's
+           parity. */
+        for (i = 0; i < kIconMaskBytes; i++)
             bits[i] = (unsigned char)(mono[i]
-                    | (shaded ? (mask[i] & ((i & 2) ? 0x55 : 0xAA)) : 0));
+                    | (shaded ? (mask[i] & ((i & 4) ? 0x55 : 0xAA)) : 0));
         bm.baseAddr = (Ptr)bits;
-        bm.rowBytes = 2;
+        bm.rowBytes = kIconRowBytes;
         bm.bounds   = src;
         CopyBits(&bm, &port->portBits, &src, &dst, srcCopy, (RgnHandle)0);
     }
@@ -2280,8 +2287,10 @@ static pascal void draw_list(WindowPtr wp, short item)
         if (name.left > 8192)
             continue;                   /* an empty row draws nothing */
 
-        SetRect(&icon, (short)(name.left - 20), (short)(name.top + 5),
-                       (short)(name.left - 4),  (short)(name.top + 21));
+        /* Level with the row's two lines of text, 24 pixels between
+           them, and four short of the first character. */
+        SetRect(&icon, (short)(name.left - 4 - kIconSize), name.top,
+                       (short)(name.left - 4), (short)(name.top + kIconSize));
         /*
          * NOT A ROW OUTSIDE THE UPDATE.  The visRgn is the update region
          * while the Dialog Manager draws, and QuickDraw clips everything
@@ -2317,7 +2326,7 @@ static pascal void draw_list(WindowPtr wp, short item)
                 if (inColour) {
                     ct = (CTabHandle)NewHandle((Size)(sizeof(ColorTable)
                              + (kIconColoursMax + 1) * sizeof(ColorSpec)));
-                    pixels = NewPtr(256);
+                    pixels = NewPtr(kIconSize * kIconSize);
                 }
             }
             if (icons == 0) {

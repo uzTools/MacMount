@@ -9584,3 +9584,25 @@ count never moved. After the fix (invalidate the rows only), on emulated
 6.0.8 with seven images, it stayed at 15 from the loads on, through
 scrolling, the reveal and every mount, with the list redrawn correctly.
 The `nullEvent` change before it changed nothing the LC475 could see.
+
+### The row icons at 24 pixels (2026-12-01)
+
+Asked for by the maintainer: the 16-pixel icons looked small beside the
+list. Five reductions were mocked up from a real screenshot; the choice
+was Apple's 32x32 art reduced by area, and for the disc in one bit a
+drawing of our own (rim, hub, hole, shadow, sheen, a grey quarter),
+because Apple's 32-pixel disc is a dither and no reduction of it reads.
+`tools/make_icons.py` makes all of it; the text column moved from x=114
+to x=121 and is 176 pixels wide.
+
+- **Mono, emulated 6.0.8**, seven images with two discs, a partitioned
+  disk and floppies: every kind drawn, the selection on the text only,
+  a mounted row's icon checkered.
+- **Colour, Basilisk II, Mac OS 8.1**, one run each for `hfs_800k.img`,
+  `iso_basic.iso` and `apm_hfs.img`: Apple's floppy, disc and hard disk
+  in colour, white outside the mask and in the disc's hole.
+- **The floor, emulated 4.1 at 512 KB**, the same seven: loaded and
+  drawn; an ISO's mount there is refused by name for want of a CD-ROM
+  File Access, as always.
+
+Not seen on a real machine yet.

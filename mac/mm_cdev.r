@@ -308,24 +308,25 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * Five rows of two lines.  No buttons and no tick box in them: they
      * are text, and the controls below the list act on whichever row is
      * selected — which is what buys the width and the count.  A name has
-     * 183 pixels here where it had 105, and there are five rows where
-     * there were three.
+     * 176 pixels here where it had 105, and there are five rows where
+     * there were three.  From x=121, which leaves the 24-pixel icon its
+     * column (x=93 to 117) and four pixels before the text.
      */
     /* ---- row 0, at y=55 ---- */
-    /*  5 */ { 58, 114,  70, 297}, StaticText{ disabled, "" },
-    /*  6 */ { 70, 114,  82, 297}, StaticText{ disabled, "" },
+    /*  5 */ { 58, 121,  70, 297}, StaticText{ disabled, "" },
+    /*  6 */ { 70, 121,  82, 297}, StaticText{ disabled, "" },
     /* ---- row 1, at y=84 ---- */
-    /*  7 */ { 87, 114,  99, 297}, StaticText{ disabled, "" },
-    /*  8 */ { 99, 114, 111, 297}, StaticText{ disabled, "" },
+    /*  7 */ { 87, 121,  99, 297}, StaticText{ disabled, "" },
+    /*  8 */ { 99, 121, 111, 297}, StaticText{ disabled, "" },
     /* ---- row 2, at y=113 ---- */
-    /*  9 */ {116, 114, 128, 297}, StaticText{ disabled, "" },
-    /* 10 */ {128, 114, 140, 297}, StaticText{ disabled, "" },
+    /*  9 */ {116, 121, 128, 297}, StaticText{ disabled, "" },
+    /* 10 */ {128, 121, 140, 297}, StaticText{ disabled, "" },
     /* ---- row 3, at y=142 ---- */
-    /* 11 */ {145, 114, 157, 297}, StaticText{ disabled, "" },
-    /* 12 */ {157, 114, 169, 297}, StaticText{ disabled, "" },
+    /* 11 */ {145, 121, 157, 297}, StaticText{ disabled, "" },
+    /* 12 */ {157, 121, 169, 297}, StaticText{ disabled, "" },
     /* ---- row 4, at y=171 ---- */
-    /* 13 */ {174, 114, 186, 297}, StaticText{ disabled, "" },
-    /* 14 */ {186, 114, 198, 297}, StaticText{ disabled, "" },
+    /* 13 */ {174, 121, 186, 297}, StaticText{ disabled, "" },
+    /* 14 */ {186, 121, 198, 297}, StaticText{ disabled, "" },
 
     /* 15 */ { 54, 302, 201, 318}, Control   { enabled,  4064 },
 
