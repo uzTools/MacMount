@@ -215,14 +215,15 @@ Parked work is in `PARKED.md`, under its old number (§2.4, writing into
 an image). What is open about dragging is in `finderdrop/OPEN_ITEMS.md`
 and `finderdrop/PARKED.md` (the old §2.16).
 
-### 2.45 The Load button flickers on a held arrow key
+### 2.45 The Load button flickers when the list moves
 
-Seen on the LC475 (7.6.1), 2026-11-30, on `MacMount-drive2`: moving the
-selection quickly with the arrow keys made "Load Image…", the default
-button, flicker. The panel now sets a key it has used to `nullEvent`, so
-the Control Panel does nothing more with it. Built as `MacMount-keys`,
-not yet run; it goes when the LC475 shows no flicker (`BENCH.md`
-Session 7b).
+Seen on the LC475 (7.6.1), 2026-11-30: "Load Image…" flickered when the
+list scrolled, on Unload and on a drop. A probe build counted one redraw
+of the button per such action. The cause: the list frame's dialog item
+reaches up to y=30, past the button, and `refresh` invalidated all of it.
+It now invalidates the rows only. On emulated 6.0.8 with seven images the
+probe's count no longer moves when scrolling or mounting. It goes when
+the LC475's count stays put too (`BENCH.md` Session 7b).
 
 ### 2.47 A MOOF decodes at about 0.8 s a track on a Plus
 

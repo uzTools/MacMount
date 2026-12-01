@@ -74,14 +74,15 @@ first byte that differs. A file the Finder will not copy is a result —
 photograph the alert.
 
 
-## Session 7b — the Load button, on `MacMount-keys.bin`
+## Session 7b — the Load button, on `MacMount-probe2.bin`
 
-`OPEN_ITEMS.md` §2.45. Replace the panel with `MacMount-keys.bin` (delete
-the decoded `drive2` one first) and load six or more images.
+`OPEN_ITEMS.md` §2.45. Replace the panel with `MacMount-probe2.bin`
+(delete the decoded `MacMount-probe` first) and load seven images. The
+number right of "Load Image…" counts redraws of the button.
 
-- [ ] **No flicker.** Hold Up, then Down, so the selection runs through
-      the list: "Load Image…" stays still. Arrows, a letter and Return
-      still work as before.
+- [ ] **No redraw.** Note the number, then scroll with the arrows, the
+      scroll bar and its arrows, Unload a row and drop a file: the number
+      stays the same, and nothing flickers.
 
 ## Session 2 — the Plus at 1 MB
 

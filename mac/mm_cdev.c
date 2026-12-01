@@ -2605,6 +2605,19 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     GetPort(&savePort);
     SetPort((GrafPtr)dlg);              /* the inversion below draws now */
     if (pan->first != pan->framedFirst || pan->nRows != pan->framedRows) {
+        /*
+         * THE LIST AND NOT THE ITEM.  The frame's item reaches up to y=30
+         * to draw the divider above the Load button, so it holds the
+         * button too, and invalidating all of it erased and redrew Load
+         * on every scroll, Unload and drop: the flicker the LC475 showed
+         * (2026-11-30), counted there by a probe build.  The rows run the
+         * scroll bar's height, so that is what is invalidated.
+         */
+        Rect bar;
+
+        (void)item_handle(dlg, base, kScrollBar, &bar);
+        box.top    = bar.top;
+        box.bottom = bar.bottom;
         InvalRect(&box);
     } else {
         for (slot = 0; slot < kRowsVisible; slot++) {
@@ -5678,10 +5691,9 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     case keyEvtDev:
         /*
          * A key the list used is spent: what is set to nullEvent so the
-         * Control Panel does nothing more with it.  Left as a keyDown it
-         * went on to the dialog, and on the LC475 (7.6.1) the Load
-         * button, the default button, flickered on every arrow held down
-         * (2026-11-30).
+         * Control Panel does nothing more with it.  (Suspected of the
+         * Load button's flicker on the LC475 and cleared: that was the
+         * list's invalidation, in refresh.)
          */
         if (cdev_key(pan, event)) {
             event->what = nullEvent;

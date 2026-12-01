@@ -9570,3 +9570,17 @@ Timed with a watch:
 
 Apple's own self-mounting AppleShare took 23 s to mount here.
 
+
+### What redrew the Load button on the LC475 (2026-11-30/12-01)
+
+A probe build marked a square inside "Load Image…" and counted, at each
+idle, how often the mark had been erased. On the real LC475 (7.6.1) the
+count rose by one for each Unload, each drop and each move of the list's
+rows (arrows, scroll bar, scroll arrows), and not for Mount, Unmount or a
+selection that moved without the rows moving. Those are exactly the
+refreshes that invalidated the whole list frame, an item reaching up to
+y=30 and so holding the button. On emulated 7.5.3 with three images the
+count never moved. After the fix (invalidate the rows only), on emulated
+6.0.8 with seven images, it stayed at 15 from the loads on, through
+scrolling, the reveal and every mount, with the list redrawn correctly.
+The `nullEvent` change before it changed nothing the LC475 could see.

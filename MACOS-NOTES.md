@@ -1667,9 +1667,7 @@ Appearance Manager, so it looks as though Return would press it. It does
 not press it: Return reaches the cdev as `keyEvtDev`, and the panel's
 keyboard handling (arrows, a letter, Return) makes Return mount or unmount
 the selected row, not Load. A key the panel uses is set to `nullEvent`
-before it returns, so the Control Panel does nothing more with it; left as
-a keyDown, it made the Load button flicker on every held arrow on a real
-LC475 under 7.6.1. A harness that assumed the ring meant what it means in
+before it returns, so the Control Panel does nothing more with it. A harness that assumed the ring meant what it means in
 a dialog would wait for a screen that never came.
 
 *Where:* `mac/mm_cdev.c`.
