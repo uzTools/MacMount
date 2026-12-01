@@ -418,6 +418,10 @@ for itself (decision 30).
     the slow path on a G3 is a free A/B when a mount fails. Display the
     selected path in the interface — it is both the user's diagnostic and
     our bug-report channel.
+    *Amended by the maintainer, 2026-12-01: there is one path now, so a
+    line naming it could never read differently, and the panel no longer
+    shows it. MMProbe reports the map the driver reads by; the line comes
+    back if a second path ever does.*
 15. **Volume names will be truncated, so handle it explicitly.** An ISO
     9660 volume identifier is 32 bytes; an HFS volume name is 27
     characters. Mounting can therefore shorten the displayed name, and two

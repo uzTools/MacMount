@@ -3831,13 +3831,13 @@ WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
 # in GLOBAL coordinates, worked out from mac/mm_cdev.r rather than measured
 # off a photograph: the alert's own rectangle is noAutoCenter, so the item
 # rectangles inside it land at a known place on every screen.  {100, 96}
-# is the alert's top left; Expand... is {132, 228, 152, 300} inside it and
-# Load Compressed {132, 92, 152, 216}, so the centres are x from the LEFT
+# is the alert's top left; Expand... is {148, 228, 168, 300} inside it and
+# Load Compressed {148, 92, 168, 216}, so the centres are x from the LEFT
 # pair and y from the TOP pair — the order a Rect is written in and the
 # one thing easy to get backwards here.  ALRT -4043, where the heap would
 # not hold the decoder, has Expand... in the same place.
-EXPAND_BTN     = (96 + (228 + 300) // 2, 100 + (132 + 152) // 2)
-COMPRESSED_BTN = (96 + (92 + 216) // 2, 100 + (132 + 152) // 2)
+EXPAND_BTN     = (96 + (228 + 300) // 2, 100 + (148 + 168) // 2)
+COMPRESSED_BTN = (96 + (92 + 216) // 2, 100 + (148 + 168) // 2)
 
 
 # Standard File: the button that leaves the volume it opened on, and —

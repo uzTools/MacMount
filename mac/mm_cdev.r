@@ -424,10 +424,9 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
  * them sitting under all of them belongs to none of them.
  *
  * So a failure interrupts, which is what a Macintosh does with a failure,
- * and it carries the two things a report needs and a row cannot hold: the
- * sentence, which is often long and always actionable, and the path
- * (decision 14) — the user's diagnostic and our bug-report channel, on
- * screen at the moment somebody is about to write one.
+ * and it carries what a row cannot hold: the sentence, which is often
+ * long and always actionable.  The same box says the few things that are
+ * not failures — a Note or a Caution rather than a Stop.
  *
  * An ALRT and not a DLOG: this box waits, and unlike the Install box it
  * has nothing to watch for while it is up.  No keystroke will dismiss it
@@ -455,78 +454,25 @@ resource 'DITL' (-4047, "MacMount says", purgeable) {
     {
     /*  1 */ {116, 240, 136, 300}, Button    { enabled,  "OK" },
     /*
-     * Four lines for the sentence, and FOUR LINES IS 64 PIXELS.  A
-     * StaticText box that is too short does not truncate — it wraps and
-     * draws nothing after the wrap (MACOS-NOTES.md) — and this box was
-     * 52 pixels while its comment said four lines, which is 13 pixels a
-     * line.  The Dialog Manager draws the system font, Chicago 12, at
-     * **16 pixels a line**, so 52 was three lines and a sliver of the
-     * fourth.  Nothing noticed until a refusal needed all four: the
-     * compressed Disk Copy 6 sentence stopped at "and that" and the word
-     * "mounts." was a row of grey pixels above the path line, on a
-     * Macintosh Plus under 6.0.8 (VERIFIED.md).
+     * The sentence, to the right of the icon the Alert Manager draws at
+     * (10,20)-(42,52): StopAlert's hand, NoteAlert's balloon or
+     * CautionAlert's triangle, chosen by say_alert in mac/mm_cdev.c the
+     * way the Finder chooses for its own.  So it starts at x=78, which
+     * leaves it 222 pixels, and is SIX LINES — 96 pixels at the system
+     * font's 16 a line (Chicago 12, not the panel's Geneva 9).  A
+     * StaticText box too short for its text does not truncate: it wraps
+     * and draws nothing after the wrap (MACOS-NOTES.md), so the height is
+     * the margin, and the longest sentence the panel says is four lines
+     * at this width, measured with Chicago 12's own widths out of
+     * System 6.0.8's FONT 12 (VERIFIED.md).
+     *
+     * No path line and no log under it any more.  The path was decision
+     * 14's, and became a constant when the other paths went — a line that
+     * could never read differently (the maintainer's amendment,
+     * 2026-12-01).  The driver's last few events were a second, taller
+     * box; MMLog reads the same ring whole.
      */
-    /*  2 */ { 10,  20,  74, 300}, StaticText{ disabled, "^0" },
-    /*
-     * Two lines for the path, and that is not spare room.  A dialog draws
-     * in the SYSTEM font — Chicago 12, not the panel's Geneva 9 — so
-     * "Path: extents + Device Manager, 2K buffer, async" is about 340
-     * pixels in a 280-pixel box.  In one line it wrapped and the tail was
-     * never drawn: the box said "...2K" and stopped, which is the failure
-     * MACOS-NOTES.md describes, met again inside the box that exists to
-     * report failures.  Two lines is 32 pixels for the same reason the
-     * item above is 64: it was 28, which drew both lines with the
-     * descenders of the second one cut off.
-     */
-    /*  3 */ { 76,  20, 108, 300}, StaticText{ disabled, "^1" }
-    }
-};
-
-/*
- * The same box, with what the driver logged under it.
- *
- * A refused mount is the one moment the driver has just done something
- * and failed at it, and `.MacMount` has been writing a ring of events all
- * along that only MMLog ever read.  So the last few of them go on screen
- * beside the sentence, where the person who is about to write the bug
- * report can see them (`OPEN_ITEMS.md` §2.7).
- *
- * WHY A SECOND ALERT rather than a third field in the first one.  This
- * box is taller, and every message the panel has ever shown would have
- * been drawn in it — a tall box with an empty space in it, for the
- * ordinary case where there is nothing to report.  The panel picks: this
- * one when the driver has lines, -4047 when it has not.  Two resources
- * cost bytes in a file; a box that is the wrong size costs every message.
- *
- * The rectangle is 212 tall against -4047's 148, and it is placed the same
- * way — global coordinates on a 512 by 342 screen, so the bottom edge
- * lands at 312 on a Macintosh Plus, which leaves 30 pixels under it.
- * Both grew by the same 16 pixels a line the sentence item did.
- */
-resource 'ALRT' (-4046, "MacMount says, with the log", purgeable) {
-    {100, 96, 312, 416},
-    -4046,
-    { OK, visible, silent;
-      OK, visible, silent;
-      OK, visible, silent;
-      OK, visible, silent },
-    noAutoCenter
-};
-
-resource 'DITL' (-4046, "MacMount says, with the log", purgeable) {
-    {
-    /*  1 */ {180, 240, 200, 300}, Button    { enabled,  "OK" },
-    /*  2 */ { 10,  20,  74, 300}, StaticText{ disabled, "^0" },
-    /*  3 */ { 76,  20, 108, 300}, StaticText{ disabled, "^1" },
-    /*
-     * The log, four lines of it, and the events are joined with "; "
-     * rather than broken by hand: a StaticText wraps on spaces by
-     * itself, and a box that is too short for what it is given draws
-     * nothing after the wrap (MACOS-NOTES.md).  Four lines is more room
-     * than three short events need, which is the margin that failure
-     * mode asks for.
-     */
-    /*  4 */ {110,  20, 174, 300}, StaticText{ disabled, "^2" }
+    /*  2 */ { 10,  78, 106, 300}, StaticText{ disabled, "^0" }
     }
 };
 
@@ -543,14 +489,17 @@ resource 'DITL' (-4046, "MacMount says, with the log", purgeable) {
  * cost after it.  The only boxes in this program with more than one
  * button; every other one reports something that has already happened.
  *
- * Three buttons in 280 pixels of Chicago 12, and "Load Compressed" is the
- * long one.  -4043 is the same box where the system heap would not hold
+ * A CAUTION alert, the triangle at (10,20), since it asks for a choice
+ * with a cost; so the question starts at x=78.  It is EIGHT lines, 128
+ * pixels: the MOOF's question is eight at this width in Chicago 12,
+ * measured with the font's own widths (VERIFIED.md).  Three buttons in
+ * 280 pixels under it, and "Load Compressed" is the long one.  -4043 is the same box where the system heap would not hold
  * the decoder — the floor always, since its heap is fixed at boot — and
  * the choice it cannot make is left off rather than shown and refused.
  */
 resource 'ALRT' (-4044, "MacMount asks about a compressed image",
                  purgeable) {
-    {100, 96, 264, 416},
+    {100, 96, 280, 416},
     -4044,
     { OK, visible, silent;
       OK, visible, silent;
@@ -562,15 +511,15 @@ resource 'ALRT' (-4044, "MacMount asks about a compressed image",
 resource 'DITL' (-4044, "MacMount asks about a compressed image",
                  purgeable) {
     {
-    /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "Expand\0xC9" },
-    /*  2 */ {132,  92, 152, 216}, Button    { enabled,  "Load Compressed" },
-    /*  3 */ {132,  20, 152,  80}, Button    { enabled,  "Cancel" },
-    /*  4 */ { 10,  20, 122, 300}, StaticText{ disabled, "^0" }
+    /*  1 */ {148, 228, 168, 300}, Button    { enabled,  "Expand\0xC9" },
+    /*  2 */ {148,  92, 168, 216}, Button    { enabled,  "Load Compressed" },
+    /*  3 */ {148,  20, 168,  80}, Button    { enabled,  "Cancel" },
+    /*  4 */ { 10,  78, 138, 300}, StaticText{ disabled, "^0" }
     }
 };
 
 resource 'ALRT' (-4043, "MacMount can only expand it", purgeable) {
-    {100, 96, 264, 416},
+    {100, 96, 280, 416},
     -4043,
     { OK, visible, silent;
       OK, visible, silent;
@@ -581,9 +530,9 @@ resource 'ALRT' (-4043, "MacMount can only expand it", purgeable) {
 
 resource 'DITL' (-4043, "MacMount can only expand it", purgeable) {
     {
-    /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "Expand\0xC9" },
-    /*  2 */ {132, 148, 152, 216}, Button    { enabled,  "Cancel" },
-    /*  3 */ { 10,  20, 122, 300}, StaticText{ disabled, "^0" }
+    /*  1 */ {148, 228, 168, 300}, Button    { enabled,  "Expand\0xC9" },
+    /*  2 */ {148, 148, 168, 216}, Button    { enabled,  "Cancel" },
+    /*  3 */ { 10,  78, 138, 300}, StaticText{ disabled, "^0" }
     }
 };
 
@@ -599,8 +548,18 @@ resource 'DITL' (-4043, "MacMount can only expand it", purgeable) {
  * panel straight into the item's rectangle, which is read off the item
  * rather than repeated here, so moving the box moves the bar.
  */
+/*
+ * THE FINDER'S COPY BOX, as measured on screen off the System 7.5.5
+ * Finder on a Mac II, with its colours from the Finder's own bar PICTs: 280
+ * by 76, the name on the first line, the bar 188 by 11 at (55,10) and
+ * Cancel on the bar's line.
+ * Not movable, which is System 6's Finder's: the panel's loop watches
+ * for a click and a key and nothing else, so a moved box would leave the
+ * window under it unredrawn.  The 'dctb' below asks for a colour window,
+ * so the bar can be drawn in the Finder's colours (mac/mm_offer.c).
+ */
 resource 'DLOG' (-4045, "MacMount is expanding", purgeable) {
-    {120, 96, 232, 416},
+    {80, 80, 156, 360},
     dBoxProc,
     invisible,
     noGoAway,
@@ -612,10 +571,16 @@ resource 'DLOG' (-4045, "MacMount is expanding", purgeable) {
 
 resource 'DITL' (-4045, "MacMount is expanding", purgeable) {
     {
-    /*  1 */ { 80, 232, 100, 300}, Button    { enabled,  "Cancel" },
-    /*  2 */ { 10,  20,  42, 300}, StaticText{ disabled, "^0" },
-    /*  3 */ { 50,  20,  66, 300}, UserItem  { disabled }
+    /*  1 */ { 51, 211,  71, 270}, Button    { enabled,  "Cancel" },
+    /*  2 */ {  7,  10,  23, 270}, StaticText{ disabled, "^0" },
+    /*  3 */ { 55,  10,  66, 198}, UserItem  { disabled },
+    /*  4 */ { 29,  10,  45, 270}, StaticText{ disabled, "^1" }
     }
+};
+
+/* A colour window, the default table: ctSeed 0, flags 0, no entries. */
+data 'dctb' (-4045, "MacMount is expanding", purgeable) {
+    $"0000 0000 0000 FFFF"
 };
 
 /* ------------------------------------------------------------------ */

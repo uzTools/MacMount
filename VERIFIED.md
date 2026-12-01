@@ -9644,3 +9644,31 @@ refusing an ISO for want of a CD-ROM File Access; and on 7.0.1 the
 Finder draws the new icon in the Control Panels folder through the bundle
 at −4064. −4045 is seen only in the file: a small expansion is over
 before the harness photographs it.
+
+### The panel's boxes as Apple's alerts, and the Finder's copy box (2026-12-01)
+
+The maintainer's request: boxes that look like the system's, and no
+debug numbers in them. Every message is now a StopAlert, NoteAlert or
+CautionAlert of one box (−4047), the icon at (10,20) and the sentence at
+x=78; the Path line went with decision 14's amendment and the box with
+the driver's log went altogether (MMLog reads the ring). Note: "already
+loaded" and the MOOF copy's zeroes. Caution: a load whose lock failed or
+could not be read, and the compressed-image question. Stop: the rest.
+
+The text widths were measured, not estimated: Chicago 12's own widths
+out of System 6.0.8's `FONT` 12, every sentence in `mac/mm_strings.txt`
+wrapped at the new 222 pixels. The longest message is 4 lines (6 fit);
+the MOOF question is 8, so the question boxes grew one line.
+
+The expansion box took measurements of the System 7.5.5 Finder's copy
+box, made on screen on a Mac II with the colours from the Finder's own
+bar PICTs 11000–11003 in its 7.0.1 and 7.5.5 versions: 280 by 76,
+the name in curly quotes, a percentage, the 188 by 11 bar, Cancel on its
+line, a `dctb` for a colour window, and the bar in the Finder's dark
+grey on lavender under Color QuickDraw. Not movable, as System 6's.
+
+Seen, emulated: the Caution question and the Note on 7.0.1, the Stop on
+6.0.8, and the progress box on 6.0.8 at 20% — through a test build that
+waits half a second a block, because a real expansion is over before the
+harness looks. Not seen: the bar's colours, since the colour harness has
+no expansion step.

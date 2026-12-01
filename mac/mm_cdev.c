@@ -249,13 +249,8 @@
 #define kInfoItem(n)    ((short)(kInfoLine + (n)))
 
 #define kMMSayAlert     (-4047)
-/*
- * The same box, one field taller, for a failure the driver had a hand in:
- * the last few things `.MacMount` logged go under the sentence and the
- * path.  Chosen at the moment of speaking rather than always, because a
- * box sized for a log is the wrong size for every message that has none.
- */
-#define kMMSayLogAlert  (-4046)
+/* How say_alert shows it: Apple's three alerts, each with its icon. */
+enum { kSayStop, kSayNote, kSayCaution };
 
 /*
  * The offer to expand a compressed archive, and the thermometer that
@@ -266,18 +261,6 @@
 #define kMMExpandDialog (-4045)
 #define kMMCompressedAlert       (-4044)
 #define kMMCompressedNoRoomAlert (-4043)
-
-/*
- * How many logged events go in it.
- *
- * Three, and the number is the box rather than a preference: the field is
- * four lines of Chicago 12 in 280 pixels, an event is "readerr 12 -36"
- * and they are joined with "; ", so three of them wrap to about two
- * lines.  The margin is deliberate — a StaticText that is handed more
- * than it holds wraps and draws NOTHING after the wrap (MACOS-NOTES.md),
- * which in this box would hide the newest event, the one that matters.
- */
-#define MM_PANEL_LOG_EVENTS  3
 
 /*
  * Whether this build will mount an image for writing.  It will not.
@@ -753,13 +736,6 @@ static void pcat(unsigned char *p, const char *c)
         i++;
     }
     p[0] = n;
-}
-
-/* One character, for a caller assembling text a byte at a time. */
-static void pchar(unsigned char *p, char c)
-{
-    if (p[0] < 254)
-        p[++p[0]] = (unsigned char)c;
 }
 
 /*
@@ -1387,81 +1363,38 @@ static void describe_row_text(MMPanel *pan, MMStatus status, MMRow *r)
  * is about none of them.  So a failure interrupts — which is what a
  * Macintosh does with a failure — and success says nothing at all.
  *
- * The path goes in every one of them (decision 14).  It is the user's
- * diagnostic and our bug-report channel, and this is the moment somebody
- * is about to write one.  It is a constant: what a FILE's mount asks for,
- * which is every mount this line is about.  It used to read the panel's
- * mount spec, which an in-memory mount sets to synchronous — so after
- * one, every box in the visit said "sync" about a path no file was
- * taking (LC475, 2026-10-27).
+ * IN APPLE'S THREE KINDS, as the Finder's own alerts are: StopAlert's
+ * hand for a failure, NoteAlert's balloon for information, CautionAlert's
+ * triangle for something that worked with a "but".  The Alert Manager
+ * draws the icon at (10,20) on every System this panel runs on, and the
+ * box's sentence starts right of it (mac/mm_cdev.r, -4047).
  *
- * LOG, when there is one, is what the driver had been doing (driver_log),
- * in the taller box.  Null is the plain one, which is also what a caller
- * passes when the ring had nothing to show: an empty field in the taller
- * box says "there is something here" about nothing.
+ * No path line and no driver log any more (the maintainer, 2026-12-01).
+ * The path was decision 14's, and a constant once there was one path; the
+ * driver's last events are MMLog's to show, whole.
  */
-/* kSPath says "2K buffer": a different MM_DRVR_BOUNCE_BYTES fails here
-   rather than leaving the sentence wrong (mac/mm_strings.txt). */
-typedef char mm_path_k_check[(MM_DRVR_BOUNCE_BYTES / 1024 == 2) ? 1 : -1];
-
-static void say_alert(const unsigned char *message,
-                      const unsigned char *log)
+static void say_alert(const unsigned char *message, short kind)
 {
-    Str255  path;
-    GrafPtr save;
-    short   alert = kMMSayAlert;
-    /*
-     * The empty string on the stack, not a literal: two references from
-     * here to the string constants after the core's last function were
-     * the longest span in this code resource (ARCHAEOLOGY.md, mac/cdev.ld).
-     */
+    GrafPtr       save;
     unsigned char none = 0;
 
-    pstr(path, kSPath);
-    if (log != 0)
-        alert = kMMSayLogAlert;
-    else
-        log = &none;
-
     GetPort(&save);
-    ParamText(message, path, log, &none);
-    (void)Alert(alert, (ModalFilterUPP)0);
+    ParamText(message, &none, &none, &none);
+    if (kind == kSayNote)
+        (void)NoteAlert(kMMSayAlert, (ModalFilterUPP)0);
+    else if (kind == kSayCaution)
+        (void)CautionAlert(kMMSayAlert, (ModalFilterUPP)0);
+    else
+        (void)StopAlert(kMMSayAlert, (ModalFilterUPP)0);
     SetPort(save);
 }
 
 static void say(MMPanel *pan, const unsigned char *message)
 {
     (void)pan;
-    say_alert(message, (const unsigned char *)0);
+    say_alert(message, kSayStop);
 }
 
-/*
- * The last few things the driver logged, on one line.
- *
- * `.MacMount` has been writing a ring of events since the first mount and
- * only MMLog ever read it — a separate application, launched afterwards,
- * on a driver that is still installed.  A refused mount is the moment
- * those events explain something, and the moment somebody is looking, so
- * they go in the box — decision 3's rule about a reason and the thing it
- * is a reason for, applied to a log.
- *
- * THE BUFFER IS SMALL ON PURPOSE and that is not a saving of bytes: it is
- * how the newest events are asked for.  `mm_log_read` hands back the tail
- * when the caller's buffer is smaller than the ring, so 192 bytes IS the
- * request, and it is 192 bytes of somebody else's stack rather than a
- * kilobyte of System 6 system heap taken at the moment a mount has just
- * failed — which may well have failed for want of it.
- *
- * Fewer bytes than the ring holds also means the first line is half an
- * event, and half an event with its tag cut off reads as a different one.
- * `mm_log_tail` drops it, and the same call picks the newest events; that
- * arithmetic is in the core because it decides what a person ends up
- * reading, and there a host test can reach it.
- *
- * Joined with "; " rather than broken into lines by hand: a StaticText
- * wraps on spaces itself, and inserting returns would be this panel
- * guessing at a width the system font decides.
- */
 #ifdef MM_DRAG_SPIKE
 /*
  * The spike for the drag library (finderdrop/NOTES.md): where a System 6
@@ -1613,49 +1546,22 @@ static void spike_dump(short step)
 }
 #endif
 
-static Boolean driver_log(MMPanel *pan, unsigned char *out)
-{
-    char     buf[192];
-    long     got, avail = 0;
-    uint32_t from, lines = 0, i;
-
-    out[0] = 0;
-    if (pan->drvrRef == 0)
-        return false;
-
-    if (!hold_module(pan, kModText))
-        return false;
-    got = pan->tx.logRead(pan->drvrRef, buf, (long)sizeof buf, &avail,
-                          (long *)0, (int *)0);
-    from = got <= 0 ? 0
-         : pan->tx.logTail(buf, (uint32_t)got, (got < avail),
-                           (uint32_t)MM_PANEL_LOG_EVENTS, &lines);
-    release_module(pan, kModText);
-    if (got <= 0 || lines == 0)
-        return false;
-
-    pstr(out, kSDriver);
-    for (i = from; i < (uint32_t)got; i++) {
-        if (buf[i] == '\n') {
-            /* The last event ends with one too, and a trailing "; " would
-               read as an event the driver did not log. */
-            if (i + 1 < (uint32_t)got)
-                pcat(out, "; ");
-        } else {
-            pchar(out, buf[i]);
-        }
-    }
-    return true;
-}
-
-
-
 static void say_s(MMPanel *pan, short message)
 {
     Str255 s;
 
     pstr(s, message);
     say(pan, s);
+}
+
+/* The same, as information or as a warning rather than a failure. */
+static void say_kind(MMPanel *pan, short message, short kind)
+{
+    Str255 s;
+
+    (void)pan;
+    pstr(s, message);
+    say_alert(s, kind);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2897,14 +2803,14 @@ static void report_lock(MMPanel *pan, const MMRow *r)
         return;                         /* locked, which is what loading is */
 
     if (r->fileLocked < 0) {
-        say_s(pan, kSTheImageIsLoaded);
+        say_kind(pan, kSTheImageIsLoaded, kSayCaution);
         return;
     }
     if (r->lockErr != noErr) {
         s[0] = 0;
         pcatnum(s, kSCouldNotBeLocked, (long)r->lockErr,
                 kSLockItYourselfIn);
-        say(pan, s);
+        say_alert(s, kSayCaution);
     }
 }
 
@@ -3676,9 +3582,12 @@ static void release_module(MMPanel *pan, short m)
  * probe is the capture module's detection, held for it alone; the
  * format's name is the text module's.
  */
+/* The expansion module's sentences are failures but one: that the copy
+   has zeroes where the MOOF had no sector, which is information. */
 static void offer_say(void *p, short message)
 {
-    say_s((MMPanel *)p, message);
+    say_kind((MMPanel *)p, message,
+             message == kSExpandedMissing ? kSayNote : kSayStop);
 }
 
 static void offer_size(void *p, unsigned char *s, uint32_t bytes)
@@ -3864,8 +3773,9 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     GetPort(&save);
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
               (ConstStr255Param)"\p");
-    hit = Alert(canDemand ? kMMCompressedAlert : kMMCompressedNoRoomAlert,
-                (ModalFilterUPP)0);
+    hit = CautionAlert(canDemand ? kMMCompressedAlert
+                                 : kMMCompressedNoRoomAlert,
+                       (ModalFilterUPP)0);
     SetPort(save);
     if (hit == 1)
         return kAskExpand;
@@ -4141,7 +4051,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
         mm_mac_capture_close(&pan->cap);
         pan->sel = (short)(r - pan->row);
         if (!quiet && !pan->gather)
-            say_s(pan, kSThatImageIsAlready);
+            say_kind(pan, kSThatImageIsAlready, kSayNote);
         return true;
     }
 
@@ -4611,17 +4521,7 @@ static void do_mount_held(MMPanel *pan, short index)
                 release_module(pan, kModText);
             }
         }
-        /*
-         * The one failure the driver had a hand in, so it is the one that
-         * shows what the driver was doing.  Everything else the panel
-         * says is about a file or about the File Manager, where the ring
-         * has nothing to add.
-         */
-        {
-            Str255 log;
-
-            say_alert(s, driver_log(pan, log) ? log : (unsigned char *)0);
-        }
+        say(pan, s);
         return;
     }
 

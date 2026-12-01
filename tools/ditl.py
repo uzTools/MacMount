@@ -102,12 +102,11 @@ def rects(ident=PANEL_DITL):
 # program in a separate repository, and its dialog's coordinates went
 # with it.
 SAY_ALERT = -4047
-# And the taller one, which is the same box with the driver's log under
-# the sentence.  A mount that fails speaks through THIS one, so its OK is
-# fifty pixels below the other's — a harness that dismisses every box at
-# one point clicks into the static text, the box stays up, and every step
-# after it photographs the same modal alert.
-SAY_LOG_ALERT = -4046
+# There was a taller box, with the driver's log under the sentence, for a
+# failed mount; it went on 2026-12-01 and a failed mount speaks through
+# the same box as everything else.  The name stays so that callers which
+# chose between the two still work: they now choose the same box.
+SAY_LOG_ALERT = SAY_ALERT
 
 
 def alert_ok(ident=SAY_ALERT):
