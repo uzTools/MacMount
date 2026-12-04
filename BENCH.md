@@ -78,7 +78,7 @@ photograph the alert.
 
 `OPEN_ITEMS.md` §2.45 and what changed with it (`VERIFIED.md`,
 2026-11-30 and 2026-12-01). Delete every decoded MacMount panel first:
-there is one panel on the share now, `MacMount.bin`, **139520** bytes,
+there is one panel on the share now, `MacMount.bin`, **139392** bytes,
 and it decodes as "MacMount". Load seven images or more, a CD among
 them.
 
@@ -154,7 +154,7 @@ mount; all three on ONE floppy is **zero** (`VERIFIED.md`). The kit's
 `1-Plus Floppies` holds four, each Apple's System Tools 6.0.8 floppy
 with the Installer, Monitors and Startup Device taken off, the System
 file's three extra alert sounds removed, and the panel in its System
-Folder, with 16 to 53K left free for the Finder. Boot the
+Folder, with 17 to 54K left free for the Finder. Boot the
 one whose images the step needs; nothing is ever swapped. A second drive
 is not needed, and does no harm.
 
