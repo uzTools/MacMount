@@ -490,21 +490,27 @@ static int gcr_six(BitIn *b)
  */
 /*
  * The rare way to a disk byte, out of line so that each place the fast
- * way is written stays small: settle the register, take it through
- * bits_fill and gcr_six, and pick it up again.  0xFF for a byte the code
- * never writes or the budget's end.
+ * way is written stays small: gcr_six on the register as the caller has
+ * put it back in b.  0xFF for a byte the code never writes or the
+ * budget's end.  The caller's copies of acc and n are handed over through
+ * b and never by address: a local whose address is taken lives in
+ * memory, and these two are read for every disk byte.
  */
-static uint32_t six_slow(BitIn *b, uint32_t *acc, uint32_t *n)
+static uint32_t six_slow(BitIn *b)
 {
-    int v;
+    int v = gcr_six(b);
 
-    b->acc = *acc;
-    b->n = *n;
-    v = gcr_six(b);
-    *acc = b->acc;
-    *n = b->n;
     return v < 0 ? 0xFFu : (uint32_t)v;
 }
+
+/* The same with the caller's register handed over and taken back. */
+#define SIX_SLOW(v) do {                                                 \
+        b->acc = acc;                                                    \
+        b->n = n;                                                        \
+        (v) = six_slow(b);                                               \
+        acc = b->acc;                                                    \
+        n = b->n;                                                        \
+    } while (0)
 
 #define GCR_SIX(v) do {                                                  \
         if (n < 8u) {                                                    \
@@ -516,7 +522,7 @@ static uint32_t six_slow(BitIn *b, uint32_t *acc, uint32_t *n)
                 b->p = p_ + 3;                                           \
                 b->fast -= 3u;                                           \
             } else {                                                     \
-                (v) = six_slow(b, &acc, &n);                             \
+                SIX_SLOW(v);                                             \
                 break;                                                   \
             }                                                            \
         }                                                                \
@@ -525,7 +531,7 @@ static uint32_t six_slow(BitIn *b, uint32_t *acc, uint32_t *n)
             acc <<= 8;                                                   \
             n -= 8u;                                                     \
         } else {                                                         \
-            (v) = six_slow(b, &acc, &n);                                 \
+            SIX_SLOW(v);                                                 \
         }                                                                \
     } while (0)
 #define GCR_SIX_OR_BAD(v) do {                                           \
@@ -611,12 +617,12 @@ static int gcr_data(BitIn *b, uint8_t *out, uint8_t *tag)
         /* All four read even when one is bad, as before: where the read
            stops is where the slip marks are looked for next.  A bad one
            is 0xFF and so matches nothing. */
-        g4 = six_slow(b, &acc, &n);
-        g3 = six_slow(b, &acc, &n);
-        g2 = six_slow(b, &acc, &n);
-        g1 = six_slow(b, &acc, &n);
         b->acc = acc;
         b->n = n;
+        g4 = six_slow(b);
+        g3 = six_slow(b);
+        g2 = six_slow(b);
+        g1 = six_slow(b);
         return g4 == (c4 & 0x3Fu) && g3 == (c3 & 0x3Fu)
             && g2 == (c2 & 0x3Fu) && g1 == (c1 & 0x3Fu);
     }
@@ -629,6 +635,7 @@ bad:
 #undef GCR_GROUP
 #undef GCR_SIX_OR_BAD
 #undef GCR_SIX
+#undef SIX_SLOW
 
 /* ------------------------------------------------------------------ */
 /* What a drive answers                                                */

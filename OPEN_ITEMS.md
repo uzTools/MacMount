@@ -230,10 +230,10 @@ its text is set, the icons only at the next update event. `refresh` now
 runs that update itself, at once. Drawn correctly on emulated 6.0.8 and
 7.5.3; it goes when the LC475 shows icons and names together.
 
-### 2.47 A MOOF decodes at about 0.5 s a track on a Plus
+### 2.47 A MOOF decodes at about half a second a track on a Plus
 
 Measured with MMTime (`VERIFIED.md`, "A MOOF's data field, twice as
-fast"): 0.75 s a track on an emulated Plus that runs at about 0.7 of a
+fast"): 0.68 s a track on an emulated Plus that runs at about 0.7 of a
 real one, so about 0.5 s on the machine. A real drive reads a track in
 about a fifth of a second, so software still loads two or three times
 slower off a mounted MOOF than off the floppy. The data field is now a

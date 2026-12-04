@@ -9713,11 +9713,17 @@ tracks of Temple of Apshai expanded a step at a time, as before
 | the field's bits held in locals, a 256-entry table | 4958 | 1.03 s |
 | a refill in place instead of through the slow path | 4150 | 0.86 s |
 | bits_fill's limits worked out once, a window; the refill inline | 3423 | 0.71 s |
-| **the same, the group once and the slow path out of line** | **3594** | **0.75 s** |
+| the same, the group once and the slow path out of line | 3594 | 0.75 s |
+| **and the bit register handed to the slow path through the struct, not by address** | **3259** | **0.68 s** |
 
-The last is what ships: the one before it was 5% faster and 1.2K bigger
-in a decoder block that goes in the system heap ('MMdc' (16) 6766 against
-5558 bytes; it was 4316). A third of the field's disk bytes had gone
+The last is what ships, 'MMdc' (16) 5478 bytes (it was 4316; a version
+with the group written six times was 6766 and slower than this). Taking
+the ADDRESS of the register's two locals, to hand them to the slow path,
+had put them in memory and every disk byte loaded and stored them:
+instructions counted per address on QEMU's 68000, one track, showed it.
+Two rewrites that counted worse there were dropped — the sums as bytes,
+as the Sony driver keeps them, and an 8-bit rotate in place of two
+shifts. A third of the field's disk bytes had gone
 the slow way, three calls deep, every time the 24 bits a refill brings ran
 below 8.
 
