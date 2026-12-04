@@ -9700,3 +9700,37 @@ Plus 4  High Sierra.iso (Foreign + High Sierra)      mounts, a CD
 ```
 
 The panel's new icon is in each floppy's Control Panel list.
+
+### A MOOF's data field, twice as fast (2026-12-04)
+
+`OPEN_ITEMS.md` §2.47. MMTime on Mini vMac's 1x Plus at 4 MB, all 80
+tracks of Temple of Apshai expanded a step at a time, as before
+(calibration 153 ticks, a real Plus about 0.7 of this):
+
+| decoder | 80 tracks | mean per track |
+|---|---|---|
+| 1 December (the Sony read loop and tags since the table above) | 7270 | 1.51 s |
+| the field's bits held in locals, a 256-entry table | 4958 | 1.03 s |
+| a refill in place instead of through the slow path | 4150 | 0.86 s |
+| bits_fill's limits worked out once, a window; the refill inline | 3423 | 0.71 s |
+| **the same, the group once and the slow path out of line** | **3594** | **0.75 s** |
+
+The last is what ships: the one before it was 5% faster and 1.2K bigger
+in a decoder block that goes in the system heap ('MMdc' (16) 6766 against
+5558 bytes; it was 4316). A third of the field's disk bytes had gone
+the slow way, three calls deep, every time the 24 bits a refill brings ran
+below 8.
+
+**Every step decodes what it decoded before**, checked rather than
+assumed: all 76 MOOFs here (the three real pairs, Temple of Apshai and
+the Garden sweep, 39 of them with sectors missing or bad), every track,
+hashed — bytes, tags, marks and status — against the 1 December decoder,
+identical at every step. One step was not, and was taken back: storing a
+group's bytes as they were made left one or two of a breaking group's
+bytes in a sector that fails anyway. The Sony driver does store them so
+(it reads straight on, "no time to check for bad nibbles", and lets the
+checksum fail), but this one has always stopped at the first bad disk
+byte and that behaviour was not this change's to alter.
+
+`.MacMount` is unchanged; the floor gets no decoder block, so a MOOF
+there is expanded, which uses the same loop.

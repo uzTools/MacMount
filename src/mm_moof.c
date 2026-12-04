@@ -276,11 +276,49 @@ typedef struct {
     uint32_t        n;
     uint32_t        done;       /* bits appended since the start, every lap */
     MMStatus        err;
+    /*
+     * THE WINDOW: bytes of the codec's buffer that can be taken three at
+     * a time with nothing to check — no seam, no budget's end, no refill
+     * — so that the common refill is one comparison and four stores.
+     * What it takes is counted by p and settled into pos, done, left and
+     * the codec's inPos (bits_sync) before anything else touches them.
+     */
+    const uint8_t  *p, *p0;
+    uint32_t        fast;
 } BitIn;
 
 /* How far round the loop the decoder has READ: what was appended, less
    what is still held.  A lap past b->bits is the same field again. */
-#define bits_at(b)  ((b)->done - (b)->n)
+#define bits_at(b)  ((b)->done + 8u * (uint32_t)((b)->p - (b)->p0) - (b)->n)
+
+/* Settle what the window took into the counts it skipped. */
+static void bits_sync(BitIn *b)
+{
+    uint32_t k = (uint32_t)(b->p - b->p0);
+
+    if (k != 0u) {
+        b->w->inPos += k;
+        b->pos      += 8u * k;
+        b->done     += 8u * k;
+        b->left     -= 8u * k;
+        b->p0        = b->p;
+    }
+}
+
+/* Open the window afresh: as many whole bytes as the loop, the budget
+   and the codec's buffer all have left. */
+static void bits_window(BitIn *b)
+{
+    uint32_t k = (b->bits - b->pos) >> 3, m = b->left >> 3;
+
+    if (m < k)
+        k = m;
+    m = b->w->inLen - b->w->inPos;
+    if (m < k)
+        k = m;
+    b->fast = k;
+    b->p = b->p0 = mm_codec_in(b->w) + b->w->inPos;
+}
 
 static void bits_start(BitIn *b)
 {
@@ -296,26 +334,23 @@ static void bits_start(BitIn *b)
  */
 static void bits_fill(BitIn *b)
 {
-    MMCodecWork *w = b->w;
-
     /*
      * Three bytes at once whenever nothing is near: not the loop's seam,
-     * not the budget's end, not the end of what the input buffer holds.
-     * That is nearly always, and it is a third of the work per byte.
+     * not the budget's end, not the end of what the input buffer holds —
+     * which the window has already worked out.  That is nearly always.
      */
-    if (b->n <= 8u && b->bits - b->pos >= 24u && b->left >= 24u
-        && w->inLen - w->inPos >= 3u) {
-        const uint8_t *p = mm_codec_in(w) + w->inPos;
+    if (b->n <= 8u && b->fast >= 3u) {
+        const uint8_t *p = b->p;
 
         b->acc |= (((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8)
                    | (uint32_t)p[2]) << (8u - b->n);
         b->n    += 24u;
-        b->pos  += 24u;
-        b->done += 24u;
-        b->left -= 24u;
-        w->inPos += 3u;
+        b->p     = p + 3;
+        b->fast -= 3u;
         return;
     }
+    bits_sync(b);
+    b->fast = 0;                /* shut until bits_window opens it again */
     while (b->n <= 24u && b->left != 0u) {
         uint8_t  byte;
         uint32_t k;
@@ -347,6 +382,7 @@ static void bits_fill(BitIn *b)
         if (k < 8u && b->pos != b->bits)
             b->left = 0;                /* the budget ended mid-byte  */
     }
+    bits_window(b);
 }
 
 /* The next bit of the loop, 0 or 1, or -1 when the budget is spent or
@@ -372,18 +408,28 @@ static int bit_next(BitIn *b)
 
 /*
  * Disk byte to six bits: the 64 bytes the Macintosh's 6-and-2 code
- * writes, every one with its high bit set and no two zeroes together.
- * Indexed from 0x96, the smallest; 0xFF for a byte that is none of them.
+ * writes, every one with its high bit set and no two zeroes together;
+ * 0xFF for a byte that is none of them.  All 256, so a disk byte indexes
+ * it straight, with no range to check first — the data field looks up
+ * 703 of them a sector.
  */
-static const uint8_t kGcrFrom96[106] = {
-    0x00,0x01,0xFF,0xFF,0x02,0x03,0xFF,0x04,0x05,0x06,0xFF,0xFF,0xFF,0xFF,
-    0xFF,0xFF,0x07,0x08,0xFF,0xFF,0xFF,0x09,0x0A,0x0B,0x0C,0x0D,0xFF,0xFF,
-    0x0E,0x0F,0x10,0x11,0x12,0x13,0xFF,0x14,0x15,0x16,0x17,0x18,0x19,0x1A,
-    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x1B,0xFF,0x1C,
-    0x1D,0x1E,0xFF,0xFF,0xFF,0x1F,0xFF,0xFF,0x20,0x21,0xFF,0x22,0x23,0x24,
-    0x25,0x26,0x27,0x28,0xFF,0xFF,0xFF,0xFF,0xFF,0x29,0x2A,0x2B,0xFF,0x2C,
-    0x2D,0x2E,0x2F,0x30,0x31,0x32,0xFF,0xFF,0x33,0x34,0x35,0x36,0x37,0x38,
-    0xFF,0x39,0x3A,0x3B,0x3C,0x3D,0x3E,0x3F
+static const uint8_t kGcr6[256] = {
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x01,0xFF,0xFF,0x02,0x03,0xFF,0x04,0x05,0x06,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x07,0x08,0xFF,0xFF,0xFF,0x09,0x0A,0x0B,0x0C,0x0D,
+    0xFF,0xFF,0x0E,0x0F,0x10,0x11,0x12,0x13,0xFF,0x14,0x15,0x16,0x17,0x18,0x19,0x1A,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x1B,0xFF,0x1C,0x1D,0x1E,
+    0xFF,0xFF,0xFF,0x1F,0xFF,0xFF,0x20,0x21,0xFF,0x22,0x23,0x24,0x25,0x26,0x27,0x28,
+    0xFF,0xFF,0xFF,0xFF,0xFF,0x29,0x2A,0x2B,0xFF,0x2C,0x2D,0x2E,0x2F,0x30,0x31,0x32,
+    0xFF,0xFF,0x33,0x34,0x35,0x36,0x37,0x38,0xFF,0x39,0x3A,0x3B,0x3C,0x3D,0x3E,0x3F
 };
 
 /* The next disk byte: bits until one with its high bit set, which is how
@@ -416,9 +462,9 @@ static int gcr_six(BitIn *b)
 {
     int n = gcr_nibble(b);
 
-    if (n < 0x96)
+    if (n < 0)
         return -1;
-    return (kGcrFrom96[n - 0x96] == 0xFFu) ? -1 : (int)kGcrFrom96[n - 0x96];
+    return (kGcr6[n] == 0xFFu) ? -1 : (int)kGcr6[n];
 }
 
 /*
@@ -429,81 +475,160 @@ static int gcr_six(BitIn *b)
  * with a sum of the bytes before it.  Then the four checksum bytes.
  * The 512 go to `out` as they come and the twelve tag bytes to `tag`,
  * unless either is null; 1 if every checksum agrees.
+ *
+ * THE HOT LOOP OF A MOUNTED MOOF (OPEN_ITEMS.md §2.47), written for a
+ * 68000.  The bit register is held in locals for the length of the field,
+ * so a disk byte whose top bit is already in place — every byte of a
+ * field written in one pass, which is every field a drive wrote — is a
+ * shift and a look-up.  Fewer than eight bits left is the next three
+ * bytes of the file appended in place, out of bits_fill's window, and a
+ * call only when the window is shut; only a seam or zero bits between
+ * disk bytes go through gcr_six.  The twelve tag bytes are exactly the first
+ * four groups, so where a byte goes is decided once a group rather than
+ * tested once a byte, and a null destination is a sink that does not
+ * advance.  The checksums are the Sony driver's, in its order.
  */
+/*
+ * The rare way to a disk byte, out of line so that each place the fast
+ * way is written stays small: settle the register, take it through
+ * bits_fill and gcr_six, and pick it up again.  0xFF for a byte the code
+ * never writes or the budget's end.
+ */
+static uint32_t six_slow(BitIn *b, uint32_t *acc, uint32_t *n)
+{
+    int v;
+
+    b->acc = *acc;
+    b->n = *n;
+    v = gcr_six(b);
+    *acc = b->acc;
+    *n = b->n;
+    return v < 0 ? 0xFFu : (uint32_t)v;
+}
+
+#define GCR_SIX(v) do {                                                  \
+        if (n < 8u) {                                                    \
+            if (b->fast >= 3u) {                                         \
+                const uint8_t *p_ = b->p;                                \
+                acc |= (((uint32_t)p_[0] << 16) | ((uint32_t)p_[1] << 8) \
+                        | (uint32_t)p_[2]) << (8u - n);                  \
+                n += 24u;                                                \
+                b->p = p_ + 3;                                           \
+                b->fast -= 3u;                                           \
+            } else {                                                     \
+                (v) = six_slow(b, &acc, &n);                             \
+                break;                                                   \
+            }                                                            \
+        }                                                                \
+        if (n >= 8u && (acc & 0x80000000uL) != 0u) {                     \
+            (v) = kGcr6[acc >> 24];                                      \
+            acc <<= 8;                                                   \
+            n -= 8u;                                                     \
+        } else {                                                         \
+            (v) = six_slow(b, &acc, &n);                                 \
+        }                                                                \
+    } while (0)
+#define GCR_SIX_OR_BAD(v) do {                                           \
+        GCR_SIX(v);                                                      \
+        if ((v) > 0x3Fu)                                                 \
+            goto bad;                                                    \
+    } while (0)
+
+/*
+ * One group: four disk bytes, three bytes out, the sums carried on.  A
+ * byte is made the moment its six bits are read, so of the group only the
+ * first disk byte (the high bits of the other three) and the bytes made
+ * so far are held — the first two packed in one word — which with the bit
+ * register and the three sums is what a 68000's eight data registers keep
+ * without going to memory.  The bytes are STORED only once the group's
+ * last disk byte has read, as they always were: a group that breaks
+ * leaves nothing of itself behind.  STORE is whether there is anywhere to
+ * put them (a sector nobody asked for has not), and LAST is the final
+ * group, which carries two bytes and has no fourth disk byte.  ONE copy of
+ * this in the object, used by one loop: six copies were faster to branch
+ * and pushed the expansion module past what a 16-bit branch reaches.
+ */
+#define GCR_GROUP(STORE, LAST) do {                                      \
+        uint32_t w0_, x_, y_, carry_;                                    \
+        GCR_SIX_OR_BAD(w0_);                                             \
+        GCR_SIX_OR_BAD(x_);                                              \
+        c1 = (c1 & 0xFFu) << 1;                                          \
+        carry_ = 0;                                                      \
+        if (c1 & 0x100u) {                                               \
+            c1 = (c1 + 1u) & 0xFFu;                                      \
+            carry_ = 1;                                                  \
+        }                                                                \
+        x_ = ((x_ | ((w0_ << 2) & 0xC0u)) ^ c1) & 0xFFu;                 \
+        c3 += x_ + carry_;                                               \
+        y_ = x_ << 8;                                                    \
+        GCR_SIX_OR_BAD(x_);                                              \
+        carry_ = 0;                                                      \
+        if (c3 > 0xFFu) {                                                \
+            c3 &= 0xFFu;                                                 \
+            carry_ = 1;                                                  \
+        }                                                                \
+        x_ = ((x_ | ((w0_ << 4) & 0xC0u)) ^ c3) & 0xFFu;                 \
+        c2 += x_ + carry_;                                               \
+        y_ |= x_;                                                        \
+        if (!(LAST)) {                                                   \
+            GCR_SIX_OR_BAD(x_);                                          \
+            carry_ = 0;                                                  \
+            if (c2 > 0xFFu) {                                            \
+                c2 &= 0xFFu;                                             \
+                carry_ = 1;                                              \
+            }                                                            \
+            x_ = ((x_ | ((w0_ << 6) & 0xC0u)) ^ c2) & 0xFFu;             \
+            c1 += x_ + carry_;                                           \
+        }                                                                \
+        if (STORE) {                                                     \
+            *d++ = (uint8_t)(y_ >> 8);                                   \
+            *d++ = (uint8_t)y_;                                          \
+            if (!(LAST))                                                 \
+                *d++ = (uint8_t)x_;                                      \
+        }                                                                \
+    } while (0)
+
 static int gcr_data(BitIn *b, uint8_t *out, uint8_t *tag)
 {
-    uint32_t c1 = 0, c2 = 0, c3 = 0, carry, n = 0, g;
-    int      w[4], i;
+    uint32_t acc = b->acc, n = b->n;
+    uint32_t c1 = 0, c2 = 0, c3 = 0, g;
+    uint8_t *d;
 
+    /* Groups 0-3 are the tag's twelve bytes, 4-173 the first 510 of the
+       sector, and 174 its last two. */
+    d = tag;
     for (g = 0; g < 175u; g++) {
-        uint32_t b1, b2, b3, v;
-
-        for (i = 0; i < ((g == 174u) ? 3 : 4); i++) {
-            w[i] = gcr_six(b);
-            if (w[i] < 0)
-                return 0;
-        }
-        if (g == 174u)
-            w[3] = 0;
-        b1 = ((uint32_t)w[1] & 0x3Fu) | (((uint32_t)w[0] << 2) & 0xC0u);
-        b2 = ((uint32_t)w[2] & 0x3Fu) | (((uint32_t)w[0] << 4) & 0xC0u);
-        b3 = ((uint32_t)w[3] & 0x3Fu) | (((uint32_t)w[0] << 6) & 0xC0u);
-
-        /* Each sum is masked, and its carry taken, BEFORE it decodes the
-           next byte: the order the Sony driver encodes in. */
-        c1 = (c1 & 0xFFu) << 1;
-        carry = 0;
-        if (c1 & 0x100u) {
-            c1 = (c1 + 1u) & 0xFFu;
-            carry = 1;
-        }
-        v = (b1 ^ c1) & 0xFFu;
-        c3 += v + carry;
-        if (out && n >= 12u)
-            out[n - 12u] = (uint8_t)v;
-        else if (tag && n < 12u)
-            tag[n] = (uint8_t)v;
-        n++;
-
-        carry = 0;
-        if (c3 > 0xFFu) {
-            c3 &= 0xFFu;
-            carry = 1;
-        }
-        v = (b2 ^ c3) & 0xFFu;
-        c2 += v + carry;
-        if (out && n >= 12u)
-            out[n - 12u] = (uint8_t)v;
-        else if (tag && n < 12u)
-            tag[n] = (uint8_t)v;
-        n++;
-        if (n == 524u)
-            break;
-
-        carry = 0;
-        if (c2 > 0xFFu) {
-            c2 &= 0xFFu;
-            carry = 1;
-        }
-        v = (b3 ^ c2) & 0xFFu;
-        c1 += v + carry;
-        if (out && n >= 12u)
-            out[n - 12u] = (uint8_t)v;
-        else if (tag && n < 12u)
-            tag[n] = (uint8_t)v;
-        n++;
+        if (g == 4u)
+            d = out;
+        GCR_GROUP(d != 0, g == 174u);
     }
 
     {
         uint32_t c4 = ((c1 & 0xC0u) >> 6) | ((c2 & 0xC0u) >> 4)
                     | ((c3 & 0xC0u) >> 2);
-        int      g4 = gcr_six(b), g3 = gcr_six(b);
-        int      g2 = gcr_six(b), g1 = gcr_six(b);
+        uint32_t g4, g3, g2, g1;
 
-        return g4 == (int)(c4 & 0x3Fu) && g3 == (int)(c3 & 0x3Fu)
-            && g2 == (int)(c2 & 0x3Fu) && g1 == (int)(c1 & 0x3Fu);
+        /* All four read even when one is bad, as before: where the read
+           stops is where the slip marks are looked for next.  A bad one
+           is 0xFF and so matches nothing. */
+        g4 = six_slow(b, &acc, &n);
+        g3 = six_slow(b, &acc, &n);
+        g2 = six_slow(b, &acc, &n);
+        g1 = six_slow(b, &acc, &n);
+        b->acc = acc;
+        b->n = n;
+        return g4 == (c4 & 0x3Fu) && g3 == (c3 & 0x3Fu)
+            && g2 == (c2 & 0x3Fu) && g1 == (c1 & 0x3Fu);
     }
+
+bad:
+    b->acc = acc;
+    b->n = n;
+    return 0;
 }
+#undef GCR_GROUP
+#undef GCR_SIX_OR_BAD
+#undef GCR_SIX
 
 /* ------------------------------------------------------------------ */
 /* What a drive answers                                                */
@@ -699,7 +824,7 @@ static void gcr_track(BitIn *b, uint32_t track, uint32_t side,
                it in TagData+1, which a program may read. */
             nib = gcr_nibble(b);
             if (tag)
-                tag[0] = (nib >= 0x96) ? kGcrFrom96[nib - 0x96] : 0xFFu;
+                tag[0] = nib < 0 ? 0xFFu : kGcr6[nib];
             if (!gcr_data(b, keep ? out + sec * MOOF_BLOCK : 0,
                           tag ? tag + 1 : 0))
                 o = 2;                                  /* badDCksum */
@@ -935,6 +1060,8 @@ MMStatus mm_moof_track(MMCodecWork *w, const MMReader *src, const MMChunk *c,
     b.n    = 0;
     b.done = 0;
     b.left = c->fileBytes + 2u * lap;
+    b.fast = 0;
+    b.p = b.p0 = 0;
     t.n    = 0;
     t.from = lap;
     t.to   = c->fileBytes + lap;
