@@ -15,7 +15,7 @@
  *     on the parity of the name.  A reader that forgot to round up to
  *     even reads a plausible record for half the files on a volume and
  *     nonsense for the other half, and a test with one name in it proves
- *     whichever half it happened to pick.  CLAUDE.md decision 24.
+ *     whichever half it happened to pick.  DECISIONS.md decision 24.
  *   - A RECORD WITH THE RIGHT FILE NUMBER AND THE WRONG LENGTH.  That is
  *     the disk disagreeing with the File Manager about one file, and it
  *     has to be a refusal, never a map.

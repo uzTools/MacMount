@@ -18,7 +18,7 @@ So this checks the claims that can be checked mechanically:
      be added and then go unmentioned to the session that needs it — or,
      for a library's own documents, by that library's README, which
      CLAUDE.md names
-  6. every section START-HERE.md routes to actually exists, under that
+  6. every section CLAUDE.md routes to actually exists, under that
      heading, in the file it names — a routing file that points at a
      renamed section sends a session to nothing and costs more than
      having no router at all
@@ -36,7 +36,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Files CLAUDE.md sends a new session to. If one of these disappears, a
 # cold start has nothing to orient on.
-REQUIRED = ["README.md", "CLAUDE.md", "PROGRESS.md", "OPEN_ITEMS.md",
+REQUIRED = ["README.md", "CLAUDE.md", "DECISIONS.md", "PROGRESS.md", "OPEN_ITEMS.md",
             "VERIFIED.md", "MACOS-NOTES.md"]
 
 # CLAUDE.md is what a cold session reads first, so every other document has
@@ -55,7 +55,7 @@ IDENT_RE = re.compile(r"`(mm_[a-z0-9_]+|kMM[A-Za-z0-9_]+|MM_[A-Z0-9_]+)`")
 #     `VERIFIED.md` § `Tiers`
 # The heading it points at may carry backticks of its own, so both sides
 # are compared with backticks stripped.
-ROUTER = "START-HERE.md"
+ROUTER = "CLAUDE.md"
 ROUTE_RE = re.compile(r"`([A-Za-z0-9_./-]+\.md)` § `([^`]+)`")
 # A milestone named in the routing table, e.g. M21.
 MILESTONE_RE = re.compile(r"\bM([0-9]+)\b")
@@ -78,7 +78,7 @@ MILESTONE_RE = re.compile(r"\bM([0-9]+)\b")
 # a file that existed at the time would not make them truer, it would
 # make them wrong about something that actually happened.
 #
-# README.md, CLAUDE.md, START-HERE.md, OPEN_ITEMS.md and MACOS-NOTES.md
+# README.md, CLAUDE.md, DECISIONS.md, OPEN_ITEMS.md and MACOS-NOTES.md
 # describe the program as it IS, so a reference to one of these in any of
 # them is still a failure and is still reported.
 HISTORICAL = ("PROGRESS.md", "VERIFIED.md", "ARCHAEOLOGY.md")
@@ -118,7 +118,7 @@ NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
 # FinderDrop (finderdrop/) is a git submodule, and its documents are its
 # own repository's to keep true.  Paths into it are still checked here.
 LIBRARIES = []
-# Submodules whose headings START-HERE.md may route to.
+# Submodules whose headings CLAUDE.md may route to.
 SUBMODULES = ["finderdrop"]
 
 
@@ -226,7 +226,7 @@ def main():
         # so that it silently matches only the one-milestone rows, which
         # is what the first version of this did.
         prog = open(os.path.join(REPO, "PROGRESS.md"), encoding="utf-8").read()
-        have = set(re.findall(r"^## (M[0-9]+) ", prog, re.M))
+        have = set(re.findall(r"^(?:## |\| )(M[0-9]+)\b", prog, re.M))
         for line in router.splitlines():
             if not line.startswith("|"):
                 continue

@@ -36,7 +36,7 @@
  * for HFS and for exactly the same reason: the CNID is already in hand
  * from the File Manager, it is unique on the volume, and a comparison
  * that cannot be got wrong beats a faster one that can.  Nothing here
- * compares a name, so nothing here needs Unicode.  CLAUDE.md decision 37,
+ * compares a name, so nothing here needs Unicode.  DECISIONS.md decision 37,
  * arriving somewhere it saves considerably more than it did the first
  * time.
  *

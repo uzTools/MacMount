@@ -480,7 +480,7 @@ typedef struct MMCaptureTag {
  * mm_mac_shadow_discard lived here and made a volume-sized preallocated
  * side file beside the image for a writable mount to write into.  They
  * went when the panel stopped offering a writable mount at all
- * (CLAUDE.md decision 35), because the driver was paying System 6 system
+ * (DECISIONS.md decision 35), because the driver was paying System 6 system
  * heap for a shadow nothing could ask it for.  The logic they were built
  * on — src/mm_shadow.c, src/mm_merge.c and their tests — is still here
  * and still passing; what went is the wiring.  PARKED.md 2.4.

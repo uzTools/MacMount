@@ -375,7 +375,7 @@ void test_hfsplus_real(void)
      * The whole 800K, not a sample.  A map that is right about the first
      * extent and wrong about the second is exactly the failure the extent
      * walk exists to prevent, and sampling is how it would be missed —
-     * CLAUDE.md decision 24.
+     * DECISIONS.md decision 24.
      */
     CHECK_EQ(memcmp(image, expect, imageBytes), 0);
 

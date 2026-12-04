@@ -15,7 +15,7 @@
  * That matters because there are File Managers that will not say.  On Mac
  * OS 9 the file control block array is not the shape any system below
  * writes, so the catalog is the only thing left that knows where a file's
- * bytes are, and this block is how it is found.  CLAUDE.md decision 21.
+ * bytes are, and this block is how it is found.  DECISIONS.md decision 21.
  */
 
 #include "macmount.h"

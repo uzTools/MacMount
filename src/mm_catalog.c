@@ -15,7 +15,7 @@
  * way the fourth and later ones already were, and the way the image
  * itself will be: through the host disk's own driver, at device offsets
  * composed from an extent record in the master directory block.
- * CLAUDE.md decision 21, arriving somewhere new.
+ * DECISIONS.md decision 21, arriving somewhere new.
  *
  * THE RECORD IS FOUND BY FILE NUMBER, AND THAT IS THE WHOLE DESIGN.
  *
