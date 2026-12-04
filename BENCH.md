@@ -79,7 +79,8 @@ photograph the alert.
 `OPEN_ITEMS.md` §2.45 and what changed with it (`VERIFIED.md`,
 2026-11-30 and 2026-12-01). Delete every decoded MacMount panel first:
 there is one panel on the share now, `MacMount.bin`, **139392** bytes,
-and it decodes as "MacMount". Load seven images or more, a CD among
+built 4 December at **10:34** (an 08:53 build of the same size is stale —
+the decoded file's date tells them apart), and it decodes as "MacMount". Load seven images or more, a CD among
 them.
 
 - [ ] **No flicker.** Scroll with the arrows, the scroll bar and its
