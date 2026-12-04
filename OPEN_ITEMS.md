@@ -239,10 +239,31 @@ about a fifth of a second, so software still loads two or three times
 slower off a mounted MOOF than off the floppy. The data field is now a
 loop that holds its bits in registers; what is left is the search for
 the marks between fields, a call per disk byte, and the 68000's slow
-multi-bit shifts. An assembly loop has still not been tried, and would
-be a second implementation of the field beside the C (decision 12).
-MFM's sync search is still bit by bit, which matters less, since no Plus
-has a 1.4 MB drive.
+multi-bit shifts. MFM's sync search is still bit by bit, which matters
+less, since no Plus has a 1.4 MB drive.
+
+**The C is at its limit; what is left is assembly, and it needs a ruling
+on decision 12 first.** Every rewrite of the C that was tried is in
+`VERIFIED.md`, and the last two counted worse. What a group of three
+data bytes still costs on a 68000 is the bit bookkeeping, two multi-bit
+shifts (about 46 cycles), and the three checksums, which the compiler
+cannot keep in registers beside everything else. The suggestion,
+considered and not decided:
+
+- the data field's loop, `gcr_data` in `src/mm_moof.c`, written in 68000
+  assembly for `'MMdc'` (16) and the expansion, the bits and the sums
+  held in registers for the whole field and the six-bit value read by
+  one table lookup per disk byte, the way the Sony driver's `RdData`
+  does it;
+- the C kept for the host tests and as the reference, which is the
+  second implementation decision 12 forbids, so the maintainer rules
+  before it is written;
+- what would keep the two from drifting: CI running the assembly under
+  QEMU's 68000 over all 76 MOOFs, hashed against the C, every track —
+  the same check every step above was held to;
+- the estimate is about half the time again, near 0.35 s a track on
+  the emulated Plus, which is about a real drive's speed. It is an
+  estimate from cycle counts, not a measurement.
 
 ### 2.46 HFS+ inside an image, on Mac OS 9.2.2 and the iMac
 

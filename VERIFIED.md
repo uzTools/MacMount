@@ -9740,3 +9740,30 @@ byte and that behaviour was not this change's to alter.
 
 `.MacMount` is unchanged; the floor gets no decoder block, so a MOOF
 there is expanded, which uses the same loop.
+
+### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
+
+Added to `M68K_FLAGS` as insurance. The Debian GCC 14 m68k compiler, used
+for profiling the MOOF loop, joined two byte stores into one word store
+under `-mstrict-align`, and at an odd address that is an address error on
+a 68000. **The Retro68 GCC here merges too**, which was not expected:
+every object compiled both ways and disassembled, the merges are in
+`mm_cue`, `mm_nrg` and the driver, and every one is two byte fields at
+an even offset from a struct base (`move.w #257,(68,sp)`,
+`clr.w (8430,a0)`), which a 68000 takes. So the flag fixes nothing
+today and costs code:
+
+| resource | without | with |
+|---|---|---|
+| `.MacMount` | 7644 | 7660 |
+| the panel's code | 25620 | 25624 |
+| `'MMcp'` | 28858 | 28880 |
+| `'MMex'` | 30376 | 30380 |
+| `'MMhs'` | 7648 | 7652 |
+| `'MMtx'` | 5250 | 5266 |
+| `'MMdc'` (0), (16) | 3724, 5478 | unchanged |
+
+The floor, System 4.1 at 512 KB, `panel.py --system 4`: **`open -32 5`**
+with the flag and **`open -32 5`** on the same tree without it, so the
+16 bytes of `.MacMount` cost no mount slot. The MOOF decoder is the same
+bytes, so the 0.68 s a track above stands.

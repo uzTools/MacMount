@@ -59,8 +59,18 @@ M68K_WARN  = -std=c99 -Wall -Wextra -Wshadow -Wconversion -Wvla -pedantic -Werro
 # invisible until something links the whole core rather than the handful
 # of functions the driver reaches.  The m68k-core target below links
 # everything, with no library at all, so it stays that way.
+#
+# -fno-store-merging keeps byte stores bytes.  GCC may join two adjacent
+# byte stores into one word store, and at an odd address a 68000 takes an
+# address error -- the byte-wise rule, broken by the compiler rather than
+# by us.  The Debian GCC 14 m68k compiler did it to a byte pointer even under
+# -mstrict-align.  The Retro68 GCC here merges only struct fields it knows
+# are even, which is safe, so today the flag costs bytes (16 of .MacMount,
+# no mount slot at the floor -- VERIFIED.md) and fixes nothing; it is there
+# so a toolchain upgrade cannot change that silently.
 M68K_FLAGS = -Os -mpcrel -fno-common -ffreestanding -ffunction-sections \
-             -fdata-sections -fomit-frame-pointer -DMM_NO_LIBC=1
+             -fdata-sections -fomit-frame-pointer -fno-store-merging \
+             -DMM_NO_LIBC=1
 M68K_BUILD = $(BUILD)/m68k
 
 DRVR_SRC = driver/mm_drvr.c
