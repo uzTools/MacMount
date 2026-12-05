@@ -210,6 +210,20 @@ exclusion written once misses the `.text.*` sections
 
 ## File Manager and external file systems
 
+### A File Manager call made inside Prime runs only after the File Manager's own call is over
+
+*Measured:* emulated Plus, System 7.0.1, 4 MB, 2026-12-05, a spike
+build of MMProbe's driver. Prime read 16 bytes of the
+image file through the File Manager before serving each volume read.
+Synchronously, the mount stopped for good inside `PBMountVol` (screen
+unchanged from 30 s to 60 s). Asynchronously, the read was still pending
+(`ioResult` 1) when every Prime that issued it returned, through all four
+of the mount's reads, and completed only after that call ended. The Plus
+ROM's one queue and busy flag (`FSQueue`) is why. So nothing a driver
+serves may depend on reading the image file through the File Manager,
+whatever volume the file is on. *Where:* the `PBReadSync` in
+`driver/mm_drvr.c` goes to a disk driver, never a file.
+
 ### A file's extents are available from no documented call
 
 `PBGetFCBInfo` gives only the first allocation block. The three extents
