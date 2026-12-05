@@ -8,7 +8,7 @@
  * (ci.sh): once with the data field's groups in 68000 assembly
  * (src/mm_moof_gcr.S), once with -DMM_MOOF_C_GROUPS, and the two outputs
  * must be the same bytes.  The odd buffer sizes put the window's end, and
- * so the slow path, inside fields.  OPEN_ITEMS.md section 2.47.
+ * so the slow path, inside fields.  Decision 12 as amended.
  */
 #include <stdio.h>
 #include <stdlib.h>

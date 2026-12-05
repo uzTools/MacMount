@@ -106,22 +106,6 @@ drop, and icons drew after names. Fixed in emulation (6.0.8, 7.5.3):
 `refresh` invalidates the rows only and runs the update at once. *To
 close:* the LC475 shows neither (`BENCH.md` Session 7b).
 
-### 2.47 A MOOF decodes at about half a second a track on a Plus — assembly built, waiting on decision 12
-
-On `main`, 0.68 s a track on an emulated Plus (about 0.5 s on the
-machine), two or three times slower than the floppy. Branch
-spike/moof-asm has the data field's loop in 68000 assembly: **0.38 s a
-track**, the same bytes as the C on every real MOOF, checked in `ci.sh`
-(`VERIFIED.md`, "A MOOF's data field in 68000 assembly").
-
-**Missing: the maintainer's ruling on decision 12.** The branch keeps the
-C for every other machine and as the reference — two implementations of
-one function, which decision 12 forbids. *To close:* the ruling; if yes,
-decision 12 amended and `CLAUDE.md`'s "Pure C" for the container layer
-qualified, in the same commit, then the branch merged and this item
-deleted. What is left after it is the mark search between fields (C, a
-call per disk byte) and MFM's bit-by-bit sync search.
-
 ### 2.46 HFS+ inside an image, on Mac OS 9.2.2 and the iMac
 
 Decision 38 has run on System 7 and Mac OS 8.1. Not run: **Mac OS 9.2.2**

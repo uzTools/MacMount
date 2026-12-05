@@ -66,7 +66,7 @@ bytes.
 | File system | yes | The volume inside the image. HFS and MFS are in ROM. ISO 9660 and High Sierra go through an external file system (Apple's Foreign File Access, decision 49) — we write none. MFS is refused on Mac OS 8+, which removed it. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including 9.2.2's emulator. No native PPC driver. |
 | Image file access | yes | Extents captured at mount, then reads to the host disk's driver at absolute addresses. Where the bytes are comes from the FCBs, or from the host volume's catalog where FCBs are unreadable (decision 37). Host volume may be HFS or HFS+ (38). |
-| Container parser | **no** | Pure C, no Toolbox, fully tested on Linux. |
+| Container parser | **no** | Pure C, no Toolbox, fully tested on Linux; a hot loop may also be 68000 assembly, hashed against its C in CI (decision 12). |
 
 ### The central contract
 
@@ -172,7 +172,7 @@ A decision changes only when the maintainer rules (29).
 4. Read-only-ness follows the file system, not the container.
 5. The write choice is never sticky.
 6–11, 32. Shadow-file writing — parked (36).
-12. Divergence disables features; never two implementations of a function.
+12. Divergence disables features; never two implementations of a function (amended: a hot loop in 68000 assembly beside its C, checked against it in CI).
 13. Probe capabilities, never version numbers.
 14. One path now; the panel no longer displays it (amended 2026-12-01).
 15. Displayed volume names are not identifiers.

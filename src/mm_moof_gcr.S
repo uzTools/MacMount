@@ -1,7 +1,7 @@
 /*
  * mm_moof_gcr.S — a GCR data field's 175 groups, for a 68000.
  *
- * OPEN_ITEMS.md section 2.47: the hot loop of a mounted MOOF.  The C in
+ * Decision 12 as amended: the hot loop of a mounted MOOF.  The C in
  * src/mm_moof.c (gcr_groups) is the reference and what every other
  * machine runs; this is the same function, hashed against it on every
  * track of every MOOF in fixtures/real.

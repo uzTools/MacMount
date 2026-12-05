@@ -268,7 +268,7 @@ uint32_t mm_moof_track_buffer(const MMChunk *c)
  */
 /*
  * THE DATA FIELD'S GROUPS ARE 68000 ASSEMBLY on a 68000
- * (src/mm_moof_gcr.S): OPEN_ITEMS.md section 2.47.  MM_MOOF_C_GROUPS
+ * (src/mm_moof_gcr.S), decision 12 as amended.  MM_MOOF_C_GROUPS
  * forces the C, which is what the assembly is checked against.
  */
 #if defined(__m68k__) && !defined(MM_MOOF_C_GROUPS)
@@ -496,7 +496,7 @@ static int gcr_six(BitIn *b)
  * The 512 go to `out` as they come and the twelve tag bytes to `tag`,
  * unless either is null; 1 if every checksum agrees.
  *
- * THE HOT LOOP OF A MOUNTED MOOF (OPEN_ITEMS.md §2.47), written for a
+ * THE HOT LOOP OF A MOUNTED MOOF, written for a
  * 68000.  The bit register is held in locals for the length of the field,
  * so a disk byte whose top bit is already in place — every byte of a
  * field written in one pass, which is every field a drive wrote — is a

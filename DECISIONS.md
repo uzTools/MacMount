@@ -157,6 +157,15 @@ function means two paths to test everywhere, and bugs live in the
 seam. Read-ahead cache size, simultaneous mounts, background checksum
 verification, decompression: all *additions*, gated by capability.
 
+*Amended by the maintainer, 2026-12-05: a hot loop may be written in
+68000 assembly beside its C.* The 68000 runs the assembly; every other
+machine, and the host tests, run the C, which stays the reference. It is
+allowed only where `ci.sh` runs the assembly under qemu-m68k against the
+C over a real corpus and requires the same bytes (`make moofsame`, every
+track of every MOOF in `fixtures/real`), so the seam is tested on every
+commit rather than trusted. Ruled on the first one, the GCR data field
+(`src/mm_moof_gcr.S`): 0.68 s a track to 0.38 s, and smaller.
+
 ## 13. Probe capabilities, never version numbers
 
 **Probe capabilities, never test OS version numbers.** Emulators and

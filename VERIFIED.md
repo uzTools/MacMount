@@ -4398,7 +4398,7 @@ The new icon is in each floppy's Control Panel list.
 
 ### A MOOF's data field, twice as fast (2026-12-04)
 
-`OPEN_ITEMS.md` §2.47. MMTime, Mini vMac 1x Plus, 4 MB, 80 tracks of
+MMTime, Mini vMac 1x Plus, 4 MB, 80 tracks of
 Temple of Apshai (calibration 153 ticks; a real Plus ≈ 0.7 of this):
 
 | decoder | 80 tracks | mean per track |
@@ -4424,9 +4424,9 @@ anyway (the Sony driver does store them, but this decoder has always
 stopped at the first bad disk byte). `.MacMount` unchanged; at the floor
 a MOOF is expanded with the same loop.
 
-### A MOOF's data field in 68000 assembly (2026-12-05, branch spike/moof-asm)
+### A MOOF's data field in 68000 assembly (2026-12-05)
 
-`OPEN_ITEMS.md` §2.47. The 175 groups of a GCR data field in
+Decision 12, as amended. The 175 groups of a GCR data field in
 `src/mm_moof_gcr.S`; the C (`gcr_groups`) runs everywhere else and is
 the reference. MMTime, Mini vMac 1x Plus, 4 MB, 80 tracks of Temple of
 Apshai, calibration 153 ticks both runs:
