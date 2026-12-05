@@ -6,7 +6,7 @@
  *
  * Built twice for m68k-linux and run under qemu-m68k by `make moofsame`
  * (ci.sh): once with the data field's groups in 68000 assembly
- * (src/mm_moof_gcr.S), once with -DMM_MOOF_C_GROUPS, and the two outputs
+ * (src/mm_moof_68k.S), once with -DMM_MOOF_C_GROUPS, and the two outputs
  * must be the same bytes.  The odd buffer sizes put the window's end, and
  * so the slow path, inside fields.  Decision 12 as amended.
  */

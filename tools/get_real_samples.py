@@ -10,7 +10,7 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: forty files made by period software with
+So these are the other half: fifty-five files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
 Internet Archive; three are members of an archive, because a real DART is
 not to be had any other way; and three come over FTP from Macintosh
@@ -874,6 +874,102 @@ SAMPLES = [
         "86b7220846ce883f08a4975db9135576ff09fe9c885efeae7cc372cd5e38da72",
         "Temple of Apshai Trilogy (moof-a-day collection)/"
         "Temple of Apshai Trilogy.moof",
+    ),
+    # FIFTEEN 1.44 MB MOOFs, MFM, off the Internet Archive: until these,
+    # the MFM decoder had been checked on one disk (Chessmaster 3000's
+    # first), and its 68000 assembly (src/mm_moof_68k.S) is hashed against
+    # its C on every track of every MOOF here (make moofsame).  Nine
+    # titles; all but one are 3,933,855 bytes, so probably one imaging
+    # tool's output.
+    (
+        "mfm-Newton-Connection-Kit-v2.0-Apple-1994-Install-1.moof",
+        "https://archive.org/download/newton-connection-kit-v-2.0-apple-1994/Newton%20Connection%20Kit%20v2.0%20%28Apple%29%281994%29%20-%20Install%201.moof",
+        "522cf9867f70717933b334ae1ca91099667708e45afc1f07268107ae5f996d5d",
+        None,
+    ),
+    (
+        "mfm-Newton-Connection-Kit-v2.0-Apple-1994-Install-2.moof",
+        "https://archive.org/download/newton-connection-kit-v-2.0-apple-1994/Newton%20Connection%20Kit%20v2.0%20%28Apple%29%281994%29%20-%20Install%202.moof",
+        "a1c93dc90055e7b5e0a7e7e34b7542925dc9304f4d58e17f5bdbdb74bb0c6cd3",
+        None,
+    ),
+    (
+        "mfm-Newton-Connection-Kit-v2.0-Apple-1994-Install-3.moof",
+        "https://archive.org/download/newton-connection-kit-v-2.0-apple-1994/Newton%20Connection%20Kit%20v2.0%20%28Apple%29%281994%29%20-%20Install%203.moof",
+        "076cc359386f202fc6df4f4007ed6d228ff79d5e222c66a88ebbf7e814786310",
+        None,
+    ),
+    (
+        "mfm-FAXstf-5.0-Installer.moof",
+        "https://archive.org/download/faxstf-5.0.3-for-macintosh-1998-disk/FAXstf%205.0%20Installer.moof",
+        "802763b199aabd03b45aa6878ffb6fd4be25797c066e3c094d9a12915384d7ab",
+        None,
+    ),
+    (
+        "mfm-Claris-Organizer-v1.0-Claris-1994.moof",
+        "https://archive.org/download/claris-organizer-v-1.0-claris-1994/Claris%20Organizer%20v1.0%20%28Claris%29%281994%29.moof",
+        "bbcc079cb27fd525260f672e26cbcf07f26489783dee570610d845958fb01cc0",
+        None,
+    ),
+    (
+        "mfm-X-Port-Newton-Connectivity-Made-Easy-Landware-1996.moof",
+        "https://archive.org/download/x-port-newton-connectivity-made-easy-landware-1996/X%20Port%20-%20Newton%20Connectivity%20Made%20Easy%20%28Landware%29%281996%29.moof",
+        "ace1b186a06cff5472ca6c683012f06cd75be7ede5efccf0ce86c1f887a10959",
+        None,
+    ),
+    (
+        "mfm-QuickFigure-Pro-v3.01-Pelicanware-1994.moof",
+        "https://archive.org/download/quick-figure-pro-v-3.01-pelicanware-1994/QuickFigure%20Pro%20v3.01%20%28Pelicanware%29%281994%29.moof",
+        "6304de7bac17fdf49dbbab995f7c67d9d13a58935356ee0edad90c772cd18c36",
+        None,
+    ),
+    (
+        "mfm-MacTools-Pro-for-Macintosh-v4.0-Central-Point-1994-Disk-1.moof",
+        "https://archive.org/download/mac-tools-pro-for-macintosh-v-4.0-central-point-1994/MacTools%20Pro%20for%20Macintosh%20v4.0%20%28Central%20Point%29%281994%29%20-%20Disk%201.moof",
+        "83b4c1977bba7a001a4eeb0a92dcce468b198cfff0677b3d157422b518035134",
+        None,
+    ),
+    (
+        "mfm-MacTools-Pro-for-Macintosh-v4.0-Central-Point-1994-Disk-2.moof",
+        "https://archive.org/download/mac-tools-pro-for-macintosh-v-4.0-central-point-1994/MacTools%20Pro%20for%20Macintosh%20v4.0%20%28Central%20Point%29%281994%29%20-%20Disk%202.moof",
+        "4367eb481694b77189ff2248753b48800e0bfc7ca3a165203b0554d640fb8c62",
+        None,
+    ),
+    (
+        "mfm-MacTools-Pro-for-Macintosh-v4.0-Central-Point-1994-Disk-3.moof",
+        "https://archive.org/download/mac-tools-pro-for-macintosh-v-4.0-central-point-1994/MacTools%20Pro%20for%20Macintosh%20v4.0%20%28Central%20Point%29%281994%29%20-%20Disk%203.moof",
+        "dcff84e4f0ad3af66ed9792be19110e136e13ffc0276b513e18dc520420995b5",
+        None,
+    ),
+    (
+        "mfm-MacTools-Pro-for-Macintosh-v4.0-Central-Point-1994-Disk-6-Emergency.moof",
+        "https://archive.org/download/mac-tools-pro-for-macintosh-v-4.0-central-point-1994/MacTools%20Pro%20for%20Macintosh%20v4.0%20%28Central%20Point%29%281994%29%20-%20Disk%206%20-%20Emergency.moof",
+        "6b488fc6c07f59fcf186a585096c45f0de05fa588de87e815c1b58ee9bfdbed6",
+        None,
+    ),
+    (
+        "mfm-NEC-DPI-On-The-Fly-Software-Video-Utility-Software-for-Macintosh-1993.moof",
+        "https://archive.org/download/nec-dpi-on-the-fly-software-video-utility-software-for-macintosh-1993/NEC%20DPI-On-The-Fly%20Software%20-%20Video%20Utility%20Software%20for%20Macintosh%20%281993%29.moof",
+        "5427ebbc9a241ae92669ce585f9218cc8365b416b00a4f04007ce52313cdc8ef",
+        None,
+    ),
+    (
+        "mfm-Macintosh-Notion-List-Designer-Eidetic-1994.moof",
+        "https://archive.org/download/macintosh-notion-list-designer-eidetic-1994/Macintosh%20Notion%20List%20Designer%20%28Eidetic%29%281994%29.moof",
+        "10c84405d892ddd0ec420f7c4c437dfc9aaf75b6bf263ed4af1544392a473786",
+        None,
+    ),
+    (
+        "mfm-Paperport-v2.0-for-Macintosh-Visioneer-1994-Setup.moof",
+        "https://archive.org/download/paperport-v-2.0-for-macintosh-visioneer-1994/Paperport%20v2.0%20for%20Macintosh%20%28Visioneer%29%281994%29%20-%20Setup.moof",
+        "4933df12c184258c2b47df15b623e748cee009f7e0213d82f3e8fb87cace1452",
+        None,
+    ),
+    (
+        "mfm-Paperport-v2.0-for-Macintosh-Visioneer-1994-Wordscan-OCR.moof",
+        "https://archive.org/download/paperport-v-2.0-for-macintosh-visioneer-1994/Paperport%20v2.0%20for%20Macintosh%20%28Visioneer%29%281994%29%20-%20Wordscan%20OCR.moof",
+        "97579b31a734578e252f4e601ab126ed29a488e9b0cefc65642068cb2c91c16b",
+        None,
     ),
 ]
 

@@ -1,10 +1,11 @@
 /*
- * mm_moof_gcr.S — a GCR data field's 175 groups, for a 68000.
+ * mm_moof_68k.S — a MOOF's hot loops, for a 68000: a GCR data field's
+ * 175 groups, an MFM data field's 514 bytes, and MFM's search for a sync.
  *
- * Decision 12 as amended: the hot loop of a mounted MOOF.  The C in
- * src/mm_moof.c (gcr_groups) is the reference and what every other
- * machine runs; this is the same function, hashed against it on every
- * track of every MOOF in fixtures/real.
+ * Decision 12 as amended.  The C in src/mm_moof.c (gcr_groups,
+ * mfm_field, mfm_scan) is the reference and what every other machine
+ * runs; these are the same functions, hashed against it on every track
+ * of every MOOF in fixtures/real (make moofsame, in ci.sh).
  *
  *   long mm_moof_gcr_groups(BitIn *b, uint8_t *out, uint8_t *tag,
  *                           const uint8_t *gcr6, uint32_t (*slow)(BitIn *));
@@ -215,4 +216,170 @@ mm_moof_gcr_groups:
 	movea.l	B_N(%a0),%a6
 	movea.l	B_P(%a0),%a3
 	movea.l	B_FAST(%a0),%a4
+	rts
+
+/* ------------------------------------------------------------------ */
+/* MFM: a data field's 514 bytes                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ *   long mm_moof_mfm_field(BitIn *b, uint8_t *to, uint8_t *tail,
+ *                          uint32_t crc, const uint16_t *crcTable,
+ *                          void (*fill)(BitIn *));
+ *
+ * mfm_field in src/mm_moof.c, the reference: 512 bytes to `to` unless it
+ * is null, two to tail, the CRC carried over all of them returned, or -1
+ * at the budget's end.  A byte is sixteen cells off the top of the bit
+ * register — swap and clr.w — its data bits gathered by three halvings
+ * of the gaps between them, a step of the CRC out of `crcTable`, and a
+ * store.  Fewer than sixteen cells in hand is two
+ * more bytes of the file appended, or the C's bits_fill when the window
+ * is short.
+ *
+ *   d0 d1 scratch   d2 acc   d3 n   d4 crc   d5 count
+ *   a0 b   a1 to, then tail   a3 p   a4 fast   a6 crcTable
+ */
+#define F_B     40
+#define F_TO    44
+#define F_TAIL  48
+#define F_CRC   52
+#define F_TABLE 56
+#define F_FILL  60
+
+	.macro	MFMBYTE
+	cmpi.w	#16,%d3
+	bge.s	2f
+	cmpa.w	#2,%a4
+	blt.s	3f
+	moveq	#0,%d0
+	move.b	(%a3)+,%d0
+	lsl.w	#8,%d0
+	move.b	(%a3)+,%d0
+	moveq	#16,%d1
+	sub.w	%d3,%d1
+	lsl.l	%d1,%d0
+	or.l	%d0,%d2
+	addi.w	#16,%d3
+	subq.l	#2,%a4
+	bra.s	2f
+3:	bsr.w	.Lmfm_fill
+	cmpi.w	#16,%d3
+	blt.w	.Lmfm_end
+2:	swap	%d2
+	move.w	%d2,%d0			/* the sixteen cells              */
+	clr.w	%d2
+	subi.w	#16,%d3
+	andi.w	#0x5555,%d0		/* the data cells                 */
+	move.w	%d0,%d1
+	lsr.w	#1,%d1
+	or.w	%d1,%d0
+	andi.w	#0x3333,%d0
+	move.w	%d0,%d1
+	lsr.w	#2,%d1
+	or.w	%d1,%d0
+	andi.w	#0x0F0F,%d0
+	move.w	%d0,%d1
+	lsr.w	#4,%d1
+	or.b	%d0,%d1			/* the byte                       */
+	rol.w	#8,%d4			/* crc >> 8 in the low byte       */
+	moveq	#0,%d0
+	move.b	%d4,%d0
+	eor.b	%d1,%d0
+	add.w	%d0,%d0
+	clr.b	%d4			/* crc << 8                       */
+	move.w	(0,%a6,%d0.w),%d0
+	eor.w	%d0,%d4
+	.endm
+
+	.section .text.mm_moof_mfm_field,"ax",@progbits
+	.globl	mm_moof_mfm_field
+	.even
+mm_moof_mfm_field:
+	movem.l	%d2-%d6/%a2-%a4/%a6,-(%sp)
+	movea.l	F_B(%sp),%a0
+	movea.l	F_TO(%sp),%a1
+	movea.l	F_TABLE(%sp),%a6
+	move.l	F_CRC(%sp),%d4
+	move.l	B_ACC(%a0),%d2
+	move.l	B_N(%a0),%d3
+	movea.l	B_P(%a0),%a3
+	movea.l	B_FAST(%a0),%a4
+	move.w	#511,%d5
+.Lmfm_loop:
+	MFMBYTE
+	cmpa.w	#0,%a1
+	beq.s	1f
+	move.b	%d1,(%a1)+
+1:	dbf	%d5,.Lmfm_loop
+	movea.l	F_TAIL(%sp),%a1
+	MFMBYTE
+	move.b	%d1,(%a1)+
+	MFMBYTE
+	move.b	%d1,(%a1)
+	moveq	#0,%d0
+	move.w	%d4,%d0
+	bra.s	.Lmfm_out
+.Lmfm_end:
+	moveq	#-1,%d0
+.Lmfm_out:
+	move.l	%d2,B_ACC(%a0)
+	move.l	%d3,B_N(%a0)
+	move.l	%a3,B_P(%a0)
+	move.l	%a4,B_FAST(%a0)
+	movem.l	(%sp)+,%d2-%d6/%a2-%a4/%a6
+	rts
+
+/* bits_fill, through the pointer it came in as: four bytes up for the
+   bsr, eight for a0 and a1, four for b pushed. */
+.Lmfm_fill:
+	move.l	%d2,B_ACC(%a0)
+	move.l	%d3,B_N(%a0)
+	move.l	%a3,B_P(%a0)
+	move.l	%a4,B_FAST(%a0)
+	movem.l	%a0-%a1,-(%sp)
+	move.l	%a0,-(%sp)
+	movea.l	F_FILL+16(%sp),%a1
+	jsr	(%a1)
+	addq.l	#4,%sp
+	movem.l	(%sp)+,%a0-%a1
+	move.l	B_ACC(%a0),%d2
+	move.l	B_N(%a0),%d3
+	movea.l	B_P(%a0),%a3
+	movea.l	B_FAST(%a0),%a4
+	rts
+
+/* ------------------------------------------------------------------ */
+/* MFM: the search for a sync, a cell at a time                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ *   uint32_t mm_moof_mfm_scan(BitIn *b, uint32_t reg);
+ *
+ * mfm_scan in src/mm_moof.c, the reference: the cells in hand shifted one
+ * by one into the sixteen-bit window `reg` until it reads $4489 or none
+ * is left; the window returned, b's register and count written back.
+ * add.l puts the top cell in X and addx.w shifts it into the window:
+ * four instructions a cell, the loop's dbeq included.
+ */
+	.section .text.mm_moof_mfm_scan,"ax",@progbits
+	.globl	mm_moof_mfm_scan
+	.even
+mm_moof_mfm_scan:
+	move.l	%d2,-(%sp)
+	movea.l	8(%sp),%a0
+	move.l	12(%sp),%d0
+	move.l	B_ACC(%a0),%d1
+	move.l	B_N(%a0),%d2
+	subq.w	#1,%d2
+	bmi.s	2f
+1:	add.l	%d1,%d1
+	addx.w	%d0,%d0
+	cmpi.w	#0x4489,%d0
+	dbeq	%d2,1b
+	beq.s	3f			/* found: d2 cells are left       */
+2:	moveq	#0,%d2			/* ran out                        */
+3:	move.l	%d1,B_ACC(%a0)
+	move.l	%d2,B_N(%a0)
+	andi.l	#0xFFFF,%d0
+	move.l	(%sp)+,%d2
 	rts

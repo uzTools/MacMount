@@ -164,7 +164,7 @@ allowed only where `ci.sh` runs the assembly under qemu-m68k against the
 C over a real corpus and requires the same bytes (`make moofsame`, every
 track of every MOOF in `fixtures/real`), so the seam is tested on every
 commit rather than trusted. Ruled on the first one, the GCR data field
-(`src/mm_moof_gcr.S`): 0.68 s a track to 0.38 s, and smaller.
+(`src/mm_moof_68k.S`): 0.68 s a track to 0.38 s, and smaller.
 
 ## 13. Probe capabilities, never version numbers
 

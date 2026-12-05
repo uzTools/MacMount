@@ -4427,7 +4427,7 @@ a MOOF is expanded with the same loop.
 ### A MOOF's data field in 68000 assembly (2026-12-05)
 
 Decision 12, as amended. The 175 groups of a GCR data field in
-`src/mm_moof_gcr.S`; the C (`gcr_groups`) runs everywhere else and is
+`src/mm_moof_68k.S`; the C (`gcr_groups`) runs everywhere else and is
 the reference. MMTime, Mini vMac 1x Plus, 4 MB, 80 tracks of Temple of
 Apshai, calibration 153 ticks both runs:
 
@@ -4454,6 +4454,39 @@ this emulator's time; estimated, not measured).
 
 Not run: a real Macintosh; the floor (4.1 at 512 KB) — `'MMex'` is
 smaller, nothing resident grows; MFM tracks are unchanged C.
+
+### A MOOF's MFM tracks, eleven times faster (2026-12-05)
+
+Decision 12, as amended. MMTime, Mini vMac 1x Plus, 4 MB, all 160 tracks
+of Chessmaster 3000 disk 1 (1.44 MB), calibration 153 ticks every run:
+
+| decoder | 160 tracks | mean per track |
+|---|---|---|
+| `main` before: a cell at a time through `bit_next`, the CRC a bit at a time | 103225 | 10.8 s |
+| the C rewritten: sixteen cells at once, data bits by three halvings, CRC four bits a step, the sync search in locals | 25940 | 2.7 s |
+| **and in 68000 assembly: the data field (`mm_moof_mfm_field`), the sync search (`mm_moof_mfm_scan`, `add.l`/`addx.w`/`cmpi.w`/`dbeq` a cell), CRC a byte a step out of 256 words** | **9399** | **0.98 s** |
+
+Instructions for one track under qemu-m68k, built for a 68000: 6.47 M
+before, 0.65 M after. A 256-byte table for the data bits gave 9398: no
+faster than the three halvings, so it is not kept.
+
+- **Same bytes:** `make moofsame` now has 92 MOOFs — the 77 before and
+  fifteen 1.44 MB ones off the Internet Archive (nine titles;
+  `tools/get_real_samples.py`, `mfm-*`), where the MFM decoder had been
+  checked on one disk. 39680 decodes at four buffer sizes, identical
+  between `main`'s C, the new C and the assembly, under qemu-m68k.
+- The CRC table and the cell gathering were each checked exhaustively
+  against the old bit loops: every (CRC, byte) pair and every sixteen
+  cells.
+- **The panel:** 7.0.1 at 4 MB, Chessmaster 3000 disk 1, Load
+  Compressed, Mount: `mount 7 2880`; `disk 1` opened, 1 item, 1.3 MB in
+  disk, the Chessmaster Installer.
+- GCR unchanged: Temple of Apshai 1834 ticks, as above.
+- **Size:** `'MMdc'` (16) **5476** bytes — 4494 after the GCR assembly,
+  5478 before any: both faster and two bytes smaller than on 4 December.
+  `'MMex'` 30378. `.MacMount` unchanged.
+
+Not run: a real Macintosh; a 1.44 MB MOOF expanded at 1 MB.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

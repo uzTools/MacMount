@@ -18,7 +18,7 @@ BUILD   ?= build
 
 CORE_SRC = $(wildcard src/*.c)
 # The core's 68000 assembly (src/*.S): a 68000 runs it in place of the
-# C it names, which every other machine runs (src/mm_moof_gcr.S).
+# C it names, which every other machine runs (src/mm_moof_68k.S).
 CORE_ASM = $(wildcard src/*.S)
 CORE_OBJ = $(patsubst src/%.c,$(BUILD)/%.o,$(CORE_SRC))
 CORE_HDR = include/macmount.h include/mm_images.h $(wildcard src/*.h)
