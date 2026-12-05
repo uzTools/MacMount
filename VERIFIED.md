@@ -4464,11 +4464,14 @@ of Chessmaster 3000 disk 1 (1.44 MB), calibration 153 ticks every run:
 |---|---|---|
 | `main` before: a cell at a time through `bit_next`, the CRC a bit at a time | 103225 | 10.8 s |
 | the C rewritten: sixteen cells at once, data bits by three halvings, CRC four bits a step, the sync search in locals | 25940 | 2.7 s |
-| **and in 68000 assembly: the data field (`mm_moof_mfm_field`), the sync search (`mm_moof_mfm_scan`, `add.l`/`addx.w`/`cmpi.w`/`dbeq` a cell), CRC a byte a step out of 256 words** | **9399** | **0.98 s** |
+| **and in 68000 assembly: the data field (`mm_moof_mfm_field`), the sync search (`mm_moof_mfm_scan`, `add.l`/`addx.w`/`cmpi.w`/`dbeq` a cell), CRC a byte a step out of 256 words** | **9512** | **0.99 s** |
+| the same with a 256-byte table for the data bits instead of the three halvings | 9409 | 0.98 s |
 
 Instructions for one track under qemu-m68k, built for a 68000: 6.47 M
-before, 0.65 M after. A 256-byte table for the data bits gave 9398: no
-faster than the three halvings, so it is not kept.
+before, 0.65 M after. The table is 1.1 % faster for 256 bytes more: not
+kept. (Corrected: this entry first gave the halvings 9399, measured on a
+stale MMTime — its CMake had not seen the `.S` renamed; the glob now
+has `CONFIGURE_DEPENDS`.)
 
 - **Same bytes:** `make moofsame` now has 92 MOOFs — the 77 before and
   fifteen 1.44 MB ones off the Internet Archive (nine titles;
@@ -4481,12 +4484,28 @@ faster than the three halvings, so it is not kept.
 - **The panel:** 7.0.1 at 4 MB, Chessmaster 3000 disk 1, Load
   Compressed, Mount: `mount 7 2880`; `disk 1` opened, 1 item, 1.3 MB in
   disk, the Chessmaster Installer.
-- GCR unchanged: Temple of Apshai 1834 ticks, as above.
 - **Size:** `'MMdc'` (16) **5476** bytes — 4494 after the GCR assembly,
   5478 before any: both faster and two bytes smaller than on 4 December.
   `'MMex'` 30378. `.MacMount` unchanged.
 
 Not run: a real Macintosh; a 1.44 MB MOOF expanded at 1 MB.
+
+### A GCR track's mark search in assembly (2026-12-05)
+
+`mm_moof_gcr_seek` (`src/mm_moof_68k.S`; `gcr_seek` the C reference): the
+search for $D5 $AA $96 a disk byte at a time, the zeros after a gap's
+self-sync bytes shifted out in place. MMTime as above, 80 tracks of
+Temple of Apshai:
+
+| | ticks | per track |
+|---|---|---|
+| the data field in assembly, the search in C | 1834 | 0.38 s |
+| the search in assembly, a byte without its top bit in place left to the C | 1834 | 0.38 s |
+| **and the zeros between disk bytes skipped in the assembly** | **1555** | **0.32 s** |
+
+A gap is self-sync bytes, each followed by two zeros, so nearly every
+byte the search met went to the C until the skip was added. 92 MOOFs
+identical at four buffer sizes (`make moofsame`).
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

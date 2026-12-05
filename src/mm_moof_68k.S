@@ -383,3 +383,129 @@ mm_moof_mfm_scan:
 	andi.l	#0xFFFF,%d0
 	move.l	(%sp)+,%d2
 	rts
+
+/* ------------------------------------------------------------------ */
+/* GCR: the search for an address mark                                 */
+/* ------------------------------------------------------------------ */
+
+/*
+ *   long mm_moof_gcr_seek(BitIn *b, uint32_t *since, uint32_t *k,
+ *                         int (*nibble)(BitIn *));
+ *
+ * gcr_seek in src/mm_moof.c, the reference: disk bytes until $D5 $AA $96
+ * (1), `since` past 1500 (0), or the budget's end (-1).  A disk byte is
+ * the rotate of the data field once its top bit is in place, and a zero
+ * in front of it — two after every self-sync byte of a gap — is shifted
+ * out here; only a window too short to refill from is the C's
+ * gcr_nibble.
+ *
+ *   d0 the disk byte   d1 scratch   d2 acc   d3 n   d4 since   d5 k
+ *   d6 the mark byte wanted next   a0 b   a3 p   a4 fast
+ */
+#define S_B      36
+#define S_SINCE  40
+#define S_K      44
+#define S_NIBBLE 48
+
+	.section .text.mm_moof_gcr_seek,"ax",@progbits
+	.globl	mm_moof_gcr_seek
+	.even
+mm_moof_gcr_seek:
+	movem.l	%d2-%d6/%a2-%a4,-(%sp)
+	movea.l	S_B(%sp),%a0
+	move.l	B_ACC(%a0),%d2
+	move.l	B_N(%a0),%d3
+	movea.l	B_P(%a0),%a3
+	movea.l	B_FAST(%a0),%a4
+	movea.l	S_SINCE(%sp),%a1
+	move.l	(%a1),%d4
+	movea.l	S_K(%sp),%a1
+	move.l	(%a1),%d5
+	move.b	#0xD5,%d6
+	cmpi.w	#1,%d5
+	bne.s	1f
+	move.b	#0xAA,%d6
+1:	cmpi.w	#2,%d5
+	bne.s	.Lseek_next
+	move.b	#0x96,%d6
+.Lseek_next:
+	cmpi.w	#8,%d3
+	bge.s	2f
+	cmpa.w	#3,%a4
+	blt.s	.Lseek_slow
+	moveq	#0,%d0
+	move.b	(%a3)+,%d1
+	lsl.w	#8,%d1
+	move.b	(%a3)+,%d1
+	swap	%d1
+	move.b	(%a3)+,%d1
+	lsl.w	#8,%d1
+	move.w	%d3,%d0
+	lsr.l	%d0,%d1
+	or.l	%d1,%d2
+	addi.w	#24,%d3
+	subq.l	#3,%a4
+2:	tst.l	%d2
+	bmi.s	3f
+	add.l	%d2,%d2			/* a zero between disk bytes: skip */
+	subq.w	#1,%d3
+	bra.s	.Lseek_next
+3:	rol.l	#8,%d2
+	moveq	#0,%d0
+	move.b	%d2,%d0
+	clr.b	%d2
+	subq.w	#8,%d3
+.Lseek_have:
+	addq.l	#1,%d4
+	cmpi.l	#1500,%d4
+	bhi.s	.Lseek_limit
+	cmp.b	%d6,%d0
+	bne.s	.Lseek_miss
+	addq.l	#1,%d5
+	cmpi.w	#3,%d5
+	beq.s	.Lseek_found
+	move.b	#0xAA,%d6
+	cmpi.w	#1,%d5
+	beq.s	.Lseek_next
+	move.b	#0x96,%d6
+	bra.s	.Lseek_next
+.Lseek_miss:
+	moveq	#0,%d5
+	move.b	#0xD5,%d6
+	bra.s	.Lseek_next
+
+/* gcr_nibble through its pointer: b's register handed back first, and
+   taken again after. */
+.Lseek_slow:
+	move.l	%d2,B_ACC(%a0)
+	move.l	%d3,B_N(%a0)
+	move.l	%a3,B_P(%a0)
+	move.l	%a4,B_FAST(%a0)
+	move.l	%a0,-(%sp)
+	movea.l	S_NIBBLE+4(%sp),%a1
+	jsr	(%a1)
+	movea.l	(%sp)+,%a0
+	move.l	B_ACC(%a0),%d2
+	move.l	B_N(%a0),%d3
+	movea.l	B_P(%a0),%a3
+	movea.l	B_FAST(%a0),%a4
+	tst.l	%d0
+	bpl.s	.Lseek_have
+	moveq	#-1,%d0
+	bra.s	.Lseek_out
+.Lseek_limit:
+	moveq	#0,%d0
+	bra.s	.Lseek_out
+.Lseek_found:
+	moveq	#1,%d0
+.Lseek_out:
+	move.l	%d2,B_ACC(%a0)
+	move.l	%d3,B_N(%a0)
+	move.l	%a3,B_P(%a0)
+	move.l	%a4,B_FAST(%a0)
+	movea.l	S_SINCE(%sp),%a1
+	move.l	%d4,(%a1)
+	movea.l	S_K(%sp),%a1
+	move.l	%d5,(%a1)
+	movem.l	(%sp)+,%d2-%d6/%a2-%a4
+	rts

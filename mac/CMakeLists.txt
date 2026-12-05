@@ -10,12 +10,12 @@
 #   cmake ../mac -DCMAKE_TOOLCHAIN_FILE=$RETRO68/m68k-apple-macos/cmake/retro68.toolchain.cmake
 #   make
 
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.12)
 project(macmount-mac C ASM)
 
 set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-file(GLOB CORE_SRC ${CORE_DIR}/src/*.c ${CORE_DIR}/src/*.S)
+file(GLOB CORE_SRC CONFIGURE_DEPENDS ${CORE_DIR}/src/*.c ${CORE_DIR}/src/*.S)
 
 include_directories(${CORE_DIR}/include ${CORE_DIR}/src ${CORE_DIR}/testdrvr)
 

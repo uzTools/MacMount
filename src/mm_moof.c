@@ -762,7 +762,9 @@ static void ev_settle(const Track *t, uint32_t sectors, uint8_t *marks,
 /* ------------------------------------------------------------------ */
 
 /* The marks, as the driver's tables hold them. */
+#if !MM_MOOF_ASM
 static const uint8_t kGcrAddrMark[3] = { 0xD5, 0xAA, 0x96 };
+#endif
 static const uint8_t kGcrDataMark[3] = { 0xD5, 0xAA, 0xAD };
 
 /* Two slip marks, $DE $AA: 1 if both are there. */
@@ -770,6 +772,39 @@ static int gcr_slips(BitIn *b)
 {
     return gcr_nibble(b) == 0xDE && gcr_nibble(b) == 0xAA;
 }
+
+/*
+ * The search for an address mark, $D5 $AA $96, a disk byte at a time:
+ * 1 once its last byte is read, 0 when `since` passes 1500 disk bytes
+ * without one, -1 at the budget's end.  A byte that breaks a mark is not
+ * tried as the start of the next one, as the driver does not.  `since`
+ * and `k` (how much of the mark is in hand) carry over between calls.
+ * On a 68000 this is mm_moof_gcr_seek, in src/mm_moof_68k.S, checked
+ * against this.
+ */
+#if MM_MOOF_ASM
+long mm_moof_gcr_seek(BitIn *b, uint32_t *since, uint32_t *k,
+                      int (*nibble)(BitIn *));
+#define gcr_seek(b, since, k) mm_moof_gcr_seek((b), (since), (k), gcr_nibble)
+#else
+static long gcr_seek(BitIn *b, uint32_t *since, uint32_t *k)
+{
+    for (;;) {
+        int nib = gcr_nibble(b);
+
+        if (nib < 0)
+            return -1L;
+        if (++*since > 1500u)
+            return 0L;
+        if (nib != kGcrAddrMark[*k]) {
+            *k = 0;
+            continue;
+        }
+        if (++*k == 3u)
+            return 1L;
+    }
+}
+#endif
 
 /*
  * The track as the driver reads it.  Its matchers are copied as they
@@ -792,21 +827,16 @@ static void gcr_track(BitIn *b, uint32_t track, uint32_t side,
         uint32_t at, sec, dk;
 
         if (!pending) {
-            nib = gcr_nibble(b);
-            if (nib < 0)
+            long r = gcr_seek(b, &since, &k);
+
+            if (r < 0)
                 break;
-            if (++since > 1500u) {
+            if (r == 0) {
                 ev_add(t, bits_at(b), EV_ERR | 67u);    /* noAdrMkErr */
                 since = 0;
                 k = 0;
                 continue;
             }
-            if (nib != kGcrAddrMark[k]) {
-                k = 0;
-                continue;
-            }
-            if (++k < 3u)
-                continue;
         }
         pending = 0;
         k = 0;
