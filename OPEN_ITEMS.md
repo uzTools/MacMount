@@ -146,9 +146,9 @@ presentation.
 
 ### 2.40 The companion programs are not integrated, because they are not published
 
-Four unpublished programs of ours stay unnamed until public: an
+Three unpublished programs of ours stay unnamed until public: an
 installer (decision 43); a CD external file system (decision 49); an MFS
-external file system for Mac OS 8 and 9; an unarchiver.
+external file system for Mac OS 8 and 9.
 
 *To close, per program once released:* name it in `README.md` and in the
 release notes in `tools/make_dist.sh`; for the installer, restore the
