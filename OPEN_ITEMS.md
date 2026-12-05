@@ -106,36 +106,21 @@ drop, and icons drew after names. Fixed in emulation (6.0.8, 7.5.3):
 `refresh` invalidates the rows only and runs the update at once. *To
 close:* the LC475 shows neither (`BENCH.md` Session 7b).
 
-### 2.47 A MOOF decodes at about half a second a track on a Plus
+### 2.47 A MOOF decodes at about half a second a track on a Plus — assembly built, waiting on decision 12
 
-Measured with MMTime (`VERIFIED.md`, "A MOOF's data field, twice as
-fast"): 0.68 s a track on an emulated Plus that runs at about 0.7 of a
-real one, so about 0.5 s on the machine. A real drive reads a track in
-about a fifth of a second, so software loads two or three times slower
-off a mounted MOOF than off the floppy. The data field's loop holds its
-bits in registers; what is left is the mark search between fields, a
-call per disk byte, and the 68000's slow multi-bit shifts. MFM's sync
-search is still bit by bit, which matters less: no Plus has a 1.4 MB
-drive.
+On `main`, 0.68 s a track on an emulated Plus (about 0.5 s on the
+machine), two or three times slower than the floppy. Branch
+spike/moof-asm has the data field's loop in 68000 assembly: **0.38 s a
+track**, the same bytes as the C on every real MOOF, checked in `ci.sh`
+(`VERIFIED.md`, "A MOOF's data field in 68000 assembly").
 
-**The C is at its limit; what is left is assembly, and it needs a ruling
-on decision 12 first.** Every C rewrite tried is in `VERIFIED.md`; the
-last two counted worse. A group of three data bytes still costs the bit
-bookkeeping, two multi-bit shifts (about 46 cycles), and three checksums
-the compiler cannot keep in registers. The suggestion, considered and
-not decided:
-
-- the data field's loop, `gcr_data` in `src/mm_moof.c`, in 68000
-  assembly for `'MMdc'` (16) and the expansion, bits and sums in
-  registers for the whole field, the six-bit value by one table lookup
-  per disk byte, as the Sony driver's `RdData` does;
-- the C kept for host tests and as reference — the second implementation
-  decision 12 forbids, so the maintainer rules first;
-- against drift: CI running the assembly under QEMU's 68000 over all 76
-  MOOFs, hashed against the C, every track;
-- estimate about half the time again, near 0.35 s a track on the
-  emulated Plus, about a real drive's speed — from cycle counts, not
-  measured.
+**Missing: the maintainer's ruling on decision 12.** The branch keeps the
+C for every other machine and as the reference — two implementations of
+one function, which decision 12 forbids. *To close:* the ruling; if yes,
+decision 12 amended and `CLAUDE.md`'s "Pure C" for the container layer
+qualified, in the same commit, then the branch merged and this item
+deleted. What is left after it is the mark search between fields (C, a
+call per disk byte) and MFM's bit-by-bit sync search.
 
 ### 2.46 HFS+ inside an image, on Mac OS 9.2.2 and the iMac
 

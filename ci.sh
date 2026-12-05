@@ -7,7 +7,8 @@
 #      proves the script that made them still makes them)
 #   2. host tests under ASan + UBSan + the alignment sanitizer
 #   3. host tests as 32-bit, where long is 32 bits like the target's
-#   4. the whole suite on big-endian 32-bit m68k, under qemu-m68k
+#   4. the whole suite on big-endian 32-bit m68k, under qemu-m68k, and
+#      the MOOF decoder's 68000 assembly against its C on every real MOOF
 #   5. the m68k cross build: the driver, its invariants, and a link of
 #      the whole core against nothing at all
 #   6. the Macintosh applications, which nothing else here compiles
@@ -81,6 +82,8 @@ fi
 echo "=== core on big-endian m68k, under qemu ==="
 if command -v m68k-linux-gnu-gcc >/dev/null && command -v qemu-m68k >/dev/null; then
     make m68ktest || fail "m68k tests"
+    echo "=== the MOOF data field's assembly against its C ==="
+    make moofsame || fail "MOOF assembly differs from the C"
 else
     echo "    (no m68k-linux toolchain or qemu-m68k; skipped)"
 fi

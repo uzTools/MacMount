@@ -17,6 +17,9 @@ INC      = -Iinclude -Isrc
 BUILD   ?= build
 
 CORE_SRC = $(wildcard src/*.c)
+# The core's 68000 assembly (src/*.S): a 68000 runs it in place of the
+# C it names, which every other machine runs (src/mm_moof_gcr.S).
+CORE_ASM = $(wildcard src/*.S)
 CORE_OBJ = $(patsubst src/%.c,$(BUILD)/%.o,$(CORE_SRC))
 CORE_HDR = include/macmount.h include/mm_images.h $(wildcard src/*.h)
 
@@ -106,18 +109,38 @@ test: $(TEST_BIN)
 $(M68KL_BUILD):
 	mkdir -p $@
 
-$(M68KL_BUILD)/unit_tests: $(TEST_SRC) $(CORE_SRC) $(CORE_HDR) tests/mm_test.h \
-                           | $(M68KL_BUILD)
+$(M68KL_BUILD)/unit_tests: $(TEST_SRC) $(CORE_SRC) $(CORE_ASM) $(CORE_HDR) \
+                           tests/mm_test.h | $(M68KL_BUILD)
 	$(M68KL_CC) $(WARN) -O2 -g -static $(INC) -Itests \
-	    $(TEST_SRC) $(CORE_SRC) -o $@
+	    $(TEST_SRC) $(CORE_SRC) $(CORE_ASM) -o $@
 
 m68ktest: $(M68KL_BUILD)/unit_tests
 	$(QEMU_M68K) $(M68KL_BUILD)/unit_tests fixtures
+
+# The MOOF data field's 68000 assembly against the C it replaces, on every
+# track of every MOOF in fixtures/real (tools/moof_same.c).  Nothing to
+# compare where fixtures/real holds no MOOF.
+MOOF_SAME = $(M68KL_BUILD)/moof_same
+
+$(MOOF_SAME)_asm: tools/moof_same.c $(CORE_SRC) $(CORE_ASM) $(CORE_HDR) \
+                  | $(M68KL_BUILD)
+	$(M68KL_CC) $(WARN) -O2 -static $(INC) $< $(CORE_SRC) $(CORE_ASM) -o $@
+
+$(MOOF_SAME)_c: tools/moof_same.c $(CORE_SRC) $(CORE_HDR) | $(M68KL_BUILD)
+	$(M68KL_CC) $(WARN) -O2 -static -DMM_MOOF_C_GROUPS $(INC) $< \
+	    $(CORE_SRC) -o $@
+
+.PHONY: moofsame
+moofsame: $(MOOF_SAME)_asm $(MOOF_SAME)_c
+	sh tools/moof_same.sh $(QEMU_M68K) $(MOOF_SAME)
 
 # ---------------------------------------------------------------- m68k
 
 $(M68K_BUILD)/%.o: src/%.c $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -c $< -o $@
+
+$(M68K_BUILD)/%.o: src/%.S | $(M68K_BUILD)
+	$(M68K_CC) -c $< -o $@
 
 # Extra defines for the DRIVER, the way MAC_DEFS does it for mac/ -- and
 # through a stamp for the same reason, which that comment paid an hour to
@@ -213,8 +236,10 @@ $(M68K_BUILD)/MacMount.drvr: $(DRVR_OBJ) driver/drvr.ld
 # and each put through tools/check_driver.py.  Position independence is
 # proved there, on the artifacts that need it, and this check goes back
 # to proving the one thing it was written for.
-CORE_M68K_OBJ  = $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC))
-CORE_ABS_OBJ   = $(patsubst src/%.c,$(M68K_BUILD)/abs/%.o,$(CORE_SRC))
+CORE_M68K_OBJ  = $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC)) \
+                 $(patsubst src/%.S,$(M68K_BUILD)/%.o,$(CORE_ASM))
+CORE_ABS_OBJ   = $(patsubst src/%.c,$(M68K_BUILD)/abs/%.o,$(CORE_SRC)) \
+                 $(patsubst src/%.S,$(M68K_BUILD)/abs/%.o,$(CORE_ASM))
 M68K_FLAGS_ABS = $(filter-out -mpcrel,$(M68K_FLAGS))
 
 $(M68K_BUILD)/abs:
@@ -222,6 +247,9 @@ $(M68K_BUILD)/abs:
 
 $(M68K_BUILD)/abs/%.o: src/%.c $(CORE_HDR) | $(M68K_BUILD)/abs
 	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS_ABS) $(INC) -c $< -o $@
+
+$(M68K_BUILD)/abs/%.o: src/%.S | $(M68K_BUILD)/abs
+	$(M68K_CC) -c $< -o $@
 
 $(M68K_BUILD)/core_complete.elf: $(CORE_ABS_OBJ) driver/drvr.ld
 	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0 \

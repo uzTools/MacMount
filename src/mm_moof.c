@@ -32,6 +32,7 @@
 #include "macmount.h"
 #include "mm_bytes.h"
 #include "mm_codec.h"
+#include <stddef.h>
 
 #define MOOF_INFO_AT    20u     /* INFO's data                       */
 #define MOOF_TMAP_AT    88u     /* TMAP's data: 160 entries          */
@@ -265,6 +266,17 @@ uint32_t mm_moof_track_buffer(const MMChunk *c)
  * the file is taken once, its bits appended to `acc`, and a GCR disk byte
  * is framed by whole shifts of that register rather than bit by bit.
  */
+/*
+ * THE DATA FIELD'S GROUPS ARE 68000 ASSEMBLY on a 68000
+ * (src/mm_moof_gcr.S): OPEN_ITEMS.md section 2.47.  MM_MOOF_C_GROUPS
+ * forces the C, which is what the assembly is checked against.
+ */
+#if defined(__m68k__) && !defined(MM_MOOF_C_GROUPS)
+#define MM_MOOF_ASM 1
+#else
+#define MM_MOOF_ASM 0
+#endif
+
 typedef struct {
     MMCodecWork    *w;
     const MMReader *src;
@@ -286,6 +298,14 @@ typedef struct {
     const uint8_t  *p, *p0;
     uint32_t        fast;
 } BitIn;
+
+/* What src/mm_moof_gcr.S reads and writes, where it reads them. */
+#if MM_MOOF_ASM
+typedef char mm_moof_bitin_acc[offsetof(BitIn, acc) == 24u ? 1 : -1];
+typedef char mm_moof_bitin_n[offsetof(BitIn, n) == 28u ? 1 : -1];
+typedef char mm_moof_bitin_p[offsetof(BitIn, p) == 40u ? 1 : -1];
+typedef char mm_moof_bitin_fast[offsetof(BitIn, fast) == 48u ? 1 : -1];
+#endif
 
 /* How far round the loop the decoder has READ: what was appended, less
    what is still held.  A lap past b->bits is the same field again. */
@@ -594,7 +614,19 @@ static uint32_t six_slow(BitIn *b)
         }                                                                \
     } while (0)
 
-static int gcr_data(BitIn *b, uint8_t *out, uint8_t *tag)
+/*
+ * The 175 groups of a data field: 524 bytes made and stored, and the
+ * three running sums handed back packed, c1 | c2 << 8 | c3 << 16 — or -1
+ * at the first disk byte the code never writes, the bit register put
+ * back in b either way.  On a 68000 this is mm_moof_gcr_groups, in
+ * src/mm_moof_gcr.S; this C is what every other machine runs and what the
+ * assembly is hashed against.
+ */
+#if MM_MOOF_ASM
+long mm_moof_gcr_groups(BitIn *b, uint8_t *out, uint8_t *tag,
+                        const uint8_t *gcr6, uint32_t (*slow)(BitIn *));
+#else
+static long gcr_groups(BitIn *b, uint8_t *out, uint8_t *tag)
 {
     uint32_t acc = b->acc, n = b->n;
     uint32_t c1 = 0, c2 = 0, c3 = 0, g;
@@ -608,29 +640,43 @@ static int gcr_data(BitIn *b, uint8_t *out, uint8_t *tag)
             d = out;
         GCR_GROUP(d != 0, g == 174u);
     }
-
-    {
-        uint32_t c4 = ((c1 & 0xC0u) >> 6) | ((c2 & 0xC0u) >> 4)
-                    | ((c3 & 0xC0u) >> 2);
-        uint32_t g4, g3, g2, g1;
-
-        /* All four read even when one is bad, as before: where the read
-           stops is where the slip marks are looked for next.  A bad one
-           is 0xFF and so matches nothing. */
-        b->acc = acc;
-        b->n = n;
-        g4 = six_slow(b);
-        g3 = six_slow(b);
-        g2 = six_slow(b);
-        g1 = six_slow(b);
-        return g4 == (c4 & 0x3Fu) && g3 == (c3 & 0x3Fu)
-            && g2 == (c2 & 0x3Fu) && g1 == (c1 & 0x3Fu);
-    }
+    b->acc = acc;
+    b->n = n;
+    return (long)((c1 & 0xFFu) | ((c2 & 0xFFu) << 8) | ((c3 & 0xFFu) << 16));
 
 bad:
     b->acc = acc;
     b->n = n;
-    return 0;
+    return -1L;
+}
+#endif
+
+static int gcr_data(BitIn *b, uint8_t *out, uint8_t *tag)
+{
+    uint32_t c1, c2, c3, c4, g4, g3, g2, g1;
+    long     s;
+
+#if MM_MOOF_ASM
+    s = mm_moof_gcr_groups(b, out, tag, kGcr6, six_slow);
+#else
+    s = gcr_groups(b, out, tag);
+#endif
+    if (s < 0)
+        return 0;
+    c1 = (uint32_t)s & 0xFFu;
+    c2 = ((uint32_t)s >> 8) & 0xFFu;
+    c3 = ((uint32_t)s >> 16) & 0xFFu;
+    c4 = ((c1 & 0xC0u) >> 6) | ((c2 & 0xC0u) >> 4) | ((c3 & 0xC0u) >> 2);
+
+    /* All four read even when one is bad, as before: where the read
+       stops is where the slip marks are looked for next.  A bad one is
+       0xFF and so matches nothing. */
+    g4 = six_slow(b);
+    g3 = six_slow(b);
+    g2 = six_slow(b);
+    g1 = six_slow(b);
+    return g4 == (c4 & 0x3Fu) && g3 == (c3 & 0x3Fu)
+        && g2 == (c2 & 0x3Fu) && g1 == (c1 & 0x3Fu);
 }
 #undef GCR_GROUP
 #undef GCR_SIX_OR_BAD

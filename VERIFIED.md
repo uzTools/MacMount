@@ -4424,6 +4424,37 @@ anyway (the Sony driver does store them, but this decoder has always
 stopped at the first bad disk byte). `.MacMount` unchanged; at the floor
 a MOOF is expanded with the same loop.
 
+### A MOOF's data field in 68000 assembly (2026-12-05, branch spike/moof-asm)
+
+`OPEN_ITEMS.md` §2.47. The 175 groups of a GCR data field in
+`src/mm_moof_gcr.S`; the C (`gcr_groups`) runs everywhere else and is
+the reference. MMTime, Mini vMac 1x Plus, 4 MB, 80 tracks of Temple of
+Apshai, calibration 153 ticks both runs:
+
+| decoder | 80 tracks | mean per track |
+|---|---|---|
+| `main` (the C), rerun today | 3259 | 0.68 s |
+| **the groups in assembly** | **1834** | **0.38 s** |
+
+About 0.27 s a track on a real Plus (a real one runs at about 0.7 of
+this emulator's time; estimated, not measured).
+
+- **Same bytes:** `make moofsame` (in `ci.sh`) decodes every track of the
+  77 MOOFs in `fixtures/real` at four input-buffer sizes (2 KB, 8 KB, 700,
+  61 bytes) under qemu-m68k, assembly and C: 30080 decodes, sectors,
+  marks, tags and status the same. One instruction broken on purpose
+  (the third byte XORed with c3 instead of c2) makes it fail.
+- **The suite on m68k:** 1655752 checks, 0 failures, with the assembly.
+- **The panel:** 7.0.1 at 4 MB, Temple of Apshai, Load Compressed, Mount:
+  `Temple Trilogy` on the desktop, its window open (3 items, 301K in
+  disk). 6.0.8 at 1 MB, Expand…: the missing-sectors box once, then "Raw
+  image, MFS, 400K", as before.
+- **Size:** `'MMdc'` (16) 5478 → **4494** bytes; `'MMex'` 30380 → 29396;
+  `.MacMount` unchanged (7660).
+
+Not run: a real Macintosh; the floor (4.1 at 512 KB) — `'MMex'` is
+smaller, nothing resident grows; MFM tracks are unchanged C.
+
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
 Added to `M68K_FLAGS` as insurance: Debian's GCC 14 m68k joined two byte

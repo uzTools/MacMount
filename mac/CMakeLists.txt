@@ -15,7 +15,7 @@ project(macmount-mac C ASM)
 
 set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-file(GLOB CORE_SRC ${CORE_DIR}/src/*.c)
+file(GLOB CORE_SRC ${CORE_DIR}/src/*.c ${CORE_DIR}/src/*.S)
 
 include_directories(${CORE_DIR}/include ${CORE_DIR}/src ${CORE_DIR}/testdrvr)
 
