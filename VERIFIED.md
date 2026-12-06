@@ -4787,6 +4787,18 @@ what it parked.
   ordinary build; the ordinary panel came out byte-identical with it in
   the source) makes the first capture after a compressed mount find no
   room, which nothing else does on purpose.
+- **`DisposePtr(nil)`**: `collect_orphans` freed the second long the
+  driver hands back whether or not it was zero, and it is zero for every
+  mount of a file, so every collected unmount called `DisposePtr(nil)`.
+  No bomb in any soak or `leaks.py` run on the old build (measured); no
+  run here can tell the two builds apart, so this fix has no failing
+  test. *Read from the reconstructed Plus ROM source, not measured:*
+  `_DisposPtr` masks the pointer to 24 bits and reads the block header 8
+  bytes below it, so nil reads $FFFFF8–$FFFFFF, the top of the address
+  space rather than low memory; a zero tag returns `memWZErr`, any other
+  reads a zone pointer and runs the zone check, and only a zone that
+  passes reaches `FreeBk`, which writes. It is now `if (ram != 0)`;
+  the panel's code 25884 → 25890 bytes.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

@@ -2753,7 +2753,10 @@ static void collect_orphans(MMPanel *pan)
             }
             (void)mm_mac_close_file(ref);
         }
-        DisposePtr((Ptr)ram);
+        /* One of the two comes back zero whenever only the other was
+           parked, and DisposePtr is not documented to take nil. */
+        if (ram != 0)
+            DisposePtr((Ptr)ram);
     }
 }
 
