@@ -4684,6 +4684,52 @@ The driver's Open needs its code (7660), its block at one slot
 over 15170. A harness artefact: no user runs the driver without the
 panel's file. The panel at 6.0.8, 1 MB, Finder alone: `open -32 8`.
 
+### A soak test, and what its thresholds are made of (2026-12-06)
+
+**Measured: `tools/vmac/soak.py` passes a clean build on all three setups
+and fails a build that leaks 1 KB of system heap per mount.** Runbook:
+README.md, "Running the soak". Mini vMac Plus; the images, setups and
+cycle are listed there. Every check is read from the emulated RAM:
+drive queue, VCB queue, the system heap walked block by block, the
+driver's ring through its `MMLog` header, `DSErrCode`, `Ticks`, and the
+front window's title (the volume's window opened).
+
+System heap after each unmount, clean build, cycles after the first
+rotation (warm-up). Two boots per setup: 24/24/8 cycles, then 12/12/12.
+
+| setup | free | free + purgeable | non-relocatable |
+|---|---|---|---|
+| 6.0.8, 1 MB, Finder alone (HFS, ISO, SMI, cue) | 69512, every cycle | 72020, every cycle | 45424, every cycle |
+| 6.0.8, 4 MB, MultiFinder (DART and MOOF compressed, HFS) | 153152–153168, one 8-byte step | flat to the byte | 38830, every cycle |
+| 7.0.1, 4 MB (HFS, ISO, SMI, cue, DART compressed) | swings ±28 KB as the decoder's purgeable resources come and go | −114 B/cycle (slope, cycles 6–12) | 316954, every cycle |
+
+- **Thresholds** (in `soak.py`, from the table): FAIL when
+  non-relocatable bytes grow more than 512 against the same image's first
+  post-warm-up cycle, or free + purgeable falls faster than 256 B/cycle
+  AND by more than 4096 over the run. The driver and the panel allocate
+  with `NewPtrSys`, so their leak is non-relocatable, where the noise
+  measured is zero. Free bytes alone were the first criterion and called
+  the 7.0.1 swing a leak (withdrawn).
+- **The 7.0.1 drift is a hypothesis, not ours**: the ISO and cue cycles
+  each add ~260 bytes of relocatable, unpurgeable blocks; the same images
+  under 6.0.8 add none. Foreign File Access or the System 7 Finder, not
+  told apart.
+- **Leak injected** (`NewPtrSys(1024)` after `PBMountVol` in
+  `mount_spec`, not committed), 6.0.8 at 1 MB, 10 cycles: FAIL, exit 1;
+  non-relocatable +1032 every cycle (block header included), growth 4128
+  against the 512 limit; free + purgeable −1032 B/cycle. The soak rebuilt
+  the panel itself, the build being newer than the source.
+- **Clean build**, 12 cycles a setup: PASS, exit 0 (`82ce8d6`).
+- Driver log over both clean boots: no error tag; `eject`, `mount`,
+  `unmount` once per cycle.
+- A cycle takes about 19 s of host time on this shared host; a boot with
+  its loads about 1.5 min.
+
+Not run: `--hours`; a soak at 512 KB or on 7.5.3; a document opened
+inside a mounted volume during a soak; a HARNESS verdict produced on
+purpose (the classifier — a dialog in front, events not taken, Ticks
+stopped, or none of those — has only been read, not provoked).
+
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
 Added to `M68K_FLAGS` as insurance: Debian's GCC 14 m68k joined two byte
