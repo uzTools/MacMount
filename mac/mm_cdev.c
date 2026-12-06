@@ -5414,8 +5414,8 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                     continue;
                 pan->diag[i] = now[i];
                 if (i >= 11) {
-                    /* "dgNN": the FDROP_DG_WORDS the sender's file_at
-                       and its callers leave behind.  No
+                    /* "dgNN": the sender's FDROP_DIAG_EXTRA_WORDS,
+                       filled as a drag goes.  No
                        division: a 32-bit divide is libgcc, which
                        a code resource does not link. */
                     char  nm[5];

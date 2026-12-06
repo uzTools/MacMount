@@ -268,7 +268,7 @@ and by dragging; every mount read-only.
 | `ARCHAEOLOGY.md` | abandoned approaches and the runs that measured a number | before retrying something that sounds obvious |
 | `README.md` | how to build and run; `README.md` § `On a real Macintosh` for the harnesses | before running or changing `tools/` |
 | `BENCH.md` | the hardware sessions, for a person at the machine; `BENCH.md` § `The machines` | before proposing a hardware run |
-| `finderdrop/README.md` | the drag library (a submodule: change it in its own repository; `ci.sh` stages the pin) | before touching dragging; `finderdrop/PARKED.md` § `The sender on System 7 — why it does not work there, and what it would need` before making it measure a Finder's layout again |
+| `finderdrop/README.md` | the drag library (a submodule: change it in its own repository; `ci.sh` stages the pin) | before touching dragging; `finderdrop/PARKED.md` § `A sender for System 7.0, 7.0.1 and 7.1` before making it measure a Finder's layout again |
 
 The tiers above the Plus cannot speak for alignment or the floor: a 68040
 does not fault on a misaligned word. Those claims come from the Plus only

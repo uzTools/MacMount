@@ -303,21 +303,21 @@ DRAG_HDR = finderdrop/fdrop.h
 # The panel leaves out what a control panel can never reach
 # (finderdrop/README.md, "Build switches"):
 #
-#   FDROP_ROM_ROUTE=0   Systems 1.1 to 3.2, whose Finders drag through
-#                       the ROM.  There is no cdev before System 4.0.
-#   FDROP_ROM64K=0      the 64K ROM of the Macintosh 128K and 512K.  The
-#                       floor is System 4.1 on a Plus ROM.
+#   FDROP_SYSTEMS_1_1_TO_2_0=0  Systems 1.1 to 3.2, whose Finders drag
+#                               through the ROM (with FDROP_SYSTEMS_2_1_TO_3_2,
+#                               which means nothing without it).  There is
+#                               no cdev before System 4.0.
+#   FDROP_ROM_64K=0             the 64K ROM of the Macintosh 128K and 512K.
+#                               The floor is System 4.1 on a Plus ROM.
 #
-# FDROP_FINDER5 is not passed: it means nothing without FDROP_ROM_ROUTE,
-# and with that off the objects are the same bytes either way.  What is
-# left is the route for Systems 4.0 to 6.0.8, the Drag Manager's door,
+# What is left is the route for Systems 3.3 to 6.0.8, the Drag Manager,
 # and the Plus ROM and later -- everything the panel ran on before.
 #
-# NODRAG_DEFS is the other panel's: no sender at all.  FDROP_ROM64K
+# NODRAG_DEFS is the other panel's: no sender at all.  FDROP_ROM_64K
 # belongs to the sender, so with both routes off it changes no byte and
 # is not passed.
-DRAG_DEFS   = -DFDROP_ROM_ROUTE=0 -DFDROP_ROM64K=0
-NODRAG_DEFS = -DFDROP_ROM_ROUTE=0 -DFDROP_OWN_ROUTE=0
+DRAG_DEFS   = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_ROM_64K=0
+NODRAG_DEFS = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_SYSTEMS_3_3_TO_6_0_8=0
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) | $(M68K_BUILD)
@@ -679,7 +679,7 @@ $(NODRAG)/fdrop.o: finderdrop/fdrop.c $(DRAG_HDR) \
 
 # MAC_DEFS here too, and the stamp with it.  The C half of this variant
 # gets both a rule above; the assembly half did not, so a diagnostic
-# build put FDROP_DG's references in one object and left its storage out of
+# build put FDROP_DIAG_EXTRA's references in one object and left its storage out of
 # the other, and the no-drag link failed on an undefined symbol while the
 # ordinary one succeeded.  The two halves of the sender are built with
 # the same flags or they are not the same sender.
