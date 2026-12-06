@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """leaks.py — who closes a file and who frees a block, judged from RAM.
 
-A soak mounts and unmounts what mounts.  This is a path it never takes:
-a mount the File Manager refuses.  Each scenario boots an emulated
-Macintosh Plus, drives the panel, and reads the answer out of the Mac's
-own memory: the file control blocks (FCBSPtr, 0x34E) say which files are
-open, and the driver's log ring says what it parked.
+A soak mounts and unmounts what mounts.  These are paths it never
+takes: a mount the File Manager refuses and a segmented set read through
+the segment reader.  Each scenario boots an emulated Macintosh Plus,
+drives the panel, and reads the answer out of the Mac's own memory: the
+file control blocks (FCBSPtr, 0x34E) say which files are open, and the
+driver's log ring says what it parked.
 
     tools/vmac/leaks.py orphans
+    tools/vmac/leaks.py segments
 
   orphans   System 6.0.8, 1 MB, no Foreign File Access.  Mount an ISO
             nine times (PBMountVol says -57), then mount an HFS image and
             close and reopen the Control Panel.  PASS: no `orphanfull` in
             the log, and the HFS image's file still open after the
             reopen, while its volume is up.
+  segments  System 6.0.8 under MultiFinder, 4 MB.  AppleShare 3.8's five
+            segments, Load Compressed, then Mount three times with the
+            panel open (the Finder refuses each volume: no Desktop file).
+            PASS: at most one segment file open after the three, none
+            once the panel has closed.
 
 Exit status 0 PASS, 1 FAIL, 2 HARNESS, 3 SETUP, as soak.py's.  Every
 emulator goes through tools/guard.py; the disks are deleted at the end.
@@ -28,12 +35,21 @@ sys.path.insert(0, HERE)
 import panel                                        # noqa: E402
 import soak                                         # noqa: E402
 from soak import (Boot, Incident, PASS, FAIL, HARNESS, SETUP,  # noqa: E402
-                  VERDICT, SETUPS)
+                  VERDICT, IMAGES, SETUPS, REAL)
 from panel import (guard, MOUNT_BTN, CLOSE_BOX,     # noqa: E402
                    MOUNTED_DISK, TRASH, row_click)
+from hfsvol import make_volume                      # noqa: E402
 
+SEGS = [os.path.join(REAL, "AppleShare_Client_3.8-%dof5.%s.bin"
+                     % (i, "smi" if i == 1 else "part"))
+        for i in range(1, 6)]
+
+IMAGES["seg"] = (SEGS[0], "AppleShare 3.8, five segments, compressed",
+                 True, False, True)
 SETUPS["orphans"] = dict(system="6", mem="1M", multifinder=False,
                          extfs=False, images=["iso", "hfs"])
+SETUPS["segments"] = dict(system="6", mem="4M", multifinder=True,
+                          extfs=False, images=["seg"])
 
 
 def open_files(ram):
@@ -66,6 +82,22 @@ class LeakBoot(Boot):
         self.say("open files %s: %s" % (where, ", ".join(
             "%d %s" % kv for kv in sorted(f.items()))))
         return f
+
+    def prepare(self):
+        if self.key != "segments":
+            return Boot.prepare(self)
+        # Five segments, each unpacked into its two forks: a segment is
+        # known by its 'bcm#' RESOURCE, so a raw copy would be a set with
+        # four files missing.
+        saved = dict(self.cfg)
+        self.cfg = dict(saved, images=[])
+        Boot.prepare(self)
+        self.cfg = saved
+        files = [(SEGS[0], "A Test.bin", True)]
+        files += [(p, "AppleShare %dof5" % (i + 2), True)
+                  for i, p in enumerate(SEGS[1:])]
+        kb = sum(os.path.getsize(p) for p in SEGS) // 1024
+        make_volume(self.imgvol, 2 * kb + 512, "MMTest", files)
 
     def dismiss_alert(self, where):
         self.settle(least=1.0, most=30)
@@ -160,6 +192,53 @@ class LeakBoot(Boot):
         self.check("B Test.img" not in f.values(),
                    "B Test.img closed once its volume went")
 
+    def seg_files(self, where):
+        f = self.files(where)
+        return sorted(r for r, n in f.items()
+                      if n == "A Test.bin" or n.startswith("AppleShare "))
+
+    def segments(self):
+        s = self.system
+        v0 = self.ram.volumes()
+        self.files("loaded")
+        for k in range(3):
+            self.mac.click(*row_click(s, 0))
+            self.settle(least=0.5)
+            self.mac.click(*MOUNT_BTN[s])
+            if not self.wait_for(lambda: len(self.ram.volumes()) > len(v0),
+                                 600):
+                self.dismiss_alert("seg-alert")
+                self.classify("seg-mount", "Mount on the set mounted nothing")
+            self.settle(least=2.0, most=60)
+            self.shot("seg-mounted-%d" % (k + 1))
+            # A System 6 Finder will not keep a read-only volume it cannot
+            # write a Desktop file onto (MACOS-NOTES.md), and a compressed
+            # image cannot be primed with one: it says so and the volume
+            # goes.  What is measured is which files the PANEL leaves
+            # open, which the Finder's answer does not change.
+            if self.ram.front_kind() == 2:
+                self.mac.key("Return")
+                self.settle(least=2.0, most=30)
+            if not self.wait_for(lambda: self.ram.volumes() == v0, 30):
+                new = [v for v in self.ram.volumes() if v not in v0]
+                self.close_panel()
+                self.trash(new[0][0], v0)
+                self.open_panel()
+            self.check_machine("seg-%d" % (k + 1))
+            # Seen by the panel, which is what collects the volume's file.
+            self.mac.click(*row_click(s, 0))
+            self.settle(least=2.0)
+            self.seg_files("after mount %d, the volume gone" % (k + 1))
+        held = self.seg_files("after three mounts, the panel open")
+        self.check(len(held) <= 1, "at most one segment file open with no "
+                   "volume up and the panel open, after three mounts "
+                   "(refNums %s)" % held)
+        self.close_panel()
+        self.check_machine("closed")
+        held = self.seg_files("panel closed")
+        self.check(not held, "no segment file open once the panel has "
+                   "closed (refNums %s)" % held)
+
     # -- the boot -----------------------------------------------------
     def run(self):
         self.prepare()
@@ -213,7 +292,7 @@ class LeakBoot(Boot):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("scenario", choices=["orphans"])
+    ap.add_argument("scenario", choices=["orphans", "segments"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--work", default=None)
     args = ap.parse_args()

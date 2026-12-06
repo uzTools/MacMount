@@ -1277,6 +1277,11 @@ static void segs_reader(MMMacSegments *sg, MMReader *r)
  * count of three and no concatenation at all.  The total is computed by
  * gather_rest, which only runs when every file has been found.
  */
+void mm_mac_segments_close(MMMacSegments *sg)
+{
+    segs_close(sg);
+}
+
 int mm_mac_segments_reader(MMMacWork *work, MMReader *r)
 {
     if (work == 0 || r == 0 || work->segs == 0 || work->segs->count < 2u
@@ -1368,6 +1373,7 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
         || cap->info.ndifSeg.number != 1u)
         return kMMErrUnsupported;
 
+    segs_close(sg);
     mm_zero(sg, (uint32_t)sizeof(*sg));
     sg->vRefNum = cap->vRefNum;
     sg->dirID   = cap->dirID;
@@ -1760,6 +1766,7 @@ static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
     if (sheet->fileCount < 2u || sheet->fileCount > MM_MAX_SEGMENTS)
         return kMMErrUnsupported;
 
+    segs_close(sg);
     mm_zero(sg, (uint32_t)sizeof(*sg));
     sg->vRefNum = cap->vRefNum;
     sg->dirID   = cap->dirID;
@@ -2521,8 +2528,12 @@ MMStatus mm_mac_capture_ops(const MMCaptureOps *ops, short vRefNum,
     int      isSheet = 0, audio = 0, sibling = 0;
     MMStatus st;
 
-    if (work != 0 && work->segs != 0)
+    /* The last capture's set, emptied -- and the segment its reader
+       left open closed first, or its reference number goes with it. */
+    if (work != 0 && work->segs != 0) {
+        segs_close(work->segs);
         mm_zero(work->segs, (uint32_t)sizeof(*work->segs));
+    }
     work->runs    = ops->runs;
     work->runsCtx = ops->ctx;
 

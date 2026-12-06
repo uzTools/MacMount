@@ -4732,8 +4732,10 @@ stopped, or none of those — has only been read, not provoked).
 
 ### Who closes a file, and who frees a block (2026-12-06)
 
-**Measured: a mount `PBMountVol` refuses hands the driver nothing to park.**
-Failed before its fix and passes after, on the same harness and images.
+**Measured: a mount `PBMountVol` refuses hands the driver nothing to park,
+and a segmented set's reader no longer leaves a file open when its
+workspace is emptied.** Each failed before its fix and passes after, on
+the same harness and images.
 `tools/vmac/leaks.py` (README.md, "The paths a soak does not take") and
 MMProbe, Mini vMac Plus, read from the emulated RAM: the file control
 blocks (`FCBSPtr`, 0x34E) for which files are open, the driver's ring for
@@ -4744,6 +4746,8 @@ what it parked.
 | MMProbe, `iso_basic.iso`, no Foreign File Access, `mount err= -57`: `orphan after fail` | Plus 1M | `566` | `0` |
 | `leaks.py orphans`: nine ISO mounts refused (-57), then `B Test.img` mounted; its FCB once the panel is closed and opened again, the volume up | panel, 6.0.8 1 MB | **closed** (848 gone) | open (848) |
 | the same run: `orphanfull` in the ring | | 1 | 0 |
+| `leaks.py segments`: AppleShare 3.8's five segments, Load Compressed, Mount three times with the panel open (the Finder refuses each volume, no Desktop file): FCBs on segment files after the three | panel, 6.0.8 4 MB MultiFinder | **3** (1130, 1224, 1318) | 0 |
+| the same, once the panel has closed | | 0 | 0 |
 
 - **A refused mount**: `kMMCtlUnmount`, which `mount_spec` sends when
   `PBMountVol` fails, parked the image's reference number and the
@@ -4755,6 +4759,19 @@ what it parked.
 - The decoder half (a double `DisposePtr` of a compressed mount's block)
   is the same two lines and has not been run: no compressed mount here
   has been refused by `PBMountVol`.
+- **A segment file**: the reader over a set (`part_read`) keeps the
+  last segment it read open, and the look inside and the expansion read
+  through it after the capture; the next capture emptied the structure
+  over the open number. Each Mount leaked one access path to segment 1.
+  Now `segs_close` runs before every empty (the capture, both gathers)
+  and before the panel frees the block, which it now allocates cleared.
+  The panel's code 25796 → 25880 bytes, `'MMcp'` 28880 → 28894;
+  `.MacMount` unchanged.
+- Under MultiFinder the files were closed when the panel closed
+  (measured, both builds): the DA Handler is the hypothesis. Under the
+  Finder alone that close is the panel's `closeDev`, not run here with a
+  set read: there a compressed image is expanded rather than mounted,
+  and the expansion was not driven.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

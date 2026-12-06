@@ -3107,13 +3107,16 @@ static MMStatus capture_row_held(MMPanel *pan, short vRefNum, long dirID,
             || pan->cap.info.refused == kMMFormatTrackSpans)
         && pan->work->segs == 0) {
         mm_mac_capture_close(&pan->cap);
-        pan->work->segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
+        /* Cleared: openRef is a file to close (mm_mac_segments_close). */
+        pan->work->segs =
+            (MMMacSegments *)NewPtrClear((Size)sizeof(MMMacSegments));
         if (pan->work->segs != 0) {
             status = capture_once(pan, vRefNum, dirID, name);
             /* Nothing was gathered, so nothing is holding it: a set with
                a hole in it, a folder with the rest of it somewhere else,
                or a sheet that named files that are not there. */
             if (pan->work->segs->stream.total == 0) {
+                mm_mac_segments_close(pan->work->segs);
                 DisposePtr((Ptr)pan->work->segs);
                 pan->work->segs = 0;
             }
@@ -5795,6 +5798,8 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          */
         drop_work(pan);
         if (pan->segs != 0) {
+            /* The last segment read is still open (part_read keeps it). */
+            mm_mac_segments_close(pan->segs);
             DisposePtr((Ptr)pan->segs);
             pan->segs = 0;
         }

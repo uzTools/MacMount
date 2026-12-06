@@ -630,18 +630,27 @@ void mm_mac_reader(MMCapture *cap, MMReader *r);
  * through mm_mac_reader and the open file, and there is nothing else to
  * offer.
  *
- * Only MMProbe wants this, and the reason is that it is the oracle.  It
- * checks the composed map by reading the same block twice — once the way
- * the File Manager would and once the way the driver does — and for a
- * segmented image the first of those cannot be done through the one open
- * file, because four fifths of the stream is in files that are closed.
- * The panel never calls it: what the panel wants of an image is a mount.
+ * MMProbe wants it because it is the oracle: it checks the composed map
+ * by reading the same block twice — once the way the File Manager would
+ * and once the way the driver does — and for a segmented image the first
+ * of those cannot be done through the one open file, because four fifths
+ * of the stream is in files that are closed.  The expansion and the look
+ * inside a compressed image read their chunks through it too.
  *
  * The work must be the one the capture used and must not have been
- * reused since; the segments are opened one at a time, as they are
- * during the capture, and left closed.
+ * reused since.  The segments are opened one at a time, as they are
+ * during the capture, and THE LAST ONE READ STAYS OPEN: it is closed by
+ * mm_mac_segments_close, which the next capture and the next gather call
+ * before they empty the structure, and whoever frees it calls first.
  */
 int mm_mac_segments_reader(MMMacWork *work, MMReader *r);
+
+/*
+ * Close whichever segment the reader above left open, if any.  The
+ * structure must have been cleared when it was allocated, or have been
+ * through a capture since: openRef is a reference number to close.
+ */
+void mm_mac_segments_close(MMMacSegments *sg);
 
 /*
  * The container's map, compiled from a capture.
