@@ -4507,6 +4507,65 @@ A gap is self-sync bytes, each followed by two zeros, so nearly every
 byte the search met went to the C until the skip was added. 92 MOOFs
 identical at four buffer sizes (`make moofsame`).
 
+### Where a Plus user waits outside the decoders (2026-12-06)
+
+**Measured: no step that decodes nothing takes two seconds.** Opening
+the panel, loading, mounting and opening the window are each 1–2 s. An
+expansion is its decoder's time and about 2–6 s more (a subtraction,
+below).
+`tools/vmac/stepclock.py` (panel.py's sequences, emulated Ticks read
+from the emulator's RAM; a step ends at the last new picture). System
+6.0.8, Plus, **1 MB**, Mini vMac 1x, panel built at `7147b7a` (FinderDrop
+`0dec550`). Ticks are 1/60.15 s. Where a cell
+has several numbers, they are separate boots.
+
+| step | image | ticks | seconds |
+|---|---|---|---|
+| Apple menu → panel drawn, empty list | all 19 boots | 86–92 | 1.4–1.5 |
+| the same, one mounted row (closed and opened again) | ISO below | 95 | 1.6 |
+| Load Image… → Standard File drawn | all | 53–54 | 0.9 |
+| Drive → the image volume listed | all | 15–17 | 0.3 |
+| file double-clicked → row drawn | `RadiusWare3.4.1.smi.bin` (NDIF, 1.4M) | 82, 82, 83 | 1.4 |
+| | `DiskCopy6.2.smi.bin` (NDIF, 1.9M) | 84 | 1.4 |
+| | `Fortune Cookie … (Track 1 of 2).iso` (ISO 9660, 52.6M, Foreign File Access) | 72, 74 | 1.2 |
+| | a compressed image → the Expand box | 94–99 | 1.6 |
+| Mount → the volume up, cursor back | RadiusWare: icon **and its window**, which its Desktop file had open | 108, 109, 109 | 1.8 |
+| | Fortune Cookie: icon | 61, 60 | 1.0 |
+| | Disk Copy 6.2: to the Finder's "desktop file couldn't be created" alert | 78 | 1.3 |
+| | an expanded output (rows below) | 50–103 | 0.8–1.7 |
+| the volume's icon double-clicked → window drawn | Fortune Cookie, first open | 70, 71, 71 | 1.2 |
+| | Fortune Cookie and RadiusWare, after Command-W | 63, 63 | 1.0 |
+
+Expand (Expand… in the load box, then Return in Standard File's Save box):
+
+| image | Expand → Save box | Return → output row drawn | the decoder alone (MMTime, sections above) | the rest |
+|---|---|---|---|---|
+| `Studio8_Program.dart`, DART RLE, 800K | 132, 129, 131 | 509, 509, 508 | 308 | ~200 |
+| `AUX301_ReadMe_MacSE.dart`, DART LZH, 800K | 309 | 5430 (90 s) | 5275 | ~155 |
+| `AppleShare_Client_3.8.smi.bin`, NDIF ADC, 9.4M | 122 | 4388 (73 s) | 4038 | ~350 |
+| `Chessmaster3000-2.moof`, GCR, 800K, 160 tracks | 232 | 3239 (54 s) | ~3110: 0.32 s a track, Temple of Apshai's | ~130 |
+| `mfm-Claris-Organizer-v1.0-Claris-1994.moof`, MFM, 1.44M | **465** | 9525 (158 s) | ~9512: Chessmaster 3000 disk 1's | — |
+
+- **Method checked**: every still wait of 300 ticks took 5.0 s of host
+  time, so the emulator kept real time on the shared host; repeated boots
+  agree within 4 ticks (table).
+- **"The rest" is a hypothesis** (a subtraction across builds, MMTime at
+  4 MB): it includes the output being created, the thermometer, and the
+  new file loaded as a row (a load is ~80 ticks above). No profiling was
+  done; nothing outside the decoder reaches 6 s.
+- **Expand → Save box** runs the look inside (`offer_expand`,
+  `look_inside`, `mm_offer_fill`) before `SFPutFile`; its excess over
+  RLE's ~130 ticks follows the codec's speed (hypothesis). For the MFM
+  MOOF the panel sat **7.7 s with the box's rectangle blank and the arrow
+  cursor** (photographed at 5 s), with no watch.
+- Mini vMac's disks answer at once: every number here is the CPU's; a
+  floppy's or a SCSI disk's own time is in none of them.
+
+Not run: a compressed image mounted without expanding (6.0.8 offers only
+Expand, at 1 MB and at 4 MB — the load box says there is not enough
+memory); System 7.0.1 (Standard File's Desktop double-click did not land
+at 1x, and every step after it was off by one); 512 KB; a real Plus.
+
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
 Added to `M68K_FLAGS` as insurance: Debian's GCC 14 m68k joined two byte
