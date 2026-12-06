@@ -4650,6 +4650,17 @@ compressed under MultiFinder at 1 MB and was then put away by that same
 Finder refusal, so it opened nothing. `'MMdc'`, `'MMex'`, `.MacMount` and
 the panel's code (25692) unchanged.
 
+**The box names the way out (measured).** Where there is no room, the
+box ends "…use MultiFinder or expand it to the hard drive first." where
+`_OSDispatch` is unimplemented (no MultiFinder running), and "…expand it
+to the hard drive first." where it is. Photographed, `panel.py --expand
+--until compressed_box`: 6.0.8 Finder alone at 4 MB (`AUX301_ReadMe_MacSE.dart`)
+and at 1 MB (`TempleOfApshai.moof`, the tracks wording), and 4.1 at
+512 KB — where it names MultiFinder too, though 4.1 has none: the trap
+cannot tell "not running" from "not there". Not run: the second
+wording, which needs a system heap MultiFinder cannot grow far enough.
+The panel's code 25692 → 25746 bytes.
+
 Not run: 6.0.8 under MultiFinder with the Control Panel opened in the
 Finder's layer (`--option-open`); any MultiFinder machine smaller than
 1 MB; a UDIF; a real Plus.
