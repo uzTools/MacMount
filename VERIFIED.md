@@ -4730,6 +4730,32 @@ inside a mounted volume during a soak; a HARNESS verdict produced on
 purpose (the classifier — a dialog in front, events not taken, Ticks
 stopped, or none of those — has only been read, not provoked).
 
+### Who closes a file, and who frees a block (2026-12-06)
+
+**Measured: a mount `PBMountVol` refuses hands the driver nothing to park.**
+Failed before its fix and passes after, on the same harness and images.
+`tools/vmac/leaks.py` (README.md, "The paths a soak does not take") and
+MMProbe, Mini vMac Plus, read from the emulated RAM: the file control
+blocks (`FCBSPtr`, 0x34E) for which files are open, the driver's ring for
+what it parked.
+
+| case | tier | before | after |
+|---|---|---|---|
+| MMProbe, `iso_basic.iso`, no Foreign File Access, `mount err= -57`: `orphan after fail` | Plus 1M | `566` | `0` |
+| `leaks.py orphans`: nine ISO mounts refused (-57), then `B Test.img` mounted; its FCB once the panel is closed and opened again, the volume up | panel, 6.0.8 1 MB | **closed** (848 gone) | open (848) |
+| the same run: `orphanfull` in the ring | | 1 | 0 |
+
+- **A refused mount**: `kMMCtlUnmount`, which `mount_spec` sends when
+  `PBMountVol` fails, parked the image's reference number and the
+  decoder pointer; the caller closes and frees both itself, and
+  `collect_orphans` closed the number again at the next collect — by then
+  the number of the next file opened, in the run the image mounted
+  next. `kMMCtlUnmount` now forgets both before the teardown.
+  `.MacMount` 7660 → 7674 bytes.
+- The decoder half (a double `DisposePtr` of a compressed mount's block)
+  is the same two lines and has not been run: no compressed mount here
+  has been refused by `PBMountVol`.
+
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
 Added to `M68K_FLAGS` as insurance: Debian's GCC 14 m68k joined two byte

@@ -3195,7 +3195,9 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
     err = PBMountVol(&vpb);
     if (err != noErr) {
         /* Take the drive queue entry back out again.  A drive with no
-           volume behind it is a disk the Finder will keep asking about. */
+           volume behind it is a disk the Finder will keep asking about.
+           The driver parks nothing for it: the file and the decoder in
+           the spec are still the caller's to close and free. */
         ctl_pb(&cpb, drvrRef, driveNum, 2001);   /* kMMCtlUnmount */
         (void)PBControlSync((ParmBlkPtr)&cpb);
         return err;

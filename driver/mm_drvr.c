@@ -82,7 +82,7 @@
  */
 #define kMMCtlPing      1999    /* answers before touching anything    */
 #define kMMCtlMount     2000    /* csParam holds an MMMountSpec *      */
-#define kMMCtlUnmount   2001
+#define kMMCtlUnmount   2001    /* withdraws one PBMountVol refused    */
 /*
  * The table of contents, and it is not our number: 100 is what Apple's
  * .AppleCD answers and what Apple's Audio CD Access asks any drive that
@@ -1818,8 +1818,19 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
                           ctl_pointer(pb->cntrlParam.csParam));
 
     case kMMCtlUnmount:
+        /*
+         * A MOUNT THAT NEVER HAD A VOLUME, withdrawn: the one caller is
+         * mount_spec in mac/mm_mac.c, when PBMountVol has failed.  That
+         * caller still owns the image file and the decoder it handed
+         * over, and closes and frees them itself, so they are forgotten
+         * here rather than parked -- parked, collect_orphans closed the
+         * file a second time, by then the reference number of whatever
+         * opened next, and freed the block twice.
+         */
         if (mnt == (MMMount *)0)
             return (short)nsvErr;
+        mnt->imageRefNum = 0;
+        mnt->demand      = (void *)0;
         return drvr_unmount(st, mnt);
 
     case kEjectCode:

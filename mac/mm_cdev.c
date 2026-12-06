@@ -3967,8 +3967,10 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
         }
     }
     if (err != noErr) {
-        /* Nothing went to the driver, so the block is still ours, and
-           so is the file: the caller closes the capture. */
+        /* Nothing stayed with the driver -- a mount whose PBMountVol
+           failed is withdrawn without parking anything -- so the block
+           is still ours, and so is the file: the caller closes the
+           capture. */
         DisposePtr(p);
         return false;
     }

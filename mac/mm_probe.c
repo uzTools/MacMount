@@ -2843,6 +2843,15 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
     if (e != noErr) {
         say2("mount err=      ", (long)e);
         /*
+         * And nothing handed back for it.  A mount whose PBMountVol
+         * failed never had a volume, and its file is still the
+         * capture's, closed by the capture: a number parked here is a
+         * file closed twice, the second time whatever opened next.
+         * 0 is the answer.
+         */
+        say2("orphan after fail", (long)mm_mac_take_orphan(drvrRef,
+                                                            (void **)0));
+        /*
          * The blocks the driver was asked for, even though nothing
          * mounted.  On a refused MFS volume this is what says who
          * read the volume before giving up, and in what order: the

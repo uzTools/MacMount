@@ -437,6 +437,17 @@ the run ends, however it ends. The thresholds and the noise they come
 from are in `VERIFIED.md`, "A soak test, and what its thresholds are made
 of".
 
+## The paths a soak does not take
+
+`tools/vmac/leaks.py <scenario>` boots the same emulated Plus for one
+case a soak never reaches — a mount the File Manager refuses, for one —
+drives the panel through it, and judges it from the Macintosh's memory:
+the file control blocks say which files are open, the driver's log what
+it parked. Its docstring lists the scenarios and what each one needs;
+the exit status and the work directory under `.tmp/` are the soak's.
+What each case measured is in `VERIFIED.md`, "Who closes a file, and
+who frees a block".
+
 ## Testing
 
 `make test` runs 399,000 checks over 47 committed fixtures. The ones
