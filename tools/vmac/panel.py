@@ -2918,6 +2918,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                       ("expanding", expand_watch),
                       ("loaded", expand_loaded_file),
                       ("expanded", expand_done)]
+        if compressed_only and readfile_only:
+            # Mounted compressed, then the document inside opened with an
+            # application: its data fork comes through the decoder block,
+            # after the Control Panel has closed.  Ends at the photograph,
+            # as --read-file alone does.
+            return head + middle[:2] + [
+                ("desktop", desktop), ("open", open_volume),
+                ("read", open_document)]
         return head + middle + [
                 ("freshvisit", expand_fresh_visit),
                 ("desktop", desktop), ("open", open_volume),
@@ -4767,7 +4775,16 @@ def main():
                          "whose file has a creator the boot disk has an "
                          "application for: fixtures/mfs_400k.img carries "
                          "TEXT/ttxt and the HFS fixtures carry TEXT/UNIX, "
-                         "which nothing claims")
+                         "which nothing claims.  With --compressed: mount "
+                         "compressed, then open it (tools/vmac/"
+                         "compress_fixture.py makes an ADC NDIF of "
+                         "mfs_400k.img)")
+    ap.add_argument("--document-at", default=None, metavar="X,Y",
+                    help="with --read-file: where the document is in the "
+                         "volume's window, for an image whose Finder "
+                         "layout is not mfs_400k.img's on System 4.1 — "
+                         "AUX301_ReadMe_MacSE.dart's Read Me is 127,105 "
+                         "on 6.0.8")
     ap.add_argument("--pool", action="store_true",
                     help="mount two images, then unmount the FIRST while "
                          "the second is still up, and open the second's "
@@ -5026,6 +5043,9 @@ def main():
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
     args = ap.parse_args()
+    if args.document_at:
+        DOCUMENT_IN_WINDOW[args.system] = tuple(
+            int(v) for v in args.document_at.split(","))
 
     if args.deep_tree or args.too_fragmented:
         args.fragment = True

@@ -2843,6 +2843,17 @@ static void report_lock(MMPanel *pan, const MMRow *r)
  * Paint only where the capture is known not to bomb -- the ring is in
  * the system heap and a bomb ends the run before it can be read back.
  */
+/*
+ * MM_HEAP_PROBE, off in every ordinary build, puts what demand_fits asked
+ * for and what the heaps had on the end of the box at load: "[ask N
+ * sysfree F sysmax M appfree A zone Z]", Z 1 when the current zone is the
+ * system's.  `make cdev MAC_DEFS=-DMM_HEAP_PROBE=1` and photograph the
+ * box (VERIFIED.md, "A compressed image mounted where it is, on System
+ * 6").
+ */
+#ifndef MM_HEAP_PROBE
+#define MM_HEAP_PROBE 0
+#endif
 #ifndef MM_STK_PROBE
 #define MM_STK_PROBE 0
 #endif
@@ -3769,6 +3780,25 @@ static Boolean demand_fits(MMPanel *pan)
         offer_free(&o);
     }
     HUnlock(h);
+#if MM_HEAP_PROBE
+    {
+        Str255 num;
+
+        pan->expandWhy[0] = 0;
+        pcat(pan->expandWhy, " [ask ");
+        NumToString((long)bytes, num); pcatp(pan->expandWhy, num);
+        pcat(pan->expandWhy, " sysfree ");
+        NumToString((long)FreeMemSys(), num); pcatp(pan->expandWhy, num);
+        pcat(pan->expandWhy, " sysmax ");
+        NumToString((long)MaxBlockSys(), num); pcatp(pan->expandWhy, num);
+        pcat(pan->expandWhy, " appfree ");
+        NumToString((long)FreeMem(), num); pcatp(pan->expandWhy, num);
+        pcat(pan->expandWhy, " zone ");
+        NumToString((long)(GetZone() == LMGetSysZone()), num);
+        pcatp(pan->expandWhy, num);
+        pcat(pan->expandWhy, "]");
+    }
+#endif
     if (bytes == 0)
         return false;
     probe = NewPtrSys((Size)bytes);
@@ -3787,6 +3817,11 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     GrafPtr save;
     short   hit;
 
+#if MM_HEAP_PROBE
+    Str255 measured;
+
+    pcopy(measured, pan->expandWhy, 255);
+#endif
     pan->expandWhy[0] = 0;
     /* A MOOF is not compressed, and saying it is would be a statement
        about the file that is false: its sectors are a floppy's tracks,
@@ -3795,6 +3830,9 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
         pstr(msg, canDemand ? kSTracksAsk : kSTracksNoRoom);
     else
         pstr(msg, canDemand ? kSCompressedAsk : kSCompressedNoRoom);
+#if MM_HEAP_PROBE
+    pcatp(msg, measured);
+#endif
     GetPort(&save);
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
               (ConstStr255Param)"\p");

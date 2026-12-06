@@ -762,7 +762,13 @@ the System Folder (`SysEnvirons` `sysVRefNum`, a working directory, with
 
 ### The System 6 system heap is small, fixed, and shared with the panel
 
-Sized at boot; more RAM does not help. Under System 6 without MultiFinder
+Sized at boot; more RAM does not help — **without MultiFinder**. Measured
+on 6.0.8, 2026-12-06 (`VERIFIED.md`, "A compressed image mounted where
+it is, on System 6"): the Finder alone has the same 19244 free, largest
+block 17904, at 1 MB and at 4 MB, and `NewPtrSys(89588)` fails at both;
+under MultiFinder the same call succeeds at both with the heap reporting
+38674 free and 20452 largest (MultiFinder grows the system heap into its
+own). Under System 6 without MultiFinder
 the panel's storage handle, the `DRVR` and the driver's state block (one
 piece) all come from it. The cdev's code is not (49394 bytes against
 15180 free): the handle, `DRVR` and state block are 10552 of 15180,

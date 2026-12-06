@@ -3874,7 +3874,7 @@ rewrites that header area on copy). Shut Down with it mounted: clean.
 | System 7.0.1, 4 MB | `AppleShare_Client_3.8.smi.bin` (two forks) | Load Compressed | `mount 7 19338`, window: 6 items, 9.1 MB in disk |
 | System 7.0.1, 4 MB | `udif_udzo_800k.dmg` | Expand… | saved, "Raw image, HFS, 800K", mounted |
 | System 7.0.1, 4 MB | `dart_800k_fast.dart` | the DART box: Expand… only | saved, loaded, mounted |
-| System 6.0.8, 1 MB | `ndif_800k_adc.bin`, `udif_udzo_800k.dmg` | the no-room box: Expand… only | saved, loaded, mounted (`mount 7 1600`); then "Please unlock the disk" |
+| System 6.0.8, 1 MB, Finder alone | `ndif_800k_adc.bin`, `udif_udzo_800k.dmg` | the no-room box: Expand… only | saved, loaded, mounted (`mount 7 1600`); then "Please unlock the disk" |
 
 Found on System 6: the scan behind Expand… failed ("Its block map could
 not be read") because the Control Panel DA re-entered the panel from the
@@ -3902,7 +3902,7 @@ compressed images) unchanged; junk DARTs still status 2, now at the scan.
 | System 7.0.1, 4 MB | `dart_800k_fast.dart` | Load Compressed | "Mounted compressed, 800K", `mount 7 1600`, window |
 | System 7.0.1, 4 MB | `AUX301_ReadMe_MacSE.dart` (LZH) | Load Compressed | `mount 7 1600`, "Read Me", 5 items |
 | System 7.0.1, 4 MB | `AUX301_BootDisk_Quadra.dart` (LZH, 1.4 MB) | Load Compressed | `mount 7 2880`, "Installation Boot Disk", 4 items, installer icon |
-| System 6.0.8, 1 MB | `AUX301_ReadMe_MacSE.dart` | Expand… only | saved, loaded, mounted |
+| System 6.0.8, 1 MB, Finder alone | `AUX301_ReadMe_MacSE.dart` | Expand… only | saved, loaded, mounted |
 
 | A/UX ReadMe, 7.0.1, 4 MB, by hand | time |
 |---|---|
@@ -4591,11 +4591,68 @@ The three-decode look, beyond the table: System 7.0.1 (4 MB, `panel.py
 `disk 2`, 1 item; System 4.1 at 512 KB, `panel.py --system 4`: `open -32
 5`, loaded, `mount 7 1600`.
 
-Not run: a compressed image mounted without expanding (6.0.8 offers only
-Expand, at 1 MB and at 4 MB — the load box says there is not enough
-memory); stepclock on System 7.0.1 (Standard File's Desktop double-click
+Not run: a compressed image mounted without expanding (6.0.8 with the
+Finder alone offers only Expand, at 1 MB and at 4 MB; MultiFinder offers
+both — next section); stepclock on System 7.0.1 (Standard File's Desktop double-click
 did not land at 1x, and every step after it was off by one); an
 expansion at 512 KB; a real Plus.
+
+### A compressed image mounted where it is, on System 6 (2026-12-06)
+
+**Measured: 6.0.8 mounts a compressed image where it is under
+MultiFinder, at 1 MB and at 4 MB; with the Finder alone it cannot, at
+either size, because its system heap does not grow.** What decides is
+`demand_fits` (`mac/mm_cdev.c`): one `NewPtrSys` of the decoder block
+with one cache slot (decision 51). Nothing was changed in the panel or
+the driver.
+
+Asked and had, photographed off the load box with `MM_HEAP_PROBE`
+(`make cdev MAC_DEFS=-DMM_HEAP_PROBE=1`), Mini vMac Plus, `panel.py
+--compressed --until box`:
+
+| image | one-slot block asked |
+|---|---|
+| `ndif_800k_adc.bin` (ADC, 64 KB slot) | 89588 |
+| `AUX301_ReadMe_MacSE.dart` (LZH) | 57536 |
+| `mfm-Claris-Organizer-v1.0-Claris-1994.moof` (MFM) | 43668 |
+| `TempleOfApshai.moof` (GCR) | 35476 |
+
+| 6.0.8 | `FreeMemSys` | `MaxBlockSys` | application zone free | `NewPtrSys(89588)` | box |
+|---|---|---|---|---|---|
+| Finder alone, 1 MB | 19244 | 17904 | 580398 | fails | Expand… only |
+| Finder alone, 4 MB | 19244 | 17904 | 3726126 | fails | Expand… only |
+| MultiFinder, 1 MB | 38668 | 29516 | — | succeeds | Load Compressed and Expand… |
+| MultiFinder, 4 MB | 38674 | 20452 | — | succeeds | Load Compressed and Expand… |
+
+The 19244 is the panel file's `sysz` growth (4096) on the bare 15236
+MMProbe reads (next section). The hypothesis that the panel was measuring
+the Finder's small partition is withdrawn: the panel asks the system heap,
+and with the Finder alone the Finder's heap is the larger by 3.7 MB at
+4 MB. Under MultiFinder the call succeeds with less reported free than it
+asks for: MultiFinder grows the system heap (`MACOS-NOTES.md`, "The
+System 6 system heap is small, fixed, and shared with the panel").
+
+Mounted and read, `panel.py --compressed --read-file --document-at
+127,105` (the volume's `Read Me` double-clicked; TeachText launched off
+the mounted volume and drew the text):
+
+| tier | image | result |
+|---|---|---|
+| 6.0.8, MultiFinder, 1 MB | `AUX301_ReadMe_MacSE.dart` | Load Compressed, Mount; window "Read Me", 5 items, 546K in disk; `Read Me` open in TeachText |
+| 6.0.8, MultiFinder, 4 MB | the same | the same |
+| 6.0.8, MultiFinder, 1 MB | `TempleOfApshai.moof` | Load Compressed, Mount; MFS `Temple Trilogy` window, 2 items |
+| 6.0.8, MultiFinder, 1 MB and 4 MB | `AppleShare_Client_3.8.smi.bin` (9.4 MB of ADC) | Load Compressed, Mount; the Finder's "Please unlock the disk … desktop file couldn't be created" — mounted, and the System 6 Finder's refusal of a read-only volume with no Desktop file (`MACOS-NOTES.md`) |
+| 7.0.1, 4 MB | `AUX301_ReadMe_MacSE.dart` | Load Compressed, Mount; the volume's window |
+| 4.1, 512 KB (floor) | `hfs_800k.img`, `panel.py --system 4` | `open -32 5`, loaded, `mount 7 1600`, window |
+
+`.tmp/mfs_400k_adc.bin` (`tools/vmac/compress_fixture.py`) mounted
+compressed under MultiFinder at 1 MB and was then put away by that same
+Finder refusal, so it opened nothing. `'MMdc'`, `'MMex'`, `.MacMount` and
+the panel's code (25692) unchanged.
+
+Not run: 6.0.8 under MultiFinder with the Control Panel opened in the
+Finder's layer (`--option-open`); any MultiFinder machine smaller than
+1 MB; a UDIF; a real Plus.
 
 ### MMProbe on System 6 boots with the panel installed (2026-12-06)
 
