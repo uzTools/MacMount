@@ -379,6 +379,64 @@ For a machine that has stopped, build with `-DMM_DRVR_SCREEN_MARKS=1`:
 the driver paints blocks down the framebuffer's edge at chosen points
 (`MACOS-NOTES.md`).
 
+## Running the soak
+
+`tools/vmac/soak.py` mounts, reads and unmounts images for a long time
+under Mini vMac and decides PASS or FAIL itself. It needs `vmac/`
+(`tools/vmac/setup.sh`) and `fixtures/real/` (`tools/get_real_samples.py`),
+and builds the panel if the build is missing or stale.
+
+It runs three setups, one boot each:
+
+- System 6.0.8 at 1 MB, the Finder alone: raw HFS 800K, ISO 9660, an
+  SMI, a bin/cue;
+- 6.0.8 at 4 MB under MultiFinder: DART and MOOF mounted compressed, raw
+  HFS;
+- 7.0.1 at 4 MB: raw HFS, ISO, SMI, bin/cue, DART compressed.
+
+A cycle is: select a row, Mount, open the volume's window in the Finder,
+close it, unmount. After every cycle it reads the drive queue, the
+mounted volumes, the system heap and the driver's log out of the
+emulated Macintosh's memory.
+
+**For the person or model running it — follow these steps exactly:**
+
+1. `cd` to the repository.
+2. Run ONE of these and wait for it to finish:
+   - `python3 tools/vmac/soak.py` — 20 cycles on each of the three
+     setups, about 30 minutes;
+   - `python3 tools/vmac/soak.py --hours 2` — the setups in turn, 40
+     cycles a boot, until two hours have passed.
+3. Straight after it ends, run `echo $?` for the exit status.
+4. The last line printed is `soak: summary in <path>`. Put that file,
+   `soak-summary.txt`, into your report **verbatim**, with the exit
+   status.
+5. The first line of the summary is the verdict:
+   - `PASS` (exit 0): nothing more to do.
+   - `FAIL` (exit 1): MacMount or the Macintosh misbehaved. The summary
+     names the first failure and its screenshot.
+   - `HARNESS` (exit 2): a click went astray, so the run says nothing
+     about MacMount. Report it with the screenshot path; do not call it a
+     failure of MacMount.
+   - `SETUP` (exit 3): nothing ran; the summary says what was missing.
+
+**Do not:**
+
+- edit any file, the code or the tool, to make a run pass;
+- run it again to turn a FAIL or HARNESS into a PASS: report the first
+  result, and leave a second run to the maintainer;
+- run `./ci.sh`, `make clean` or any build while it runs: they delete or
+  replace what the emulator is using;
+- kill other emulators. Other sessions may be running theirs on this
+  machine, and that is fine. Stop only your own run, with Ctrl-C.
+
+The work directory (under `.tmp/`) keeps the summary, `soak.log`,
+`soak-samples.tsv` (the heap after every cycle) and the screenshots of the
+first, every tenth and any failing cycle. Disk images are deleted when
+the run ends, however it ends. The thresholds and the noise they come
+from are in `VERIFIED.md`, "A soak test, and what its thresholds are made
+of".
+
 ## Testing
 
 `make test` runs 399,000 checks over 47 committed fixtures. The ones
