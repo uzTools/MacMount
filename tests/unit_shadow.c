@@ -463,6 +463,27 @@ void test_log(void)
     out[n] = '\0';
     CHECK(strstr(out, "39") != NULL);
 
+    /*
+     * A WRITER THAT FINDS THE HEAD AT THE END, which is what an interrupt
+     * sees when it lands between the panel's store of the head and its
+     * wrap: the panel writes the ring at application time
+     * (mm_mac_log_note) and the driver at interrupt time.  The byte goes
+     * at the start of the ring, never one past its end -- where the
+     * driver keeps its bounce buffer (MMDriver).
+     */
+    {
+        uint8_t guarded[sizeof(ring) + 1];
+
+        memset(guarded, 0xA5, sizeof(guarded));
+        mm_log_init(&log, guarded, sizeof(ring));
+        log.head = sizeof(ring);
+        mm_log_event(&log, "ev", 1, 0);
+        CHECK_EQ(guarded[sizeof(ring)], 0xA5);
+        CHECK(log.head <= sizeof(ring));
+        CHECK_EQ(guarded[0], (uint8_t)'e');
+        CHECK_EQ(log.wrapped, 1);
+    }
+
     /* No buffer at all is legal and does nothing: the driver may run
        before its log block has been allocated, and logging must never be
        the thing that crashes it. */

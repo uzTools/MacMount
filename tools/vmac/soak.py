@@ -322,8 +322,11 @@ class Ring:
         if not self.find():
             return []
         head = self.ram.u32(self.addr + 8)
-        if head >= self.size:
+        # At size is legal: full, and wrapping at the next byte (log_byte
+        # in src/mm_log.c wraps before it writes).
+        if head > self.size:
             return []
+        head %= self.size
         n = (head - self.pos) % self.size
         if n == 0:
             return []

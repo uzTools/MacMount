@@ -30,13 +30,27 @@ void mm_log_init(MMLog *log, uint8_t *buf, uint32_t size)
     log->repeat  = 0;
 }
 
+/*
+ * WRAP BEFORE WRITING, from a copy of the head, so that no interleaving
+ * of two writers can index past the buffer.  There are two: the driver
+ * at interrupt time and the panel at application time (mm_mac_log_note).
+ * Wrapping after the write left the head AT size between the store and
+ * the check, and an interrupt landing there wrote one byte past the
+ * ring, into the bounce buffer behind it in MMDriver.  The head may now
+ * rest at size, meaning full and about to wrap; mm_log_read and the
+ * Status call read that as the whole ring.  Two writers interleaved can
+ * still garble a line, which is accepted as it is for a torn read.
+ */
 static void log_byte(MMLog *log, uint8_t c)
 {
-    log->buf[log->head++] = c;
-    if (log->head >= log->size) {
-        log->head = 0;
+    uint32_t h = log->head;
+
+    if (h >= log->size) {
+        h = 0;
         log->wrapped = 1;
     }
+    log->buf[h] = c;
+    log->head = h + 1;
 }
 
 void mm_log_puts(MMLog *log, const char *s)

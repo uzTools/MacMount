@@ -4799,6 +4799,20 @@ what it parked.
   reads a zone pointer and runs the zone check, and only a zone that
   passes reaches `FreeBk`, which writes. It is now `if (ram != 0)`;
   the panel's code 25884 → 25890 bytes.
+- **The log ring's two writers**: the panel writes the ring at
+  application time (`mm_mac_log_note`: `loaded` on every save, in every
+  build) and the driver at interrupt time (a read started from a
+  completion). `log_byte` stored the head and then wrapped it, so an
+  interrupt between the two found the head AT the ring's size and wrote
+  one byte past it, into `bounce[0]` behind `logBuf` in `MMDriver` (read
+  from the code; never observed). Host test (`test_log`, a writer that
+  finds the head at the end): before, the guard byte past the ring read
+  101 (`e`) and the ring's first byte was untouched; after, the byte goes
+  to the ring's start and the guard is intact. `log_byte` now wraps
+  before it writes, from a copy of the head, so no interleaving can index
+  past the buffer; the head may rest at the size, which `mm_log_read`,
+  the Status call and `soak.py`'s reader take as a full ring.
+  `.MacMount` 7674 → 7666 bytes, the panel's code 25890 → 25882.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
