@@ -2889,6 +2889,11 @@ typedef struct {
        copy cannot say they were missing, so a copy-protection check
        that asks for one of them fails on the copy (decision 52). */
     uint16_t     missing;
+    /* A MOOF track still in the window, as its chunk's index plus one (0
+       none): the look inside reads the same track in several rounds, and
+       a track takes about a second to decode on a Plus.  Cleared by
+       mm_image_expand_set_window, the only way the window changes. */
+    uint16_t     inWindow;
     /* One image is one container, so it needs one of these at most:
        a UDZO's tables or a "best" DART's tree.  ADC needs neither. */
     union {

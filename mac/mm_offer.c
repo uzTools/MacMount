@@ -404,31 +404,31 @@ static void rebind(MMOffer *o)
 
 /*
  * One fill of the panel's look inside: every range the last detection
- * round asked for and the cache had not got, decoded in.  The codec's
- * window is asked for here and given back here, so it is never resident
- * beside the detector.
+ * round asked for and the cache had not got, decoded in.
+ *
+ * The codec's window is asked for at the first fill and KEPT in o->hist
+ * until the look is over (mac/mm_cdev.c, look_inside, gives it back), so
+ * a MOOF track decoded for one round serves the next (src/mm_image_expand.c,
+ * inWindow): the rounds read the same three tracks six times, a second a
+ * track on a Plus.  It is resident beside the detector then, but the
+ * capture module is smaller than this one, so the look's largest moment
+ * is still a fill.
  */
 MMStatus mm_offer_fill(MMOffer *o)
 {
     uint32_t need;
-    Ptr      hist = 0;
-    MMStatus st;
 
     if (!o->image || !o->peek)
         return kMMErrParam;
     rebind(o);
     need = mm_image_expand_window(o->image);
-    if (need != 0) {
-        hist = NewPtr((Size)need);
-        if (hist == 0)
+    if (need != 0 && o->hist == 0) {
+        o->hist = NewPtr((Size)need);
+        if (o->hist == 0)
             return kMMErrNoSpace;
-        mm_image_expand_set_window(o->image, (uint8_t *)hist, need);
+        mm_image_expand_set_window(o->image, (uint8_t *)o->hist, need);
     }
-    st = mm_peek_fill(o->peek, mm_image_expand_peek, o->image);
-    if (hist != 0)
-        DisposePtr(hist);
-    mm_image_expand_set_window(o->image, (uint8_t *)0, 0);
-    return st;
+    return mm_peek_fill(o->peek, mm_image_expand_peek, o->image);
 }
 
 /*

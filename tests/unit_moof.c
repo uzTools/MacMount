@@ -483,6 +483,34 @@ static uint32_t moof_check(const char *name, const uint8_t *file,
     CHECK(mm_image_expand_done(x));
     missing = x->missing;
     CHECK_EQ(missing, nBad);
+
+    /*
+     * A read before the volume exists (the panel's look inside): a track
+     * still in the window is served without reading the file again, and
+     * the bytes are what the expansion wrote; a set_window forgets it.
+     */
+    {
+        uint8_t  one[512];
+        uint32_t before, c0 = 0u, c1 = x->count > 1u ? 1u : 0u;
+        uint32_t b0 = x->chunk[c0].volOffset, b1 = x->chunk[c1].volOffset;
+
+        mm_image_expand_rewind(x);
+        CHECK_EQ(mm_image_expand_read(x, b0, one, 512u), kMMOk);
+        CHECK(memcmp(one, out + b0, 512u) == 0);
+        before = di.reads;
+        CHECK_EQ(mm_image_expand_read(x, b0 + 512u, one, 512u), kMMOk);
+        CHECK(memcmp(one, out + b0 + 512u, 512u) == 0);
+        CHECK_EQ(di.reads, before);
+        CHECK_EQ(mm_image_expand_read(x, b1, one, 512u), kMMOk);
+        CHECK(memcmp(one, out + b1, 512u) == 0);
+        CHECK(c1 == c0 || di.reads != before);
+        before = di.reads;
+        mm_image_expand_set_window(x, window, mm_image_expand_window(x));
+        CHECK_EQ(mm_image_expand_read(x, b1, one, 512u), kMMOk);
+        CHECK(memcmp(one, out + b1, 512u) == 0);
+        CHECK(di.reads != before);
+        mm_image_expand_rewind(x);
+    }
     for (b = 0; b < goldenLen / 512u; b++) {
         int isBad = 0;
 

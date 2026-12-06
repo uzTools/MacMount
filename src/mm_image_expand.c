@@ -257,8 +257,10 @@ uint32_t mm_image_expand_window(const MMImageExpand *x)
 void mm_image_expand_set_window(MMImageExpand *x, uint8_t *buf,
                                 uint32_t bytes)
 {
-    if (x)
+    if (x) {
         mm_codec_set_window(&x->codec, buf, bytes);
+        x->inWindow = 0;
+    }
 }
 
 MMStatus mm_image_expand_step(MMImageExpand *x)
@@ -335,10 +337,18 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
         uint8_t *marks = out + c->volBytes;
         uint32_t k, n = c->volBytes / 512u;
 
-        st = mm_moof_track(&x->codec, &x->src, c, x->volumeBytes, out,
-                           marks, (uint8_t *)0);
-        if (st != kMMOk)
-            break;
+        /* Decoded already, sectors and marks, if the window still holds
+           this track: a read of the volume before it exists asks for the
+           same track again (mm_image_expand_read).  The zeroes below
+           are idempotent and the count is what a decode would count. */
+        if (x->inWindow != (uint16_t)(x->next + 1u)) {
+            x->inWindow = 0;
+            st = mm_moof_track(&x->codec, &x->src, c, x->volumeBytes, out,
+                               marks, (uint8_t *)0);
+            if (st != kMMOk)
+                break;
+            x->inWindow = (uint16_t)(x->next + 1u);
+        }
         for (k = 0; k < n; k++)
             if (marks[k] != MM_MOOF_GOOD) {
                 mm_zero(out + k * 512u, 512u);

@@ -3595,6 +3595,21 @@ static void offer_size(void *p, unsigned char *s, uint32_t bytes)
     pcatsize((MMPanel *)p, s, bytes);
 }
 
+/*
+ * The watch, for a wait the panel makes before anything is on the screen
+ * to say so: the scan and the look inside before Standard File, or a
+ * compressed mount (VERIFIED.md, "Where a Plus user waits outside the
+ * decoders").  InitCursor puts the arrow back: a cdev has no QuickDraw
+ * globals to take `arrow` from.
+ */
+static void busy(void)
+{
+    CursHandle c = GetCursor(watchCursor);
+
+    if (c != 0 && *c != 0)
+        SetCursor(*c);
+}
+
 /* What the offer holds, given back by the panel itself: the blocks are
    plain NewPtrs, so a module that will not come back cannot strand them. */
 static void offer_free(MMOffer *o)
@@ -3628,25 +3643,35 @@ static Boolean look_inside(MMPanel *pan, MMOffer *o)
     MMImageInfo inner;
     MMStatus    ps = kMMOk;
     short       round;
+    Boolean     answer = false;         /* a verdict was reached        */
     Handle      h;
 
     for (round = 0; round < 8; round++) {
         if (!hold_module(pan, kModCapture))
-            return true;
+            break;
         inner.refused = kMMFormatUnknown;
         ps = pan->cp.peekDetect(o->peek, pan->work, &inner);
         release_module(pan, kModCapture);
-        if (o->peek->wantCount == 0)
+        if (o->peek->wantCount == 0) {
+            answer = true;
             break;
+        }
         h = load_module(kMMExpandModuleType, &pan->ex);
         if (h == 0)
-            return true;
+            break;
         ps = pan->ex.offerFill(o);
         HUnlock(h);
         if (ps != kMMOk)
-            return true;
+            break;
     }
-    if (round == 8 || ps == kMMOk || inner.refused == kMMFormatUnknown)
+    /* The window the fills kept between rounds (mm_offer_fill).  The
+       image still points at it; the expansion sets its own before it
+       decodes anything, and the compressed mount decodes nothing here. */
+    if (o->hist != 0) {
+        DisposePtr(o->hist);
+        o->hist = 0;
+    }
+    if (!answer || ps == kMMOk || inner.refused == kMMFormatUnknown)
         return true;
 
     pstr(pan->expandWhy, kSInsideIt);
@@ -3784,7 +3809,7 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     return kAskCancel;
 }
 
-static Boolean mount_compressed(MMPanel *pan, MMRow *row)
+static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
 {
     Handle        h;
     Handle        got[1 + MM_DEMAND_CODECS];
@@ -3894,6 +3919,17 @@ static Boolean mount_compressed(MMPanel *pan, MMRow *row)
     return true;
 }
 
+/* The look, the decoder block and the mount, under the watch. */
+static Boolean mount_compressed(MMPanel *pan, MMRow *row)
+{
+    Boolean ok;
+
+    busy();
+    ok = mount_compressed_now(pan, row);
+    InitCursor();
+    return ok;
+}
+
 static Boolean offer_expand(MMPanel *pan, MMRow *row)
 {
     Handle  h = load_module(kMMExpandModuleType, &pan->ex);
@@ -3912,16 +3948,17 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     o.say       = offer_say;
     o.catSize   = offer_size;
     o.why       = pan->expandWhy;
+    busy();
     ok = (Boolean)(pan->ex.offerPrepare(&o) != 0);
     HUnlock(h);
+    if (ok && o.peek != 0 && !look_inside(pan, &o)) {
+        /* The look inside, between the module's phases (look_inside). */
+        offer_free(&o);
+        ok = false;
+    }
+    InitCursor();
     if (!ok)
         return false;
-
-    /* The look inside, between the module's phases (look_inside). */
-    if (o.peek != 0 && !look_inside(pan, &o)) {
-        offer_free(&o);
-        return false;
-    }
 
     h = load_module(kMMExpandModuleType, &pan->ex);
     if (h == 0) {

@@ -86,11 +86,38 @@ int mm_peek_missed(const MMPeek *p)
     return p->wantCount != 0;
 }
 
+/*
+ * Filled in order of address, not of asking: a round asks for the end of
+ * the volume between two reads of its start, and a fill that decodes a
+ * whole unit to serve a range (a MOOF track) serves the next range out
+ * of the same unit only if it comes next.
+ */
+static void by_address(MMPeekRange *r, uint16_t n)
+{
+    uint16_t i, j;
+
+    /* Field by field: a struct assignment may become a call to memcpy
+       (src/mm_image_expand.c, mm_image_expand_begin). */
+    for (i = 1; i < n; i++) {
+        uint32_t at = r[i].at, len = r[i].len, off = r[i].off;
+
+        for (j = i; j > 0 && r[j - 1].at > at; j--) {
+            r[j].at  = r[j - 1].at;
+            r[j].len = r[j - 1].len;
+            r[j].off = r[j - 1].off;
+        }
+        r[j].at  = at;
+        r[j].len = len;
+        r[j].off = off;
+    }
+}
+
 MMStatus mm_peek_fill(MMPeek *p, MMPeekFill fill, void *ctx)
 {
     uint16_t i;
     MMStatus st;
 
+    by_address(p->want, p->wantCount);
     for (i = 0; i < p->wantCount; i++) {
         const MMPeekRange *w = &p->want[i];
 

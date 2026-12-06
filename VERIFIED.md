@@ -4543,8 +4543,8 @@ Expand (Expand… in the load box, then Return in Standard File's Save box):
 | `Studio8_Program.dart`, DART RLE, 800K | 132, 129, 131 | 509, 509, 508 | 308 | ~200 |
 | `AUX301_ReadMe_MacSE.dart`, DART LZH, 800K | 309 | 5430 (90 s) | 5275 | ~155 |
 | `AppleShare_Client_3.8.smi.bin`, NDIF ADC, 9.4M | 122 | 4388 (73 s) | 4038 | ~350 |
-| `Chessmaster3000-2.moof`, GCR, 800K, 160 tracks | 232 | 3239 (54 s) | ~3110: 0.32 s a track, Temple of Apshai's | ~130 |
-| `mfm-Claris-Organizer-v1.0-Claris-1994.moof`, MFM, 1.44M | **465** | 9525 (158 s) | ~9512: Chessmaster 3000 disk 1's | — |
+| `Chessmaster3000-2.moof`, GCR, 800K, 160 tracks | 174 (was 232) | 3239, 3240 (54 s) | ~3110: 0.32 s a track, Temple of Apshai's | ~130 |
+| `mfm-Claris-Organizer-v1.0-Claris-1994.moof`, MFM, 1.44M | **290, 289** (was 465) | 9525, 9525 (158 s) | ~9512: Chessmaster 3000 disk 1's | — |
 
 - **Method checked**: every still wait of 300 ticks took 5.0 s of host
   time, so the emulator kept real time on the shared host; repeated boots
@@ -4553,18 +4553,34 @@ Expand (Expand… in the load box, then Return in Standard File's Save box):
   4 MB): it includes the output being created, the thermometer, and the
   new file loaded as a row (a load is ~80 ticks above). No profiling was
   done; nothing outside the decoder reaches 6 s.
-- **Expand → Save box** runs the look inside (`offer_expand`,
-  `look_inside`, `mm_offer_fill`) before `SFPutFile`; its excess over
-  RLE's ~130 ticks follows the codec's speed (hypothesis). For the MFM
-  MOOF the panel sat **7.7 s with the box's rectangle blank and the arrow
-  cursor** (photographed at 5 s), with no watch.
+- **Expand → Save box** is the scan and the look inside (`offer_expand`,
+  `look_inside`, `mm_offer_fill`) before `SFPutFile`. Measured (the
+  rounds replayed on the host over both MOOFs): detection asks for 0+128,
+  then the volume's last 12 and 512 bytes between two reads at 0, then
+  32768+2048 — three tracks, which the fills **decoded six times**, a
+  second a track for MFM on a Plus. Now (corrected 2026-12-06, the old
+  figures in brackets) the window is kept for the whole look, a track
+  still in it is not decoded again (`inWindow`), and a round's ranges are
+  filled in address order: three decodes. MFM 465 → 290, GCR 232 → 174.
+  What is left is about 180 ticks of those three MFM tracks (hypothesis:
+  3 × the 0.99 s above) and the ~110 every container pays (DART 129).
+  The wait is under the **watch** now (photographed at 1 MB before the
+  fix: the arrow over a blank rectangle for 7.7 s; the watch itself is
+  not photographed). `'MMex'` 30634 → 30766, the panel's code 25624 →
+  25692; `.MacMount`, `'MMcp'` and `'MMdc'` unchanged.
 - Mini vMac's disks answer at once: every number here is the CPU's; a
   floppy's or a SCSI disk's own time is in none of them.
 
+The three-decode look, beyond the table: System 7.0.1 (4 MB, `panel.py
+--expand`, not timed) expanded Chessmaster 3000 disk 2 and mounted it,
+`disk 2`, 1 item; System 4.1 at 512 KB, `panel.py --system 4`: `open -32
+5`, loaded, `mount 7 1600`.
+
 Not run: a compressed image mounted without expanding (6.0.8 offers only
 Expand, at 1 MB and at 4 MB — the load box says there is not enough
-memory); System 7.0.1 (Standard File's Desktop double-click did not land
-at 1x, and every step after it was off by one); 512 KB; a real Plus.
+memory); stepclock on System 7.0.1 (Standard File's Desktop double-click
+did not land at 1x, and every step after it was off by one); an
+expansion at 512 KB; a real Plus.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
