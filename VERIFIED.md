@@ -4813,6 +4813,19 @@ what it parked.
   past the buffer; the head may rest at the size, which `mm_log_read`,
   the Status call and `soak.py`'s reader take as a full ring.
   `.MacMount` 7674 → 7666 bytes, the panel's code 25890 → 25882.
+- **Floor** (decision 34), `panel.py --system 4 --mem 512K` on the build
+  with all five fixes (`.MacMount` byte-identical to `dfc2ffb`'s):
+  `open -32 5` as before, two loads, two mounts, the second volume's
+  window open. `.MacMount` 7660 → 7666 over the five, `MMDriver`
+  unchanged.
+- **Soak**, `soak.py` default at `dfc2ffb`, clean: PASS, exit 0; 20
+  cycles on each setup; non-relocatable growth 0 on all three; 0 error
+  lines in the ring; 6.0.8 1 MB free + purgeable flat (72014), 6.0.8 4 MB
+  MultiFinder flat (261608 → 261624).
+
+Not run: `kMMCtlUnmount` with a decoder block (a compressed mount that
+`PBMountVol` refuses); a segmented set under the Finder alone, where the
+panel's `closeDev` is the only close; `leaks.py` on 7.x or at 512 KB.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
