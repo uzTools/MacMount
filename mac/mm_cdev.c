@@ -71,6 +71,17 @@
 #define MM_CDEV_SCREEN_MARKS  0
 #endif
 
+/*
+ * A capture with no room, on demand, off in every ordinary build: with
+ * it on, the first capture after a compressed mount is refused as one
+ * that found no room (need_work), which nothing else here can make
+ * happen on purpose.  `make cdev MAC_DEFS=-DMM_NOROOM_FAULT=1` and
+ * tools/vmac/leaks.py noroom.
+ */
+#ifndef MM_NOROOM_FAULT
+#define MM_NOROOM_FAULT  0
+#endif
+
 
 
 /*
@@ -633,6 +644,9 @@ typedef struct {
        handle is not locked.  Made at initDev, freed at closeDev after
        fdrop_remove. */
     Ptr         dropQueue;
+#if MM_NOROOM_FAULT
+    Boolean     noRoomNext;      /* the next need_work refuses */
+#endif
 } MMPanel;
 
 typedef MMPanel **MMPanelHandle;
@@ -2984,6 +2998,12 @@ static MMStatus capture_once(MMPanel *pan, short vRefNum, long dirID,
  */
 static Boolean need_work(MMPanel *pan)
 {
+#if MM_NOROOM_FAULT
+    if (pan->noRoomNext) {
+        pan->noRoomNext = false;
+        return false;
+    }
+#endif
     if (pan->work == 0) {
         pan->work = (MMMacWork *)NewPtrClear((Size)sizeof(MMMacWork));
         if (pan->work == 0)
@@ -3979,8 +3999,19 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
     }
     r->driveNum = drive;
     r->volRef   = vol;
+    /*
+     * The archive's open file went with the mount, and the driver hands
+     * it back when the mount goes.  The capture forgets it, as the
+     * ordinary mount's does: kept, the next capture that fails for want
+     * of room (no_room) and is closed closed the file a mounted volume
+     * is being decoded out of.
+     */
+    pan->cap.file.refNum = 0;
     pan->sel    = (short)(r - pan->row);
     save_loaded(pan);
+#if MM_NOROOM_FAULT
+    pan->noRoomNext = true;
+#endif
     return true;
 }
 

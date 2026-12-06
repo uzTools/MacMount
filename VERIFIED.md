@@ -4733,8 +4733,9 @@ stopped, or none of those — has only been read, not provoked).
 ### Who closes a file, and who frees a block (2026-12-06)
 
 **Measured: a mount `PBMountVol` refuses hands the driver nothing to park,
-and a segmented set's reader no longer leaves a file open when its
-workspace is emptied.** Each failed before its fix and passes after, on
+a segmented set's reader no longer leaves a file open when its workspace
+is emptied, and a capture that finds no room no longer closes a
+compressed mount's archive.** Each failed before its fix and passes after, on
 the same harness and images.
 `tools/vmac/leaks.py` (README.md, "The paths a soak does not take") and
 MMProbe, Mini vMac Plus, read from the emulated RAM: the file control
@@ -4748,6 +4749,7 @@ what it parked.
 | the same run: `orphanfull` in the ring | | 1 | 0 |
 | `leaks.py segments`: AppleShare 3.8's five segments, Load Compressed, Mount three times with the panel open (the Finder refuses each volume, no Desktop file): FCBs on segment files after the three | panel, 6.0.8 4 MB MultiFinder | **3** (1130, 1224, 1318) | 0 |
 | the same, once the panel has closed | | 0 | 0 |
+| `leaks.py noroom`, panel built with `MM_NOROOM_FAULT`: a DART mounted compressed, then Mount on an HFS row whose capture finds no room: `A Test.dart`'s FCB, its volume up | panel, 6.0.8 4 MB MultiFinder | **closed** (1036 gone) | open (1036) |
 
 - **A refused mount**: `kMMCtlUnmount`, which `mount_spec` sends when
   `PBMountVol` fails, parked the image's reference number and the
@@ -4772,6 +4774,19 @@ what it parked.
   Finder alone that close is the panel's `closeDev`, not run here with a
   set read: there a compressed image is expanded rather than mounted,
   and the expansion was not driven.
+- **A compressed mount's archive**: `mount_compressed_now` left the
+  archive's reference number in the panel's capture after handing it to
+  the driver, which the ordinary mount clears. A later capture that
+  could not start (`no_room`, from `need_work` or a module that would
+  not load) returns without opening anything, and its caller's
+  `mm_mac_capture_close` closed the stale number: the live volume's
+  archive. The number is cleared at the handoff now. `no_room` is left
+  as it is: it is also reached from inside a capture whose own file is
+  open, which clearing there would leak. The panel's code 25880 → 25884
+  bytes. `MM_NOROOM_FAULT` (off in every
+  ordinary build; the ordinary panel came out byte-identical with it in
+  the source) makes the first capture after a compressed mount find no
+  room, which nothing else does on purpose.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

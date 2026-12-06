@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """leaks.py — who closes a file and who frees a block, judged from RAM.
 
-A soak mounts and unmounts what mounts.  These are paths it never
-takes: a mount the File Manager refuses and a segmented set read through
-the segment reader.  Each scenario boots an emulated Macintosh Plus,
-drives the panel, and reads the answer out of the Mac's own memory: the
-file control blocks (FCBSPtr, 0x34E) say which files are open, and the
-driver's log ring says what it parked.
+A soak mounts and unmounts what mounts.  These are the paths it never
+takes: a mount the File Manager refuses, a segmented set read through the
+segment reader, and a capture that finds no room after a compressed
+mount.  Each scenario boots an emulated Macintosh Plus, drives the panel,
+and reads the answer out of the Mac's own memory: the file control blocks
+(FCBSPtr, 0x34E) say which files are open, and the driver's log ring says
+what it parked.
 
     tools/vmac/leaks.py orphans
     tools/vmac/leaks.py segments
+    tools/vmac/leaks.py noroom --panel <a MAC_DEFS=-DMM_NOROOM_FAULT=1 build>
 
   orphans   System 6.0.8, 1 MB, no Foreign File Access.  Mount an ISO
             nine times (PBMountVol says -57), then mount an HFS image and
@@ -21,6 +23,10 @@ driver's log ring says what it parked.
             panel open (the Finder refuses each volume: no Desktop file).
             PASS: at most one segment file open after the three, none
             once the panel has closed.
+  noroom    System 6.0.8 under MultiFinder, 4 MB, a panel built with
+            MM_NOROOM_FAULT: a DART mounted compressed, then Mount on a
+            second row, whose capture is refused for want of room.  PASS:
+            the DART's file is still open, while its volume is up.
 
 Exit status 0 PASS, 1 FAIL, 2 HARNESS, 3 SETUP, as soak.py's.  Every
 emulator goes through tools/guard.py; the disks are deleted at the end.
@@ -50,6 +56,8 @@ SETUPS["orphans"] = dict(system="6", mem="1M", multifinder=False,
                          extfs=False, images=["iso", "hfs"])
 SETUPS["segments"] = dict(system="6", mem="4M", multifinder=True,
                           extfs=False, images=["seg"])
+SETUPS["noroom"] = dict(system="6", mem="4M", multifinder=True,
+                        extfs=False, images=["dart", "hfs"])
 
 
 def open_files(ram):
@@ -239,6 +247,28 @@ class LeakBoot(Boot):
         self.check(not held, "no segment file open once the panel has "
                    "closed (refNums %s)" % held)
 
+    def noroom(self):
+        v0 = self.ram.volumes()
+        name, drive = self.mount_row(0, "dart-mounted", most=120)
+        f = self.files("DART mounted compressed")
+        mine = [r for r, n in f.items() if n == "A Test.dart"]
+        self.check(len(mine) == 1, "A Test.dart open once while mounted "
+                   "(refNums %s)" % mine)
+        alert = self.mount_row(1, "noroom", expect=False)
+        self.check(alert, "Mount on row 2 refused with a box (no room)")
+        f = self.files("after the refused capture")
+        mine2 = [r for r, n in f.items() if n == "A Test.dart"]
+        self.check(mine2 == mine and len(mine) == 1,
+                   "A Test.dart still open after a capture found no room, "
+                   "its volume up (refNums %s)" % mine2)
+        self.close_panel()
+        self.trash(name, v0)
+        self.open_panel()
+        self.check_machine("after the Trash")
+        f = self.files("after the volume went and the panel reopened")
+        self.check("A Test.dart" not in f.values(),
+                   "A Test.dart closed once its volume went")
+
     # -- the boot -----------------------------------------------------
     def run(self):
         self.prepare()
@@ -292,7 +322,7 @@ class LeakBoot(Boot):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("scenario", choices=["orphans", "segments"])
+    ap.add_argument("scenario", choices=["orphans", "segments", "noroom"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--work", default=None)
     args = ap.parse_args()
