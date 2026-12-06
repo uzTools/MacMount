@@ -4645,7 +4645,7 @@ the mounted volume and drew the text):
 | 7.0.1, 4 MB | `AUX301_ReadMe_MacSE.dart` | Load Compressed, Mount; the volume's window |
 | 4.1, 512 KB (floor) | `hfs_800k.img`, `panel.py --system 4` | `open -32 5`, loaded, `mount 7 1600`, window |
 
-`.tmp/mfs_400k_adc.bin` (`tools/vmac/compress_fixture.py`) mounted
+An ADC NDIF of `fixtures/mfs_400k.img` (`tools/vmac/compress_fixture.py`) mounted
 compressed under MultiFinder at 1 MB and was then put away by that same
 Finder refusal, so it opened nothing. `'MMdc'`, `'MMex'`, `.MacMount` and
 the panel's code (25692) unchanged.
