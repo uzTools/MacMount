@@ -4597,6 +4597,25 @@ memory); stepclock on System 7.0.1 (Standard File's Desktop double-click
 did not land at 1x, and every step after it was off by one); an
 expansion at 512 KB; a real Plus.
 
+### MMProbe on System 6 boots with the panel installed (2026-12-06)
+
+**Measured: MMProbe's `OpenDriver` answered `-108` on 6.0.8 at 1 MB and
+at 4 MB because its boot disk had no file asking for system heap; with
+the panel in the System Folder it opens and mounts.** `probe.py` strips
+the System Folder to System and Finder, and MMProbe is an application,
+which the INIT loader never reads a `sysz` from. MMProbe now says the
+heap before it asks:
+
+| 6.0.8, `probe.py`, `hfs_800k.img` | sys heap free | largest | OpenDriver |
+|---|---|---|---|
+| 1 MB and 4 MB, `--no-panel` | 15236 | 15170 | `-108` |
+| 1 MB and 4 MB, the panel installed (now the default) | 19332 | 19266 | `-32`; mounted `Test Volume`, 1570 blocks, `Read Me` TEXT/UNIX |
+
+The driver's Open needs its code (7660), its block at one slot
+(`MM_DRVR_BYTES(1)`, 8634) and `MM_DRVR_HEAP_RESERVE` (2048): 18342,
+over 15170. A harness artefact: no user runs the driver without the
+panel's file. The panel at 6.0.8, 1 MB, Finder alone: `open -32 8`.
+
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
 Added to `M68K_FLAGS` as insurance: Debian's GCC 14 m68k joined two byte

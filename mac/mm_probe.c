@@ -2752,6 +2752,16 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
      * matters a great deal in the control panel, whose resource file
      * is closed the moment the user picks a different panel.
      */
+    /*
+     * What the system heap has for the driver, said BEFORE it is asked:
+     * Open takes its code, its block and a reserve out of this heap
+     * (driver/mm_drvr.c), and on System 6 the heap's size was settled at
+     * boot by whatever the System Folder asked for (MACOS-NOTES.md, "How
+     * big the System 6 system heap is depends on what INITs are
+     * installed").
+     */
+    say2("sys heap free   ", (long)FreeMemSys());
+    say2("sys heap max    ", (long)MaxBlockSys());
     e = mm_mac_open_driver(&drvrRef);
     if (e != noErr) {
         say2("OpenDriver err= ", (long)e);

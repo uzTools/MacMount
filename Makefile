@@ -1069,7 +1069,7 @@ maccdev: cdev macapp
 		--image-name cd_mixed_2352.bin \
 		--companion fixtures/cd_mixed_2352.cue
 
-macprobe: macapp
+macprobe: macapp cdev
 	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
 	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
 	# An ISO image, for the external file system hook.  The HFS runs
@@ -1441,7 +1441,7 @@ macreal: cdev macapp
 # working volume.  OPEN_ITEMS 2.9.
 #
 # The panel run for the same image is in maccdev with the other clicking.
-macmfs: macapp
+macmfs: macapp cdev
 	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --as-floppy \
 	    --image fixtures/mfs_400k.img
 	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --image fixtures/mfs_400k.img \
@@ -1449,7 +1449,7 @@ macmfs: macapp
 	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7 --image fixtures/mfs_400k.img \
 	    -o build/vmac/probe-sys7-mfs.png
 
-macprobefrag: macapp
+macprobefrag: macapp cdev
 	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --fragment \
 	    -o build/vmac/probe-frag-1M.png
 	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --fragment \

@@ -202,6 +202,19 @@ def main():
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
                          "overflow B-tree")
+    ap.add_argument("--panel", default=os.path.join(REPO, "build", "m68k",
+                                                    "MacMount.bin"),
+                    help="on System 6, the control panel put in the System "
+                         "Folder for its 'sysz'.  A stripped System 6 "
+                         "system heap is fixed at boot with about 15 KB "
+                         "free, and the driver's Open needs about 18 "
+                         "(memFullErr, -108); every user has the panel "
+                         "installed, so the probe boots as they do.  "
+                         "System 7 grows its heap and gets nothing")
+    ap.add_argument("--no-panel", dest="panel", action="store_const",
+                    const=None,
+                    help="boot System 6 without the control panel: the "
+                         "bare heap, where OpenDriver answers -108")
     ap.add_argument("--deep-tree", action="store_true",
                     help="the same, and with enough other fragmented files "
                          "on the volume that the extents overflow B-tree is "
@@ -338,6 +351,17 @@ def main():
         # stripped that far is a machine that may not boot, and there is
         # no memory pressure to justify finding out.
         mkboot.append("--keep-extras")
+    if args.system != "6":
+        args.panel = None
+    if args.panel:
+        # A cdev is all resources, so --resource; and in the System
+        # Folder, where System 6's INIT loader reads 'sysz' from.
+        if not os.path.exists(args.panel):
+            raise SystemExit("probe: no %s — build it with `make cdev`, or "
+                             "pass --no-panel" % args.panel)
+        mkboot.append("--resource")
+        mkboot.append("%s:%s:MacMount" % (args.panel,
+                                           EXTFS_FOLDER[args.system]))
     if args.extfs:
         folder = EXTFS_FOLDER[args.system]
         for name in EXTFS_FILES:
@@ -365,8 +389,10 @@ def main():
         guard.reap(r)
     if r.returncode != 0:
         raise SystemExit("probe: " + guard.why(r, "run.py"))
-    print("probe: %s (System %s, %s, %s%s%s)"
+    print("probe: %s (System %s, %s, %s%s%s%s)"
           % (args.out, args.system, args.mem, os.path.basename(args.image),
+             ", no control panel" if args.system == "6" and not args.panel
+             else "",
              (", unwrapped to two forks" if args.unwrap else "")
              + (", fragmented" if args.fragment else "")
              + (", deep extents tree" if args.deep_tree else ""),
