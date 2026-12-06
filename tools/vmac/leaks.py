@@ -12,6 +12,8 @@ what it parked.
     tools/vmac/leaks.py orphans
     tools/vmac/leaks.py segments
     tools/vmac/leaks.py noroom --panel <a MAC_DEFS=-DMM_NOROOM_FAULT=1 build>
+    tools/vmac/leaks.py refused
+    tools/vmac/leaks.py orphans --system 4 --mem 512K
 
   orphans   System 6.0.8, 1 MB, no Foreign File Access.  Mount an ISO
             nine times (PBMountVol says -57), then mount an HFS image and
@@ -23,10 +25,32 @@ what it parked.
             panel open (the Finder refuses each volume: no Desktop file).
             PASS: at most one segment file open after the three, none
             once the panel has closed.
+  segfinder System 6.0.8 at 1 MB, the Finder alone, where the panel's
+            closeDev is the only close a segment file gets.  The same
+            five segments: Load (no room to mount it compressed, so the
+            box offers Expand or Cancel) and Cancel; Load again, Expand,
+            Save, the whole set expanded; Load a third time, Expand, and
+            Cancel at the Save box, after the look inside has read the
+            set; then the panel closed.  PASS: no segment file open once
+            the panel has closed.
   noroom    System 6.0.8 under MultiFinder, 4 MB, a panel built with
             MM_NOROOM_FAULT: a DART mounted compressed, then Mount on a
             second row, whose capture is refused for want of room.  PASS:
             the DART's file is still open, while its volume is up.
+  mfreuse   System 6.0.8 under MultiFinder, 4 MB, two HFS images: A
+            mounted, the panel closed (the DA Handler closes A's file with
+            it, its volume still up) and opened, B mounted -- the File Manager hands B the
+            reference number A had -- then A unmounted with the panel's
+            button.  PASS: B's file still open, its volume up.
+  refused   System 6.0.8 under MultiFinder, 4 MB, no Foreign File Access.
+            An ISO compressed as NDIF (compress_fixture.py, written for
+            the run), loaded compressed; Mount, which PBMountVol refuses
+            (-57) after the decoder block is in the system heap; Cancel;
+            then an HFS image mounted, and the panel closed and opened
+            again, which collects whatever the driver parked.  PASS:
+            nothing parked after the refusal, the decoder block free and
+            the archive closed after it, the HFS image's file still open
+            after the collection, and the system heap walks cleanly.
 
 Exit status 0 PASS, 1 FAIL, 2 HARNESS, 3 SETUP, as soak.py's.  Every
 emulator goes through tools/guard.py; the disks are deleted at the end.
@@ -56,8 +80,76 @@ SETUPS["orphans"] = dict(system="6", mem="1M", multifinder=False,
                          extfs=False, images=["iso", "hfs"])
 SETUPS["segments"] = dict(system="6", mem="4M", multifinder=True,
                           extfs=False, images=["seg"])
+SETUPS["segfinder"] = dict(system="6", mem="1M", multifinder=False,
+                           extfs=False, images=["seg"])
 SETUPS["noroom"] = dict(system="6", mem="4M", multifinder=True,
                         extfs=False, images=["dart", "hfs"])
+SETUPS["mfreuse"] = dict(system="6", mem="4M", multifinder=True,
+                         extfs=False, images=["hfs", "hfs"])
+# The compressed ISO is written into the work directory by prepare().
+IMAGES["isoz"] = (None, "ISO 9660 in an ADC NDIF, mounted compressed",
+                  True, False, True)
+SETUPS["refused"] = dict(system="6", mem="4M", multifinder=True,
+                         extfs=False, images=["isoz", "hfs"])
+SETUPS["refused7"] = dict(system="7", mem="4M", multifinder=False,
+                          extfs=False, images=["isoz", "hfs"])
+
+# MMDriver (driver/mm_drvr.h), as Retro68's m68k GCC lays it out: the ring
+# header `log` is 4232 bytes in, orphanRefNum[8] at 6 and orphanPtr[8] at
+# 38.  The block is found from the ring and checked by its magic, 'MMnt',
+# so a layout that moved is a HARNESS verdict, not a wrong reading.
+DRVR_LOG_OFF = 4232
+DRVR_ORPHAN_REF = 6
+DRVR_ORPHAN_PTR = 38
+DRVR_MAGIC = 0x4D4D6E74
+# Standard File's Save box on 6.0.8, its Cancel read off a photograph
+# (segfinder's save-as.png).
+SF_PUT_CANCEL = (313, 246)
+# The panel's title bar on 7.0.1, its stripes at y 47..57 from x 102,
+# read off noroom's noroom-after.png (panel.py's CP_TITLE is the frame).
+PANEL_TITLE = {"7": (215, 52)}
+# ALRT -4043's Cancel, {148, 148, 168, 216} inside an alert at {100, 96}.
+NOROOM_CANCEL = (96 + (148 + 216) // 2, 100 + (148 + 168) // 2)
+
+
+def resource(macbinary, rtype, rid):
+    """The data of one resource out of a MacBinary file's resource fork."""
+    b = open(macbinary, "rb").read()
+    dlen = int.from_bytes(b[83:87], "big")
+    fork = b[128 + (dlen + 127) // 128 * 128:]
+    doff, moff = (int.from_bytes(fork[i:i + 4], "big") for i in (0, 4))
+    m = fork[moff:]
+    tl = int.from_bytes(m[24:26], "big")
+    for t in range(int.from_bytes(m[tl:tl + 2], "big") + 1):
+        e = m[tl + 2 + 8 * t:tl + 10 + 8 * t]
+        if e[:4] != rtype:
+            continue
+        for k in range(int.from_bytes(e[4:6], "big") + 1):
+            r = m[tl + int.from_bytes(e[6:8], "big") + 12 * k:]
+            if int.from_bytes(r[0:2], "big", signed=True) == rid:
+                at = doff + (int.from_bytes(r[4:8], "big") & 0xFFFFFF)
+                n = int.from_bytes(fork[at:at + 4], "big")
+                return fork[at + 4:at + 4 + n]
+    return None
+
+
+def heap_blocks(ram):
+    """[(address of the block's data, tag, size)] for the system heap,
+    24-bit headers; None if the walk does not reach bkLim exactly."""
+    z = ram.ptr(0x02A6)
+    bklim = ram.ptr(z)
+    if not 0 < bklim - z < ram.size:
+        return None
+    data = ram.read(z, bklim - z)
+    out, at = [], 52
+    while at < bklim - z:
+        hdr = int.from_bytes(data[at:at + 4], "big")
+        tag, size = hdr >> 30, hdr & 0xFFFFFF
+        if size < 8 or at + size > len(data):
+            return None
+        out.append((z + at + 8, tag, size))
+        at += size
+    return out if at == bklim - z else None
 
 
 def open_files(ram):
@@ -92,8 +184,17 @@ class LeakBoot(Boot):
         return f
 
     def prepare(self):
-        if self.key != "segments":
-            return Boot.prepare(self)
+        if self.key in ("refused", "refused7"):
+            out = os.path.join(self.soak.work, "iso_adc.bin")
+            soak.subprocess.run(
+                [sys.executable, os.path.join(HERE, "compress_fixture.py"),
+                 os.path.join(soak.FIX, "iso_basic.iso"), out],
+                check=True, stdout=soak.subprocess.DEVNULL)
+            IMAGES["isoz"] = (out,) + IMAGES["isoz"][1:]
+        if self.key not in ("segments", "segfinder"):
+            Boot.prepare(self)
+            self.strip_extfs()
+            return
         # Five segments, each unpacked into its two forks: a segment is
         # known by its 'bcm#' RESOURCE, so a raw copy would be a set with
         # four files missing.
@@ -105,7 +206,27 @@ class LeakBoot(Boot):
         files += [(p, "AppleShare %dof5" % (i + 2), True)
                   for i, p in enumerate(SEGS[1:])]
         kb = sum(os.path.getsize(p) for p in SEGS) // 1024
-        make_volume(self.imgvol, 2 * kb + 512, "MMTest", files)
+        # Room for the 9.9 MB the set expands to, beside the set.
+        make_volume(self.imgvol, 2 * kb + 512 + (
+            11 * 1024 if self.key == "segfinder" else 0), "MMTest", files)
+
+    def strip_extfs(self):
+        """A stock 7.5.3 System Folder carries Apple's File Access
+        extensions, and a setup without them must not have them: an ISO
+        would mount.  Deleted from this boot's copy where present."""
+        if self.cfg["extfs"] or self.system in panel.PRE7:
+            return
+        soak.subprocess.run(["hmount", self.boot], check=True,
+                            stdout=soak.subprocess.DEVNULL)
+        try:
+            for name in panel.EXTFS_FILES:
+                soak.subprocess.run(
+                    ["hdel", ":%s:%s" % (panel.EXTFS_FOLDER[self.system],
+                                         name)],
+                    stdout=soak.subprocess.DEVNULL,
+                    stderr=soak.subprocess.DEVNULL)
+        finally:
+            soak.subprocess.run(["humount"], stdout=soak.subprocess.DEVNULL)
 
     def dismiss_alert(self, where):
         self.settle(least=1.0, most=30)
@@ -128,6 +249,11 @@ class LeakBoot(Boot):
     def mount_row(self, row, where, expect=True, most=30):
         s = self.system
         v0 = self.ram.volumes()
+        if s not in panel.PRE7:
+            # A System 7 Finder opens a mounted volume's window in front
+            # of the panel; the first click would only bring it back.
+            self.mac.click(*PANEL_TITLE.get(s, soak.CP_TITLE[s]))
+            self.settle(least=0.8)
         self.mac.click(*row_click(s, row))
         self.settle(least=0.5)
         self.mac.click(*MOUNT_BTN[s])
@@ -141,6 +267,8 @@ class LeakBoot(Boot):
             new = [v for v in self.ram.volumes() if v not in v0]
             self.shot(where)
             return new[0]
+        self.settle(least=1.0, most=30)
+        self.shot(where + "-after")
         alert = self.dismiss_alert(where)
         self.check_machine(where)
         if self.ram.volumes() != v0:
@@ -159,6 +287,13 @@ class LeakBoot(Boot):
         time.sleep(1.0)
         self.mac.drag(MOUNTED_DISK[s][0], MOUNTED_DISK[s][1],
                       TRASH[s][0], TRASH[s][1])
+        # System 7.0.1's Finder asks first ("Are you sure you want to
+        # remove the disk ..."); OK is the default button.
+        if self.wait_for(lambda: self.ram.front_kind() == 2
+                         or self.ram.volumes() == v0, 10) \
+                and self.ram.front_kind() == 2:
+            self.shot("trash-confirm")
+            self.mac.key("Return")
         if not self.wait_for(lambda: self.ram.volumes() == v0, 30):
             self.classify("trash", "%r still mounted after the drag to the "
                           "Trash" % name)
@@ -269,6 +404,240 @@ class LeakBoot(Boot):
         self.check("A Test.dart" not in f.values(),
                    "A Test.dart closed once its volume went")
 
+    def driver(self):
+        if not self.ring.find():
+            raise Incident(HARNESS, "the driver's ring was not found")
+        base = self.ring.addr - DRVR_LOG_OFF
+        if self.ram.u32(base) != DRVR_MAGIC:
+            raise Incident(HARNESS, "no 'MMnt' %d bytes before the ring: "
+                           "MMDriver's layout moved" % DRVR_LOG_OFF)
+        return base
+
+    def parked(self, where):
+        base = self.driver()
+        refs = [self.ram.u32(base + DRVR_ORPHAN_REF + 4 * i)
+                for i in range(8)]
+        ptrs = [self.ram.u32(base + DRVR_ORPHAN_PTR + 4 * i)
+                for i in range(8)]
+        refs = [r - (1 << 32) if r & 0x80000000 else r for r in refs if r]
+        ptrs = ["$%06X" % p for p in ptrs if p]
+        self.say("parked %s: refNums %s, blocks %s" % (where, refs, ptrs))
+        return refs, ptrs
+
+    def copies(self):
+        """[(block, tag, size)] for every system-heap block holding the
+        decoder's signature; tag 0 free, 1 non-relocatable, 2 a handle."""
+        out = []
+        for a, tag, size in heap_blocks(self.ram) or []:
+            if self.ram.read(a, size - 8).find(self.sig) >= 0:
+                out.append(("$%06X" % a, tag, size))
+        return out
+
+    def refused(self):
+        s = self.system
+        v0 = self.ram.volumes()
+        # The decoder block is the decoder's code copied into the system
+        # heap (mac/mm_dcmod.h): found afterwards by 'MMdc' (0)'s bytes in
+        # a block that is not a resource's handle, live or free.
+        code = resource(self.soak.panel, b"MMdc", 0)
+        if not code:
+            raise Incident(HARNESS, "no 'MMdc' (0) in the panel")
+        self.sig = code[len(code) // 2:len(code) // 2 + 32]
+        self.say("decoder copies before Mount: %s" % self.copies())
+        self.files("loaded")
+        self.parked("loaded")
+        self.mac.click(*row_click(s, 0))
+        self.settle(least=0.5)
+        self.mac.click(*MOUNT_BTN[s])
+        t0 = time.time()
+        while time.time() - t0 < 120 and self.ram.front_kind() != 2:
+            if len(self.ram.volumes()) > len(v0):
+                raise Incident(FAIL, "the compressed ISO mounted: Foreign "
+                               "File Access is on the boot disk?",
+                               self.shot("refused-mounted"))
+            time.sleep(0.3)
+        self.settle(least=1.0, most=20)
+        self.shot("refused-box")
+        self.check(self.ram.front_kind() == 2, "a box after Mount on the "
+                   "compressed ISO")
+        self.say("decoder copies with the box up: %s" % self.copies())
+        self.poll_ring()
+        self.say("ring: %s" % " | ".join(self.ring.lines[-8:]))
+        refs, ptrs = self.parked("with the box up")
+        self.check(not refs and not ptrs, "nothing parked after the refused "
+                   "mount (refNums %s, blocks %s)" % (refs, ptrs))
+        # What the box says: ParamText's ^0, DAStrings[0] (0x0AA0).
+        h = self.ram.ptr(0x0AA0)
+        p = self.ram.ptr(h) if h else 0
+        text = self.ram.read(p + 1, self.ram.read(p, 1)[0]).decode(
+            "mac_roman") if p else ""
+        self.say("the box says: %r" % text)
+        self.check(text.startswith("The system refused: error -5"),
+                   "the box says what refused the mount (%r)" % text)
+        if "memory" in text:
+            self.mac.click(*NOROOM_CANCEL)       # the offer to expand
+            self.settle(least=1.5, most=30)
+        if self.ram.front_kind() == 2:
+            self.dismiss_alert("refused-second-box")
+        self.check_machine("refused")
+        f = self.files("after Cancel")
+        self.check("A Test.bin" not in f.values(),
+                   "the archive closed after the refused mount")
+        cp = self.copies()
+        self.say("decoder copies after Cancel: %s" % cp)
+        # Free (0), and none live outside a resource's handle (1): a
+        # freed copy may be found twice, the block and an older one.
+        self.check(any(t == 0 for a, t, n in cp)
+                   and not any(t == 1 for a, t, n in cp),
+                   "the decoder's block free after the refusal, no live "
+                   "copy outside a resource (%s)" % cp)
+        name, drive = self.mount_row(1, "hfs-mounted")
+        f = self.files("with the HFS image mounted")
+        mine = [r for r, n in f.items() if n == "B Test.img"]
+        self.check(len(mine) == 1, "B Test.img open once while mounted "
+                   "(refNums %s)" % mine)
+        self.say("decoder copies with HFS mounted: %s" % self.copies())
+        self.close_panel()
+        self.files("panel closed, the HFS volume up")
+        self.open_panel()
+        self.check_machine("reopened")
+        self.parked("after the reopen")
+        self.say("decoder copies after the collection: %s" % self.copies())
+        f = self.files("after the panel reopened")
+        mine2 = [r for r, n in f.items() if n == "B Test.img"]
+        if self.cfg["multifinder"]:
+            # The DA Handler closes every file the panel opened when the
+            # panel closes (MACOS-NOTES.md), so this says nothing here.
+            self.say("B Test.img after the reopen: %s (not judged under "
+                     "MultiFinder)" % mine2)
+        else:
+            self.check(mine2 == mine and len(mine) == 1,
+                       "B Test.img still open after the panel reopened, "
+                       "its volume up (refNums %s)" % mine2)
+        self.check(heap_blocks(self.ram) is not None,
+                   "the system heap walks to bkLim after the collection")
+        self.close_panel()
+        self.trash(name, v0)
+        self.open_panel()
+        self.check_machine("after the Trash")
+        f = self.files("after the volume went and the panel reopened")
+        self.check("B Test.img" not in f.values(),
+                   "B Test.img closed once its volume went")
+        self.check(heap_blocks(self.ram) is not None,
+                   "the system heap walks to bkLim at the end")
+
+    def load_box(self, where, first):
+        """Load Image..., the set's first segment, up to the box a
+        compressed image puts up.  Standard File opens where it was last,
+        so Drive is pressed the first time only."""
+        s, mac = self.system, self.mac
+        mac.click(*panel.LOAD_BTN[s])
+        self.settle(least=1.5)
+        if first:
+            mac.click(*panel.DRIVE_BTN[s])
+            self.settle(least=1.0)
+        mac.type_text("A")
+        mac.key("Return")
+        if not self.wait_for(lambda: self.ram.front_kind() == 2
+                             and self.ram.front_title() is None, 120):
+            pass
+        self.settle(least=2.0, most=120)
+        self.shot(where)
+
+    def segfinder(self):
+        held0 = self.seg_files("before anything was loaded")
+        self.check(not held0, "no segment file open at the start")
+        self.load_box("load-box-1", True)
+        self.seg_files("the box up, first load")
+        self.mac.click(*NOROOM_CANCEL)
+        self.settle(least=2.0, most=30)
+        self.shot("load-cancelled")
+        self.check_machine("cancelled")
+        self.seg_files("after Cancel, the panel open")
+        before = len(self.ring.lines)
+        self.load_box("load-box-2", False)
+        self.mac.click(*panel.EXPAND_BTN)
+        self.settle(least=3.0, most=300)
+        self.shot("save-as")
+        self.seg_files("the Save box up")
+        self.mac.key("Return")
+        ok = self.wait_for(
+            lambda: self.poll_ring() and any(
+                ln.startswith("loaded ") for ln in self.ring.lines[before:]),
+            900)
+        self.settle(least=2.0, most=60)
+        self.shot("expanded")
+        self.check(ok, "the set expanded and the output loaded (%s)"
+                   % " | ".join(self.ring.lines[before:]))
+        self.check_machine("expanded")
+        held = self.seg_files("after the expansion, the panel open")
+        self.say("segment files open with the panel open: %s" % held)
+        # And an expansion left at its Save box: the look inside has read
+        # the set, and no capture comes after it, so closeDev is the only
+        # close the reader's file gets.
+        self.load_box("load-box-3", False)
+        self.mac.click(*panel.EXPAND_BTN)
+        self.settle(least=3.0, most=300)
+        self.shot("save-as-3")
+        self.seg_files("the Save box up, third load")
+        self.mac.click(*SF_PUT_CANCEL)
+        self.settle(least=2.0, most=60)
+        self.shot("save-cancelled")
+        if self.ram.front_kind() == 2:
+            self.dismiss_alert("save-cancelled-box")
+        self.check_machine("save-cancelled")
+        held = self.seg_files("after Cancel at Save, the panel open")
+        self.say("segment files open with the panel open: %s" % held)
+        self.close_panel()
+        self.check_machine("closed")
+        held = self.seg_files("panel closed")
+        self.check(not held, "no segment file open once the panel has "
+                   "closed (refNums %s)" % held)
+        f = self.files("panel closed")
+        self.check("A Test.image" not in f.values()
+                   and "A Test.bin.image" not in f.values(),
+                   "the expansion's output closed")
+
+    def mfreuse(self):
+        s = self.system
+        v0 = self.ram.volumes()
+        a = self.mount_row(0, "a-mounted")
+        f = self.files("A mounted")
+        refa = [r for r, n in f.items() if n == "A Test.img"]
+        self.close_panel()
+        self.check_machine("closed")
+        f = self.files("panel closed, A up")
+        self.open_panel()
+        self.check_machine("reopened")
+        v1 = self.ram.volumes()
+        b = self.mount_row(1, "b-mounted")
+        f = self.files("B mounted")
+        refb = [r for r, n in f.items() if n == "B Test.img"]
+        self.say("A had %s, B has %s" % (refa, refb))
+        self.check(len(refb) == 1, "B Test.img open once while mounted")
+        self.mac.click(*row_click(s, 0))
+        self.settle(least=0.5)
+        self.mac.click(*MOUNT_BTN[s])          # Unmount, on a mounted row
+        if not self.wait_for(lambda: a not in self.ram.volumes(), 30):
+            self.dismiss_alert("a-unmount-alert")
+            self.classify("a-unmount", "Unmount on row 1 left A mounted")
+        self.settle(least=2.0, most=30)
+        self.shot("a-unmounted")
+        self.check_machine("a-unmounted")
+        self.poll_ring()
+        f = self.files("A unmounted, B up")
+        refb2 = [r for r, n in f.items() if n == "B Test.img"]
+        self.check(b in self.ram.volumes() and refb2 == refb,
+                   "B Test.img still open after A was unmounted, B's "
+                   "volume up (refNums %s, were %s)" % (refb2, refb))
+        self.mac.click(*row_click(s, 1))
+        self.settle(least=0.5)
+        self.mac.click(*MOUNT_BTN[s])
+        self.wait_for(lambda: self.ram.volumes() == v0, 30)
+        self.settle(least=2.0, most=30)
+        self.check_machine("b-unmounted")
+        self.files("both unmounted")
+
     # -- the boot -----------------------------------------------------
     def run(self):
         self.prepare()
@@ -296,9 +665,10 @@ class LeakBoot(Boot):
             self.shot("desktop")
             self.open_panel()
             for n, key in enumerate(self.cfg["images"]):
-                self.load(n, key)
+                if self.key != "segfinder":    # it loads by hand
+                    self.load(n, key)
             self.check_machine("loaded")
-            getattr(self, self.key)()
+            getattr(self, self.key.rstrip("7"))()
             self.poll_ring()
         except Incident as inc:
             self.incident = inc
@@ -322,12 +692,24 @@ class LeakBoot(Boot):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("scenario", choices=["orphans", "segments", "noroom"])
+    ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
+                                         "refused", "refused7",
+                                         "mfreuse", "segfinder"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
+    ap.add_argument("--system", default=None, choices=["4", "6", "7", "7.5"],
+                    help="run the scenario on another System than its own")
+    ap.add_argument("--mem", default=None, choices=["512K", "1M", "4M"])
     ap.add_argument("--work", default=None)
     args = ap.parse_args()
     if not os.path.exists(args.panel):
         sys.exit(SETUP)
+    cfg = SETUPS[args.scenario]
+    if args.system:
+        cfg["system"] = args.system
+        if args.system != "6":
+            cfg["multifinder"] = False      # MF_FILES is 6.0.8's here
+    if args.mem:
+        cfg["mem"] = args.mem
     home = os.path.join(guard.PROC_TMP, "home")
     os.makedirs(home, exist_ok=True)
     os.environ["HOME"] = home

@@ -118,7 +118,7 @@ SETUPS = {
 DEFAULT_SETUPS = "6,6mf,7"
 LETTERS = "ABCDE"
 
-MEM_BYTES = {"1M": 1 << 20, "4M": 4 << 20}
+MEM_BYTES = {"512K": 1 << 19, "1M": 1 << 20, "4M": 4 << 20}
 
 # Exit codes, and the words the summary uses for them.
 PASS, FAIL, HARNESS, SETUP = 0, 1, 2, 3
@@ -464,8 +464,18 @@ class Boot:
         time.sleep(0.8)
         mac.release(60, CONTROL_PANEL_Y[s])
         self.settle(least=3.0)
-        if s == "7":
+        if s in CDEV_ICON and s not in panel.PRE7:
             mac.click(*CDEV_ICON[s], count=2)
+            self.settle(least=4.0)
+        elif s not in panel.PRE7:
+            # 7.5.3's Control Panels folder shows nine of its forty-three:
+            # typed and opened from the File menu, as panel.py does.
+            mac.type_text(panel.CDEV_TYPE_SELECT)
+            self.settle(least=1.5)
+            mac.press(*panel.FILE_MENU[s])
+            mac.move(panel.FILE_MENU[s][0], panel.FILE_MENU[s][1] + 30)
+            time.sleep(1.0)
+            mac.release(*panel.FILE_OPEN[s])
             self.settle(least=4.0)
         self.shot("panel")
 
@@ -477,7 +487,7 @@ class Boot:
         if n == 0:
             mac.click(*DRIVE_BTN[s])
             self.settle(least=1.0)
-            if s == "7":
+            if s not in panel.PRE7:
                 # The Desktop listing: MMTest typed rather than double-
                 # clicked, which is what was flaky on 7.0.1.
                 mac.type_text("MMT")
@@ -606,12 +616,12 @@ class Boot:
         cfg, s = self.cfg, self.system
         stock = os.path.join(VMAC_HOME, SYSTEMS[s][0])
         self.boot = os.path.join(self.dir, "boot.hfv")
-        where = ("System Folder:MacMount" if s == "6"
+        where = ("System Folder:MacMount" if s in panel.PRE7
                  else "System Folder:Control Panels:MacMount")
         cmd = [sys.executable, os.path.join(HERE, "mkboot.py"), stock,
                self.boot, "--finder", "--resource",
                "%s:%s" % (self.soak.panel, where)]
-        if s == "7":
+        if s not in panel.PRE7:
             cmd.append("--keep-extras")
         if cfg["multifinder"]:
             mf, dah, named = MF_FILES[s]

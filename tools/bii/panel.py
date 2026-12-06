@@ -67,6 +67,10 @@ SURVIVE_NAMES = ("A Test.img", "B Test.img")
 # placements — which is the claim, and it only means anything if the
 # numbers come from the screen rather than from arithmetic.
 CP_ORIGIN = (14, 62)
+# ALRT -4044, the box a compressed image puts up at load: noAutoCenter at
+# {100, 96} on every screen, Load Compressed at {148, 92, 168, 216} in it
+# (mac/mm_cdev.r; the same point as tools/vmac/panel.py's).
+COMPRESSED_BTN = (96 + (92 + 216) // 2, 100 + (148 + 168) // 2)
 
 
 # The rectangles are mac/mm_cdev.r's, read through tools/ditl.py rather
@@ -337,6 +341,12 @@ def sequence(mac, args, work, boot):
 
     def loaded_step():
         mac.click(*SF_OPEN_BTN)
+        if args.compressed:
+            # The box a compressed image puts up at load, at the place
+            # its noAutoCenter ALRT puts it on every screen: Load
+            # Compressed, so that Mount mounts it through the decoder.
+            shot("compressed-box", settle=3.0)
+            mac.click(*COMPRESSED_BTN)
         # What this photograph has to show is the description lines and
         # the read-only box ticked — decision 35's locked bit, read off
         # the file rather than remembered.
@@ -651,6 +661,10 @@ def main():
                          "on Mac OS 8 that is a separate product the user "
                          "installs.  The same option on tools/qemu/panel.py "
                          "is what ran the pairing on 9.2.2")
+    ap.add_argument("--compressed", action="store_true",
+                    help="the image is a two-fork MacBinary file (an NDIF "
+                         "keeps its map in the resource fork), and Load "
+                         "Compressed is pressed in the box it puts up")
     ap.add_argument("--volume-row", type=int, default=1,
                     help="which row of the Standard File desktop listing "
                          "the test volume is on")
@@ -684,7 +698,7 @@ def main():
         contents = [(args.image, n) for n in SURVIVE_NAMES]
         kb = max(4096, os.path.getsize(args.image) // 1024 * 3)
     else:
-        contents = [(args.image, IMAGE_NAME)]
+        contents = [(args.image, IMAGE_NAME, args.compressed)]
         kb = max(2048, os.path.getsize(args.image) // 1024 * 2)
     make_volume(imgvol, kb, IMAGE_VOLUME, contents)
     boot = build_boot(work, args.cdev, args.extension)

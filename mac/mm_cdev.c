@@ -612,6 +612,9 @@ typedef struct {
      * method this program has not got (LC475, 2026-10-27).
      */
     Str255      expandWhy;
+    /* What the look inside found the compressed image to hold, for the
+       hint after a refused mount of it; kMMFSUnknown when nobody looked. */
+    MMFilesystem innerFs;
     Str255      gatherNames;
 
     /*
@@ -3687,10 +3690,12 @@ static Boolean look_inside(MMPanel *pan, MMOffer *o)
         if (!hold_module(pan, kModCapture))
             break;
         inner.refused = kMMFormatUnknown;
+        inner.fs      = kMMFSUnknown;
         ps = pan->cp.peekDetect(o->peek, pan->work, &inner);
         release_module(pan, kModCapture);
         if (o->peek->wantCount == 0) {
             answer = true;
+            pan->innerFs = inner.fs;
             break;
         }
         h = load_module(kMMExpandModuleType, &pan->ex);
@@ -3895,7 +3900,20 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     return kAskCancel;
 }
 
-static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
+/*
+ * What a compressed mount came to.  MOUNTED; EXPAND, where the heap
+ * would not give the decoder block up or the decoder would not serve
+ * these chunks, which an expansion answers; or REFUSED, by what the image
+ * holds (the look inside, its reason in expandWhy) or by the system
+ * (PBMountVol, or a driver with no slot left: *refusal), which an
+ * expansion does not answer and the "not enough memory" box would
+ * misreport.
+ */
+#define kDemandMounted 0
+#define kDemandExpand  1
+#define kDemandRefused 2
+
+static short mount_compressed_now(MMPanel *pan, MMRow *row, OSErr *refusal)
 {
     Handle        h;
     Handle        got[1 + MM_DEMAND_CODECS];
@@ -3919,9 +3937,11 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
         MMDemandDecode decode;
     } cx;
 
+    *refusal     = noErr;
+    pan->innerFs = kMMFSUnknown;
     h = load_module(kMMExpandModuleType, &pan->ex);
     if (h == 0)
-        return false;
+        return kDemandExpand;
     pan->expandWhy[0] = 0;
     o.cap       = &pan->cap;
     o.work      = pan->work;
@@ -3932,12 +3952,12 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
     o.why       = pan->expandWhy;
     if (pan->ex.offerPrepare(&o) == 0) {
         HUnlock(h);
-        return false;
+        return kDemandExpand;
     }
     HUnlock(h);
     if (o.peek != 0 && !look_inside(pan, &o)) {
         offer_free(&o);
-        return false;
+        return kDemandRefused;
     }
 
     /* The decoder for this image's codecs and no others (mm_dcmod.h). */
@@ -3946,14 +3966,14 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
         if (h != 0)
             HUnlock(h);
         offer_free(&o);
-        return false;
+        return kDemandExpand;
     }
     p = pan->ex.offerDemand(&o, &dc, &at);
     demand_code_done(got, 1 + MM_DEMAND_CODECS);
     HUnlock(h);
     if (p == 0) {
         offer_free(&o);
-        return false;
+        return kDemandExpand;
     }
 
     /* The code arrived as data: the same flush load_module makes. */
@@ -3977,7 +3997,7 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
     offer_free(&o);
     if (st != kMMOk) {
         DisposePtr(p);
-        return false;
+        return kDemandExpand;
     }
 
     err = mm_mac_open_driver(&pan->drvrRef);
@@ -3990,6 +4010,10 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
                                       pan->drvrRef, &pan->spec, &drive,
                                       &vol);
             release_module(pan, kModCapture);
+            /* The system's answer, not ours: the one an expanded copy
+               would meet too. */
+            if (err != noErr)
+                *refusal = err;
         }
     }
     if (err != noErr) {
@@ -3998,7 +4022,7 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
            is still ours, and so is the file: the caller closes the
            capture. */
         DisposePtr(p);
-        return false;
+        return *refusal != noErr ? kDemandRefused : kDemandExpand;
     }
     r->driveNum = drive;
     r->volRef   = vol;
@@ -4015,18 +4039,18 @@ static Boolean mount_compressed_now(MMPanel *pan, MMRow *row)
 #if MM_NOROOM_FAULT
     pan->noRoomNext = true;
 #endif
-    return true;
+    return kDemandMounted;
 }
 
 /* The look, the decoder block and the mount, under the watch. */
-static Boolean mount_compressed(MMPanel *pan, MMRow *row)
+static short mount_compressed(MMPanel *pan, MMRow *row, OSErr *refusal)
 {
-    Boolean ok;
+    short how;
 
     busy();
-    ok = mount_compressed_now(pan, row);
+    how = mount_compressed_now(pan, row, refusal);
     InitCursor();
-    return ok;
+    return how;
 }
 
 static Boolean offer_expand(MMPanel *pan, MMRow *row)
@@ -4497,6 +4521,81 @@ static void do_mount(MMPanel *pan, short index)
     do_mount_held(pan, index);
 }
 
+/*
+ * A mount the system refused, said: the ordinary mount's and a compressed
+ * one's, which meet the same refusals.  fs is what the image holds, which
+ * chooses the hint.
+ */
+static void say_mount_refusal(MMPanel *pan, OSErr err, MMFilesystem fs)
+{
+    Str255 s;
+
+    /*
+     * The number stays, always: it is the diagnostic, and decision 14
+     * wants what the machine said on the screen where a bug report
+     * can copy it.  What follows it is what to do about it, and only
+     * for the refusals that have an answer.
+     *
+     * fBsyErr here is the driver having no room: every slot it was
+     * given at Open is in use.  How many it was given is not a
+     * constant — it is what the system heap would part with — so the
+     * sentence says what to do rather than what the number is.
+     *
+     * Both halves are needed to know WHICH refusal this is.  The
+     * error alone is not enough — Mac OS 8 refuses an MFS volume
+     * with the same extFSErr, and the extension to install for that
+     * one is a different program (MACOS-NOTES.md) — and the file system
+     * alone is not either, since an ISO image that failed for want
+     * of memory would then be answered with an extension.  So the
+     * pair chooses the sentence, and mm_mount_hint_text writes it:
+     * each says which kind of File Access extension this machine
+     * has not got, and everything else gets the number on its own.
+     */
+    if (err == fBsyErr) {
+        /*
+         * Every mount slot the driver was given at Open is in use,
+         * and how many it was given is what the machine could afford
+         * rather than a number anybody chose: a Macintosh Plus at the
+         * 1 MB floor gets one, because taking a second would leave
+         * the File Manager without the system heap to mount a volume
+         * in — and the System 6 File Manager does not check its
+         * allocations, so that is a machine that stops rather than an
+         * error (MACOS-NOTES.md).
+         *
+         * THE SENTENCE THEREFORE HOLDS NO NUMBER, and that is the
+         * whole of it.  It used to say the machine had room for one
+         * volume at a time, which is true at the floor and false
+         * everywhere else: Open asks for four slots and a System 7
+         * heap gives them, so a fifth mount there met a sentence
+         * telling the user to unmount "the other one" when four were
+         * up.  One refusal, worded so that it is right on every
+         * machine, rather than a count the panel would have to fetch
+         * out of the driver's block and keep true.
+         *
+         * And it is now the BACKSTOP rather than the mechanism:
+         * refresh greys Mount when the driver is full, so reaching
+         * this means a slot went between the last null event and the
+         * click — something that is not this panel putting a volume
+         * up.  Rare, and not impossible, which is why it stays.
+         */
+        pstr(s, kSCannotMountAnyMore);
+    } else {
+        s[0] = 0;
+        pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
+        if ((err == noMacDskErr || err == extFSErr)
+            && hold_module(pan, kModText)) {
+            const char *hint = pan->tx.mountHint(fs);
+
+            if (hint[0] != '\0') {
+                pcat(s, ". ");
+                pcat(s, hint);
+            }
+            release_module(pan, kModText);
+        }
+    }
+    say(pan, s);
+}
+
 static void do_mount_held(MMPanel *pan, short index)
 {
     MMRow   *r;
@@ -4530,8 +4629,22 @@ static void do_mount_held(MMPanel *pan, short index)
      * and is mounted like any other.
      */
     if (status != kMMOk && expandable(pan->cap.info.refused)) {
-        if (mount_compressed(pan, r))
+        OSErr refusal;
+        short how = mount_compressed(pan, r, &refusal);
+
+        if (how == kDemandMounted)
             return;                     /* mounted where it is */
+        if (how == kDemandRefused) {
+            /* Not for want of room, so the box offering an expansion
+               would be untrue, and the expanded copy would be refused
+               the same way: what refused it is said instead. */
+            mm_mac_capture_close(&pan->cap);
+            if (refusal != noErr)
+                say_mount_refusal(pan, refusal, pan->innerFs);
+            else
+                say(pan, pan->expandWhy);
+            return;
+        }
         /* The heap would not give the block up now: the one thing left
            is to expand it, and that is asked. */
         if (ask_compressed(pan, false) != kAskExpand
@@ -4594,70 +4707,7 @@ static void do_mount_held(MMPanel *pan, short index)
     release_module(pan, kModCapture);
     if (err != noErr) {
         mm_mac_capture_close(&pan->cap);
-        /*
-         * The number stays, always: it is the diagnostic, and decision 14
-         * wants what the machine said on the screen where a bug report
-         * can copy it.  What follows it is what to do about it, and only
-         * for the refusals that have an answer.
-         *
-         * fBsyErr here is the driver having no room: every slot it was
-         * given at Open is in use.  How many it was given is not a
-         * constant — it is what the system heap would part with — so the
-         * sentence says what to do rather than what the number is.
-         *
-         * Both halves are needed to know WHICH refusal this is.  The
-         * error alone is not enough — Mac OS 8 refuses an MFS volume
-         * with the same extFSErr, and the extension to install for that
-         * one is a different program (MACOS-NOTES.md) — and the file system
-         * alone is not either, since an ISO image that failed for want
-         * of memory would then be answered with an extension.  So the
-         * pair chooses the sentence, and mm_mount_hint_text writes it:
-         * each says which kind of File Access extension this machine
-         * has not got, and everything else gets the number on its own.
-         */
-        if (err == fBsyErr) {
-            /*
-             * Every mount slot the driver was given at Open is in use,
-             * and how many it was given is what the machine could afford
-             * rather than a number anybody chose: a Macintosh Plus at the
-             * 1 MB floor gets one, because taking a second would leave
-             * the File Manager without the system heap to mount a volume
-             * in — and the System 6 File Manager does not check its
-             * allocations, so that is a machine that stops rather than an
-             * error (MACOS-NOTES.md).
-             *
-             * THE SENTENCE THEREFORE HOLDS NO NUMBER, and that is the
-             * whole of it.  It used to say the machine had room for one
-             * volume at a time, which is true at the floor and false
-             * everywhere else: Open asks for four slots and a System 7
-             * heap gives them, so a fifth mount there met a sentence
-             * telling the user to unmount "the other one" when four were
-             * up.  One refusal, worded so that it is right on every
-             * machine, rather than a count the panel would have to fetch
-             * out of the driver's block and keep true.
-             *
-             * And it is now the BACKSTOP rather than the mechanism:
-             * refresh greys Mount when the driver is full, so reaching
-             * this means a slot went between the last null event and the
-             * click — something that is not this panel putting a volume
-             * up.  Rare, and not impossible, which is why it stays.
-             */
-            pstr(s, kSCannotMountAnyMore);
-        } else {
-            s[0] = 0;
-            pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
-            if ((err == noMacDskErr || err == extFSErr)
-                && hold_module(pan, kModText)) {
-                const char *hint = pan->tx.mountHint(pan->cap.info.fs);
-
-                if (hint[0] != '\0') {
-                    pcat(s, ". ");
-                    pcat(s, hint);
-                }
-                release_module(pan, kModText);
-            }
-        }
-        say(pan, s);
+        say_mount_refusal(pan, err, pan->cap.info.fs);
         return;
     }
 
