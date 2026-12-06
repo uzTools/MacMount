@@ -65,11 +65,13 @@ WARMUP_ROTATIONS = 1
 # is a non-relocatable block that stays; with nothing leaking this figure
 # came back to the byte on every cycle measured.
 NONREL_GROWTH_LIMIT = 512
-# The free bytes' least-squares slope over the post-warm-up cycles, in
-# bytes per cycle, and the total it adds up to.  Both must be exceeded.
-# Looser than the figure above on purpose: System 7.0.1's Finder grows
-# its own relocatable blocks while windows open and close (measured about
-# -130 bytes a cycle, with nonrel flat), which is not ours.
+# What the heap could give back -- free bytes plus purgeable blocks --
+# as a least-squares slope over the post-warm-up cycles, in bytes per
+# cycle, and the total it adds up to.  Both must be exceeded.  Free bytes
+# alone swing by 28 KB on System 7 as the decoder's purgeable resources
+# are loaded and purged; with purgeable counted back in, 7.0.1 drifts
+# about -130 bytes a cycle in relocatable, unpurgeable blocks with
+# nonrel flat, and 6.0.8 does not move at all.
 FREE_SLOPE_LIMIT = -256
 FREE_DROP_LIMIT = 4096
 # Driver log tags that mean something went wrong (driver/mm_drvr.c).
@@ -714,7 +716,7 @@ class Boot:
                 growth = max(growth, s["nonrel"] - ref)
             self.nonrel_growth = growth
             xs = [s["cycle"] for s in post]
-            ys = [s["zcbFree"] for s in post]
+            ys = [s["zcbFree"] + s["purgeable"] for s in post]
             mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
             den = sum((x - mx) ** 2 for x in xs)
             self.slope = sum((x - mx) * (y - my)
@@ -725,8 +727,8 @@ class Boot:
                                       "bytes grew %d (limit %d)"
                                       % (growth, NONREL_GROWTH_LIMIT)))
             if self.slope < FREE_SLOPE_LIMIT and drop > FREE_DROP_LIMIT:
-                self.findings.append((FAIL, "system heap free falls %.0f "
-                                      "bytes/cycle, %d over the run "
+                self.findings.append((FAIL, "system heap free+purgeable falls "
+                                      "%.0f bytes/cycle, %d over the run "
                                       "(limits %d/cycle and %d)"
                                       % (self.slope, drop, FREE_SLOPE_LIMIT,
                                          FREE_DROP_LIMIT)))
@@ -894,14 +896,17 @@ class Soak:
             for b in boots:
                 s0 = b.samples[0] if b.samples else None
                 s1 = b.samples[-1] if b.samples else None
-                L.append("  boot %d: %d cycles; heap free %s -> %s; "
-                         "nonrel %s -> %s (growth %s); slope %s B/cycle"
+                L.append("  boot %d: %d cycles; heap free %s -> %s, "
+                         "free+purgeable %s -> %s (slope %s B/cycle); "
+                         "nonrel %s -> %s (growth %s)"
                          % (b.index, b.cycles_done,
                             s0 and s0["zcbFree"], s1 and s1["zcbFree"],
-                            s0 and s0["nonrel"], s1 and s1["nonrel"],
-                            b.nonrel_growth,
+                            s0 and s0["zcbFree"] + s0["purgeable"],
+                            s1 and s1["zcbFree"] + s1["purgeable"],
                             "%.1f" % b.slope if b.slope is not None
-                            else None))
+                            else None,
+                            s0 and s0["nonrel"], s1 and s1["nonrel"],
+                            b.nonrel_growth))
                 L.append("    driver log: %d error lines; %s"
                          % (len(b.errors), " ".join(
                              "%s=%d" % kv for kv in sorted(b.tags.items()))))
@@ -916,7 +921,7 @@ class Soak:
                  "7.0.1 (the list shows 5 rows); a document opened (the "
                  "volume's window is the read).  Standard File is driven "
                  "by typed names, never by a double-click.")
-        L.append("thresholds: nonrel growth > %d B, or free slope < %d "
+        L.append("thresholds: nonrel growth > %d B, or free+purgeable slope < %d "
                  "B/cycle with drop > %d B; warm-up %d rotation; error tags "
                  "%s" % (NONREL_GROWTH_LIMIT, FREE_SLOPE_LIMIT,
                          FREE_DROP_LIMIT, WARMUP_ROTATIONS,
