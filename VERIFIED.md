@@ -4522,6 +4522,8 @@ has several numbers, they are separate boots.
 | step | image | ticks | seconds |
 |---|---|---|---|
 | Apple menu → panel drawn, empty list | all 19 boots | 86–92 | 1.4–1.5 |
+| the same, Apple's Mouse in MacMount's place | — | 86 | 1.4 |
+| the same, Apple's Keyboard in MacMount's place | — | 91 | 1.5 |
 | the same, one mounted row (closed and opened again) | ISO below | 95 | 1.6 |
 | Load Image… → Standard File drawn | all | 53–54 | 0.9 |
 | Drive → the image volume listed | all | 15–17 | 0.3 |
@@ -4570,6 +4572,19 @@ Expand (Expand… in the load box, then Return in Standard File's Save box):
   25692; `.MacMount`, `'MMcp'` and `'MMdc'` unchanged.
 - Mini vMac's disks answer at once: every number here is the CPU's; a
   floppy's or a SCSI disk's own time is in none of them.
+- **Opening the panel is the Control Panel's time, not MacMount's**:
+  Apple's Mouse and Keyboard, each alone on the same disk, take as long
+  (rows above; General's clock never lets the screen settle). Measured
+  with tick stamps written into screen memory by a build not kept,
+  ticks after the menu is released: Control Panel to `initDev` 0–39;
+  `initDev` 39–51 (5 of it hiding the five empty rows' items, 1 the drag
+  sender); the Control Panel 51–65; the first null event 65–86, of which
+  restore, `reconcile` and `describe_rows` take 0 and the rest is the
+  window's first drawing, every item, the list frame 2 of it. The driver
+  is not opened, nothing is captured and no module is loaded on an empty
+  open; decision 40's capacity is asked by the driver at its own Open,
+  not here. **What is ours to cut is at most `initDev`'s 12 ticks**, 0.2 s;
+  not changed.
 
 The three-decode look, beyond the table: System 7.0.1 (4 MB, `panel.py
 --expand`, not timed) expanded Chessmaster 3000 disk 2 and mounted it,
