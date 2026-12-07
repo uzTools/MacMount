@@ -3654,13 +3654,41 @@ static Boolean process_manager(void)
                      && (attr & (1L << kLaunchControlBit)) != 0);
 }
 
+/*
+ * Whether MultiFinder, or System 7's Process Manager, is running.  On
+ * System 6 that decides whether a file outlives the panel: there the
+ * Control Panel runs in the DA Handler's layer, and when it closes the DA
+ * Handler closes every file the cdev opened (MACOS-NOTES.md, "Under
+ * System 6's MultiFinder, closing the Control Panel closes every file the
+ * cdev opened").  _OSDispatch, tool trap $A88F, is implemented by
+ * MultiFinder for its temporary-memory calls and by nothing below it; $8F
+ * is inside a 128K ROM's 512-entry tool trap table, so the question is
+ * safe on a Plus.  System 7 implements it too, so where there is a
+ * Process Manager this says yes as well; the panel's no-room box asks it
+ * for that reason.
+ *
+ * A Control Panel opened with Option held lands in the Finder's layer
+ * instead; whether the file then survives is not measured, and this
+ * answers as for the DA Handler -- saying the lock is all that protects
+ * an image whose file is in fact open is the safe error.
+ */
+#define kTrapOSDispatch     0x8Fu       /* _OSDispatch = $A88F, a tool trap */
+#define kTrapUnimplemented  0x9Fu       /* _Unimplemented                   */
+
+Boolean mm_mac_multifinder_running(void)
+{
+    return (Boolean)(GetToolTrapAddress(kTrapOSDispatch)
+                     != GetToolTrapAddress(kTrapUnimplemented));
+}
+
 Boolean mm_mac_file_outlives_panel(void)
 {
     ProcessSerialNumber psn;
     ProcessInfoRec      info;
 
     if (!process_manager())
-        return true;                    /* no Process Manager: a guest */
+        return !mm_mac_multifinder_running();        /* a guest: the Finder's, or the
+                                           DA Handler's, which closes it */
 
     if (GetCurrentProcess(&psn) != noErr)
         return true;

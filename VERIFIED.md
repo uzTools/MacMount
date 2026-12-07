@@ -2260,7 +2260,8 @@ On Mac OS 9.2.2 the panel is its own process, so closing it closes the
 image file `.MacMount` held (`MACOS-NOTES.md`); only the locked bit then
 protects it. `mm_mac_file_outlives_panel` asks the Process Manager whether
 the current process is ours (signature `MMnt`); with no Process Manager
-(System 6) the file outlives the panel. The sentence appears only on a
+the file outlives the panel unless MultiFinder is running (`_OSDispatch`
+implemented), where the DA Handler closes it. The sentence appears only on a
 restored mounted row. `panel.py --survive`, second image mounted, panel
 closed and reopened:
 
@@ -2269,6 +2270,8 @@ closed and reopened:
 | Mac OS 9.2.2, G4 — panel is its own process | **`Mounted. Only its lock protects it.`** |
 | Mac OS 8.1, Quadra — **has** a Process Manager | `Mounted.` |
 | System 6.0.8, Plus, 1 MB — has none | `Mounted.` (and see the floor run below) |
+| System 6.0.8, Plus, 4 MB, MultiFinder — has none, DA Handler closes the file (2026-12-07) | **`Mounted. Only its lock protects it.`** |
+| System 6.0.8, Plus, 1 MB, Finder alone (2026-12-07) | `Mounted.` |
 
 (`build/qemu/panel-macos9-2-s7-reopened.png`,
 `build/bii/panel81-15-reopened.png`). cdev 49204 → **49408**; the floor

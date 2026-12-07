@@ -981,4 +981,7 @@ short mm_mac_volume_on_drive(short driveNum);
    is Mac OS 9.  Asked of the Process Manager, never of a version. */
 Boolean mm_mac_file_outlives_panel(void);
 
+/* MultiFinder or System 7 running: _OSDispatch implemented. */
+Boolean mm_mac_multifinder_running(void);
+
 #endif /* MM_MAC_H */

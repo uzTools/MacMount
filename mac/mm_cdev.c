@@ -3850,23 +3850,6 @@ static Boolean demand_fits(MMPanel *pan)
 /* What the user said about a compressed image. */
 enum { kAskCancel = 0, kAskExpand = 1, kAskCompressed = 2 };
 
-/*
- * Whether MultiFinder (or System 7's Process Manager) is running, which
- * is what grows a System 6 system heap after boot: _OSDispatch, tool
- * trap $A88F, is implemented by MultiFinder for its temporary-memory
- * calls and by System 7, and by nothing else.  Asked only to say whether
- * MultiFinder is the way to the room a compressed mount needs; nothing
- * is called through it.  $8F is inside the 512-entry tool trap table of
- * a 128K ROM, so the question is safe on a Plus.
- */
-#define kTrapOSDispatch      0x8Fu   /* _OSDispatch = $A88F, a tool trap */
-
-static Boolean multifinder_running(void)
-{
-    return (Boolean)(GetToolTrapAddress(kTrapOSDispatch)
-                     != GetToolTrapAddress(kTrapUnimplemented));
-}
-
 static short ask_compressed(MMPanel *pan, Boolean canDemand)
 {
     Str255  msg;
@@ -3889,7 +3872,7 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     /* The way out the box names: MultiFinder only where it is not
        already running, since only then would it find the room. */
     if (!canDemand)
-        pcat_str(msg, multifinder_running() ? kSNoRoomExpandFirst
+        pcat_str(msg, mm_mac_multifinder_running() ? kSNoRoomExpandFirst
                                             : kSNoRoomUseMultiFinder);
 #if MM_HEAP_PROBE
     pcatp(msg, measured);
