@@ -17,11 +17,15 @@ with its number. **An item says what is missing.**
 
 - **One floppy drive and no hard disk.** Separate floppies cost six
   swaps per load-and-mount (`VERIFIED.md`); `preload` changed nothing.
-- **Holding the image open after the panel closes, on Mac OS 9.** There
-  the panel is its own process and closing it closes the file; fixing it
-  needs a resident process. The panel says *"Mounted. Only its lock
-  protects it."* on that system only, decided by asking the Process
-  Manager (`mm_mac_file_outlives_panel`).
+- **Holding the image open after the panel closes, on Mac OS 9 and under
+  System 6's MultiFinder.** On 9 the panel is its own process, under
+  MultiFinder it runs in the DA Handler, and closing it closes the file
+  (`MACOS-NOTES.md`); fixing it needs a resident process. The panel says
+  *"Mounted. Only its lock protects it."* on Mac OS 9 only, decided by
+  asking the Process Manager (`mm_mac_file_outlives_panel`). Under 6.0.8's
+  MultiFinder, which has none, it says *"Mounted."* (read from the code,
+  not photographed) while the file is closed there too (measured,
+  `VERIFIED.md`, "Who closes a file, and who frees a block").
 
   **Segments after the first are held by nothing, on every system**
   (decision 47: ten FCBs on stock System 6). Deleting one under a mounted

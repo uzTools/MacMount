@@ -679,6 +679,20 @@ image's identity (volume refnum + CNID) and the panel matches on that. The
 open file no longer protects the image once the panel closes
 (`OPEN_ITEMS.md` part 1).
 
+### Under System 6's MultiFinder, closing the Control Panel closes every file the cdev opened
+
+*6.0.8 MultiFinder, Plus, 4 MB, 2026-12-06.* The panel runs in the DA
+Handler's layer, and when it closes the DA Handler goes and its files with
+it: a mounted volume's image file (`A Test.img`, refNum 1036) was closed
+with the volume still up (`tools/vmac/leaks.py mfreuse`). Under the Finder
+alone (6.0.8 at 1 MB, 4.1 at 512 KB) and on 7.0.1 and 7.5.3 it stays open.
+The File Manager then gives that number to the next file opened, so a
+number the driver carries can name another file by the next visit: the
+driver parks the image's catalog node ID beside it and the panel closes a
+number only while it still names that file. *Where:* `driver/mm_drvr.h`
+(`orphanFileID`), `mac/mm_cdev.c` (`collect_orphans`), `mac/mm_mac.c`
+(`mm_mac_file_is`).
+
 ### On Mac OS 9 the control panel is its own process, and the cdev keeps getting null events behind the Finder
 
 `nulDev` arrives while another application is in front: after a Finder

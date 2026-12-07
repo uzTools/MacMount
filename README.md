@@ -443,7 +443,9 @@ of".
 case a soak never reaches — a mount the File Manager refuses, for one —
 drives the panel through it, and judges it from the Macintosh's memory:
 the file control blocks say which files are open, the driver's log what
-it parked. Its docstring lists the scenarios and what each one needs;
+it parked. `--system` and `--mem` run a scenario on another tier (4.1 at
+512 KB, 7.0.1, 7.5.3). Its docstring lists the scenarios and what each
+one needs;
 the exit status and the work directory under `.tmp/` are the soak's.
 What each case measured is in `VERIFIED.md`, "Who closes a file, and
 who frees a block".

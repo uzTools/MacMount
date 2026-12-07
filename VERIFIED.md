@@ -4732,11 +4732,14 @@ stopped, or none of those — has only been read, not provoked).
 
 ### Who closes a file, and who frees a block (2026-12-06)
 
-**Measured: a mount `PBMountVol` refuses hands the driver nothing to park,
-a segmented set's reader no longer leaves a file open when its workspace
-is emptied, and a capture that finds no room no longer closes a
-compressed mount's archive.** Each failed before its fix and passes after, on
-the same harness and images.
+**Measured: a mount `PBMountVol` refuses hands the driver nothing to park
+— a compressed one's decoder block included —, a segmented set's reader
+no longer leaves a file open when its workspace is emptied, a capture that
+finds no room no longer closes a compressed mount's archive, a reference
+number closed under the driver is no longer closed again on the file that
+was given it next, and a refused compressed mount says the system's
+refusal instead of offering an expansion.** Each failed before its fix and
+passes after, on the same harness and images.
 `tools/vmac/leaks.py` (README.md, "The paths a soak does not take") and
 MMProbe, Mini vMac Plus, read from the emulated RAM: the file control
 blocks (`FCBSPtr`, 0x34E) for which files are open, the driver's ring for
@@ -4750,6 +4753,10 @@ what it parked.
 | `leaks.py segments`: AppleShare 3.8's five segments, Load Compressed, Mount three times with the panel open (the Finder refuses each volume, no Desktop file): FCBs on segment files after the three | panel, 6.0.8 4 MB MultiFinder | **3** (1130, 1224, 1318) | 0 |
 | the same, once the panel has closed | | 0 | 0 |
 | `leaks.py noroom`, panel built with `MM_NOROOM_FAULT`: a DART mounted compressed, then Mount on an HFS row whose capture finds no room: `A Test.dart`'s FCB, its volume up | panel, 6.0.8 4 MB MultiFinder | **closed** (1036 gone) | open (1036) |
+| `leaks.py refused7`: `iso_basic.iso` as an ADC NDIF (`compress_fixture.py`), Load Compressed, Mount: `PBMountVol` -58, no File Access. What the driver holds with the box up | panel, 7.0.1 4 MB | **refNum 1318 and block $0BF172 parked**; $0BF172 is the decoder's block, already free | nothing parked |
+| the same run: `B Test.img` mounted next (given 1318), the panel closed and opened, which collects | | **closed** (1318 gone), its volume up | open (1318) |
+| `leaks.py mfreuse`: A mounted, the panel closed (A's file goes with it) and opened, B mounted (given A's 1036), A unmounted by the panel's button: B's FCB, its volume up | panel, 6.0.8 4 MB MultiFinder | **closed** (1036 gone) | open (1036) |
+| the box after a compressed mount `PBMountVol` refuses: an MFS image as an ADC NDIF (`tools/bii/panel.py --compressed`) | Mac OS 8.1, Quadra | "**not enough system memory** to mount it compressed; expand it" | "The system refused: error -58. No File Access extension for MFS is installed." |
 
 - **A refused mount**: `kMMCtlUnmount`, which `mount_spec` sends when
   `PBMountVol` fails, parked the image's reference number and the
@@ -4758,9 +4765,20 @@ what it parked.
   the number of the next file opened, in the run the image mounted
   next. `kMMCtlUnmount` now forgets both before the teardown.
   `.MacMount` 7660 → 7674 bytes.
-- The decoder half (a double `DisposePtr` of a compressed mount's block)
-  is the same two lines and has not been run: no compressed mount here
-  has been refused by `PBMountVol`.
+- **The decoder half**, run (`leaks.py refused7`, `refused`): an ISO
+  compressed as NDIF and mounted compressed with no File Access is refused
+  by `PBMountVol` after its decoder block is in the system heap. Before
+  (`fdd3272`) the driver parked the block and the archive's number with
+  the box still up, and the next collection freed the already-free block
+  a second time and closed `B Test.img`. After (`c4006a2` on 7.0.1 4 MB,
+  -58; this pass's build on 7.0.1, 7.5.3 and 6.0.8 4 MB MultiFinder,
+  -57): nothing parked; the archive closed; every system-heap block
+  holding the decoder's code (`'MMdc'` (0)'s bytes) outside its resource
+  handle is free; the heap walks to `bkLim` after the collection and at
+  the end. The second `DisposePtr` before the fix met a block still free,
+  so it did no visible harm in that run (measured: the heap walks cleanly
+  in both builds); a block reused in between would have been freed under
+  its owner (hypothesis).
 - **A segment file**: the reader over a set (`part_read`) keeps the
   last segment it read open, and the look inside and the expansion read
   through it after the capture; the next capture emptied the structure
@@ -4769,11 +4787,35 @@ what it parked.
   and before the panel frees the block, which it now allocates cleared.
   The panel's code 25796 → 25880 bytes, `'MMcp'` 28880 → 28894;
   `.MacMount` unchanged.
-- Under MultiFinder the files were closed when the panel closed
-  (measured, both builds): the DA Handler is the hypothesis. Under the
-  Finder alone that close is the panel's `closeDev`, not run here with a
-  set read: there a compressed image is expanded rather than mounted,
-  and the expansion was not driven.
+- **Under MultiFinder the DA Handler closes every file the panel opened
+  when the panel closes**, a mounted volume's image included (measured,
+  `leaks.py mfreuse`: `A Test.img` 1036 gone with the panel, volume up;
+  `MACOS-NOTES.md`). Under the Finder alone the close is the panel's
+  `closeDev` (measured, `leaks.py segfinder`, 6.0.8 1 MB): Load gives the
+  Expand-or-Cancel box (no room to mount it compressed); an expansion of
+  the five segments to a 9.4 MB `A Test.image` leaves no segment open
+  (the next capture closes the reader); an expansion cancelled at the
+  Save box leaves segment 1 open through the reader (942) with the panel
+  open, and none once the panel has closed.
+- **A number closed under the driver** (new): the DA Handler's close, or
+  Mac OS 9's process, leaves the driver carrying a dead reference number;
+  the File Manager gives it to the next file opened, and the unmount then
+  parks it and `collect_orphans` closed that file (`mfreuse`). The driver
+  now parks the mount's catalog node ID beside each number
+  (`orphanFileID`, slot for slot) and hands it back with the Status call;
+  the panel closes a parked number, or a row's own, only while
+  `PBGetFCBInfo` says it still names that file (`mm_mac_file_is`).
+  `.MacMount` 7666 → 7720 bytes, `MMDriver` +32 bytes; the panel's code
+  26030 → 26222. Floor (decision 34), `panel.py --system 4 --mem 512K`
+  on this build: `open -32 5` as before, two loads, two mounts, the
+  second volume's window open (1 item, 778K available).
+- **A refused compressed mount** (new): `mount_compressed_now` returned
+  false for want of room and for a refusal alike, so `PBMountVol`'s
+  refusal (and the look inside's) came out as "not enough system memory
+  … expand it first", offering an expansion the system would refuse the
+  same way. It now tells them apart and says the refusal through the
+  ordinary mount's sentence, the hint chosen by what the look inside
+  found (`innerFs`). The panel's code 25882 → 26030.
 - **A compressed mount's archive**: `mount_compressed_now` left the
   archive's reference number in the panel's capture after handing it to
   the driver, which the ordinary mount clears. A later capture that
@@ -4823,9 +4865,32 @@ what it parked.
   lines in the ring; 6.0.8 1 MB free + purgeable flat (72014), 6.0.8 4 MB
   MultiFinder flat (261608 → 261624).
 
-Not run: `kMMCtlUnmount` with a decoder block (a compressed mount that
-`PBMountVol` refuses); a segmented set under the Finder alone, where the
-panel's `closeDev` is the only close; `leaks.py` on 7.x or at 512 KB.
+**`leaks.py` on the other tiers**, on the build with both new fixes
+(`--system`, `--mem`; on 7.5.3 the run deletes Apple's File Access
+extensions from its boot copy, which a stock 7.5.3 disk carries and with
+which the ISO mounts):
+
+| scenario | 7.0.1, 4 MB | 7.5.3, 4 MB | 4.1, 512 KB |
+|---|---|---|---|
+| `orphans` | PASS, 9 of 9 | PASS, 9 of 9 | PASS, 9 of 9 |
+| `segments` | PASS | PASS | not run: each mounts compressed, and the room for that is a growable system heap (hypothesis here; measured on 6.0.8 at 1 MB, where Load offers Expand only) |
+| `noroom` | not reached: after the DART mounted, the clicks on row 2 and Mount changed nothing (row 1 still selected, no box; photographed, three runs); its file stayed open | PASS | not run: the same |
+| `refused` | PASS, -58 | PASS, -58 | not run: the same |
+
+**Mac OS 8.1** (Basilisk II, `tools/bii/panel.py`), the build with both
+new fixes: `hfs_800k.img` loaded, mounted, its window open (`Read Me`, 1
+item, 785K available), put away by the panel's Unmount, the row back to
+Mount. A compressed MFS image refused, as in the table above.
+**Mac OS 9.2.2** (QEMU `mac99`, `tools/qemu/panel.py`, which boots it):
+`hfs_800k.img` off the boot CD loaded, mounted, its window open (`Read
+Me`, 1 item, 785 K available), put away with Command-Y, the row back to
+Mount (`--put-away`). `--unmount`'s clicks reached the panel while it was
+still coming to the front, so the button was not pressed (photographed;
+a harness result). `mfs_400k.img` refused: "The system refused: error
+-58. No File Access extension for MFS is installed." Not run here: a
+compressed image (the harness has no step for the box at load), and
+whether the image file was closed after the put-away (no RAM reader on
+this tier).
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
