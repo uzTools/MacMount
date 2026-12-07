@@ -51,6 +51,16 @@ what it parked.
             nothing parked after the refusal, the decoder block free and
             the archive closed after it, the HFS image's file still open
             after the collection, and the system heap walks cleanly.
+  hold      System 6.0.8 under MultiFinder, 4 MB, one HFS image with its
+            locked bit cleared before boot (an ordinary panel sets it
+            again at Load).  Mount it, close the Control
+            Panel, open it again.  Prints every FCB whole and the File
+            Manager's trap addresses at each step.  PASS: the image's file
+            still open after the panel closed.  --no-multifinder for the
+            Finder alone; --option-open chooses the Control Panel with
+            Option held (the Finder's layer); --finder-k rewrites the
+            Finder's SIZE -1, which the Finder's layer needs to load an
+            image at all.
 
 Exit status 0 PASS, 1 FAIL, 2 HARNESS, 3 SETUP, as soak.py's.  Every
 emulator goes through tools/guard.py; the disks are deleted at the end.
@@ -93,6 +103,12 @@ SETUPS["refused"] = dict(system="6", mem="4M", multifinder=True,
                          extfs=False, images=["isoz", "hfs"])
 SETUPS["refused7"] = dict(system="7", mem="4M", multifinder=False,
                           extfs=False, images=["isoz", "hfs"])
+# Who closes the image file when the panel closes, read off whole FCBs.
+SETUPS["hold"] = dict(system="6", mem="4M", multifinder=True,
+                      extfs=False, images=["hfs"])
+# hold's --option-open and --finder-k, set by main().
+OPTION_OPEN = False
+FINDER_K = 0
 
 # MMDriver (driver/mm_drvr.h), as Retro68's m68k GCC lays it out: the ring
 # header `log` is 4232 bytes in, orphanRefNum[8] at 6 and orphanPtr[8] at
@@ -152,6 +168,22 @@ def heap_blocks(ram):
     return out if at == bklim - z else None
 
 
+def fcb_dump(ram):
+    """{refNum: (name, the whole FCB's bytes)} for every FCB in use."""
+    base = ram.ptr(0x034E)
+    total = ram.u16(base)
+    flen = ram.u16(0x03F6)
+    out = {}
+    if not base or flen < 94 or total > 0x8000:
+        return out
+    for off in range(2, total - flen + 1, flen):
+        if ram.u32(base + off) != 0:
+            raw = ram.read(base + off, flen)
+            out[off] = (raw[63:63 + min(raw[62], 31)].decode("mac_roman"),
+                        raw)
+    return out
+
+
 def open_files(ram):
     """{refNum: name} for every file control block in use."""
     base = ram.ptr(0x034E)                   # FCBSPtr
@@ -194,6 +226,10 @@ class LeakBoot(Boot):
         if self.key not in ("segments", "segfinder"):
             Boot.prepare(self)
             self.strip_extfs()
+            if FINDER_K:
+                self.finder_size(FINDER_K)
+            if self.key == "hold":
+                self.unlock_images()
             return
         # Five segments, each unpacked into its two forks: a segment is
         # known by its 'bcm#' RESOURCE, so a raw copy would be a set with
@@ -209,6 +245,44 @@ class LeakBoot(Boot):
         # Room for the 9.9 MB the set expands to, beside the set.
         make_volume(self.imgvol, 2 * kb + 512 + (
             11 * 1024 if self.key == "segfinder" else 0), "MMTest", files)
+
+    def unlock_images(self):
+        """Every image on the test volume with its locked bit cleared before
+        boot.  An ordinary panel locks it again at Load; a panel built not
+        to is what asks what an open file alone prevents."""
+        run = soak.subprocess.run
+        run(["hmount", self.imgvol], check=True,
+            stdout=soak.subprocess.DEVNULL)
+        try:
+            names = run(["hls", "-1"], check=True, capture_output=True,
+                        text=True).stdout.split("\n")
+            for n in names:
+                if n.endswith(".img"):
+                    run(["hattrib", "-l", ":" + n], check=True)
+                    self.say("unlocked %r" % n)
+        finally:
+            run(["humount"], stdout=soak.subprocess.DEVNULL)
+
+    def finder_size(self, k):
+        """The 6.0.8 Finder's SIZE -1 (160K) rewritten to k KB, so that a
+        desk accessory opened into the Finder's layer has room."""
+        run = soak.subprocess.run
+        out = os.path.join(self.soak.work, "finder.bin")
+        run(["hmount", self.boot], check=True, stdout=soak.subprocess.DEVNULL)
+        try:
+            run(["hcopy", "-m", ":System Folder:Finder", out], check=True)
+            b = bytearray(open(out, "rb").read())
+            old = bytes.fromhex("5a000002800000028000")
+            at = b.find(old)
+            if at < 0 or b.find(old, at + 1) >= 0:
+                raise SystemExit("leaks: the Finder's SIZE -1 not found once")
+            b[at + 2:at + 10] = ((k * 1024).to_bytes(4, "big") * 2)
+            open(out, "wb").write(b)
+            run(["hdel", ":System Folder:Finder"], check=True)
+            run(["hcopy", "-m", out, ":System Folder:Finder"], check=True)
+        finally:
+            run(["humount"], stdout=soak.subprocess.DEVNULL)
+        self.say("Finder SIZE -1 set to %d KB" % k)
 
     def strip_extfs(self):
         """A stock 7.5.3 System Folder carries Apple's File Access
@@ -334,6 +408,55 @@ class LeakBoot(Boot):
         f = self.files("after the volume went and the panel reopened")
         self.check("B Test.img" not in f.values(),
                    "B Test.img closed once its volume went")
+
+    def fcbs(self, where):
+        self.say("FCBs %s (FCBSPtr %06x, FSFCBLen %d, CurApName %r)" % (
+            where, self.ram.ptr(0x034E), self.ram.u16(0x03F6),
+            self.ram.read(0x0910, 32)[1:1 + min(self.ram.read(0x0910, 1)[0],
+                                                31)].decode("mac_roman")))
+        # OS trap dispatch table, long entries at 0x400 on a 128K ROM.
+        self.say("  traps: _Open %06x _Close %06x _OpenRF %06x "
+                 "_HFSDispatch %06x; SysZone %06x ApplZone %06x" % (
+                     self.ram.ptr(0x400), self.ram.ptr(0x404),
+                     self.ram.ptr(0x400 + 4 * 0x0A),
+                     self.ram.ptr(0x400 + 4 * 0x60),
+                     self.ram.ptr(0x02A6), self.ram.ptr(0x02AA)))
+        for r, (n, raw) in sorted(fcb_dump(self.ram).items()):
+            self.say("  %5d %-24s %s" % (r, n, raw[:62].hex()))
+        return fcb_dump(self.ram)
+
+    def hold(self):
+        self.fcbs("loaded, panel open")
+        self.mount_row(0, "mounted")
+        before = self.fcbs("mounted, panel open")
+        self.close_panel()
+        self.check_machine("closed")
+        after = self.fcbs("panel closed")
+        mine = [r for r, (n, _) in before.items() if n == "A Test.img"]
+        self.check(len(mine) == 1, "A Test.img open while mounted (%s)"
+                   % mine)
+        self.check(all(r in after and after[r][0] == "A Test.img"
+                       for r in mine),
+                   "A Test.img still open after the panel closed")
+        self.open_panel()
+        self.settle(least=2.0)
+        self.shot("reopened")
+
+    def open_panel(self):
+        if not OPTION_OPEN:
+            return Boot.open_panel(self)
+        # Option held from the menu's release until the DA has opened:
+        # MultiFinder then opens it in the CURRENT layer, the Finder's.
+        mac = self.mac
+        mac.press(14, 10)
+        mac.move(20, 40)
+        time.sleep(0.8)
+        mac.key_down("Super_L")
+        mac.release(60, soak.CONTROL_PANEL_Y[self.system])
+        time.sleep(3.0)
+        mac.key_up("Super_L")
+        self.settle(least=3.0)
+        self.shot("panel-option")
 
     def seg_files(self, where):
         f = self.files(where)
@@ -694,13 +817,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
                                          "refused", "refused7",
-                                         "mfreuse", "segfinder"])
+                                         "mfreuse", "segfinder", "hold"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--system", default=None, choices=["4", "6", "7", "7.5"],
                     help="run the scenario on another System than its own")
     ap.add_argument("--mem", default=None, choices=["512K", "1M", "4M"])
     ap.add_argument("--work", default=None)
+    ap.add_argument("--no-multifinder", action="store_true")
+    ap.add_argument("--option-open", action="store_true",
+                    help="choose the Control Panel with Option held")
+    ap.add_argument("--finder-k", type=int, default=0,
+                    help="rewrite the 6.0.8 Finder's SIZE -1 to this many KB")
     args = ap.parse_args()
+    global OPTION_OPEN, FINDER_K
+    OPTION_OPEN = args.option_open
+    FINDER_K = args.finder_k
     if not os.path.exists(args.panel):
         sys.exit(SETUP)
     cfg = SETUPS[args.scenario]
@@ -710,6 +841,8 @@ def main():
             cfg["multifinder"] = False      # MF_FILES is 6.0.8's here
     if args.mem:
         cfg["mem"] = args.mem
+    if args.no_multifinder:
+        cfg["multifinder"] = False
     home = os.path.join(guard.PROC_TMP, "home")
     os.makedirs(home, exist_ok=True)
     os.environ["HOME"] = home

@@ -320,14 +320,16 @@ DRAG_DEFS   = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_ROM_64K=0
 NODRAG_DEFS = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_SYSTEMS_3_3_TO_6_0_8=0
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
-                        $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+                        $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_expand.o: mac/mm_expand.c mac/mm_expand.h mac/mm_mac.h \
                            driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
 # MAC_DEFS is for diagnostic builds and is empty in every ordinary one.
+# It reaches mm_cdev.o and mm_mac.o; a define read in any other file is
+# compiled out without a word.
 # -DMM_CDEV_SCREEN_MARKS=1 makes the panel paint its progress up the left
 # edge of the screen, which is the only thing that can be read back off a
 # machine the panel has stopped -- see mm_cdev_mark in mac/mm_cdev.c.

@@ -273,3 +273,37 @@ Facts that still apply to any 32 KB resource:
 - **Last resort, UNTRIED:** a trampoline island — six bytes of `bra.w`
   per far call midway, ceiling about 64 KB → 96 KB. A wrong island jumps
   into the middle of something; run it at the floor first.
+
+## mac/mm_mac.c
+
+### `mm_mac_capture`'s open: the routes tried for a file that outlives the panel (2026-12-07)
+
+Spikes, never committed; the measurements are `VERIFIED.md` § `What an
+open image file protects, and who closes it (2026-12-07)`, the platform
+facts `MACOS-NOTES.md`.
+
+- **An owner field in the FCB, under MultiFinder: there is none.** The
+  image's FCB is the same bytes opened in the DA Handler's layer or the
+  Finder's, and MultiFinder patches `_Open`, `_OpenRF` and
+  `_HFSDispatch`; what it records is not in the FCB. Abandoned.
+- **`PBHOpenAsync`, waited for at application time.** Survives the
+  panel's process on 9.2.2 (measured; TN1184 says the Process Manager does
+  not track an asynchronous open). Closed with the DA Handler under 6.0.8's
+  MultiFinder (measured). Costs nothing resident; works only where the
+  Process Manager is what closes. Not abandoned: a candidate for the
+  maintainer (it is the only route measured to work on 9.2.2).
+- **The Control Panel opened with Option, into the Finder's layer.** The
+  file survives, but only with the Finder's partition raised from 160 KB;
+  at the stock size the panel cannot load an image. A gesture the user
+  must remember, and a Finder setting changed. Abandoned as a route.
+- **Owner fields on 7.x–9 (the parallel FCB table, the expanded FCB).**
+  Undocumented to developers (TN1184), and 9.x moved them. Not attempted.
+- **The driver opening the file in its Control call.** Not built. Under
+  MultiFinder the call runs with the DA Handler's layer current, so the
+  same trap patches see it (hypothesis); on 7+ a synchronous open there is
+  the panel's process's (TN1184; hypothesis), and an asynchronous one the
+  panel can make itself. It would also put a File Manager call in a
+  `DRVR`, which `CLAUDE.md` rules out.
+- **Holding for read/write instead of reading.** Refuses a second writer
+  (`-49`), not a rename (measured, 6.0.8 and 7.0.1). It would make a
+  read-only mount hold a write path.

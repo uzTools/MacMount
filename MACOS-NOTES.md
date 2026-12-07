@@ -271,6 +271,23 @@ set 1, read after lock 0, RstFLock 0, bit after reset 0`. The lock stops
 nothing we do (our I/O goes to the disk driver). *Where:* `mac/mm_probe.c`,
 `say_flock_spike`.
 
+### An open file stops a delete, and nothing else: a rename and a second writer go through
+
+*Measured, 6.0.8 at 1 MB (the Finder alone) and 7.0.1, Plus, 2026-12-07,
+the image held open by the panel with its locked bit cleared.* Held for
+reading: a second path for read/write `0`, for writing `0`, a rename `0`,
+a delete `-47` (`fBsyErr`). Held for read/write: a second read/write or
+write path `-49` (`opWrErr`), a reading path `0`, a rename `0`, a delete
+`-47`. `PBHOpenDeny` answers `-50` on 7.0.1 without File Sharing. The
+6.0.8 Finder refuses the drag to the Trash ("That item is locked or in use
+and can't be removed."); 7.0.1's moves it there, and Empty Trash says it
+"could not be deleted, because it contains items that are in use". With
+the bit set and the file held for reading, a write path is `-54` and a
+rename or a delete `-45`. So an open file cannot stand in for the locked
+bit: a rename passes, and another writer passes unless the hold itself
+has write permission. Replacing it by copying a same-named file over it
+was not run; the Finder has to delete the old file first (hypothesis).
+
 ### `-57` is `noMacDskErr`, and it is not `extFSErr`
 
 `extFSErr` is **−58**, `noMacDskErr` **−57**. `PBMountVol` on an ISO
@@ -692,6 +709,45 @@ driver parks the image's catalog node ID beside it and the panel closes a
 number only while it still names that file. *Where:* `driver/mm_drvr.h`
 (`orphanFileID`), `mac/mm_cdev.c` (`collect_orphans`), `mac/mm_mac.c`
 (`mm_mac_file_is`).
+
+### MultiFinder remembers which layer opened a file outside the file control block, and an Option-opened panel's files are the Finder's
+
+*6.0.8 MultiFinder, Plus, 4 MB, 2026-12-07 (`tools/vmac/leaks.py hold`).*
+Measured:
+- the image's FCB is byte for byte the same whether the panel opened it in
+  the DA Handler's layer or in the Finder's, so nothing in the FCB names
+  the layer;
+- under MultiFinder `_Open`, `_OpenRF` and `_HFSDispatch` go to MultiFinder's
+  code at the top of RAM (`$3FA47A`, `$3FA482`, `$3FA4A2`), where the Finder
+  alone sends them to the ROM (`_Open` `$4021F4`); while the DA Handler is
+  current `_Close` goes into the DA Handler's partition (`$3C43C6`), and
+  back to MultiFinder's code once it has gone;
+- an image opened asynchronously (`PBHOpenAsync`, waited for) is closed
+  with the DA Handler just as a synchronous open is;
+- with the Control Panel chosen with Option, in the Finder's layer, the
+  image stays open after the panel closes, but only once the Finder's
+  partition is raised (`SIZE` −1 to 640 KB): at the stock 160 KB the panel
+  says "Could not read the image file" at Load.
+
+Hypothesis: the trap patches record each open against the current layer,
+and the layer's exit closes what it recorded. Read from documentation: no
+Apple document found says how MultiFinder chooses.
+
+### The Process Manager closes a quitting process's files by a per-file owner set at open
+
+Read from documentation (TN1184, "Parallel FCB Table"): System 7 tags each
+FCB opened synchronously with the opening process's serial number, in a
+parallel FCB table on 7.x and 8.x and in the expanded FCB on 9; a quitting
+process's files are closed. "Files that are opened asynchronous … are not
+tracked." Apple's way round it is a faceless background application that
+opens the files, or an INIT patching `_Close` (TN PS510). Neither table is
+documented to developers.
+
+Measured on 9.2.2 (2026-12-07, `tools/qemu/panel.py --survive`, one run
+each): the image opened with `PBHOpenSync` is closed when the panel closes
+(refNum 1150 no longer names CNID 4192 on reopening); opened with
+`PBHOpenAsync` and waited for, it is still open (1450 names 4192). On 7.0.1
+the file outlives the panel either way.
 
 ### On Mac OS 9 the control panel is its own process, and the cdev keeps getting null events behind the Finder
 

@@ -224,6 +224,8 @@ published names.
   symbols nearer each other rather than shuffling blindly.
 - **`MAC_DEFS` is a dependency**: `build/m68k/mac_defs.stamp` makes the
   flag's value a file, or a changed `MAC_DEFS` silently links old objects.
+  It reaches `mac/mm_cdev.c` and `mac/mm_mac.c` (and so every code
+  resource that links them), nothing else.
 
 ## Layout
 

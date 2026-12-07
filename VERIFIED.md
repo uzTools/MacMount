@@ -4895,6 +4895,75 @@ compressed image (the harness has no step for the box at load), and
 whether the image file was closed after the put-away (no RAM reader on
 this tier).
 
+### What an open image file protects, and who closes it (2026-12-07)
+
+**Measured: an open image file refuses only its own deletion; a rename,
+and a second writer unless the hold has write permission, go through. A
+file opened in the DA Handler's layer is closed with it whether opened
+synchronously or not; in the Finder's layer (Option) it survives. On
+9.2.2 an asynchronous open survives the panel's process, where a
+synchronous one does not.** Spike panels, never committed; one run per
+row. `tools/vmac/leaks.py hold` reads the FCBs and the trap table out of
+the emulated RAM. On 9.2.2,
+which has no RAM reader, the spike panel draws in the restored mounted row
+whether the driver's reference number still names the image's CNID
+(`mm_mac_file_is`). That instrument was checked against the RAM on 7.0.1,
+where the FCB is open: it drew `held open 1318 f16`.
+
+Who closes it: is the image open after the Control Panel closed, its
+volume still up?
+
+| case | tier | open after |
+|---|---|---|
+| stock panel, Control Panel from the Apple menu | 6.0.8 4 MB MultiFinder | **no** (1036 gone) |
+| opened with `PBHOpenAsync` and waited for | 6.0.8 4 MB MultiFinder | **no** (1036 gone) |
+| stock panel, Control Panel chosen with Option (Finder's layer), stock Finder (`SIZE` −1 160 KB) | 6.0.8 4 MB MultiFinder | not reached: Load says "Could not read the image file" (twice) |
+| the same with the Finder's `SIZE` −1 at 640 KB (`--finder-k 640`) | 6.0.8 4 MB MultiFinder | **yes** (942) |
+| stock panel | 6.0.8 1 MB Finder alone; 7.0.1 4 MB | yes (848; 1318) |
+| `PBHOpenSync`, the spike's instrument | 9.2.2 G4 | **no** (`closed 1150 f4192`) |
+| `PBHOpenAsync`, waited for | 9.2.2 G4 | **yes** (`held open 1450 f4192`) |
+
+- The image's FCB under MultiFinder is the same 62 bytes before the name
+  whether opened in the DA Handler's layer (1036) or the Finder's (942).
+- OS trap table, long entries at `$400`: under MultiFinder `_Open`
+  `$3FA47A`, `_OpenRF` `$3FA482`, `_HFSDispatch` `$3FA4A2`, `_Close`
+  `$3C43C6` while the DA Handler is current and `$3FA48A` once it has
+  gone (`ApplZone` `$3C05AC` then `$3C4434`). Under the Finder alone at
+  1 MB: `_Open` `$4021F4`, `_Close` `$402386`, `_OpenRF` `$40401A` (ROM),
+  `_HFSDispatch` `$0087B4`.
+- The 9.2.2 rows (`tools/qemu/panel.py --survive`, image off the boot
+  CD) are with the instrument asking the driver for its reference number
+  (`mm_mac_mount_file_ref`); read from the row, it is still 0 when a
+  restored row is drawn, and drew `closed` on 7.0.1 with the FCB open.
+  Runs with that first instrument are discarded. Of the runs kept, one
+  synchronous run lost the pointer before the reopen (photographed).
+
+What it prevents: the spike's mount clears the image's locked bit, then
+asks the File Manager with the image held open by the panel, and draws
+the answers in the row (photographed).
+
+| image held | tier | 2nd path rd/wr | 2nd path wr | 2nd path rd | `PBHOpenDeny` rd/wr deny-wr | rename | delete |
+|---|---|---|---|---|---|---|---|
+| for reading, bit **set** | 6.0.8 1 MB | -54 | -54 | 0 | not asked | -45 | -45 |
+| for reading | 6.0.8 1 MB | 0 | 0 | 0 | not asked | 0 | **-47** |
+| for read/write | 6.0.8 1 MB | **-49** | **-49** | 0 | not asked | 0 | **-47** |
+| for reading | 7.0.1 4 MB | 0 | 0 | 0 | -50 | 0 | **-47** |
+| for read/write | 7.0.1 4 MB | **-49** | **-49** | 0 | -50 | 0 | **-47** |
+
+The Finder, stock panel, bit cleared in Get Info, volume up, panel open
+(`panel.py --delete-image` with its teardown step left out): the 6.0.8
+Finder at 1 MB refuses the drag to the Trash, "That item is locked or in
+use and can't be removed."; 7.0.1's moves it into the Trash, and Empty
+Trash says "The item "A Test.img" could not be deleted, because it
+contains items that are in use."
+
+Not run: replacing the image by copying a same-named file over it;
+another application opening it (the probe's second path is the same File
+Manager call from the same process); the File Manager table on 9.2.2,
+8.1 or 7.5.3; deny modes with File Sharing on; unmounting after an
+asynchronous hold on 9.2.2; the floor; a driver opening the file in its
+Control call.
+
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 
 Added to `M68K_FLAGS` as insurance: Debian's GCC 14 m68k joined two byte
