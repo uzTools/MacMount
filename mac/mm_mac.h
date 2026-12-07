@@ -793,7 +793,15 @@ OSErr mm_mac_close_file(short refNum);
  * empty.  Asked until the pair is 0 and null.  ptrOut may be null only
  * where the caller is a diagnostic that is about to discard everything.
  */
-short mm_mac_take_orphan(short drvrRef, void **ptrOut);
+short mm_mac_take_orphan(short drvrRef, void **ptrOut, uint32_t *fileIDOut);
+
+/*
+ * Whether refNum is open on the file whose catalog node ID is fileID.  A
+ * parked reference number is closed only while this holds: the file it
+ * named may have been closed under the driver (the DA Handler, or Mac OS
+ * 9's process for the panel) and the number given to another file.
+ */
+Boolean mm_mac_file_is(short refNum, uint32_t fileID);
 
 /*
  * The panel's loaded list, into the driver and back out again.

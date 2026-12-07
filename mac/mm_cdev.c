@@ -2730,9 +2730,10 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
  */
 static void collect_orphans(MMPanel *pan)
 {
-    short ref;
-    short i;
-    void *ram;
+    short    ref;
+    short    i;
+    void    *ram;
+    uint32_t fileID;
 
     /*
      * Both, from one call, until neither comes back — the driver hands
@@ -2746,10 +2747,17 @@ static void collect_orphans(MMPanel *pan)
      * whoever can call the Memory Manager collects them.
      */
     for (;;) {
-        ref = mm_mac_take_orphan(pan->drvrRef, &ram);
+        ref = mm_mac_take_orphan(pan->drvrRef, &ram, &fileID);
         if (ref == 0 && ram == 0)
             break;
-        if (ref != 0) {
+        /*
+         * Only while the number still names the image.  Closed under the
+         * driver -- the DA Handler closes the panel's files when the
+         * panel closes under System 6's MultiFinder, Mac OS 9 its process
+         * -- it may name another file by now: the next image mounted
+         * gets the same number, and a row holding it is that image's.
+         */
+        if (ref != 0 && mm_mac_file_is(ref, fileID)) {
             for (i = 0; i < pan->nRows; i++) {
                 if (pan->row[i].imageRefNum == ref)
                     pan->row[i].imageRefNum = 0;
@@ -4856,7 +4864,8 @@ static void do_unmount(MMPanel *pan, short index)
      */
     collect_orphans(pan);
     if (r->imageRefNum != 0) {          /* parked by nobody: close it here */
-        (void)mm_mac_close_file(r->imageRefNum);
+        if (mm_mac_file_is(r->imageRefNum, r->fileID))   /* still ours */
+            (void)mm_mac_close_file(r->imageRefNum);
         r->imageRefNum = 0;
     }
 

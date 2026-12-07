@@ -495,19 +495,20 @@ static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
  * already waiting: leaking a reference number beats closing somebody
  * else's file.  There are as many slots as mounts, so it cannot happen.
  */
-static void drvr_park_orphan(MMDriver *st, uint32_t *slot, uint32_t v)
+static int drvr_park_orphan(MMDriver *st, uint32_t *slot, uint32_t v)
 {
     int i;
 
     if (v == 0)
-        return;
+        return -1;
     for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
         if (slot[i] == 0) {
             slot[i] = v;
-            return;
+            return i;                   /* where, for what goes with it */
         }
     }
     mm_log_event(&st->log, "orphanfull", (int32_t)v, 0);
+    return -1;
 }
 
 /*
@@ -516,7 +517,8 @@ static void drvr_park_orphan(MMDriver *st, uint32_t *slot, uint32_t v)
  * the second time it names somebody else's file.  The caller asks again
  * until this returns 0.
  */
-static uint32_t drvr_take_orphan(uint32_t *slot)
+static uint32_t drvr_take_orphan(uint32_t *slot, uint32_t *with,
+                                  uint32_t *withOut)
 {
     int i;
 
@@ -525,6 +527,10 @@ static uint32_t drvr_take_orphan(uint32_t *slot)
             uint32_t v = slot[i];
 
             slot[i] = 0;
+            if (with != 0) {
+                *withOut = with[i];
+                with[i]  = 0;
+            }
             return v;
         }
     }
@@ -1472,8 +1478,13 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      * volume when the user drags it to the Trash, with no control panel
      * anywhere.
      */
-    drvr_park_orphan(st, st->orphanRefNum,
-                     (uint32_t)(int32_t)mnt->imageRefNum);
+    {
+        int k = drvr_park_orphan(st, st->orphanRefNum,
+                                 (uint32_t)(int32_t)mnt->imageRefNum);
+
+        if (k >= 0)
+            st->orphanFileID[k] = mnt->imageFileID;
+    }
     mnt->imageRefNum    = 0;
 
     /* And the decoder, where the image was compressed.  Parked and not
@@ -2045,8 +2056,13 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * The two are independent — a mount has one or the other, never
          * both — so a caller asks until it has had a zero for each.
          */
-        mm_put_be32(p + 0, drvr_take_orphan(st->orphanRefNum));
-        mm_put_be32(p + 4, drvr_take_orphan(st->orphanPtr));
+        uint32_t id = 0;
+
+        /* And a third: which file the number was (orphanFileID). */
+        mm_put_be32(p + 0, drvr_take_orphan(st->orphanRefNum,
+                                            st->orphanFileID, &id));
+        mm_put_be32(p + 4, drvr_take_orphan(st->orphanPtr, 0, 0));
+        mm_put_be32(p + 8, id);
         return (short)noErr;
     }
 

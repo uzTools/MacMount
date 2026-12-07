@@ -3281,13 +3281,15 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum)
     return PBControlSync((ParmBlkPtr)&cpb);
 }
 
-short mm_mac_take_orphan(short drvrRef, void **ptrOut)
+short mm_mac_take_orphan(short drvrRef, void **ptrOut, uint32_t *fileIDOut)
 {
     CntrlParam     spb;
     const uint8_t *c;
 
     if (ptrOut)
         *ptrOut = (void *)0;
+    if (fileIDOut)
+        *fileIDOut = 0;
     if (drvrRef == 0)
         return 0;
 
@@ -3306,7 +3308,23 @@ short mm_mac_take_orphan(short drvrRef, void **ptrOut)
     c = (const uint8_t *)&spb.csParam[0];
     if (ptrOut)
         *ptrOut = (void *)mm_be32_inline(c + 4);
+    if (fileIDOut)
+        *fileIDOut = mm_be32_inline(c + 8);
     return (short)(int32_t)mm_be32_inline(c);
+}
+
+Boolean mm_mac_file_is(short refNum, uint32_t fileID)
+{
+    FCBPBRec fcb;
+
+    fcb.ioCompletion = 0;
+    fcb.ioNamePtr    = 0;
+    fcb.ioVRefNum    = 0;
+    fcb.ioRefNum     = refNum;
+    fcb.ioFCBIndx    = 0;               /* 0: describe ioRefNum itself */
+    return (Boolean)(refNum != 0 && fileID != 0
+                     && PBGetFCBInfoSync(&fcb) == noErr
+                     && (uint32_t)fcb.ioFCBFlNm == fileID);
 }
 
 

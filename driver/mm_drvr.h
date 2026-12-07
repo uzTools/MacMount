@@ -702,6 +702,18 @@ typedef struct MMDriver {
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];
     /*
+     * WHICH FILE each parked reference number was, by the catalog node
+     * ID the mount carried (imageFileID), slot for slot with
+     * orphanRefNum.  A number can be dead before it is parked: under
+     * System 6's MultiFinder the DA Handler closes every file the panel
+     * opened when the panel closes, and on Mac OS 9 the panel's process
+     * does the same, so by the next visit the File Manager may have
+     * given the number to another file.  The collector closes a number
+     * only while it still names this file.  Here rather than beside
+     * orphanRefNum so that nothing before the log moves.
+     */
+    uint32_t orphanFileID[MM_DRVR_MAX_MOUNTS];
+    /*
      * Last, and a flexible array member, because the count is decided at
      * Open by asking the heap rather than by this file: a machine at the
      * floor gets a smaller block, not a failed one.  Nothing else in the

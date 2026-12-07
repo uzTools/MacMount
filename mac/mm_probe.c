@@ -2850,7 +2850,7 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
          * 0 is the answer.
          */
         say2("orphan after fail", (long)mm_mac_take_orphan(drvrRef,
-                                                            (void **)0));
+                                                            (void **)0, 0));
         /*
          * The blocks the driver was asked for, even though nothing
          * mounted.  On a refused MFS volume this is what says who
@@ -2930,8 +2930,8 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
         uerr = mm_mac_unmount(drvrRef, driveNum);
         say2("unmount          ", (long)uerr);
         if (uerr == noErr) {
-            say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef, (void **)0));
-            say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef, (void **)0));
+            say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef, (void **)0, 0));
+            say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef, (void **)0, 0));
         }
     }
 
