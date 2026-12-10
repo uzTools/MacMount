@@ -44,8 +44,8 @@ a result — photograph the alert.
 ## Session 7b — today's panel, on `MacMount.bin`
 
 `OPEN_ITEMS.md` §2.45. **Delete every decoded MacMount panel first.**
-`MacMount.bin` is **139392** bytes, dated 4 December **10:34** (an 08:53
-one of the same size is stale). Load seven images or more, a CD among
+`MacMount.bin` is **140928** bytes, dated 10 December **23:26**, built
+from bc19f7b (any earlier one is stale). Load seven images or more, a CD among
 them.
 
 - [ ] **No flicker.** Scroll with the arrows, the scroll bar and its
@@ -98,8 +98,10 @@ the LC475 once did not read on the Plus.
       two rows.
 - [ ] **Floppy 2, MFS and the compressed box.** `MFS 56K.img` mounts
       ("MFS Disk"). Then `NDIF ADC`, `DART rle.dart` and `UDIF udzo.dmg`:
-      each puts up the box at load. Photograph what it offers, then
-      Cancel (the floppy has 50K free). `NDIF other codec` is
+      each puts up the box at load: at 1 MB with the Finder alone, not
+      enough system memory to mount it compressed, "use MultiFinder or
+      expand it" (the floppy has no MultiFinder). Photograph it, then
+      Cancel (the floppy has 51K free). `NDIF other codec` is
       refused by method.
 - [ ] **Floppy 4, an ISO with no translator.** Foreign File Access and
       High Sierra File Access installed, ISO 9660 File Access not. Load
