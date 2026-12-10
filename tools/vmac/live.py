@@ -9,6 +9,8 @@ and then reads commands appended to OUT/cmd, one per line:
   click X Y [N]          drag X1 Y1 X2 Y2       type TEXT
   key NAME (xdotool's)   cmd LETTER (Command)   shot NAME
   watch NAME SECONDS [EVERY]   — photographs every EVERY seconds
+  ram                    — the current application, the volumes and every
+                           open file, read out of the emulated RAM
   quit
 
 and logs each with its wall-clock time in OUT/log.  At --speed 1x the
@@ -40,6 +42,7 @@ def log(s): logf.write("%8.2f %s\n" % (time.time() - t0, s))
 log("boot")
 mac = Mac(dpy, a.out, "live")
 done = 0
+ram = None
 try:
     while proc.poll() is None:
         lines = open(cmdf).read().splitlines()
@@ -63,6 +66,18 @@ try:
                 while time.time() < end:
                     path = mac.shot(p[1], settle=0.0, park=False); log("  " + path)
                     time.sleep(max(0.0, every - 0.3))
+            elif c == "ram":
+                if ram is None:
+                    from soak import MacRAM, MEM_BYTES
+                    ram = MacRAM(vrun.child_pid(proc), MEM_BYTES[a.mem])
+                    if not ram.find():
+                        ram = None; log("  RAM not found"); continue
+                from leaks import fcb_dump
+                log("  CurApName %r volumes %s" % (ram.read(0x0911, ram.read(0x0910, 1)[0]).decode("mac_roman"),
+                                                   ram.volumes()))
+                for ref, (name, raw) in sorted(fcb_dump(ram).items()):
+                    # fcbFlags at 4 (bit 0 write permission), fcbEOF at 8
+                    log("  %5d %-31s flags %02x eof %d" % (ref, name, raw[4], int.from_bytes(raw[8:12], "big")))
             elif c == "quit": raise SystemExit(0)
             log("< " + c)
 finally:

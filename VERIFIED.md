@@ -2358,6 +2358,59 @@ system heap is mostly non-relocatable.
 - Bounce-only build run **four times**, identical each time (`open -32 2`, `heap 5254 3586`, `mount 7 1600`, `mount 8 1600`). A 2-slot block at the shipped constants took two slots in one run and one in the next on the same disk — intermittent before reliable.
 - Halved buffer checked with `panel.py --fragment`: a 7-run image through an extents overflow tree, and the Disk Copy 4.2 image (every block straddles two device blocks), both list "1 item, 7K in disk, 778K available"; Trash unmount, remount, clean shutdown.
 
+### Who keeps the image file open once the other mounter's window is gone (2026-12-10)
+
+**Measured: MountImage's image stays open after the Control Panel closes,
+under MultiFinder too, where ours is closed; Disk Copy 6.2's stays open
+after Disk Copy quits on Mac OS 8.1. Neither sets the locked bit, so the
+open file is all that protects either image.** One run per row. The file
+control blocks and the volume queue are read out of the emulated RAM
+(`tools/vmac/mountimage.py --hold`; `tools/bii/live.py`'s `ram`); the
+locked bit out of the host's catalog after Shut Down (`hfsvol.file_flags`).
+Ours, and what an open file stops: *What an open image file protects, and
+who closes it (2026-12-07)*.
+
+| program, tier | image open after the window goes | permission | volume after | locked bit |
+|---|---|---|---|---|
+| MountImage 1.2ß2, 6.0.8 Finder alone, 1 MB | **yes** (848) | read (`fcbFlags` 00) | up, window opens, padlocked | clear |
+| the same, "allow changes" ticked | **yes** (848) | read/write (01) | up, no padlock | clear |
+| MountImage, 6.0.8 MultiFinder, 4 MB (panel in the DA Handler) | **yes** (1036) | read (00) | up, window opens | clear |
+| the same, "allow changes" ticked | **yes** (1036) | read/write (01) | up | clear |
+| Disk Copy 6.2, 7.5.3, Plus, 4 MB | not reached: at launch "Disk Copy could not load the disk image driver." | | | |
+| Disk Copy 6.2, Mac OS 8.1, Basilisk II Quadra 650, 64 MB, `RadiusWare3.4.1.smi.bin` | **yes**, both forks (3574 data, 3668 resource) after Quit, Disk Copy's own file and log closed | read/write (01, 03) | up; a folder on it opens after Quit | clear |
+
+- MountImage, read from its code (`INIT` 0, 2938 bytes; `cdev` −4064,
+  1614 bytes): the INIT installs a `DRVR` and a 10212-byte system-heap
+  block (`sysz` asks 16 KB), saves `_Open`'s and `_Close`'s addresses at
+  boot, and patches `_Close`, `_UnmountVol` and `_Eject`. The panel hands
+  the file's name and directory to the driver (Control `$A000`,
+  permission 1 or 3 from the checkbox); the driver opens it through the
+  `_Open` address saved at boot, with `TheZone` set to the system zone,
+  and the `_Close` patch answers −51, without closing, for a mounted
+  image's reference number. Which of the two keeps the file open under
+  MultiFinder was not separated. Nothing in either resource sets the
+  locked bit; `HSetFileInfo` appears only where it creates a new image.
+  Its resident cost: *What the system heap actually holds*, above.
+- Disk Copy 6.2, read from its resources: a `DRVR` `.HDI` of 36102 bytes
+  marked for the system heap, decompressor code (`D68K`, `DPPC`), nothing
+  for the System Folder. How its open escapes the Process Manager's close
+  was not read. Its Quick Reference says mounted images are unmounted at
+  restart, and asks for System 7.0.1, no processor named. Hypothesis for
+  the 7.5.3 refusal: the `DRVR` holds 68020 instructions (`divu.l` at
+  `$8B38`).
+- Disk Copy 6.2 calls `fixtures/dc42_800k.image` damaged (−8819), with
+  checksum verification on and off, on 8.1; MountImage mounts it. Not
+  chased.
+- Not reached: Disk Copy on 9.2.2 (no RAM reader there, and its clicks
+  unmeasured); the Finder deleting either image.
+- **ShrinkWrap**: no copy on this machine. **Toast Titanium 5.0.1**: a
+  copy is here, not run; its Read Me asks for a Power Macintosh and Mac
+  OS 8.6 to 9.1. Read from its resources: a `DRVR` `.DivaImage3` (20885
+  bytes), "Mount Disc Image", and "An outdated version of the Disc Image
+  driver is installed (did you run an older version of Toast?) Please
+  restart your Macintosh.", so its driver outlives the application
+  (hypothesis: its mounts too).
+
 ## The 1 MB floor mounts FOUR volumes on the shipping build, and FIVE when the ceiling is raised — because the cdev now asks for the heap
 
 `mac/mm_cdev.r` carries a `sysz` and an `INIT` that is one `RTS`, so the

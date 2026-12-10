@@ -10,6 +10,14 @@ it is seven, where MacMount allows one.
 
     tools/vmac/mountimage.py                 # boot, open its panel, stop
     tools/vmac/mountimage.py --mount 8       # and mount that many images
+    tools/vmac/mountimage.py --hold [--multifinder] [--allow-changes]
+
+--hold mounts one image, closes the Control Panel, and reads the file
+control blocks and the volume list out of the emulated RAM before and
+after (leaks.py's instruments), then opens the volume's window from the
+desktop; the image's Finder flags are read off the test volume once the
+emulator has gone.  --multifinder keeps MultiFinder and the DA Handler,
+at 4 MB, where the default is the Finder alone at 1 MB.
 
 The archive is fetched once and checked against the MD5 the Macintosh
 Garden page lists.  A URL rots and a checksum does not, so the check is
@@ -66,6 +74,10 @@ NAMES = tuple("%s Test.image" % c for c in "ABCDEFGH")
 # off build/mountimage/panel-mountimage-04-standard-file-1.png.
 MI_DRIVE = (392, 154)
 MI_ROW = (175, 99)
+
+# The "allow changes to the disk image" checkbox under its list,
+# measured off the same dialog's other-drive.png.
+MI_ALLOW = (114, 259)
 
 # Its eight rows, in the panel: the first icon and the pitch between
 # them, measured off the same run's control-panel photograph.
@@ -181,7 +193,16 @@ def main():
                          "so skip a boot each and use them as they are.  "
                          "Needs that run's --work, run with "
                          "HARNESS_KEEP_IMAGES=1 so its images were kept")
+    ap.add_argument("--hold", action="store_true",
+                    help="one image: mount, close the panel, read the "
+                         "FCBs and volumes from RAM before and after")
+    ap.add_argument("--multifinder", action="store_true",
+                    help="with --hold: MultiFinder at 4 MB")
+    ap.add_argument("--allow-changes", action="store_true",
+                    help="with --hold: tick its Standard File checkbox")
     args = ap.parse_args()
+    if args.hold:
+        args.mount = 1
 
     if args.reuse_images and not args.work:
         raise SystemExit("mountimage: --reuse-images needs the --work of "
@@ -202,8 +223,13 @@ def main():
         images.append(dst)
 
     mkboot = [sys.executable, os.path.join(HERE, "mkboot.py"),
-              os.path.join(panel.VMAC_HOME, "System6.hfv"), boot, "--finder",
-              "--resource", "%s:MMLog" % os.path.abspath(args.log_app)]
+              os.path.join(panel.VMAC_HOME, "System6.hfv"), boot, "--finder"]
+    if not args.hold:
+        mkboot += ["--resource", "%s:MMLog" % os.path.abspath(args.log_app)]
+    if args.multifinder:
+        mf, dah, _ = panel.MF_FILES["6"]
+        mkboot += ["--keep", mf, "--keep", dah, "--startup", "MultiFinder"]
+    mem = "4M" if args.multifinder else "1M"
     if not args.without:
         mkboot += ["--resource", "%s:System Folder:MountImage" % cdev]
     panel.run(*mkboot)
@@ -214,7 +240,7 @@ def main():
         # Finder will not show a locked volume without one, and every
         # MountImage volume is locked.
         for n, image in enumerate(images):
-            panel.prime_desktop_file(boot, image, "1M", work, "6",
+            panel.prime_desktop_file(boot, image, mem, work, "6",
                                      "prime%d" % (n + 1))
         place_images(imgvol, images, names)
     print("mountimage: %s holds %s" % (imgvol, ", ".join(list_files(imgvol))))
@@ -223,12 +249,23 @@ def main():
     proc = None
     try:
         dpy = Display(limit=630)
-        proc = guard.spawn([panel.emulator("1M"), "-r", panel.rom(),
+        proc = guard.spawn([panel.emulator(mem), "-r", panel.rom(),
                             boot, imgvol], limit=600,
                            env=dpy.env(),
                            stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
         mac = panel.Mac(dpy, work, "mountimage")
+        ram = None
+        if args.hold:
+            from soak import MacRAM, MEM_BYTES
+            ram = MacRAM(panel.child_pid(proc), MEM_BYTES[mem])
+            time.sleep(8)
+            for _ in range(30):
+                if ram.find():
+                    break
+                time.sleep(1)
+            else:
+                raise SystemExit("mountimage: the Mac's RAM was not found")
         time.sleep(22)
         mac.shot("desktop", settle=0)
 
@@ -252,6 +289,9 @@ def main():
                 # the other one.
                 mac.click(*MI_DRIVE)
                 mac.shot("other-drive", settle=2.0)
+            if args.allow_changes:
+                mac.click(*MI_ALLOW)
+                mac.shot("allow-changes", settle=1.0)
             # ALWAYS THE FIRST ROW.  MountImage takes a mounted image out
             # of the list, so the row an image is on moves under the
             # pointer as the run goes: picking row n mounted A, then C,
@@ -259,9 +299,24 @@ def main():
             mac.click(*MI_ROW, count=2)
             mac.shot("mounted-%d" % (n + 1), settle=4.0)
 
+        if args.hold:
+            report(ram, "mounted, panel open")
         if not args.without:
             mac.click(*panel.CLOSE_BOX["6"])
             mac.shot("desktop-after", settle=4.0)
+        if args.hold:
+            report(ram, "panel closed")
+            mac.click(*panel.MOUNTED_DISK["6"], count=2)
+            mac.shot("volume-window", settle=5.0)
+            report(ram, "volume window opened")
+            # Shut Down, so the catalog the flags are read from is flushed.
+            mac.press(*panel.SPECIAL_MENU["6"])
+            mac.move(panel.SPECIAL_MENU["6"][0],
+                     panel.SPECIAL_MENU["6"][1] + 30)
+            mac.shot("special-menu", settle=1.0, park=False)
+            mac.release(*panel.SHUT_DOWN["6"])
+            mac.shot("shut-down", settle=8.0)
+            return
 
         # The heap, read by the same application our own runs end with.
         # Launching it under System 6 quits the Finder and leaves the
@@ -274,6 +329,31 @@ def main():
         guard.reap(proc)
         if dpy:
             dpy.close()
+        if args.hold:
+            hrun("hmount", imgvol)
+            try:
+                print(subprocess.run(["hls", "-l"], capture_output=True,
+                                     text=True).stdout)
+            finally:
+                subprocess.run(["humount", imgvol], capture_output=True)
+            from hfsvol import file_flags, finder_flags
+            print("mountimage: %r filFlags %02x (bit 0 locked), fdFlags %04x"
+                  % (names[0], file_flags(imgvol, names[0]),
+                     finder_flags(imgvol, names[0])))
+
+
+def report(ram, where):
+    """The open files, each FCB's flags and owning volume, and the volume
+    list, out of the emulated RAM."""
+    from leaks import fcb_dump
+    print("mountimage: %s: CurApName %r, volumes %s" % (
+        where, ram.read(0x0911, ram.read(0x0910, 1)[0]).decode("mac_roman"),
+        ram.volumes()))
+    for ref, (name, raw) in sorted(fcb_dump(ram).items()):
+        # fcbFlags at 4 (bit 0 write permission), fcbEOF at 8, fcbVPtr 20.
+        print("  %5d %-24s flags %02x eof %d" % (
+            ref, name, raw[4], int.from_bytes(raw[8:12], "big")))
+
 
 
 if __name__ == "__main__":

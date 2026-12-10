@@ -733,6 +733,14 @@ Hypothesis: the trap patches record each open against the current layer,
 and the layer's exit closes what it recorded. Read from documentation: no
 Apple document found says how MultiFinder chooses.
 
+Measured (2026-12-10, VERIFIED.md § *Who keeps the image file open once
+the other mounter's window is gone*): MountImage's image, opened by its
+driver at Control time from the panel in the DA Handler's layer, stays
+open after the DA Handler goes. Its driver opens through the `_Open`
+address its INIT saved at boot, under MultiFinder's patch, and its INIT
+patches `_Close` to refuse that reference number (read from code); which
+of the two is enough was not separated.
+
 ### The Process Manager closes a quitting process's files by a per-file owner set at open
 
 Read from documentation (TN1184, "Parallel FCB Table"): System 7 tags each
@@ -748,6 +756,11 @@ each): the image opened with `PBHOpenSync` is closed when the panel closes
 (refNum 1150 no longer names CNID 4192 on reopening); opened with
 `PBHOpenAsync` and waited for, it is still open (1450 names 4192). On 7.0.1
 the file outlives the panel either way.
+
+Measured on Mac OS 8.1 (2026-12-10, Basilisk II): Disk Copy 6.2's image,
+both forks open for writing, stays open after Disk Copy quits, its volume
+up. How it is opened was not read (VERIFIED.md § *Who keeps the image file
+open once the other mounter's window is gone*).
 
 ### On Mac OS 9 the control panel is its own process, and the cdev keeps getting null events behind the Finder
 
