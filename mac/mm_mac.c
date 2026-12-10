@@ -389,6 +389,20 @@ static VCB *vcb_for_vrefnum(short vRefNum)
     return (VCB *)0;
 }
 
+/*
+ * Whether no disk driver serves this volume: an AppleShare volume, or
+ * anything else an external file system claims, has a non-zero vcbFSID.
+ * The one test of it, asked by the capture and by the panel before it
+ * walks a dropped folder (decision 12).  A volume not in the queue is
+ * not said to be one: whoever asks next finds that out for itself.
+ */
+Boolean mm_mac_no_disk_driver(short vRefNum)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+
+    return (Boolean)(vcb != 0 && vcb->vcbFSID != 0);
+}
+
 static DrvQEl *drive_entry(short driveNum)
 {
     QHdrPtr q = &LMGetDrvQHdr();
@@ -2126,7 +2140,7 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
      * system, has a non-zero vcbFSID and no such driver — and would give
      * a map naming blocks on a disk that is not there.  Refuse by name.
      */
-    if (vcb->vcbFSID != 0) {
+    if (mm_mac_no_disk_driver(cap->hostVRefNum)) {
         cap->hostRefusal = kMMHostNoDriver;
         return capture_fail(cap, extFSErr, kMMErrUnsupported);
     }

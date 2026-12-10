@@ -970,6 +970,14 @@ short mm_mac_our_drives(short drvrRef, short *drives, short max);
 short mm_mac_volume_on_drive(short driveNum);
 
 /*
+ * Whether no disk driver serves the mounted volume vRefNum (a file
+ * server, or any volume an external file system owns), so that nothing
+ * on it can be captured: kMMHostNoDriver.  False for a volume not
+ * mounted.
+ */
+Boolean mm_mac_no_disk_driver(short vRefNum);
+
+/*
  * Installing things is not here, or anywhere near here, or anywhere in
  * this repository.  It is the **UzTools Installer**'s, because
  * installing is a once-per-machine act and because an installer can put

@@ -3533,15 +3533,18 @@ this repository.
 |---|---|
 | image + folder, or image + disk | image loaded (`loaded 1`), one box: "“Z Folder” is a folder, not a disk image. Nothing was loaded from it." (or "is a disk") |
 | image + the Trash (6.0.8) | image loaded (`loaded 1`), no box |
-| image + folder holding an image, a Read Me and a folder with an image (`--drop-desktop --desk-refuse folder --folder-images`), 6.0.8 and 4.1 | `loaded 3`, three rows, no box about the Read Me, folder left in place |
+| image + folder holding an image, a Read Me and a folder with an image (`--drop-desktop --desk-refuse folder --folder-images`), 6.0.8 and 4.1; 6.0.8 again 2026-12-10 with the no-driver check in | `loaded 3`, three rows, no box about the Read Me, folder left in place |
 | image + EMPTY folder (`--desk-refuse folder`, 6.0.8) | image loaded, one box: "“Z Folder” holds no disk image the panel can load. Nothing was loaded from it." |
 | text file named as an image + empty folder + disk (`--drop-desktop --desk-refuse folder --refuse-also disk --junk-image`, 6.0.8) | one box at the end: "3 of the items dropped were not loaded: “MMTest”, “A Test.img”, “Z Folder”. Drag one onto the panel by itself to see why."; empty list, no second box (ring empty; photograph is the evidence) |
 | same with a real image (`--refuse-also disk`, 4.1) | image loaded, one box naming the other two |
 | empty folder alone beside an image (6.0.8) | one box, "“Z Folder” was not loaded. It is a folder…" |
 | `--drop-many` (6.0.8) | two rows, no box |
+| folder of three images (HFS, ISO 9660, DC 4.2) on Basilisk II's `Unix` volume, which no disk driver serves (`tools/bii/panel.py --drop-folder unix`, Mac OS 8.1, Drag Manager), 2026-12-10 | one box, "“Real” was not loaded. That volume has no disk driver.", no row (`panel81folder-unix-04-folder-dropped.png`); the build before it (`f159ed7`) said "It is a folder holding no disk image the panel can load." on the same drop (`panel81folder-unix-base-04-folder-dropped.png`) |
+| the same folder on MMTest (`--drop-folder local`, 8.1), 2026-12-10 | three rows, no box (`panel81folder-local-05-panel-in-front.png`) |
 
-Not run: through the Drag Manager door; a folder too big for the list; a
-compressed image in a folder.
+Not run: a folder too big for the list; a compressed image in a folder; a
+folder from a real file server (AppleShare over AFP), and one gesture
+carrying a server folder and a local file.
 
 ## The 0.8.0 download, dragged onto
 

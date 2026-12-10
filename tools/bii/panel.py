@@ -6,6 +6,7 @@
     tools/bii/panel.py --image fixtures/dc42_800k.image
     tools/bii/panel.py --survive          # the list outliving the panel
     tools/bii/panel.py --drop-many        # two files in one drag
+    tools/bii/panel.py --drop-folder unix # a folder on a no-driver volume
 
 The other half of the Quadra tier.  `tools/bii/probe.py` runs MMProbe as
 the boot shell with no desktop, which is the right shape for questions
@@ -36,6 +37,7 @@ about a Finder this harness has never driven before.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 
@@ -121,6 +123,17 @@ DROP_TARGET = (215, 310)
 # itself and where the second one lands is its arithmetic, not ours.
 IMAGE_ICON2 = (172, 85)
 
+# --drop-folder: the folder of images, alone in the window it is dragged
+# out of, lands where the first image does in --drop's; and Basilisk's
+# `Unix` volume, the host folder no disk driver serves, under MMTest on
+# the desktop.  Read off the photographs the run leaves behind.
+FOLDER_ICON = IMAGE_ICON
+UNIX_ICON = (461, 244)
+FOLDER_NAME = "Real"
+FOLDER_IMAGES = (("hfs_800k.img", "A Floppy.img"),
+                 ("iso_basic.iso", "B Disc.iso"),
+                 ("dc42_800k.image", "C Copy.image"))
+
 # Getting the panel BACK after it has been closed, which is what
 # --survive is for.  The cdev is in the System Folder's Control Panels
 # folder as well as in Startup Items (build_boot), so the Apple menu
@@ -192,6 +205,8 @@ STEPS = ["boot", "mono", "panel", "chooser", "desktop", "volume", "chosen",
          "loaded", "mounted", "opened", "trashed",
          # --drop's, which is its own sequence for the same reason
          "mmtest", "drop", "front",
+         # --drop-folder's: a folder of images rather than an image
+         "unix", "folder",
          # --drop-many's: the same shape with two files in the drag
          "many", "rows",
          # --survive's, which are a different sequence and not extra
@@ -386,6 +401,23 @@ def sequence(mac, args, work, boot):
         mac.drag(IMAGE_ICON[0], IMAGE_ICON[1], *DROP_TARGET)
         shot("image-dropped", settle=4.0)
 
+    def unix_step():
+        """Open Basilisk II's `Unix` volume, which an external file
+        system serves and no disk driver does (vcbFSID non-zero)."""
+        mac.click(*UNIX_ICON, count=2)
+        shot("unix-window", settle=3.0)
+
+    def folder_step():
+        """Drag the folder of images onto the panel.
+
+        From MMTest every image in it has to load, one row each, and no
+        box.  From `Unix` none can (OPEN_ITEMS.md 2.37), and the box has
+        to say why in the words one of its files gets: "That volume has
+        no disk driver." — not that the folder holds no image.
+        """
+        mac.drag(FOLDER_ICON[0], FOLDER_ICON[1], *DROP_TARGET)
+        shot("folder-dropped", settle=8.0)
+
     def drop_many_step():
         """Drag TWO images out of the Finder's window in one gesture.
 
@@ -561,6 +593,13 @@ def sequence(mac, args, work, boot):
                 ("front", front_step),
                 ("mounted", mounted_step), ("opened", opened_step)]
 
+    if args.drop_folder:
+        opener = unix_step if args.drop_folder == "unix" else mmtest_step
+        return [("boot", boot_step), ("panel", panel_step),
+                (args.drop_folder if args.drop_folder == "unix"
+                 else "mmtest", opener),
+                ("folder", folder_step), ("front", front_step)]
+
     if args.drop_many:
         # One gesture, two files — the half of finderdrop/README.md that was
         # refused whole until there was a queue behind the panel's slot.
@@ -632,6 +671,13 @@ def main():
                          "queue; what this asks is whether both of them "
                          "arrive, on their own rows, and whether one of "
                          "them then mounts")
+    ap.add_argument("--drop-folder", choices=["local", "unix"],
+                    default=None,
+                    help="drag a FOLDER of three images onto the panel: "
+                         "from MMTest (`local`), where all three must "
+                         "load, or from Basilisk II's `Unix` volume, which "
+                         "no disk driver serves, where the panel must say "
+                         "so and open none of them (OPEN_ITEMS.md 2.37)")
     ap.add_argument("--survive", action="store_true",
                     help="load TWO images, mount the second, CLOSE the "
                          "panel and open it again from the Apple menu.  "
@@ -680,6 +726,8 @@ def main():
     # own --drop.
     if args.drop_many and not args.tag:
         args.tag = "many"
+    if args.drop_folder and not args.tag:
+        args.tag = "folder-" + args.drop_folder
 
     if not os.path.exists(args.cdev):
         raise SystemExit("panel: no %s — build it with `make cdev`" % args.cdev)
@@ -700,7 +748,28 @@ def main():
     else:
         contents = [(args.image, IMAGE_NAME, args.compressed)]
         kb = max(2048, os.path.getsize(args.image) // 1024 * 2)
+    if args.drop_folder == "local":
+        contents = []
+        kb = 4096
     make_volume(imgvol, kb, IMAGE_VOLUME, contents)
+    if args.drop_folder:
+        fixtures = os.path.join(REPO, "fixtures")
+        if args.drop_folder == "local":
+            run("hmount", imgvol)
+            try:
+                run("hmkdir", ":" + FOLDER_NAME)
+                for src, name in FOLDER_IMAGES:
+                    run("hcopy", "-r", os.path.join(fixtures, src),
+                        ":%s:%s" % (FOLDER_NAME, name))
+            finally:
+                subprocess.run(["humount", imgvol], capture_output=True)
+        else:
+            # The root quadra.write_prefs gives the `Unix` volume.
+            folder = os.path.join(work, "unix-root", FOLDER_NAME)
+            os.makedirs(folder, exist_ok=True)
+            for src, name in FOLDER_IMAGES:
+                shutil.copyfile(os.path.join(fixtures, src),
+                                os.path.join(folder, name))
     boot = build_boot(work, args.cdev, args.extension)
 
     # Hard seconds for the whole sequence: the longest one here, --survive

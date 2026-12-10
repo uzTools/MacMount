@@ -210,7 +210,9 @@ fetches the first sector without the file.
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 
 Refused: "That volume has no disk driver." The driver cannot use the File
-Manager (decision 33). Possible: the panel reads the whole file into a
+Manager (decision 33). A folder dropped from such a volume is refused in
+the same words and not walked (`mm_mac_no_disk_driver`); closing this
+item means walking it again. Possible: the panel reads the whole file into a
 system-heap block, as decision 51 does — floppies on roomy machines
 only, and it reverses `CLAUDE.md`'s "no small image fits in RAM path",
 so decide there first.

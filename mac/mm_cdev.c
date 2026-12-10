@@ -5557,19 +5557,28 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
              * it.  A DISK dragged in with the images is refused by what
              * it is, and the files dragged with it still load.  A folder
              * that gave nothing says so, once, since none of its files
-             * did.
+             * did.  A folder on a volume no disk driver serves is not
+             * walked: every file in it would be opened, over the network,
+             * to be refused for the volume — so the folder is refused
+             * for it, in the words one of its files would get.
              */
             {
                 long  folderID = 0;
                 short kind = drop_kind(dropVol, dropDir, dropName,
                                        &folderID);
-                short found;
+                short found = 0;
+                short why = kSItIsADisk;
 
                 if (kind != 0) {
                     Str255 msg;
 
-                    found = kind == 1
-                        ? load_folder(pan, dropVol, folderID) : 0;
+                    if (kind == 1) {
+                        why = kSThatVolumeHasNo;
+                        if (!mm_mac_no_disk_driver(dropVol)) {
+                            why = kSItIsAFolder;
+                            found = load_folder(pan, dropVol, folderID);
+                        }
+                    }
                     if (found > 0)
                         continue;
                     if (found < 0) {
@@ -5581,9 +5590,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                         break;
                     }
                     if (pan->gatherBad == 0)
-                        pstr(pan->gatherWhy,
-                             kind == 2 ? kSItIsADisk
-                                       : kSItIsAFolder);
+                        pstr(pan->gatherWhy, why);
                     gather_refused(pan, dropName);
                     continue;
                 }
