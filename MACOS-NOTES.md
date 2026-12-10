@@ -177,6 +177,13 @@ never come back, so that wait is for ever: `MM_DRVR_EJECTABLE=1`
 7.6.1 at `Eject Disk`**. Put Away unmounts first. Decisions 16, 18, 27;
 `OPEN_ITEMS.md` §2.38. *Where:* `drvr_mount`, `drvr_eject`.
 
+Mac OS 8.1 differs: `Eject Disk` on an ejectable image drive
+(`.ShrinkWrap™ 3.5`, `.HDI`) left no VCB and no entry — the Finder
+unmounted, then ejected. And a driver can make the 7.x eject harmless:
+the SMI's, finding its volume offline, posts diskEvt and the volume is
+back online at once (7.5.3). *Measured:* `VERIFIED.md` § `Apple's image
+drivers beside ours: the byte, the eject, the Trash (2026-12-10)`.
+
 ### Dragging the volume to the Trash needs `diskInPlace` to say NON-ejectable
 
 The Finder compares this byte for **equality with 8**. Measured on 6.0.8

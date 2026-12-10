@@ -3368,6 +3368,74 @@ spend the ejectable value fail: unmount from inside Control (decision
 `diskInPlace = 8`: it greys a menu item that leads into a hang**
 (decision 27).
 
+### Apple's image drivers beside ours: the byte, the eject, the Trash (2026-12-10)
+
+**Measured: the two image drivers an Apple self-mounting image and Disk
+Copy 6.2 install say ejectable
+(`diskInPlace` 2 and 1), go to the Trash with no alert and take their
+drive queue entry with them; ours says 8, gets the "remove the disk"
+alert and leaves its entry. Read from their code: an eject that finds an
+OFFLINE volume on its drive puts the disk back instead of tearing down.**
+Mac OS 8.1, Basilisk II Quadra 650, 64 MB, one session, all three
+mounted side by side: `RadiusWare3.4.1.smi.bin` double-clicked (its own
+driver is `.ShrinkWrap™ 3.5`, not `.HDI`); the same file through Disk
+Copy 6.2 (`.HDI`); `fixtures/hfs_800k.img` through the panel. Queue and
+volumes read from RAM (`tools/bii/live.py` `drvq`); driver answers asked
+by `tools/drivelist` (DriveList), run in the guest.
+
+| Mac OS 8.1 | `.ShrinkWrap™ 3.5` | `.HDI` | `.MacMount` |
+|---|---|---|---|
+| bytes before the entry (writeProt, diskInPlace, installed, sides) | `00 02 00 FF` | `00 01 00 00` | `80 08 01 00` |
+| `qType`, size | 0, 2880 | 0, 2880 | 1, 1600 |
+| `dCtlFlags` / `drvrFlags` | `$7F24` / `$7F04` | `$6F24` / `$6F00` | `$4F60` / `$0F00` |
+| `vcbAtrb` | `$0000` | `$0000` | `$0080` |
+| Status 8, those four bytes | `00 02 00 FF` | `00 01 01 00` | `80 08 01 00` |
+| Control 23 | −17 | 0, `$00000001` | −17 |
+| Control 20 / 21 / 22 | −17 / 0 / 0 | −17 / 0 / 0 | −17 / −17 / −17 (a floppy image refuses its icon by design) |
+| Status 43 `ejec`, `devt`, `vers` | 0, `file`, `$03508000` | 0, `file`, `$01208000` | −18 for all |
+| Get Info, Where: | "RadiusWare v3.4.1, ShrinkWrap™ 3.5 Disk Image" | "RadiusWare v3.4.1, Image file "RadiusWare.smi" on volume "Macintosh [HD]"" | "Test Volume, unknown drive" |
+| `Eject` in the Special menu | live | live | not looked at here (greyed on 7.6.1, above) |
+| `Eject Disk` | volume gone, entry removed, no alert | the same | not tried |
+| dragged to the Trash | **no alert**; volume gone, entry removed | the same | "Do you really want to remove the disk "Test Volume" from the desktop? It will reappear on the desktop when the computer is restarted."; OK: volume gone, **entry left** (`80 08 01 00`; the next mount took the same entry) |
+
+System 7.5.3, Mini vMac Plus, 4 MB, the SMI double-clicked (its driver
+runs on a 68000): entry `00 02 00 FF`; **`Eject Disk` leaves the volume
+mounted and online** (`vcbDrvNum` 7 before and after, entry unchanged,
+its window reopened); dragged to the Trash, no alert, volume and entry
+gone. System 6.0.8 (MultiFinder, 4 MB): the SMI says "An unknown error
+occurred. Error #59" and mounts nothing — not reached. Disk Copy's `.HDI`
+on 7.x: not retried (it would not load on 7.5.3, above).
+
+Read from the code (each `DRVR` dumped out of the guest RAM, disassembled;
+not run):
+
+- `.ShrinkWrap™ 3.5` Control answers −1, 1, 5, 6, 7, 21, 22, 65 and a
+  private 666; anything else `controlErr`. **Eject (7):** if a VCB's
+  `vcbDRefNum` equals the drive number — an offline volume of this drive —
+  it calls `_PostEvent` (diskEvt, the drive) and returns: the disk is put
+  back. Otherwise it `_Dequeue`s the entry from `DrvQHdr` and marks its
+  record for release at the next `accRun`; no record, `nsDrvErr`.
+- `.HDI` Control answers 5, 6, 7, 21, 22, 23, 24, 25, 43, 50/301,
+  51/302, 53/2201, 54/2000, 65, 1048; anything else `controlErr`.
+  **Eject:** a VCB with `vcbDrvNum` 0 and `vcbDRefNum` equal to the drive
+  marks the drive and returns `noErr`; its `accRun` (`dNeedTime`) then
+  rewrites the four bytes (`diskInPlace` 1, or `$48` when a flag in its
+  drive record is clear; writeProt `$80` when locked) and calls
+  `_MountVol` on the drive, posting diskEvt if that fails. No such VCB:
+  the record is dequeued.
+- Neither makes a File Manager call inside Control: one posts an event,
+  the other defers to `accRun`. Neither branch is for an ONLINE volume,
+  which is how a System 6 Finder sends its eject (`MACOS-NOTES.md`).
+
+**Hypothesis, not run on ours:** the alert is the wording for
+`diskInPlace` 8 (as on 9.2.2, `MACOS-NOTES.md`), so an ejectable byte
+removes it; `Eject Disk` stays harmless because an eject finding the
+volume offline re-inserts it rather than emptying the drive, which is
+what the hanging variant did; the entry goes because the Trash's eject
+finds no volume. "Where:" is the driver's own text — both Apple drivers
+answer Control 21 and ours refuses it here. The dumps are other
+people's code and are not committed.
+
 ## A floppy that would not read, and the elimination that cleared the panels
 
 *LC475, System 7.6.1, 2026-09-30.* With three MacMount panels installed

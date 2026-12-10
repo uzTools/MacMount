@@ -11,6 +11,8 @@ and then reads commands appended to OUT/cmd, one per line:
   watch NAME SECONDS [EVERY]   — photographs every EVERY seconds
   ram                    — the current application, the volumes and every
                            open file, read out of the emulated RAM
+  drvq                   — the drive queue and the volumes' drive fields
+                           (tools/bii/live.py's reader, on this RAM)
   quit
 
 and logs each with its wall-clock time in OUT/log.  At --speed 1x the
@@ -66,12 +68,18 @@ try:
                 while time.time() < end:
                     path = mac.shot(p[1], settle=0.0, park=False); log("  " + path)
                     time.sleep(max(0.0, every - 0.3))
-            elif c == "ram":
+            elif c in ("ram", "drvq"):
                 if ram is None:
                     from soak import MacRAM, MEM_BYTES
                     ram = MacRAM(vrun.child_pid(proc), MEM_BYTES[a.mem])
                     if not ram.find():
                         ram = None; log("  RAM not found"); continue
+                if c == "drvq":
+                    import runpy
+                    bii = runpy.run_path(os.path.join(os.path.dirname(HERE), "bii", "live.py"),
+                                         run_name="bii_live")
+                    ram.vname = lambda v: ram.read(v + 45, min(ram.read(v + 44, 1)[0], 27)).decode("mac_roman")
+                    bii["drvq"](ram, log); log("< " + c); continue
                 from leaks import fcb_dump
                 log("  CurApName %r volumes %s" % (ram.read(0x0911, ram.read(0x0910, 1)[0]).decode("mac_roman"),
                                                    ram.volumes()))

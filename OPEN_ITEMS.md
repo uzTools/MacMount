@@ -150,18 +150,29 @@ agree to a sentence untrue of a virtual volume, and Get Info says
 on every tier, never let an eject reach a live volume, never strand the
 entry, and show the padlock.
 
-**The lead, 2026-10-26:** Apple's self-mounting image on the same LC475
-goes to the Trash without the untrue sentence, and its `Eject Disk` is
-live and does nothing. Read Apple's drive queue entry (`diskInPlace`,
-flags, Status answers) beside ours before trying any byte.
+**The lead, read 2026-12-10** (`VERIFIED.md` § `Apple's image drivers
+beside ours: the byte, the eject, the Trash (2026-12-10)`): the two
+image drivers read (`.ShrinkWrap™ 3.5`, inside the 1994 RadiusWare SMI;
+Disk Copy 6.2's `.HDI`) say `diskInPlace` 2 and 1. On 8.1 both go to the Trash with no
+alert and remove their entry; on 7.5.3 the SMI's `Eject Disk` leaves the
+volume mounted and online. Read from their code: an eject that finds an
+offline volume on its drive puts the disk back (diskEvt, or `_MountVol`
+from `accRun`); one that finds no volume dequeues the entry. That is a
+third answer decision 27 says does not exist — a hypothesis until it
+runs. *What remains:* an ONLINE volume at eject time (how a System 6
+Finder sends it) is in neither driver's code and was not reached (the
+SMI refuses 6.0.8, Error #59); 7.0.1, 9.2.2 and the LC475 unread; any
+variant of ours is a maintainer's call against the rule above.
 
-**"Where: unknown drive."** `DriveInfo` (csCode 23) on the LC475: `.Sony`
-answers 4, `.CMS_SCSI2` `0x0B01`, `.AFPTranslator` refuses with
-`controlErr` as MacMount does. *To close:* Get Info on a mounted network
-share; if it says the same, retire this. If answered: type in the low
-byte (`04` SuperDrive, `01` unspecified), flags next (bit 0 external, 1
-SCSI, 2 fixed, 3 secondary; from Basilisk II, unchecked against Inside
-Macintosh); it cost 134 bytes of driver last time.
+**"Where: unknown drive."** Both drivers answer Control 21 and
+Get Info prints their own text ("ShrinkWrap™ 3.5 Disk Image"; "Image
+file … on volume …"); ours refuses 21 for a floppy image by design and
+says "unknown drive". Hypothesis: the text is the Pascal string after
+21's icon and mask. `DriveInfo` (csCode 23) is not it: ShrinkWrap
+refuses 23 and still has a Where (answering 23 cost 134 bytes of
+driver when tried). *To close:* a drive or disc image of
+ours (which answers 21 with an empty name) on Get Info; then a name in
+that string, priced in driver bytes.
 
 ### 2.39 A floppy inserted while running would not read, with the panels installed
 
