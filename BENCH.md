@@ -44,8 +44,8 @@ a result — photograph the alert.
 ## Session 7b — today's panel, on `MacMount.bin`
 
 `OPEN_ITEMS.md` §2.45. **Delete every decoded MacMount panel first.**
-`MacMount.bin` is **140928** bytes, dated 10 December **23:26**, built
-from bc19f7b (any earlier one is stale). Load seven images or more, a CD among
+`MacMount.bin` is **142208** bytes, dated 11 December **23:40**, built
+from b2adf68 (any earlier one is stale). Load seven images or more, a CD among
 them.
 
 - [ ] **No flicker.** Scroll with the arrows, the scroll bar and its
@@ -71,8 +71,9 @@ them.
 ## Session 8 — the eject3 test build, `MacMount-eject3.bin`
 
 `OPEN_ITEMS.md` §2.38. **A test build, not for everyday use**:
-`MacMount-eject3.bin`, **141056** bytes, dated 11 December **12:27**,
-built from 11abe53 (the shrunk driver), decodes as "MacMount eject3".
+`MacMount-eject3.bin`, **142336** bytes, dated 11 December **23:40**,
+built from b2adf68 (the shrunk driver of 11abe53, today's panel),
+decodes as "MacMount eject3".
 Delete any decoded "MacMount eject3" from an earlier visit first. **One panel at a
 time** (NOTES.txt in 2-Programs): unmount everything, take MacMount
 out, restart, put "MacMount eject3" in its place, restart. Both open
@@ -90,6 +91,20 @@ own disk; the desktop says "Plus 1 eject3"):
 - [ ] The panel's **Unmount**: expect what the everyday panel does here.
 - [ ] **MMLog**: photograph it, and write down `open -32 N` (expect 8
       at 1 MB); expect `eject` then `unmount` after the Trash.
+
+SE/30, 6.0.8, Finder alone, booted from its hard disk, with
+`MacMount-eject3.bin` from the share decoded and installed (the Plus
+floppy above still carries the 11abe53 panel):
+
+- [ ] Mount an image, then the panel's **Unmount** at once: expect the
+      volume gone, no alert, its row saying Mount (it said "A file on
+      the volume is still open" before b2adf68).
+- [ ] **An image on a floppy**: copy `NDIF 800K` to a floppy, Load it,
+      close the panel, select the floppy, **Command-E**, open the panel:
+      expect no "Please insert the disk", the row saying "(the floppy's
+      name) is not in a drive.", Mount grey; **Unload** works. Again
+      with the image mounted before the Command-E: the same row, and
+      **Unmount** works.
 
 ## Session 2 — the Plus at 1 MB
 
