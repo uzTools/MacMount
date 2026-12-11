@@ -71,8 +71,9 @@ them.
 ## Session 8 — the eject3 test build, `MacMount-eject3.bin`
 
 `OPEN_ITEMS.md` §2.38. **A test build, not for everyday use**:
-`MacMount-eject3.bin`, **141440** bytes, dated 11 December **06:48**,
-built from 687058a, decodes as "MacMount eject3". **One panel at a
+`MacMount-eject3.bin`, **141056** bytes, dated 11 December **12:27**,
+built from 11abe53 (the shrunk driver), decodes as "MacMount eject3".
+Delete any decoded "MacMount eject3" from an earlier visit first. **One panel at a
 time** (NOTES.txt in 2-Programs): unmount everything, take MacMount
 out, restart, put "MacMount eject3" in its place, restart. Both open
 `.MacMount`, and the first one opened after a restart is the driver both
@@ -91,8 +92,9 @@ LC475, 7.6.1 — `Eject Disk` once hung this machine (mode 1):
 - [ ] **Get Info**: "Where:" names the volume and "MacMount image".
 - [ ] **Mount it again** from its row, then the panel's **Unmount**: the
       row says Mount.
-- [ ] **MMLog**: photograph it. Expect `ejectoff` and `ejectback` after
-      Eject Disk.
+- [ ] **MMLog**: photograph it. Expect `eject 7 0` (or the drive's
+      number) after Eject Disk, then reads; after the Trash or Put Away,
+      `eject` and `unmount`.
 
 Plus, 6.0.8, the floppy `MacMount Plus 1 eject3.image` (write it on its
 own disk; the desktop says "Plus 1 eject3"):
@@ -102,7 +104,8 @@ own disk; the desktop says "Plus 1 eject3"):
 - [ ] Mount it again, select it, **Command-E**: expect the icon to stay
       and its window to read.
 - [ ] The panel's **Unmount**: expect what the everyday panel does here.
-- [ ] **MMLog**: photograph it; expect `ejectrun` after the Trash.
+- [ ] **MMLog**: photograph it, and write down `open -32 N` (expect 8
+      at 1 MB); expect `eject` then `unmount` after the Trash.
 
 ## Session 2 — the Plus at 1 MB
 
