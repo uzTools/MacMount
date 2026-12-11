@@ -171,7 +171,11 @@ and 8.1. *Open against the bar:* on 9.2.2 the Trash, the panel's Unmount and the
 volume up and readable, no hang, and the Trash and Put Away unmount with
 no alert, and a re-mount works; Get Info says "unknown drive" for every
 kind there while `DriveInfo` (Control 23) is asked and refused — the
-real Plus is left (`BENCH.md` Session 8); 4.1 and 6.0.8's MultiFinder eject every fresh
+SE/30 (System 6) the same: the Trash unmounts, Eject puts the volume
+back. **Ruled 2026-12-11: Eject stays a put-back below Mac OS 8** — no
+unmount from inside the driver, no INIT; the Trash and Put Away are the
+way out, as with Apple's own image drivers there. The real Plus is left
+(`BENCH.md` Session 8); 4.1 and 6.0.8's MultiFinder eject every fresh
 mount once or more and the variant puts it back — the panel's own
 post-mount diskEvt starts it (`MACOS-NOTES.md`). *The maintainer's
 call:* whether to run it on the LC475 and the Plus, and then whether to reopen decision 27's "never 2" — no

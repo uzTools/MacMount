@@ -3602,6 +3602,11 @@ mount (`icon 21 1`, `icon 22 1`; the floppy kind `iconkind … 0`), and
 from `DriveInfo`, not from Control 21's string as emulated 7.0.1, 7.5.3
 and 8.1 do; not measured which call a single Get Info makes.
 
+**On the SE/30 (System 6), 2026-12-11, by the maintainer**, the same
+build: the Trash unmounts; Eject greys the icon for a moment, then the
+volume is back up and its open window never closes (the put-back, on
+metal); Put Away is greyed for the disk (as emulated 6.0.8).
+
 The 7.6.1 `Eject Disk` hang of the ejectable value (mode 1, 2026-09-30)
 does not happen with this eject. Not run on the LC475: the panel's
 Unmount after a re-mount.
