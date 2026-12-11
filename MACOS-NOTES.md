@@ -210,7 +210,8 @@ in seven bombs. Change one thing at a time. Earlier text here claimed the
 *Measured* (MMLog, `make eject-variant3`): with 2, `Eject Disk`/Cmd-E on
 4.1, 6.0.8, 7.0.1 and 7.5.3 and the 4.1/6.0.8 Trash reach the driver
 with the VCB's drive field 0 and the drive number in `vcbDRefNum`;
-7.x Put Away and Trash, and 8.1's Eject, unmount first. *Read from the
+7.x Put Away and Trash, and 8.1's Eject, unmount first — for an ISO
+9660 volume under Foreign File Access too (7.5.3, 8.1). *Read from the
 Plus ROM source, not run:* `_Eject` on a drive at 8 or more only takes
 the volume offline and never calls the driver; below 8 it closes the
 volume's B-trees, offlines it, then sends Control 7 — so the volume
@@ -230,9 +231,12 @@ DIBadMount ejects again: a loop, measured on 6.0.8's MultiFinder).
 
 *Measured:* one to three ejects, volume offline, within a second of the
 panel's mount (none under 6.0.8's Finder alone, 7.0.1, 7.5.3, 8.1).
-*Hypothesis:* the panel's own diskEvt meets a volume already mounted,
-and whoever takes it hands `volOnLinErr` to DIBadMount. Harmless with
-`diskInPlace` 8 (`_Eject` never reaches the driver).
+*Measured* on 4.1 (`VERIFIED.md`): the panel's own post-mount diskEvt
+starts them — without it, none, and the volume still reaches the
+desktop; the default build (`diskInPlace` 8) gets none, its volume stays
+online. *Hypothesis:* whoever takes that diskEvt meets a volume already
+mounted and hands `volOnLinErr` to DIBadMount, which ejects. *Where:*
+`mount_spec` (`mac/mm_mac.c`).
 
 ### SystemTask gives accRun only to an open driver that is not busy
 

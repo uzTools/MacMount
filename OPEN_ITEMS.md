@@ -158,17 +158,22 @@ diskEvt puts it back, never two queued; online: nothing); accRun tears
 down once the volume has gone, withdrawing an unread diskEvt; an eject
 finding no volume tears down at once. Control 21/22 carry "MacMount
 image". Emulated 4.1 (512 KB), 6.0.8 Finder and MultiFinder, 7.0.1,
-7.5.3, 8.1: Trash and Put Away unmount with no alert and no entry
+7.5.3, 8.1, 9.2.2 (Eject, Put Away, padlock, Get Info): Trash and Put Away unmount with no alert and no entry
 left, Eject leaves a readable volume (8.1: unmounts, as Apple's), the
 padlock shows, Get Info names the image, the panel's Unmount and its
-row stay right. Default build byte-identical; the variant +470 bytes.
-*Open against the bar:* the online-eject branch never fired anywhere,
-so it is unmeasured; 9.2.2, a CD image, the LC475's 7.6.1 `Eject Disk`
-(the hang this answers) and any real machine are not run; 4.1 and
-6.0.8's MultiFinder eject every fresh mount once or more and the
-variant puts it back (`MACOS-NOTES.md`). *The maintainer's call:*
-whether that is enough to run it on the LC475 and the Plus, and then to
-reopen decision 27's "never 2" — no decision text changes until then.
+row stay right; an ISO 9660 and an HFS CD image the same on 7.5.3 and
+8.1. The online branch, forced from an application (`EjectLive`),
+leaves the volume up and readable. Default build byte-identical; the
+variant +470 bytes. *Open against the bar:* **at the floor the variant
+gets three mount slots, the default five** (decision 34: 4.1, 512 KB,
+twice each); on 9.2.2 the Trash, the panel's Unmount and the entry are not read; the LC475's 7.6.1 `Eject Disk` (the hang this answers)
+and any real machine are not run (`BENCH.md` Session 8, on the share as
+`MacMount-eject3.bin`); 4.1 and 6.0.8's MultiFinder eject every fresh
+mount once or more and the variant puts it back — the panel's own
+post-mount diskEvt starts it (`MACOS-NOTES.md`). *The maintainer's
+call:* whether to run it on the LC475 and the Plus, what the two slots
+are worth, and then whether to reopen decision 27's "never 2" — no
+decision text changes until then.
 
 **"Where: unknown drive."** Answered, measured: Get Info prints the
 Pascal string after Control 21/22's icon and mask ("Test Volume,

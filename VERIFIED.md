@@ -3442,12 +3442,16 @@ people's code and are not committed.
 **Measured: with `diskInPlace` 2, an eject that keeps the disk in, and
 the teardown deferred to accRun, the Trash, Put Away and Eject unmount
 or leave a readable volume on every tier run, with no alert, no entry
-left and no hang; Get Info names the image. The default build is
-unchanged.** Emulated only (Mini vMac Plus, Basilisk II Quadra 650),
-by hand with `tools/vmac/live.py` and `tools/bii/live.py`; `drvq` read
-from RAM after each gesture, MMLog read on the machine. Images:
-`hfs_800k.img` (floppy kind, refuses Control 21/22) and `apm_hfs.img`
-(hard-disk kind, answers 21/22 with the text "MacMount image").
+left and no hang; Get Info names the image; the same holds for a CD
+image, ISO 9660 under Foreign File Access included. The default build
+is unchanged. At the floor the variant costs two of five mount slots.**
+Emulated only (Mini vMac Plus, Basilisk II Quadra 650, QEMU G4), by hand
+with `tools/vmac/live.py`, `tools/bii/live.py` and `tools/qemu/live.py`;
+`drvq` read from RAM after each gesture, MMLog read on the machine.
+Images: `hfs_800k.img` (floppy kind, refuses Control 21/22),
+`apm_hfs.img` (hard-disk kind, answers 21/22 with the text "MacMount
+image"), each primed with a Desktop file; `cd_mode1_2352.bin` (ISO 9660)
+and `cd_hfs_2352.bin` (HFS), both CD kind.
 
 | `.MacMount` | bytes |
 |---|---|
@@ -3456,25 +3460,68 @@ from RAM after each gesture, MMLog read on the machine. Images:
 
 | tier | Trash | Put Away | Eject Disk / Cmd-E | entry after | padlock | Get Info "Where:" | re-mount | panel Unmount | the row after the volume went |
 |---|---|---|---|---|---|---|---|---|---|
-| 4.1, 512 KB | no alert, gone | not looked at | volume stays, online, window opens | removed | yes | "MacMount image"; floppy kind "AppleTalk" | yes | works | Mount after Unmount; not looked at after the Trash |
-| 6.0.8, 1 MB, Finder alone | no alert, gone | greyed for a disk | stays, online, readable | removed | yes | floppy kind "AppleTalk" | yes | "A file on the volume is still open" (as shipped) | Mount after the Trash (first build) |
+| 4.1, 512 KB | no alert, gone | not looked at | volume stays, online, window opens | removed | yes | "MacMount image"; floppy kind "AppleTalk" | yes, from the row after the Trash | works | Mount, after Unmount and after the Trash |
+| 6.0.8, 1 MB, Finder alone | no alert, gone | greyed for a disk | stays, online, readable | removed | yes | floppy kind "AppleTalk" | yes | "A file on the volume is still open" (as shipped) | Mount after the Trash |
 | 6.0.8, 1 MB, MultiFinder | no alert, gone (two same-named volumes too) | not looked at | stays, online, readable | removed | yes | "MacMount image" | yes | works | Mount after the Trash |
 | 7.0.1, 4 MB | no alert, gone | gone, entry removed | live; stays, online, readable | removed | yes | "Test Volume, MacMount image" | yes | works | Mount after Put Away |
-| 7.5.3, 4 MB | no alert, gone | gone, entry removed | live; stays, online, readable | removed | yes | "Test Volume, MacMount image" | yes | not run | Mount after Put Away |
-| 8.1, 64 MB | **no alert**, gone | not run | `Eject`: volume gone, entry removed (as Apple's drivers here) | removed | not looked at | "Test Volume, MacMount image" | yes | works | Mount after Eject and after the Trash |
+| 7.5.3, 4 MB | no alert, gone | gone, entry removed | live; stays, online, readable | removed | yes | "Test Volume, MacMount image" | yes | works, entry removed | Mount after Put Away and after Unmount |
+| 8.1, 64 MB | **no alert**, gone | gone, no alert, entry removed | `Eject`: volume gone, entry removed (as Apple's drivers here) | removed | yes | "Test Volume, MacMount image" | yes | works | Mount after Eject, the Trash and Put Away |
+| 9.2.2, 512 MB | not reached | gone, **no alert** (the default build asks first), row says Mount | `Eject`: volume gone (as 8.1), row says Mount | not read | yes | "Test Volume, MacMount image" | yes | not reached | Mount after Eject and after Put Away |
+
+**A CD image.** Both kinds present their drive the same way as a hard
+disk image (`qType` 1, `diskInPlace` 2); the ISO volume is Foreign File
+Access's (`vcbFSID` 16711), mounted through the drive.
+
+| tier | image | Trash | Put Away | Eject Disk / Cmd-E |
+|---|---|---|---|---|
+| 7.5.3, 4 MB, FFA installed | ISO 9660 | no alert, gone, entry removed | gone, entry removed | stays, online; its window lists both files, padlock |
+| 7.5.3 | HFS | not reached: three drags moved the icon beside the Trash and never into it | gone, entry removed | stays, online; its window reads, padlock |
+| 8.1, 64 MB | ISO 9660 | no alert, gone, entry removed | gone, entry removed | gone, entry removed |
+| 8.1 | HFS | no alert, gone, entry removed | gone, entry removed | gone, entry removed |
+
+**The online branch, forced.** No Finder reaches it, because `_Eject`
+offlines the volume before it calls the driver. `EjectLive`
+(`tools/ejectlive/`) sends Control 7 from an application to each
+`.MacMount` drive whose volume is online. 6.0.8, 1 MB, Finder alone,
+`apm_hfs.img`: the call answered 0; the volume stayed online (`drv 7`)
+and answered GetVInfo and a catalog read; `dNeedTime` was set; MMLog
+`eject 7 0`, `ejectlive 7 0`, then reads; the volume's window opened
+with the padlock. A Trash afterwards: `eject`, `ejectoff`, `ejectback`,
+`ejectrun 7 1` (the diskEvt withdrawn), `unmount 7 0`; no alert, entry
+removed, the row said Mount.
+
+**The floor, both builds, the same session twice each** (4.1, 512 KB:
+boot, Control Panel, Load `apm_hfs.img`, Mount, close, launch MMLog off
+the boot disk):
+
+| build | `open -32 N` (mount slots) | MMLog's sys heap, free / largest | ejects after the mount |
+|---|---|---|---|
+| default | 5, both runs | 1640 / 944, both runs | none; the volume online |
+| `make eject-variant3` | 3, both runs | 1714 / 1014, both runs | two, `ejectoff` each, one `ejectback`; volume back online |
+
+The driver's 470 bytes cost two slots here: `drvr_open` asks the heap for
+five and comes down one at a time (decision 40), and with the bigger code
+resident it stopped at three. Free memory is higher with the variant
+because three slots are smaller than five.
+
+**The ejects right after a mount, bisected** (4.1, 512 KB, the same
+sequence): the variant with the panel's post-mount diskEvt
+(`mount_spec` in `mac/mm_mac.c`, after `PBMountVol`) removed gets no eject (`dNeedTime`
+clear, MMLog none) and the volume still appears on the desktop; with
+it, two. The default build gets none either way: with `diskInPlace` 8
+the drive's volume stays online. So the panel's diskEvt is what starts
+them, on an ejectable drive only. 6.0.8's MultiFinder not rerun.
 
 What the driver saw (MMLog): on 4.1 and 6.0.8 the Trash's eject finds
 the volume OFFLINE (`ejectoff`, then `ejectrun 7 1` at accRun: the
 Finder had unmounted, the pending diskEvt was withdrawn); Eject Disk is
 `ejectoff`, `ejectback`, then reads; on 7.x Put Away and the Trash
 unmount first and the eject finds no volume; 8.1 never set `dNeedTime`
-(every eject found no volume). **The online branch (`ejectlive`) never
-fired on any tier.** On 4.1 and 6.0.8's MultiFinder every mount is
-followed at once by one to three ejects that find the volume offline
-(none under 6.0.8's Finder alone, 7.0.1 or 7.5.3); the volume comes
-back by the next accRun. System heap with MMLog running: 4.1 at 512 KB
-2026 free / 1014 largest, 6.0.8 at 1 MB 1858 / 1174 — not measured
-against the shipping build in the same session.
+(every eject found no volume). On 6.0.8's MultiFinder every mount is
+also followed at once by one to three ejects that find the volume
+offline (none under 6.0.8's Finder alone, 7.0.1 or 7.5.3); the volume
+comes back by the next accRun. System heap on 6.0.8 at 1 MB with MMLog
+running: 1858 / 1174 (variant only).
 
 Two earlier builds of the same variant failed, one way each:
 
@@ -3483,12 +3530,10 @@ Two earlier builds of the same variant failed, one way each:
 | diskEvt posted from Control (`.ShrinkWrap`'s way), every time | 6.0.8 MultiFinder | `eject`/`ejectback` loop on the mount's own drive, ring wrapped (167 lines); it ended by itself |
 | diskEvt posted only from accRun | 4.1, 512 KB | "Please insert the disk: Test Volume" right after a mount, volume offline (`drv 0 dref 7`), never cleared |
 
-**Not reached:** 9.2.2 (QEMU in use by other sessions), Put Away on
-8.1, a CD or ISO image (Foreign File Access), the LC475 or any real
-hardware, the 7.6.1 `Eject Disk` hang this variant answers, a writable
-mount. MMLog's saved ring for each run is on the run's boot volume only
-(not kept).
-
+**Not reached:** on 9.2.2 the Trash, the panel's Unmount and the drive queue (the pointer stopped answering after Put Away, and `tools/qemu/live.py`'s `drvq` found no guest RAM); the HFS CD image to the Trash on 7.5.3, a CD
+image on 7.0.1, the LC475 or any real hardware, the 7.6.1 `Eject Disk`
+hang this variant answers, a writable mount. MMLog's saved ring for
+each run is on the run's boot volume only (not kept).
 ## A floppy that would not read, and the elimination that cleared the panels
 
 *LC475, System 7.6.1, 2026-09-30.* With three MacMount panels installed
