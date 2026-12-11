@@ -3590,12 +3590,21 @@ CD images, the online branch followed by a Trash, and `drvq` from RAM.
 | `Eject Disk` | nothing happens: no hang, no "Please insert the disk"; the volume stays and its files open and read |
 | the Trash | unmounted, **no alert**; the row says Mount |
 | Put Away | unmounted; the row says Mount |
-| Get Info "Where:" | "(the volume's name), unknown drive" — the floppy kind refuses Control 21/22 by design |
+| Get Info "Where:" | "(the volume's name), unknown drive" for **every image kind**, the CD and hard-disk kinds (which answer Control 21/22 with "MacMount image") included |
+| mount again after the Trash | works |
+
+MMLog, saved by the maintainer to the share as `MacMount Log`: each Trash
+is `eject N 0` then `unmount N 0`; `Eject Disk` is `eject 6 0` followed
+by the volume's reads again, no `unmount`; Control 21/22 are answered at
+mount (`icon 21 1`, `icon 22 1`; the floppy kind `iconkind … 0`), and
+**Control 23 (`DriveInfo`) is asked again and again and refused**
+(`iconask 23 0`, 20 times). *Hypothesis:* 7.6.1's Get Info takes "Where:"
+from `DriveInfo`, not from Control 21's string as emulated 7.0.1, 7.5.3
+and 8.1 do; not measured which call a single Get Info makes.
 
 The 7.6.1 `Eject Disk` hang of the ejectable value (mode 1, 2026-09-30)
-does not happen with this eject. Not asked on the LC475: a CD-kind
-image's Get Info, mounting the same image again, the panel's Unmount,
-MMLog.
+does not happen with this eject. Not run on the LC475: the panel's
+Unmount after a re-mount.
 
 **Not reached:** on 9.2.2 the Trash, the panel's Unmount and the drive queue (the pointer stopped answering after Put Away, and `tools/qemu/live.py`'s `drvq` found no guest RAM); the HFS CD image to the Trash on 7.5.3, a CD
 image on 7.0.1, the real Plus, a writable mount. MMLog's saved ring for

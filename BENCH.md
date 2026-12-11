@@ -80,18 +80,10 @@ out, restart, put "MacMount eject3" in its place, restart. Both open
 then use. Put MacMount back afterwards. It is the one running if Get
 Info on a mounted CD image says "Where: … MacMount image".
 
-LC475, 7.6.1 — Eject Disk, the Trash and Put Away passed on a floppy
-image (`VERIFIED.md`, the third ejectable variant). Left:
+LC475, 7.6.1 — Eject Disk, the Trash, Put Away, a re-mount and MMLog
+done (`VERIFIED.md`, the third ejectable variant). Left:
 
-- [ ] **Get Info on a CD image** (e.g. `ISO 9660.iso`): "Where:" names
-      the volume and "MacMount image". A floppy image says "unknown
-      drive" by design.
-- [ ] **Mount the same image again** from its row after a Trash, then
-      the panel's **Unmount**: the row says Mount.
-- [ ] **MMLog** (decode MMLog.bin from 2-Programs, open it after the
-      gestures): photograph it. Expect `eject 7 0` (or the drive's
-      number) after Eject Disk, then reads; after the Trash or Put Away,
-      `eject` and `unmount`.
+- [ ] The panel's **Unmount** after a re-mount: the row says Mount.
 
 Plus, 6.0.8, the floppy `MacMount Plus 1 eject3.image` (write it on its
 own disk; the desktop says "Plus 1 eject3"):
