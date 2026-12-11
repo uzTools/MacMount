@@ -1198,6 +1198,22 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
 static void describe_image_held(MMPanel *pan, MMStatus status,
                                unsigned char *out);
 
+/*
+ * What a refusal about the machine says, one sentence each: said of an
+ * image the capture refused, and of a dropped disk or folder the panel
+ * would not walk.
+ */
+static short host_words(MMHostRefusal why)
+{
+    switch (why) {
+    case kMMHostHFSPlus:  return kSNotEnoughMemoryFor;
+    case kMMHostVolume:   return kSCannotReadThatDisk;
+    case kMMHostCatalog:  return kSThatDiskDoesNot;
+    case kMMHostOurs:     return kSThatVolumeIsA;
+    default:              return kSThatVolumeHasNo;
+    }
+}
+
 /* The text module held around it (mac/mm_txmod.h); a row that cannot
    have its words says nothing rather than something wrong. */
 static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
@@ -1230,14 +1246,8 @@ static void describe_image_held(MMPanel *pan, MMStatus status,
          * image, and which sends the user to look for another image when
          * no image would work.
          */
-        if (pan->cap.hostRefusal == kMMHostHFSPlus)
-            pcat_str(out, kSNotEnoughMemoryFor);
-        else if (pan->cap.hostRefusal == kMMHostVolume)
-            pcat_str(out, kSCannotReadThatDisk);
-        else if (pan->cap.hostRefusal == kMMHostCatalog)
-            pcat_str(out, kSThatDiskDoesNot);
-        else if (pan->cap.hostRefusal == kMMHostNoDriver)
-            pcat_str(out, kSThatVolumeHasNo);
+        if (pan->cap.hostRefusal != kMMHostOk)
+            pcat_str(out, host_words(pan->cap.hostRefusal));
         else if (info->refused != kMMFormatUnknown)
             pcat(out, pan->tx.format(info->refused));
         else
@@ -1396,6 +1406,7 @@ static void say_alert(const unsigned char *message, short kind)
     unsigned char none = 0;
 
     GetPort(&save);
+    InitCursor();               /* the arrow, over a walk's watch */
     ParamText(message, &none, &none, &none);
     if (kind == kSayNote)
         (void)NoteAlert(kMMSayAlert, (ModalFilterUPP)0);
@@ -3878,6 +3889,7 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
     pcatp(msg, measured);
 #endif
     GetPort(&save);
+    InitCursor();               /* the arrow, over a walk's watch */
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
               (ConstStr255Param)"\p");
     hit = CautionAlert(canDemand ? kMMCompressedAlert
@@ -4096,8 +4108,8 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
  * What a dropped item is: 0 a file (or anything the File Manager will not
  * say otherwise of -- load_file decides), 1 a folder, 2 a disk.  A disk
  * arrives as its volume, directory 1 and its name, which is how an
- * FSSpec names a volume's root; a folder by the catalog's own word, and
- * *folderID is then the directory it is.
+ * FSSpec names a volume's root; a folder by the catalog's own word.
+ * *folderID is then the directory to walk: the folder, or the root.
  */
 static short drop_kind(short vRefNum, long dirID, ConstStr255Param name,
                        long *folderID)
@@ -4106,8 +4118,10 @@ static short drop_kind(short vRefNum, long dirID, ConstStr255Param name,
     Str63      nm;
     short      i;
 
-    if (dirID == 1L)
+    if (dirID == 1L) {
+        *folderID = 2L;                 /* fsRtDirID: the disk's root */
         return 2;
+    }
     pcopy(nm, name, (unsigned char)(sizeof nm - 1));
     for (i = 0; i < (short)sizeof ci; i++)
         ((char *)&ci)[i] = 0;
@@ -4354,7 +4368,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
 }
 
 /*
- * The images in a dropped folder, and in the folders inside it.
+ * The images in a dropped folder or disk, and in the folders inside it.
  *
  * Every file is offered to load_file quietly, in the catalog's order —
  * the order the Finder lists a window by name — and nothing is decided
@@ -4364,6 +4378,10 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
  * before it is opened, so a folder holding a mounted image does not
  * re-read it (MACOS-NOTES.md, on re-reading an image whose volume is
  * mounted).
+ *
+ * Under the watch, put back before every file: a dropped hard disk has
+ * every visible file on it opened, and a compressed image's box puts the
+ * arrow up.
  *
  * Returns how many of its files are images in the list afterwards, or -1
  * when the list filled up with files still to look at.
@@ -4405,12 +4423,16 @@ static short load_folder(MMPanel *pan, short vRefNum, long dirID)
             found++;
             continue;
         }
-        if (pan->nRows >= MM_PANEL_MAX_IMAGES)
-            return -1;
+        if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
+            found = -1;
+            break;
+        }
+        busy();             /* again after any box a file put up */
         if (load_file(pan, vRefNum, pan->walkDir[depth], pan->walkName,
                       true))
             found++;
     }
+    InitCursor();
     return found;
 }
 
@@ -5554,30 +5576,31 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
             }
             /*
              * A FOLDER is the images in it, and in the folders inside
-             * it.  A DISK dragged in with the images is refused by what
-             * it is, and the files dragged with it still load.  A folder
-             * that gave nothing says so, once, since none of its files
-             * did.  A folder on a volume no disk driver serves is not
-             * walked: every file in it would be opened, over the network,
-             * to be refused for the volume — so the folder is refused
-             * for it, in the words one of its files would get.
+             * it; a DISK is a folder too, its root (fsRtDirID), and
+             * nothing else about it is different.  One that gave nothing
+             * says so, once, in its own word, since none of its files
+             * did.  One on a volume no capture could read -- no disk
+             * driver serves it, or it is an image's own volume -- is not
+             * walked: every file in it would be opened to be refused for
+             * the volume, so it is refused for it, in the words one of
+             * its files would get.
              */
             {
                 long  folderID = 0;
                 short kind = drop_kind(dropVol, dropDir, dropName,
                                        &folderID);
-                short found = 0;
-                short why = kSItIsADisk;
 
                 if (kind != 0) {
-                    Str255 msg;
+                    MMHostRefusal host = mm_mac_host_refusal(dropVol);
+                    short         found = 0;
+                    short         why;
+                    Str255        msg;
 
-                    if (kind == 1) {
-                        why = kSThatVolumeHasNo;
-                        if (!mm_mac_no_disk_driver(dropVol)) {
-                            why = kSItIsAFolder;
-                            found = load_folder(pan, dropVol, folderID);
-                        }
+                    if (host != kMMHostOk) {
+                        why = host_words(host);
+                    } else {
+                        why = kind == 2 ? kSItIsADisk : kSItIsAFolder;
+                        found = load_folder(pan, dropVol, folderID);
                     }
                     if (found > 0)
                         continue;

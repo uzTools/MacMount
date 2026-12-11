@@ -7,6 +7,9 @@
     tools/bii/panel.py --survive          # the list outliving the panel
     tools/bii/panel.py --drop-many        # two files in one drag
     tools/bii/panel.py --drop-folder unix # a folder on a no-driver volume
+    tools/bii/panel.py --drop-disk local  # MMTest walked, then an image's
+                                          # own volume dragged on
+    tools/bii/panel.py --drop-disk boot   # the startup disk walked, timed
 
 The other half of the Quadra tier.  `tools/bii/probe.py` runs MMProbe as
 the boot shell with no desktop, which is the right shape for questions
@@ -40,6 +43,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -51,6 +55,7 @@ from ditl import centre, rects, row_band                   # noqa: E402
 from hfsvol import make_volume, list_files                 # noqa: E402
 from quadra import BII_HOME, Machine, SCREEN_W, SCREEN_H   # noqa: E402
 import guard                                               # noqa: E402
+from pngrows import png_rows                               # noqa: E402
 
 STOCK = "MacOS81.dsk"
 IMAGE_VOLUME = "MMTest"
@@ -134,6 +139,19 @@ FOLDER_IMAGES = (("hfs_800k.img", "A Floppy.img"),
                  ("iso_basic.iso", "B Disc.iso"),
                  ("dc42_800k.image", "C Copy.image"))
 
+# --drop-disk: the startup disk's icon, top right, read off
+# panel81i24-hfs_800k-02-panel.png.  --drop-disk local puts the folder of
+# images on MMTest and, at its root, an HFS image that itself holds an
+# image (NESTED_*): the last one the walk loads, so the one Mount mounts,
+# and its volume is then dragged on.
+BOOT_ICON = (590, 50)
+NESTED_NAME = "Test.img"
+NESTED_LABEL = "Outer"
+NESTED_INNER = "Inner.img"
+# How long the walk of the startup disk is given, polled this often.
+WALK_LIMIT = int(os.environ.get("MM_WALK_LIMIT", "1500"))
+WALK_POLL = 5.0
+
 # Getting the panel BACK after it has been closed, which is what
 # --survive is for.  The cdev is in the System Folder's Control Panels
 # folder as well as in Startup Items (build_boot), so the Apple menu
@@ -180,6 +198,21 @@ MACMOUNT_ITEM = (300, 251)
 ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = row_band()
 
 
+def emulator_read(pid):
+    """rchar of the emulator under timeout(1): the child of `pid`."""
+    total = 0
+    try:
+        kids = open("/proc/%d/task/%d/children" % (pid, pid)).read().split()
+        for k in [pid] + [int(k) for k in kids]:
+            for ln in open("/proc/%d/io" % k):
+                if ln.startswith("rchar:"):
+                    total += int(ln.split()[1])
+    except OSError:
+        return "?"
+    return total
+
+
+
 def row_click(slot):
     """The middle of row `slot`, which is how a row is chosen."""
     top = ROW_TOP + slot * ROW_HEIGHT
@@ -207,6 +240,8 @@ STEPS = ["boot", "mono", "panel", "chooser", "desktop", "volume", "chosen",
          "mmtest", "drop", "front",
          # --drop-folder's: a folder of images rather than an image
          "unix", "folder",
+         # --drop-disk's: a disk, and then the mounted image's own volume
+         "disk", "nested",
          # --drop-many's: the same shape with two files in the drag
          "many", "rows",
          # --survive's, which are a different sequence and not extra
@@ -418,6 +453,78 @@ def sequence(mac, args, work, boot):
         mac.drag(FOLDER_ICON[0], FOLDER_ICON[1], *DROP_TARGET)
         shot("folder-dropped", settle=8.0)
 
+    def disk_step():
+        """Drag a DISK onto the panel: walked like a folder from its root.
+
+        `local` is MMTest, whose four images must all load, no box.
+        `boot` is the startup disk, every visible file of which is opened;
+        the walk is timed by the emulator's own disk reads (below), and
+        photographed when it stops and again 30 s later.
+        """
+        icon = BOOT_ICON if args.drop_disk == "boot" else MMTEST_ICON
+        mac.click(*icon)
+        shot("disk-selected", settle=2.0)
+        mac.drag(icon[0], icon[1], *DROP_TARGET)
+        t0 = time.time()
+        if args.drop_disk != "boot":
+            shot("disk-dropped", settle=12.0)
+            return
+        first = shot("walk-start", settle=3.0, park=False)
+        # The walk is over when the emulator stops reading its disks:
+        # idle, 8.1 reads about 3.5 KB a second (measured, the drop that
+        # missed the icon); a walk reads far more.  Two quiet polls in a
+        # row, and the walk ended before the first of them.  The cursor
+        # cannot say: it is the arrow throughout on 8.1 (measured).
+        tick = os.path.join(work, "walk-tick.png")
+        base = png_rows(first)[20:]
+        prev, quiet, last, ended = emulator_read(mac.proc.pid), 0, 0, None
+        rows_at = None
+        while time.time() - t0 < WALK_LIMIT:
+            time.sleep(WALK_POLL)
+            now = emulator_read(mac.proc.pid)
+            t = time.time() - t0
+            if isinstance(now, int) and isinstance(prev, int) \
+                    and now - prev < 20000:
+                quiet += 1
+                if quiet == 1:
+                    ended = t - WALK_POLL
+                if quiet >= 2:
+                    break
+            else:
+                quiet, ended = 0, None
+            prev = now
+            if rows_at is None:
+                mac.shot(tick, park=False)
+                if png_rows(tick)[20:] != base:
+                    rows_at = t
+                    print("panel: %4.0f s, the screen changed" % t,
+                          flush=True)
+            if t - last >= 60:
+                last = t
+                print("panel: %4.0f s, emulator has read %s bytes"
+                      % (t, now), flush=True)
+        took = (ended or (time.time() - t0))
+        print("panel: the walk of the startup disk took about %.0f s "
+              "(+/- %.0f s, by the emulator's disk reads)"
+              % (took, WALK_POLL * 2))
+        shot("walk-over", settle=0.0, park=False)
+        shot("walk-box", settle=5.0)
+        shot("walk-later", settle=30.0)
+        print("panel: 30 s later the emulator has read %s bytes more"
+              % (emulator_read(mac.proc.pid) - prev))
+
+    def nested_step():
+        """Mount the row the walk left selected -- the image holding an
+        image -- and drag ITS volume onto the panel.  The panel has to
+        refuse it unwalked, in the volume's own words: a mount of the
+        image inside would read through .MacMount from inside .MacMount's
+        own request."""
+        mac.click(*PANEL_TITLE)
+        mac.click(*MOUNT_BTN)
+        shot("mounted", settle=6.0)
+        mac.drag(args.volume_icon[0], args.volume_icon[1], *DROP_TARGET)
+        shot("nested-dropped", settle=8.0, park=False)
+
     def drop_many_step():
         """Drag TWO images out of the Finder's window in one gesture.
 
@@ -600,6 +707,13 @@ def sequence(mac, args, work, boot):
                  else "mmtest", opener),
                 ("folder", folder_step), ("front", front_step)]
 
+    if args.drop_disk:
+        steps = [("boot", boot_step), ("panel", panel_step),
+                 ("disk", disk_step)]
+        if args.drop_disk == "local":
+            steps.append(("nested", nested_step))
+        return steps
+
     if args.drop_many:
         # One gesture, two files — the half of finderdrop/README.md that was
         # refused whole until there was a queue behind the panel's slot.
@@ -678,6 +792,14 @@ def main():
                          "load, or from Basilisk II's `Unix` volume, which "
                          "no disk driver serves, where the panel must say "
                          "so and open none of them (OPEN_ITEMS.md 2.37)")
+    ap.add_argument("--drop-disk", choices=["local", "boot"], default=None,
+                    help="drag a DISK onto the panel, which walks it as a "
+                         "folder from its root: MMTest (`local`), holding "
+                         "--drop-folder local's folder and at its root an "
+                         "HFS image that holds an image, all four of which "
+                         "must load -- and that image is then mounted and "
+                         "its volume dragged on, to be refused unwalked; "
+                         "or the startup disk (`boot`), timed")
     ap.add_argument("--survive", action="store_true",
                     help="load TWO images, mount the second, CLOSE the "
                          "panel and open it again from the Apple menu.  "
@@ -728,6 +850,8 @@ def main():
         args.tag = "many"
     if args.drop_folder and not args.tag:
         args.tag = "folder-" + args.drop_folder
+    if args.drop_disk and not args.tag:
+        args.tag = "disk-" + args.drop_disk
 
     if not os.path.exists(args.cdev):
         raise SystemExit("panel: no %s — build it with `make cdev`" % args.cdev)
@@ -748,10 +872,26 @@ def main():
     else:
         contents = [(args.image, IMAGE_NAME, args.compressed)]
         kb = max(2048, os.path.getsize(args.image) // 1024 * 2)
-    if args.drop_folder == "local":
+    if args.drop_folder == "local" or args.drop_disk:
         contents = []
         kb = 4096
+    if args.drop_disk == "local":
+        # The image that holds an image, at MMTest's root.
+        outer = os.path.join(work, "outer.img")
+        make_volume(outer, 1440, NESTED_LABEL,
+                    [(os.path.join(REPO, "fixtures", "hfs_800k.img"),
+                      NESTED_INNER)])
+        contents = [(outer, NESTED_NAME)]
     make_volume(imgvol, kb, IMAGE_VOLUME, contents)
+    if args.drop_disk == "local":
+        run("hmount", imgvol)
+        try:
+            run("hmkdir", ":" + FOLDER_NAME)
+            for src, name in FOLDER_IMAGES:
+                run("hcopy", "-r", os.path.join(REPO, "fixtures", src),
+                    ":%s:%s" % (FOLDER_NAME, name))
+        finally:
+            subprocess.run(["humount", imgvol], capture_output=True)
     if args.drop_folder:
         fixtures = os.path.join(REPO, "fixtures")
         if args.drop_folder == "local":

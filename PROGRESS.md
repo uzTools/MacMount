@@ -15,7 +15,7 @@ Detail lives in VERIFIED.md (what ran), DECISIONS.md (why) and OPEN_ITEMS.md (wh
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
 | MFS | M25, M54, M55, M66, M67 |
 | the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57, M68 |
-| dragging a file onto the panel | M58, M59, M60, M154 |
+| dragging a file onto the panel | M58, M59, M60, M154, M158 |
 | the icon a mounted volume is drawn with | M102, M103 |
 | cue sheets and mixed-mode discs | M21, M23, M68 |
 | the log ring and MMLog | M15, M17, M55 |
@@ -190,3 +190,4 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M156 a MOOF sector answers as Sony | The MOOF decoder runs the Sony driver's read loop and returns its nine error statuses. | VERIFIED.md, "A MOOF's sector answers what the Sony driver's read loop answers" |
 | M157 a failed MOOF read hands back | A failed MOOF read returns what the Sony driver would have read, tags included; the floor grants five slots. | VERIFIED.md, "A failed MOOF read hands back what the Sony driver read" |
 | M156 a floppy-sized image takes drive 2 | A 400K, 720K, 800K or 1.44M image takes drive 2 when it is free. | DECISIONS.md 52 |
+| M158 a dropped disk is its images | A disk dragged onto the panel loads the images on it, as a folder does; an image's own volume is refused unwalked. | VERIFIED.md, "Folders and disks dragged onto the panel, and FinderDrop's three examples" |

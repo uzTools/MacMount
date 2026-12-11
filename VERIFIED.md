@@ -1711,7 +1711,7 @@ fails a drop run whose log has no `mount`.
 **A refused drop under MultiFinder**, diagnostic, 1 MB — all ✓ on 4.2,
 4.3, 6.0, 6.0.3, 6.0.4, 6.0.5, 6.0.7 and 6.0.8 (not run on 6.0.2):
 
-- `--desk-refuse disk`: no row, image fOnDesk; `step 188`, `dg05 1`, `dg07 1`
+- `--desk-refuse disk`: delivered as a disk (`dg07 1`), image fOnDesk; `step 188`, `dg05 1`; no row (the panel refused a disk until 2026-12-11)
 - `--desk-refuse trash`: `step 188` and no `dg04`
 - `--desk-refuse folder`: `step 188`, `dg07 4`; folder stays
 
@@ -1777,7 +1777,7 @@ listing.
 All ✓ on 4.1 (512 KB), 4.2 (Finder 6.0), 4.3 (6.0), 6.0 (6.1), 6.0.2 (6.1), 6.0.3 (6.1), 6.0.4 (6.1.4), 6.0.5 (6.1.5), 6.0.7 (6.1.7), 6.0.8 (6.1.8):
 
 - `--desk-other-volume` (MMTest + MMOther): two rows, both mount (`mount 7`, `mount 8`), each fOnDesk on its own volume
-- `--desk-refuse disk`: no row, image fOnDesk; `step 188`, `dg05 1`, `dg07 1`
+- `--desk-refuse disk`: delivered as a disk (`dg07 1`), image fOnDesk; `step 188`, `dg05 1`; no row (the panel refused a disk until 2026-12-11)
 - `--desk-refuse trash`: `step 188`, no `dg04` (refused at the volume)
 - `--desk-refuse folder`: `step 188`, `dg07 4`; folder stays
 
@@ -3754,26 +3754,39 @@ this repository.
 
 ## Folders and disks dragged onto the panel, and FinderDrop's three examples
 
+A disk dragged onto the panel is walked like a folder, from its root
+(2026-12-11): every image on it loads, on 4.1 (512 KB), 6.0.8 and 8.1.
+On a Plus at its own speed the walk opens about three files a second.
+
 2026-10-23, emulated Plus, MacMount's panel, System 4.1 at 512 KB and
 6.0.8. These replace the "refused whole" outcomes of the
-`--desk-refuse disk`, `folder` and `trash` rows recorded earlier.
+`--desk-refuse disk`, `folder` and `trash` rows recorded earlier. The
+rows with a disk in them were run again on 2026-12-11, when a disk
+stopped being refused.
 
 | drop | result |
 |---|---|
-| image + folder, or image + disk | image loaded (`loaded 1`), one box: "“Z Folder” is a folder, not a disk image. Nothing was loaded from it." (or "is a disk") |
+| image + folder | image loaded (`loaded 1`), one box: "“Z Folder” is a folder, not a disk image. Nothing was loaded from it." |
+| image + its own disk, MMTest, holding a second image and the `--folder-images` folder (`--drop-desktop --desk-refuse disk --folder-images`), 6.0.8 and 4.1 at 512 KB, 2026-12-11 | `loaded 4`, four rows, no box (`panel-sys6-desk-refusedisk-images-11-folder-loaded.png`, `panel-sys4-…`) |
+| the same with 500 more files that are not images, in ten folders (`--disk-files 500 --speed 1x`, 6.0.8 at the Plus's own speed) | `loaded 4`, no box; 160 s from the drop to the rows (±3 s), the watch up meanwhile (`-10-desk-dropped`) |
+| image + the startup disk, which holds no image (`--desk-refuse boot`, 6.0.8) | image loaded, one box within 6 s of the drop: "“Macintosh” was not loaded. It is a disk holding no disk image the panel can load." |
 | image + the Trash (6.0.8) | image loaded (`loaded 1`), no box |
 | image + folder holding an image, a Read Me and a folder with an image (`--drop-desktop --desk-refuse folder --folder-images`), 6.0.8 and 4.1; 6.0.8 again 2026-12-10 with the no-driver check in | `loaded 3`, three rows, no box about the Read Me, folder left in place |
 | image + EMPTY folder (`--desk-refuse folder`, 6.0.8) | image loaded, one box: "“Z Folder” holds no disk image the panel can load. Nothing was loaded from it." |
-| text file named as an image + empty folder + disk (`--drop-desktop --desk-refuse folder --refuse-also disk --junk-image`, 6.0.8) | one box at the end: "3 of the items dropped were not loaded: “MMTest”, “A Test.img”, “Z Folder”. Drag one onto the panel by itself to see why."; empty list, no second box (ring empty; photograph is the evidence) |
-| same with a real image (`--refuse-also disk`, 4.1) | image loaded, one box naming the other two |
+| text file named as an image + empty folder + disk (`--drop-desktop --desk-refuse folder --refuse-also disk --junk-image`, 6.0.8), 2026-12-11 | the disk's real image loaded (`loaded 1`), one box at the end: "2 of the items dropped were not loaded: “A Test.img”, “Z Folder”. Drag one onto the panel by itself to see why." |
+| same with a real image (`--refuse-also disk`, 4.1), 2026-12-11 | `loaded 2`, one box: "“Z Folder” was not loaded. It is a folder holding no disk image the panel can load." |
 | empty folder alone beside an image (6.0.8) | one box, "“Z Folder” was not loaded. It is a folder…" |
 | `--drop-many` (6.0.8) | two rows, no box |
 | folder of three images (HFS, ISO 9660, DC 4.2) on Basilisk II's `Unix` volume, which no disk driver serves (`tools/bii/panel.py --drop-folder unix`, Mac OS 8.1, Drag Manager), 2026-12-10 | one box, "“Real” was not loaded. That volume has no disk driver.", no row (`panel81folder-unix-04-folder-dropped.png`); the build before it (`f159ed7`) said "It is a folder holding no disk image the panel can load." on the same drop (`panel81folder-unix-base-04-folder-dropped.png`) |
 | the same folder on MMTest (`--drop-folder local`, 8.1), 2026-12-10 | three rows, no box (`panel81folder-local-05-panel-in-front.png`) |
+| MMTest itself, holding that folder and at its root `Test.img`, an HFS image holding an image (`--drop-disk local`, 8.1), 2026-12-11 | four rows, no box (`panel81disk-local-03-disk-dropped.png`) |
+| then `Test.img` mounted and its volume, “Outer”, dragged on (same run) | one box, "“Outer” was not loaded. That volume is a mounted disk image."; not walked, so the image inside is never loaded (`panel81disk-local-05-nested-dropped.png`; `OPEN_ITEMS.md` §2.49) |
+| the 8.1 startup disk, Macintosh HD: 1,423 visible files in 225 folders (`--drop-disk boot`), 2026-12-11 | walk over by the first photograph, 3 s after the drop; one row, `HyperCard241.img` (an NDIF on the stock disk), locked by the load like any loaded image; no box (`panel81disk-boot-04-walk-start.png`). The pointer stayed the arrow on 8.1. |
 
-Not run: a folder too big for the list; a compressed image in a folder; a
-folder from a real file server (AppleShare over AFP), and one gesture
-carrying a server folder and a local file.
+Not run: a folder or disk too big for the list; a compressed image in a
+folder; a folder or disk from a real file server (AppleShare over AFP),
+and one gesture carrying a server folder and a local file; an MFS disk;
+a real hard disk on real hardware.
 
 ## The 0.8.0 download, dragged onto
 

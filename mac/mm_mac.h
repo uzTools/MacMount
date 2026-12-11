@@ -84,8 +84,11 @@ typedef enum {
                           extents this does not know how to read        */
     kMMHostVolume,     /* block 2 of the host disk is not this volume's
                           master directory block                        */
-    kMMHostCatalog     /* the host volume's catalog does not describe
+    kMMHostCatalog,    /* the host volume's catalog does not describe
                           the image file the File Manager just opened   */
+    kMMHostOurs        /* the volume is one .MacMount serves: a mount
+                          of an image on it would read through the
+                          driver from inside the driver's own request   */
 } MMHostRefusal;
 
 /*
@@ -970,12 +973,13 @@ short mm_mac_our_drives(short drvrRef, short *drives, short max);
 short mm_mac_volume_on_drive(short driveNum);
 
 /*
- * Whether no disk driver serves the mounted volume vRefNum (a file
- * server, or any volume an external file system owns), so that nothing
- * on it can be captured: kMMHostNoDriver.  False for a volume not
- * mounted.
+ * Why nothing on the mounted volume vRefNum can be captured, before any
+ * of it is read: kMMHostOurs when .MacMount serves it (an image's own
+ * volume), kMMHostNoDriver when no disk driver does (a file server, or
+ * any volume an external file system owns), else kMMHostOk -- which is
+ * also the answer for a volume not mounted.
  */
-Boolean mm_mac_no_disk_driver(short vRefNum);
+MMHostRefusal mm_mac_host_refusal(short vRefNum);
 
 /*
  * Installing things is not here, or anywhere near here, or anywhere in

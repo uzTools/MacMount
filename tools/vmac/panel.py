@@ -80,6 +80,7 @@ import guard                                                # noqa: E402
 from ditl import (alert_ok, centre, rects, row_band, row_slots,  # noqa: E402
                   SAY_LOG_ALERT)
 from make_fixtures import build_mfs, dc42_checksum         # noqa: E402
+from pngrows import png_rows                               # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
@@ -626,8 +627,13 @@ def mfs_finder_info(path, name):
     return None
 
 
+# "-1x" with --speed 1x: the builds at the Plus's own 7.8 MHz, the only
+# ones a time may be quoted from (tools/vmac/setup.sh).
+SPEED = ""
+
+
 def emulator(mem):
-    return os.path.join(VMAC_HOME, "mv-%s" % mem, "minivmac")
+    return os.path.join(VMAC_HOME, "mv-%s%s" % (mem, SPEED), "minivmac")
 
 
 def rom():
@@ -1010,6 +1016,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
              other_volume=False, refuse_with=None, select_all=False,
              folder_images=False, refuse_also=None, folder_fill=None,
+             disk_files=0,
              fixlist_only=False, path_box=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
@@ -2608,6 +2615,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                     mac.shot("three-selected", settle=settle_two)
             return step
 
+        dropped_at = [0.0, None]    # when, and the photograph after
+
         def desk_drop():
             """Press on the first desktop image and let go over the panel.
 
@@ -2617,7 +2626,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             mac.drag(DESK_SPOT[system][0][0], DESK_SPOT[system][0][1],
                      DROP_TARGET[system][0], DROP_TARGET[system][1],
                      midshot="over-the-panel")
-            mac.shot("desk-dropped", settle=6.0)
+            dropped_at[:] = [time.time(),
+                             mac.shot("desk-dropped", settle=6.0)]
 
         def desk_deselect():
             mac.click(*DESK_EMPTY[system])
@@ -2684,7 +2694,17 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.shot("on-the-desktop", settle=3.0)
 
             other = {"disk": IMAGE_DISK[system], "trash": TRASH[system],
+                     "boot": BOOT_DISK,
                      "folder": DESK_SPOT[system][1]}.get(refuse_with)
+
+            def image_beside_folder_to_desk():
+                # --desk-refuse disk --folder-images: the folder stays in
+                # MMTest's window, laid out first, and the image goes to
+                # the desktop from the slot after it (folder_to_desk).
+                mac.drag(SECOND_FILE_ICON[system][0],
+                         SECOND_FILE_ICON[system][1],
+                         DESK_SPOT[system][0][0], DESK_SPOT[system][0][1])
+                mac.shot("on-the-desktop", settle=3.0)
 
             def select_with_other():
                 mac.click(*DESK_SPOT[system][0])
@@ -2726,6 +2746,21 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                     mac.click(*row_click(system, 0))
                     mac.shot("fill-top-clicked", settle=15.0)
                     return
+                if disk_files:
+                    # Timed: nothing moves on the screen until the walk
+                    # is over -- the rows are drawn after the drop, and
+                    # the parked pointer is the watch until then.
+                    base = png_rows(dropped_at[1])
+                    tick = os.path.join(mac.out_dir, "walk-tick.png")
+                    while time.time() - dropped_at[0] < LONG_LIMIT - 300:
+                        time.sleep(3.0)
+                        mac.park()
+                        mac.dpy.screenshot(tick)
+                        if png_rows(tick) != base:
+                            break
+                    print("panel: the walk took %.0f s from the drop (to "
+                          "within 3 s and the photograph's own time)"
+                          % (time.time() - dropped_at[0]))
                 mac.shot("folder-loaded", settle=12.0, park=False)
                 mac.click(*DESK_EMPTY[system])
                 mac.shot("deselected", settle=4.0)
@@ -2766,15 +2801,21 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             steps = [("boot", boot), ("volwindow", open_image_volume)]
             if refuse_with == "folder":
                 steps.append(("todesk", folder_to_desk))
+            elif folder_images:
+                steps.append(("todesk", image_beside_folder_to_desk))
             else:
                 steps += [("place", place_icons), ("todesk", to_desktop(1))]
             return steps + [("closevol", close_image_window),
                             ("apple", apple_menu), ("panel", control_panel),
                             ("select", select_with_other),
                             ("drop", desk_drop),
-                            ("after", after_folder if folder_images
+                            # A disk is walked like a folder: no box
+                            # unless it holds no image, as the boot
+                            # disk does.
+                            ("after", after_folder
+                             if folder_images or refuse_with == "disk"
                              else after_named
-                             if refuse_with in ("disk", "folder")
+                             if refuse_with in ("boot", "folder")
                              else after_refusal),
                             ("log", log_app)]
 
@@ -4946,8 +4987,18 @@ def main():
                          "desktop of its own volume")
     ap.add_argument("--refuse-also", choices=["disk"], default=None,
                     help="with --desk-refuse folder: shift-click the disk "
-                         "as well, so one drag carries two refusals and the "
-                         "panel has to name both in ONE box at the end")
+                         "as well, so one drag carries a folder and a disk: "
+                         "the disk's other images load, and what is "
+                         "refused is named in ONE box at the end")
+    ap.add_argument("--disk-files", type=int, default=None, metavar="N",
+                    help="with --desk-refuse disk --folder-images: N more "
+                         "files that are not images, fifty to a folder, in "
+                         "the folder -- a hard disk's worth for the walk -- "
+                         "and the walk is timed, from the drop to the "
+                         "screen changing.  Quote it with --speed 1x")
+    ap.add_argument("--speed", default="", choices=["", "1x"],
+                    help="1x: the emulator at the Plus's own speed, the "
+                         "only one a time may be quoted from")
     ap.add_argument("--junk-image", action="store_true",
                     help="the image the run drags is a text file under the "
                          "same name, so it is refused too and nothing loads; "
@@ -4957,7 +5008,10 @@ def main():
                     help="with --desk-refuse folder: the folder holds an "
                          "image, a Read Me that is not one, and a folder "
                          "with another image in it.  All three images must "
-                         "load, and the panel say nothing")
+                         "load, and the panel say nothing.  With "
+                         "--desk-refuse disk the same folder is on MMTest, "
+                         "in its window, and every image on the disk must "
+                         "load")
     ap.add_argument("--folder-fill", metavar="DIR", default=None,
                     help="with --desk-refuse folder --folder-images: the "
                          "folder holds every file in DIR instead -- the "
@@ -4966,8 +5020,8 @@ def main():
                          "bar, waits, and clicks the top row, photographing "
                          "each: a long list, its icons, and whether the bar "
                          "stays where it was put")
-    ap.add_argument("--desk-refuse", choices=["disk", "trash", "folder",
-                                              "mfs"],
+    ap.add_argument("--desk-refuse", choices=["disk", "boot", "trash",
+                                              "folder", "mfs"],
                     default=None,
                     help="with --drop-desktop: select a desktop image AND "
                          "a disk, the Trash or a folder on the desktop, "
@@ -4977,7 +5031,11 @@ def main():
                          "the Trash, empty on these boots, the image must "
                          "load and the Trash be left out.  A panel built "
                          "MAC_DEFS=-DFDROP_DIAG says which refusal "
-                         "(`step 188`).  `mfs` is different: no HFS image "
+                         "(`step 188`).  A disk is walked like a folder: "
+                         "`disk` (MMTest) must load every image on it and "
+                         "say nothing, `boot` (the startup disk, no image "
+                         "on it) must say it holds none.  "
+                         "`mfs` is different: no HFS image "
                          "is involved, a file of an MFS volume (MMMfs, a "
                          "third disk) is put on the desktop and dragged "
                          "alone, and the host reads MMMfs's own file "
@@ -5063,6 +5121,8 @@ def main():
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
     args = ap.parse_args()
+    global SPEED
+    SPEED = "-1x" if args.speed == "1x" else ""
     if args.document_at:
         DOCUMENT_IN_WINDOW[args.system] = tuple(
             int(v) for v in args.document_at.split(","))
@@ -5371,7 +5431,8 @@ def main():
     else:
         # Twice over for --in-folder: the folder holds a copy of each.
         want_kb = (sum(sizes_kb) + extra_kb) * (
-            4 if (args.in_folder or args.folder_images) else 2)
+            4 if (args.in_folder or args.folder_images) else 2) \
+            + 4 * (args.disk_files or 0)
         make_volume(imgvol, max(2048, want_kb), IMAGE_VOLUME, on_volume)
 
     # And the second window's contents, which are two more images inside
@@ -5406,7 +5467,7 @@ def main():
                    [(os.path.join(args.folder_fill, f), f) for f in fill])
         print("panel: %s holds %s with %d files from %s"
               % (IMAGE_VOLUME, REFUSE_FOLDER, len(fill), args.folder_fill))
-    elif args.desk_refuse == "folder" and args.folder_images:
+    elif args.desk_refuse in ("folder", "disk") and args.folder_images:
         # What a folder of images really holds: an image, a file that is
         # not one, and a folder with another image in it.  The panel has
         # to load both images and say nothing about the Read Me.
@@ -5427,6 +5488,25 @@ def main():
         print("panel: %s holds %s, holding C Test.img, Read Me and %s "
               "with D Test.img in it"
               % (IMAGE_VOLUME, REFUSE_FOLDER, INNER_FOLDER))
+        if args.disk_files:
+            # A hard disk's worth of files that are not images, fifty to
+            # a folder, inside the folder so the window's layout is the
+            # same: every one of them is opened by the walk.
+            filler = os.path.join(work, "filler.txt")
+            with open(filler, "wb") as f:
+                f.write(b"Not a disk image either.\r" * 80)
+            hfs_run("hmount", imgvol)
+            try:
+                for k in range(args.disk_files):
+                    sub = ":%s:Files %02d" % (hfs_host_name(REFUSE_FOLDER),
+                                              k // 50)
+                    if k % 50 == 0:
+                        hfs_run("hmkdir", sub)
+                    hfs_run("hcopy", "-r", filler, "%s:File %04d" % (sub, k))
+            finally:
+                subprocess.run(["humount", imgvol], capture_output=True)
+            print("panel: and %d files that are not images, in %d folders"
+                  % (args.disk_files, (args.disk_files + 49) // 50))
     elif args.desk_refuse == "folder":
         add_folder(imgvol, REFUSE_FOLDER, [])
         print("panel: %s holds an empty folder, %s"
@@ -5635,6 +5715,7 @@ def main():
                                    folder_images=args.folder_images,
                                    folder_fill=args.folder_fill,
                                    refuse_also=args.refuse_also,
+                                   disk_files=args.disk_files or 0,
                                    select_all=bool(args.names)
                                    and len(images) >= 3,
                                    gallery_only=args.gallery,
@@ -5839,21 +5920,39 @@ def main():
                 "image was dragged onto the panel, and the panel LOADED "
                 "something: the drop had to be refused whole"
                 % args.desk_refuse)
-        if args.folder_images and not args.folder_fill and len(loaded) != 3:
+        if (args.folder_images and args.desk_refuse == "disk"
+                and len(loaded) != len(names) + 2):
+            raise SystemExit(
+                "panel: an image and its disk, holding %d more and a folder "
+                "with two, were dragged onto the panel, and the log has %d "
+                "loaded where %d had to be"
+                % (len(names) - 1, len(loaded), len(names) + 2))
+        if (args.desk_refuse == "disk" and not args.folder_images
+                and not args.junk_image and len(loaded) != len(names)):
+            raise SystemExit(
+                "panel: an image and its disk were dragged onto the panel, "
+                "and the log has %d loaded where all %d of the disk's "
+                "images had to be" % (len(loaded), len(names)))
+        if (args.folder_images and args.desk_refuse == "folder"
+                and not args.folder_fill and len(loaded) != 3):
             raise SystemExit(
                 "panel: the image and a folder holding two more were "
                 "dragged onto the panel, and the log has %d loaded where "
                 "all three had to be" % len(loaded))
-        if args.junk_image and loaded:
-            raise SystemExit("panel: every item dropped had to be refused, "
-                             "and the log has %d loaded" % len(loaded))
-        if (args.desk_refuse in ("disk", "folder", "trash")
+        # --refuse-also disk: MMTest is walked, and its images other than
+        # the one dragged load from it.
+        walked = len(names) - 1 if args.refuse_also == "disk" else 0
+        if args.junk_image and len(loaded) != walked:
+            raise SystemExit("panel: every item dropped but the disk's "
+                             "other %d images had to be refused, and the "
+                             "log has %d loaded" % (walked, len(loaded)))
+        if (args.desk_refuse in ("boot", "folder", "trash")
                 and not args.folder_images and not args.junk_image
-                and len(loaded) != 1):
+                and len(loaded) != 1 + walked):
             raise SystemExit(
                 "panel: the image and a %s were dragged onto the panel, "
-                "and the log has %d loaded where the image alone had to "
-                "be" % (args.desk_refuse, len(loaded)))
+                "and the log has %d loaded where %d had to be"
+                % (args.desk_refuse, len(loaded), 1 + walked))
         if args.desk_other_volume and (len(loaded) != 2 or len(mounts) != 2):
             raise SystemExit("panel: two files from two volumes, and the "
                              "log has %d loaded and %d mounted where both "

@@ -389,18 +389,34 @@ static VCB *vcb_for_vrefnum(short vRefNum)
     return (VCB *)0;
 }
 
+static int driver_named(DCtlPtr dce, const unsigned char *want);
+
 /*
- * Whether no disk driver serves this volume: an AppleShare volume, or
- * anything else an external file system claims, has a non-zero vcbFSID.
- * The one test of it, asked by the capture and by the panel before it
- * walks a dropped folder (decision 12).  A volume not in the queue is
- * not said to be one: whoever asks next finds that out for itself.
+ * Why nothing on this volume can be captured, asked before any of it is
+ * read: by the capture, and by the panel before it walks a dropped disk
+ * or folder (decision 12).  A volume not in the queue is not refused
+ * here: whoever asks next finds that out for itself.
+ *
+ * .MacMount's own volume first, since an external file system serving
+ * an image's ISO 9660 volume answers the second test too.  A mount of an
+ * image on such a volume would have the driver read the image through
+ * .MacMount from inside .MacMount's own request, which the Device
+ * Manager queues behind that request: nothing would ever complete.
+ *
+ * An AppleShare volume, or anything else an external file system claims,
+ * has a non-zero vcbFSID and no disk driver to read at composed offsets.
  */
-Boolean mm_mac_no_disk_driver(short vRefNum)
+MMHostRefusal mm_mac_host_refusal(short vRefNum)
 {
     const VCB *vcb = vcb_for_vrefnum(vRefNum);
+    DCtlPtr    dce;
 
-    return (Boolean)(vcb != 0 && vcb->vcbFSID != 0);
+    if (vcb == 0)
+        return kMMHostOk;
+    dce = mm_mac_dce_for(vcb->vcbDRefNum);
+    if (dce != 0 && driver_named(dce, (const unsigned char *)"\p.MacMount"))
+        return kMMHostOurs;
+    return vcb->vcbFSID != 0 ? kMMHostNoDriver : kMMHostOk;
 }
 
 static DrvQEl *drive_entry(short driveNum)
@@ -2135,15 +2151,14 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
 
     /*
      * The whole capture reads the host volume through its own disk
-     * driver, so the host volume has to be one a disk driver serves.  An
-     * AppleShare volume, or anything else claimed by an external file
-     * system, has a non-zero vcbFSID and no such driver — and would give
-     * a map naming blocks on a disk that is not there.  Refuse by name.
+     * driver, so the host volume has to be one a disk driver serves and
+     * one that is not .MacMount's.  Without a disk driver the map would
+     * name blocks on a disk that is not there; on .MacMount's own volume
+     * the mount would never finish a read.  Refused by name.
      */
-    if (mm_mac_no_disk_driver(cap->hostVRefNum)) {
-        cap->hostRefusal = kMMHostNoDriver;
+    cap->hostRefusal = mm_mac_host_refusal(cap->hostVRefNum);
+    if (cap->hostRefusal != kMMHostOk)
         return capture_fail(cap, extFSErr, kMMErrUnsupported);
-    }
 
     /*
      * The host disk's driver, set up before the extents rather than after

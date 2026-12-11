@@ -226,11 +226,21 @@ fetches the first sector without the file.
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in
-the same words and not walked (`mm_mac_no_disk_driver`); closing this
-item means walking it again. Possible: the panel reads the whole file into a
+the same words and not walked, and so is a disk (`mm_mac_host_refusal`);
+closing this item means walking them again. Possible: the panel reads the whole file into a
 system-heap block, as decision 51 does — floppies on roomy machines
 only, and it reverses `CLAUDE.md`'s "no small image fits in RAM path",
 so decide there first.
+
+### 2.49 An image inside a mounted image cannot be mounted
+
+Refused: "That volume is a mounted disk image." A disk or folder dropped
+from such a volume is refused in the same words, unwalked
+(`mm_mac_host_refusal`). Mounting it would have `.MacMount` read through
+`.MacMount` from inside its own request, which the Device Manager queues
+behind that request (hypothesis, from the code; never run). *To close:*
+the capture composes the inner image's extents through the outer mount's
+map, so the driver reads the host disk.
 
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 
