@@ -171,7 +171,7 @@ and 8.1. *Open against the bar:* on 9.2.2 the Trash, the panel's Unmount and the
 volume up and readable, no hang, and the Trash and Put Away unmount with
 no alert, and a re-mount works; Get Info says "unknown drive" for every
 kind there while `DriveInfo` (Control 23) is asked and refused — the
-SE/30 (System 6) the same: the Trash unmounts, Eject puts the volume
+SE/30 (6.0.8, off the eject3 floppy) the same: the Trash unmounts, Eject puts the volume
 back. **Ruled 2026-12-11: Eject stays a put-back below Mac OS 8** — no
 unmount from inside the driver, no INIT; the Trash and Put Away are the
 way out, as with Apple's own image drivers there. The real Plus is left

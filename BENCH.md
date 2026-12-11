@@ -80,11 +80,6 @@ out, restart, put "MacMount eject3" in its place, restart. Both open
 then use. Put MacMount back afterwards. It is the one running if Get
 Info on a mounted CD image says "Where: … MacMount image".
 
-LC475, 7.6.1 — Eject Disk, the Trash, Put Away, a re-mount and MMLog
-done (`VERIFIED.md`, the third ejectable variant). Left:
-
-- [ ] The panel's **Unmount** after a re-mount: the row says Mount.
-
 Plus, 6.0.8, the floppy `MacMount Plus 1 eject3.image` (write it on its
 own disk; the desktop says "Plus 1 eject3"):
 
