@@ -3437,6 +3437,58 @@ finds no volume. "Where:" is the driver's own text — both Apple drivers
 answer Control 21 and ours refuses it here. The dumps are other
 people's code and are not committed.
 
+### Apple's answer in our driver, the third ejectable variant, on six tiers (2026-12-11)
+
+**Measured: with `diskInPlace` 2, an eject that keeps the disk in, and
+the teardown deferred to accRun, the Trash, Put Away and Eject unmount
+or leave a readable volume on every tier run, with no alert, no entry
+left and no hang; Get Info names the image. The default build is
+unchanged.** Emulated only (Mini vMac Plus, Basilisk II Quadra 650),
+by hand with `tools/vmac/live.py` and `tools/bii/live.py`; `drvq` read
+from RAM after each gesture, MMLog read on the machine. Images:
+`hfs_800k.img` (floppy kind, refuses Control 21/22) and `apm_hfs.img`
+(hard-disk kind, answers 21/22 with the text "MacMount image").
+
+| `.MacMount` | bytes |
+|---|---|
+| default build, this commit and its parent | 7720, byte-identical |
+| `make eject-variant3` | 8190 (+470); `MMMount` and `MMDriver` unchanged in size (the flag sits in padding) |
+
+| tier | Trash | Put Away | Eject Disk / Cmd-E | entry after | padlock | Get Info "Where:" | re-mount | panel Unmount | the row after the volume went |
+|---|---|---|---|---|---|---|---|---|---|
+| 4.1, 512 KB | no alert, gone | not looked at | volume stays, online, window opens | removed | yes | "MacMount image"; floppy kind "AppleTalk" | yes | works | Mount after Unmount; not looked at after the Trash |
+| 6.0.8, 1 MB, Finder alone | no alert, gone | greyed for a disk | stays, online, readable | removed | yes | floppy kind "AppleTalk" | yes | "A file on the volume is still open" (as shipped) | Mount after the Trash (first build) |
+| 6.0.8, 1 MB, MultiFinder | no alert, gone (two same-named volumes too) | not looked at | stays, online, readable | removed | yes | "MacMount image" | yes | works | Mount after the Trash |
+| 7.0.1, 4 MB | no alert, gone | gone, entry removed | live; stays, online, readable | removed | yes | "Test Volume, MacMount image" | yes | works | Mount after Put Away |
+| 7.5.3, 4 MB | no alert, gone | gone, entry removed | live; stays, online, readable | removed | yes | "Test Volume, MacMount image" | yes | not run | Mount after Put Away |
+| 8.1, 64 MB | **no alert**, gone | not run | `Eject`: volume gone, entry removed (as Apple's drivers here) | removed | not looked at | "Test Volume, MacMount image" | yes | works | Mount after Eject and after the Trash |
+
+What the driver saw (MMLog): on 4.1 and 6.0.8 the Trash's eject finds
+the volume OFFLINE (`ejectoff`, then `ejectrun 7 1` at accRun: the
+Finder had unmounted, the pending diskEvt was withdrawn); Eject Disk is
+`ejectoff`, `ejectback`, then reads; on 7.x Put Away and the Trash
+unmount first and the eject finds no volume; 8.1 never set `dNeedTime`
+(every eject found no volume). **The online branch (`ejectlive`) never
+fired on any tier.** On 4.1 and 6.0.8's MultiFinder every mount is
+followed at once by one to three ejects that find the volume offline
+(none under 6.0.8's Finder alone, 7.0.1 or 7.5.3); the volume comes
+back by the next accRun. System heap with MMLog running: 4.1 at 512 KB
+2026 free / 1014 largest, 6.0.8 at 1 MB 1858 / 1174 — not measured
+against the shipping build in the same session.
+
+Two earlier builds of the same variant failed, one way each:
+
+| build | tier | result |
+|---|---|---|
+| diskEvt posted from Control (`.ShrinkWrap`'s way), every time | 6.0.8 MultiFinder | `eject`/`ejectback` loop on the mount's own drive, ring wrapped (167 lines); it ended by itself |
+| diskEvt posted only from accRun | 4.1, 512 KB | "Please insert the disk: Test Volume" right after a mount, volume offline (`drv 0 dref 7`), never cleared |
+
+**Not reached:** 9.2.2 (QEMU in use by other sessions), Put Away on
+8.1, a CD or ISO image (Foreign File Access), the LC475 or any real
+hardware, the 7.6.1 `Eject Disk` hang this variant answers, a writable
+mount. MMLog's saved ring for each run is on the run's boot volume only
+(not kept).
+
 ## A floppy that would not read, and the elimination that cleared the panels
 
 *LC475, System 7.6.1, 2026-09-30.* With three MacMount panels installed

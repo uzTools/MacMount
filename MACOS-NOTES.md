@@ -195,14 +195,52 @@ and 7.0.1:
 | 2, eject unmounts | **dies at the drag** (3 of 3 bombs; later a freeze): `PBUnmountVol` inside `drvr_eject` never returns — decision 33's deadlock | eject arrives |
 | 2, eject unmounts nothing (branch `eject-contract`) | works: Prime answers `offLinErr`, Finder unmounts | works, and sends the eject |
 | `$48` | inert: no call, volume stays | — |
+| 2, eject keeps the disk in, accRun tears down (`make eject-variant3`) | works, no alert; the eject finds the volume OFFLINE | works, no alert; unmount first, the eject finds no volume |
 
-None of the 2 variants is adopted; `make eject-variant` builds one. The
+None of the 2 variants is adopted; `make eject-variant` builds one, `make eject-variant3` the one that passed six emulated tiers (`VERIFIED.md`). The
 order the entry is filled in (`drvr_mount`/`drvr_unmount`, empty drive
 then disk) is NOT a cause: varied together with 2 it was wrongly convicted
 in seven bombs. Change one thing at a time. Earlier text here claimed the
 6.0.8 Trash did nothing; that was the unprimed Desktop-file alert (below).
 *Where:* `driver/mm_drvr.c`, `drvr_mount`, `drvr_eject`, `drvr_unmount`,
 `mm_drvr_status`.
+
+### With `diskInPlace` below 8, the eject arrives with the volume already OFFLINE
+
+*Measured* (MMLog, `make eject-variant3`): with 2, `Eject Disk`/Cmd-E on
+4.1, 6.0.8, 7.0.1 and 7.5.3 and the 4.1/6.0.8 Trash reach the driver
+with the VCB's drive field 0 and the drive number in `vcbDRefNum`;
+7.x Put Away and Trash, and 8.1's Eject, unmount first. *Read from the
+Plus ROM source, not run:* `_Eject` on a drive at 8 or more only takes
+the volume offline and never calls the driver; below 8 it closes the
+volume's B-trees, offlines it, then sends Control 7 — so the volume
+comes back only through MountVol (a diskEvt), never by the driver.
+*Where:* `drvr_eject`, `drvr_acc_run`.
+
+### "Please insert the disk" stops SystemTask, so an accRun never comes
+
+*Measured* on 4.1, 512 KB: a build that put the disk back only from
+accRun left a just-mounted volume offline under the alert for good. The
+alert waits for a diskEvt; post it from the eject itself, once
+(`drvr_put_back`: never a second while one is queued — each extra
+diskEvt meets an online volume, `volOnLinErr`, and the application's
+DIBadMount ejects again: a loop, measured on 6.0.8's MultiFinder).
+
+### On 4.1 and 6.0.8's MultiFinder an ejectable drive is ejected right after its mount
+
+*Measured:* one to three ejects, volume offline, within a second of the
+panel's mount (none under 6.0.8's Finder alone, 7.0.1, 7.5.3, 8.1).
+*Hypothesis:* the panel's own diskEvt meets a volume already mounted,
+and whoever takes it hands `volOnLinErr` to DIBadMount. Harmless with
+`diskInPlace` 8 (`_Eject` never reaches the driver).
+
+### SystemTask gives accRun only to an open driver that is not busy
+
+*Read from the Plus ROM source, not run:* SystemTask walks the unit
+table and issues `_ControlImmed` csCode 65 to every DCE with
+`dNeedTime` and `dOpened` set and `drvrActive` clear, every `dCtlDelay`
+ticks. So a driver's accRun never overlaps its own queued request.
+*Where:* `drvr_acc_run`.
 
 ### A code resource may be bigger than 32K; nothing in it may be 32K from what it calls
 
@@ -553,6 +591,13 @@ past the screen; past 36 `load_nth` needs multi-character type-select).
 **An HFS volume's name is in four places**: `drVN` in the MDB and its
 alternate, and the catalog root record and its thread. The Finder draws
 the catalog's; `hvol` reads the MDB's. Patch all four, same length.
+
+### Get Info's "Where:" is the string after the icon Control 21/22 returns
+
+*Measured* with `make eject-variant3`: "MacMount image" on 4.1 and
+6.0.8, "Test Volume, MacMount image" on 7.0.1, 7.5.3 and 8.1. A drive
+refusing 21/22 (a floppy image) reads "AppleTalk" on 4.1 and 6.0.8 and
+"unknown drive" on 8.1. *Where:* `MM_DRVR_WHERE` in `driver/mm_drvr.c`.
 
 ### Mac OS 9 asks before putting a non-ejectable volume away, and says why
 

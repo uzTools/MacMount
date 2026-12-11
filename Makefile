@@ -148,8 +148,8 @@ $(M68K_BUILD)/%.o: src/%.S | $(M68K_BUILD)
 # with a different define leaves the old object in place and links the
 # old code, silently.
 #
-# What it is for today is MM_DRVR_EJECTABLE=1, the variant in
-# OPEN_ITEMS.md 2.38.  `make eject-variant` is the whole recipe.
+# What it is for today is MM_DRVR_EJECTABLE (1, 2, 3), the variants in
+# OPEN_ITEMS.md 2.38: `make eject-variant`, `eject-variant2`, `eject-variant3`.
 DRVR_DEFS ?=
 
 $(M68K_BUILD)/drvr_defs.stamp: force | $(M68K_BUILD)
@@ -845,6 +845,21 @@ eject-variant2:
 	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject2.bin \
 	    --name "MacMount eject2"
 	@echo "    $(M68K_BUILD)/MacMount-eject2.bin -- decodes to 'MacMount eject2'"
+	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
+
+# Mode 3: Apple's image drivers' answer (OPEN_ITEMS.md 2.38).  Ejectable;
+# an eject that finds the volume up keeps the disk in -- offline, it posts
+# diskEvt to put it back, online it changes nothing -- and accRun takes
+# the entry out once the Finder has unmounted.  Control 21/22 carry a
+# "Where:" text.  A bench build, like the two above.
+.PHONY: eject-variant3
+eject-variant3:
+	$(MAKE) clean-m68k
+	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_EJECTABLE=3
+	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-eject3.bin
+	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject3.bin \
+	    --name "MacMount eject3"
+	@echo "    $(M68K_BUILD)/MacMount-eject3.bin -- decodes to 'MacMount eject3'"
 	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
 
 .PHONY: clean-m68k

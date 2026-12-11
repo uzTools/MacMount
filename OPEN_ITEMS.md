@@ -151,29 +151,32 @@ agree to a sentence untrue of a virtual volume, and Get Info says
 on every tier, never let an eject reach a live volume, never strand the
 entry, and show the padlock.
 
-**The lead, read 2026-12-10** (`VERIFIED.md` § `Apple's image drivers
-beside ours: the byte, the eject, the Trash (2026-12-10)`): the two
-image drivers read (`.ShrinkWrap™ 3.5`, inside the 1994 RadiusWare SMI;
-Disk Copy 6.2's `.HDI`) say `diskInPlace` 2 and 1. On 8.1 both go to the Trash with no
-alert and remove their entry; on 7.5.3 the SMI's `Eject Disk` leaves the
-volume mounted and online. Read from their code: an eject that finds an
-offline volume on its drive puts the disk back (diskEvt, or `_MountVol`
-from `accRun`); one that finds no volume dequeues the entry. That is a
-third answer decision 27 says does not exist — a hypothesis until it
-runs. *What remains:* an ONLINE volume at eject time (how a System 6
-Finder sends it) is in neither driver's code and was not reached (the
-SMI refuses 6.0.8, Error #59); 7.0.1, 9.2.2 and the LC475 unread; any
-variant of ours is a maintainer's call against the rule above.
+**The variant, run 2026-12-11** (`VERIFIED.md` § `Apple's answer in our driver, the third ejectable variant, on six
+tiers (2026-12-11)`; `make eject-variant3`): `diskInPlace`
+2; an eject that finds the volume up keeps the disk in (offline: one
+diskEvt puts it back, never two queued; online: nothing); accRun tears
+down once the volume has gone, withdrawing an unread diskEvt; an eject
+finding no volume tears down at once. Control 21/22 carry "MacMount
+image". Emulated 4.1 (512 KB), 6.0.8 Finder and MultiFinder, 7.0.1,
+7.5.3, 8.1: Trash and Put Away unmount with no alert and no entry
+left, Eject leaves a readable volume (8.1: unmounts, as Apple's), the
+padlock shows, Get Info names the image, the panel's Unmount and its
+row stay right. Default build byte-identical; the variant +470 bytes.
+*Open against the bar:* the online-eject branch never fired anywhere,
+so it is unmeasured; 9.2.2, a CD image, the LC475's 7.6.1 `Eject Disk`
+(the hang this answers) and any real machine are not run; 4.1 and
+6.0.8's MultiFinder eject every fresh mount once or more and the
+variant puts it back (`MACOS-NOTES.md`). *The maintainer's call:*
+whether that is enough to run it on the LC475 and the Plus, and then to
+reopen decision 27's "never 2" — no decision text changes until then.
 
-**"Where: unknown drive."** Both drivers answer Control 21 and
-Get Info prints their own text ("ShrinkWrap™ 3.5 Disk Image"; "Image
-file … on volume …"); ours refuses 21 for a floppy image by design and
-says "unknown drive". Hypothesis: the text is the Pascal string after
-21's icon and mask. `DriveInfo` (csCode 23) is not it: ShrinkWrap
-refuses 23 and still has a Where (answering 23 cost 134 bytes of
-driver when tried). *To close:* a drive or disc image of
-ours (which answers 21 with an empty name) on Get Info; then a name in
-that string, priced in driver bytes.
+**"Where: unknown drive."** Answered, measured: Get Info prints the
+Pascal string after Control 21/22's icon and mask ("Test Volume,
+MacMount image" on 7.x and 8.1), so a floppy image, which refuses 21/22
+by design, still reads "unknown drive" (8.1) or "AppleTalk" (4.1,
+6.0.8). *To close:* decide whether a floppy image answers 21/22 — that
+is carrying a floppy picture, which the refusal exists to avoid — and
+whether the variant's text is the one wanted.
 
 ### 2.39 A floppy inserted while running would not read, with the panels installed
 

@@ -7,6 +7,7 @@ has not seen photographs the wrong thing.  So this boots the disks given
 and then reads commands appended to OUT/cmd, one per line:
 
   click X Y [N]          drag X1 Y1 X2 Y2       type TEXT
+  press X Y              release X Y            — a menu held open
   key NAME (xdotool's)   cmd LETTER (Command)   shot NAME
   watch NAME SECONDS [EVERY]   — photographs every EVERY seconds
   ram                    — the current application, the volumes and every
@@ -58,6 +59,8 @@ try:
             c = p[0]
             if c == "click": mac.click(int(p[1]), int(p[2]), int(p[3]) if len(p) > 3 else 1)
             elif c == "drag": mac.drag(int(p[1]), int(p[2]), int(p[3]), int(p[4]))
+            elif c == "press": mac.press(int(p[1]), int(p[2]))
+            elif c == "release": mac.release(int(p[1]), int(p[2]))
             elif c == "type": mac.type_text(line.split(" ", 1)[1])
             elif c == "key": mac.key(p[1])
             elif c == "cmd":
