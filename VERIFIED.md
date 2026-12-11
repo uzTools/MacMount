@@ -3582,9 +3582,23 @@ Not re-run on the 7838 build: Put Away, Get Info (the icon and text bytes
 are identical to the first build's), 6.0.8's MultiFinder, 7.0.1, 9.2.2,
 CD images, the online branch followed by a Trash, and `drvq` from RAM.
 
+**On the LC475 (7.6.1), 2026-12-11, by the maintainer**, the 7838 build
+(`MacMount-eject3.bin`, 11 December 12:27), a floppy-kind image:
+
+| gesture | result |
+|---|---|
+| `Eject Disk` | nothing happens: no hang, no "Please insert the disk"; the volume stays and its files open and read |
+| the Trash | unmounted, **no alert**; the row says Mount |
+| Put Away | unmounted; the row says Mount |
+| Get Info "Where:" | "(the volume's name), unknown drive" — the floppy kind refuses Control 21/22 by design |
+
+The 7.6.1 `Eject Disk` hang of the ejectable value (mode 1, 2026-09-30)
+does not happen with this eject. Not asked on the LC475: a CD-kind
+image's Get Info, mounting the same image again, the panel's Unmount,
+MMLog.
+
 **Not reached:** on 9.2.2 the Trash, the panel's Unmount and the drive queue (the pointer stopped answering after Put Away, and `tools/qemu/live.py`'s `drvq` found no guest RAM); the HFS CD image to the Trash on 7.5.3, a CD
-image on 7.0.1, the LC475 or any real hardware, the 7.6.1 `Eject Disk`
-hang this variant answers, a writable mount. MMLog's saved ring for
+image on 7.0.1, the real Plus, a writable mount. MMLog's saved ring for
 each run is on the run's boot volume only (not kept).
 ## A floppy that would not read, and the elimination that cleared the panels
 

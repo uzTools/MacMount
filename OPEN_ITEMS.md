@@ -167,9 +167,10 @@ leaves the volume up and readable. Default build byte-identical; the
 variant shrunk to +118 bytes (7838), and **at the floor it gets the
 default's five mount slots** (decision 34: 4.1, 512 KB, twice each; the
 first build, +470, got three); its gestures re-run on 4.1, 6.0.8, 7.5.3
-and 8.1. *Open against the bar:* on 9.2.2 the Trash, the panel's Unmount and the entry are not read; the LC475's 7.6.1 `Eject Disk` (the hang this answers)
-and any real machine are not run (`BENCH.md` Session 8, on the share as
-`MacMount-eject3.bin`); 4.1 and 6.0.8's MultiFinder eject every fresh
+and 8.1. *Open against the bar:* on 9.2.2 the Trash, the panel's Unmount and the entry are not read; on the LC475 (7.6.1, 2026-12-11) `Eject Disk` leaves the
+volume up and readable, no hang, and the Trash and Put Away unmount with
+no alert — a CD image's Get Info, a re-mount, the panel's Unmount, MMLog
+and the real Plus are left (`BENCH.md` Session 8); 4.1 and 6.0.8's MultiFinder eject every fresh
 mount once or more and the variant puts it back — the panel's own
 post-mount diskEvt starts it (`MACOS-NOTES.md`). *The maintainer's
 call:* whether to run it on the LC475 and the Plus, and then whether to reopen decision 27's "never 2" — no

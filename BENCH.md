@@ -80,19 +80,16 @@ out, restart, put "MacMount eject3" in its place, restart. Both open
 then use. Put MacMount back afterwards. It is the one running if Get
 Info on a mounted CD image says "Where: … MacMount image".
 
-LC475, 7.6.1 — `Eject Disk` once hung this machine (mode 1):
+LC475, 7.6.1 — Eject Disk, the Trash and Put Away passed on a floppy
+image (`VERIFIED.md`, the third ejectable variant). Left:
 
-- [ ] **Eject Disk first.** Mount a CD image, select its volume, Special
-      ▸ Eject Disk. Expect the icon to stay and its window to open and
-      read; no "Please insert the disk", no hang. If it hangs: photograph,
-      restart, and stop the session here.
-- [ ] **The Trash**: expect it gone with no alert, and its row saying
-      Mount.
-- [ ] **Put Away** (Command-Y): the same.
-- [ ] **Get Info**: "Where:" names the volume and "MacMount image".
-- [ ] **Mount it again** from its row, then the panel's **Unmount**: the
-      row says Mount.
-- [ ] **MMLog**: photograph it. Expect `eject 7 0` (or the drive's
+- [ ] **Get Info on a CD image** (e.g. `ISO 9660.iso`): "Where:" names
+      the volume and "MacMount image". A floppy image says "unknown
+      drive" by design.
+- [ ] **Mount the same image again** from its row after a Trash, then
+      the panel's **Unmount**: the row says Mount.
+- [ ] **MMLog** (decode MMLog.bin from 2-Programs, open it after the
+      gestures): photograph it. Expect `eject 7 0` (or the drive's
       number) after Eject Disk, then reads; after the Trash or Put Away,
       `eject` and `unmount`.
 
