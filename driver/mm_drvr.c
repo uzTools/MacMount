@@ -71,16 +71,15 @@
  * MODE 3, Apple's image drivers' answer (`OPEN_ITEMS.md` §2.38; read out
  * of `.ShrinkWrap™ 3.5` and Disk Copy 6.2's `.HDI`, `VERIFIED.md`):
  * ejectable, and an eject that finds the volume still up never takes the
- * disk out.  The eject only marks the mount; accRun, from SystemTask and
- * so after the Finder has finished, decides (`drvr_acc_run`):
+ * disk out.  One function, `drvr_eject_watch`, asked by the eject and by
+ * every accRun after it until the volume has gone:
  *
- *   - no volume left (the Finder unmounted it: the Trash): tear down;
+ *   - no volume left (the Finder unmounted it: the Trash; or none when
+ *     the eject came, as shipped): tear down;
  *   - volume OFFLINE (`_Eject`: `Eject Disk`, Cmd-E): post diskEvt for
  *     the drive, so GetNextEvent's MountVol puts it back online;
  *   - volume ONLINE (an eject sent as a Control call with the volume up;
  *     neither Apple driver has this branch): change nothing.
- *
- *   An eject that finds no volume tears down at once, as shipped.
  *
  * No File Manager call, no allocation, nothing calls back into the
  * driver (decision 33).  Control 21/22 also carry a "Where:" string.
@@ -89,7 +88,6 @@
 #define MM_DRVR_WHERE 14, 'M', 'a', 'c', 'M', 'o', 'u', 'n', 't', ' ', \
                       'i', 'm', 'a', 'g', 'e'
 #define kAccRunCode     65
-#define kDNeedTimeFlag  0x2000      /* dCtlFlags: SystemTask gives time */
 #else
 #define MM_DRVR_WHERE 0x00, 0x00
 #endif
@@ -1361,9 +1359,6 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
        made from is by definition the one in the drive. */
     mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum);
     mnt->hostGone       = 0;
-#if MM_DRVR_EJECTABLE == 3
-    mnt->ejectSeen      = 0;
-#endif
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
     mnt->demand         = spec->demand;
@@ -1543,6 +1538,9 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
         st->tocOwner = (MMMount *)0;
 
     mnt->inUse = 0;
+#if MM_DRVR_EJECTABLE == 3
+    mnt->ejectSeen = 0;     /* a free slot is never watched */
+#endif
     mnt->driveNumber = 0;
     return (short)noErr;
 }
@@ -1584,37 +1582,13 @@ static Boolean drvr_volume_on_drive(short drive)
 
 #if MM_DRVR_EJECTABLE == 3
 /*
- * Mode 3's question: is a volume on this drive, and is it OFFLINE?  0 no
- * volume, 1 online, 2 offline — vcbDrvNum cleared and the drive number
- * kept in vcbDRefNum, which is what `_Eject` leaves and what both Apple
- * image drivers test for (`.HDI`: drive field 0 and the number in the
- * other; `.ShrinkWrap`: the number).  Either sign is taken.
- */
-static short drvr_volume_state(short drive)
-{
-    QHdrPtr q = &LMGetVCBQHdr();
-    VCB    *v;
-
-    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
-        if (v->vcbDrvNum == drive)
-            return 1;
-        if (v->vcbDrvNum == 0
-            && (v->vcbDRefNum == drive || v->vcbDRefNum == -drive))
-            return 2;
-    }
-    return 0;
-}
-
-/*
- * The diskEvt this driver posted for a drive and nobody has taken yet,
- * or null.  The OS event queue (`EventQueue`, $014A) is a low-memory
- * list like the VCB queue: reading it, and Dequeue-ing our own element
- * from it, is not a call to anybody.
+ * The diskEvt for a drive that nobody has taken yet, or null.  The OS
+ * event queue is a low-memory list like the VCB queue: reading it, and
+ * Dequeue-ing an element from it, is not a call to anybody.
  */
 static EvQEl *drvr_pending_disk_event(short drive)
 {
-    volatile unsigned long where = 0x014AUL;
-    QHdrPtr q = (QHdrPtr)where;
+    QHdrPtr q = &LMGetEventQueue();
     EvQEl  *e;
 
     for (e = (EvQEl *)q->qHead; e != 0; e = (EvQEl *)e->qLink) {
@@ -1623,71 +1597,64 @@ static EvQEl *drvr_pending_disk_event(short drive)
     }
     return (EvQEl *)0;
 }
-#endif
-#pragma GCC diagnostic pop
 
-#if MM_DRVR_EJECTABLE == 3
 /* `_PostEvent`: the event code in A0, the message in D0 (MACOS-NOTES.md). */
 #pragma parameter __D0 drvr_post_event(__A0, __D0)
 pascal OSErr drvr_post_event(short evCode, long evMsg) M68K_INLINE(0xA02F);
 
 /*
- * Put the disk back: one diskEvt for the drive, and never a second while
- * the first is waiting.  Each diskEvt that finds the volume already back
- * online makes MountVol answer volOnLinErr, the application hands that to
- * DIBadMount, and DIBadMount ejects — so a second event is a new eject,
- * which posted again is a loop (6.0.8's MultiFinder, one build of this).
- */
-static void drvr_put_back(MMDriver *st, MMMount *m)
-{
-    if (drvr_pending_disk_event(m->driveNumber) != (EvQEl *)0)
-        return;
-    mm_log_event(&st->log, "ejectback", m->driveNumber, 0);
-    (void)drvr_post_event(diskEvt, (long)(unsigned short)m->driveNumber);
-}
-
-/*
- * accRun, from SystemTask, asked for once an eject has found the volume
- * up.  SystemTask runs between the Finder's events and never inside one
- * (and the ROM skips a driver with a request in progress), so what the
- * Finder did around its eject is finished by now:
+ * Where an eject that found the volume up has got to.  The eject asks,
+ * and so does every accRun after it (SystemTask: between the Finder's
+ * events, never inside one, and never while this driver has a request in
+ * progress), so what the Finder did around its eject is finished by the
+ * time accRun looks:
  *
- *   - no volume on the drive: the Finder unmounted it (the Trash).  Take
- *     back the diskEvt the eject posted, if nobody has taken it, so it
- *     cannot mount the volume again, and tear down;
- *   - still OFFLINE on the first look: post the diskEvt again (once);
- *   - otherwise wait: a mount stays watched until its volume goes, so an
- *     unmount that comes later is caught too.
+ *   - ONLINE: nothing, and the mount stays watched until its volume
+ *     goes, so an unmount that comes later is caught too;
+ *   - OFFLINE: put the disk back -- one diskEvt for the drive, so
+ *     GetNextEvent's MountVol brings the volume online.  From the eject
+ *     itself, because "Please insert the disk" stops SystemTask (4.1, a
+ *     build that posted only at accRun); never a second while one is
+ *     queued, because a diskEvt that meets the volume back online is
+ *     volOnLinErr, DIBadMount, a new eject -- a loop (6.0.8's
+ *     MultiFinder, a build that posted on every eject);
+ *   - NO VOLUME: it was unmounted.  Take back a diskEvt for the drive
+ *     that nobody has taken, so it cannot mount the volume again, and
+ *     tear down.
  *
- * Low-memory reads, a Dequeue, `_PostEvent`; no File Manager call.
+ * Low-memory reads, a Dequeue, `_PostEvent`; no File Manager call, no
+ * allocation, nothing calls back into the driver (decision 33).  Written
+ * for size: every byte of `.MacMount` is system heap, and at the floor
+ * 270 bytes of it are a mount slot (decision 40).
  */
-static void drvr_acc_run(MMDriver *st)
+static short drvr_eject_watch(MMDriver *st, MMMount *m)
 {
-    short i;
+    short  drive = m->driveNumber;
+    EvQEl *e     = drvr_pending_disk_event(drive);
+    VCB   *v;
 
-    for (i = 0; i < st->maxMounts; i++) {
-        MMMount *m = &st->mount[i];
-        short    state;
+    for (v = (VCB *)LMGetVCBQHdr().qHead; v != 0; v = (VCB *)v->qLink) {
+        short r = v->vcbDRefNum;
 
-        if (!m->inUse || !m->ejectSeen)
-            continue;
-        state = drvr_volume_state(m->driveNumber);
-        if (state == 0) {
-            EvQEl *e = drvr_pending_disk_event(m->driveNumber);
-
-            if (e != (EvQEl *)0)
-                (void)Dequeue((QElemPtr)e, (QHdrPtr)0x014AUL);
-            mm_log_event(&st->log, "ejectrun", m->driveNumber,
-                         e != (EvQEl *)0);
-            (void)drvr_unmount(st, m);
-            continue;
+        if (v->vcbDrvNum == drive)
+            return (short)noErr;            /* online: nothing to do */
+        if (r < 0)
+            r = (short)-r;
+        if (v->vcbDrvNum == 0 && r == drive) {
+            /* OFFLINE: vcbDrvNum cleared, the drive number (either
+               sign) kept in vcbDRefNum -- what `_Eject` leaves, and
+               what both Apple image drivers test for. */
+            if (e == (EvQEl *)0)
+                (void)drvr_post_event(diskEvt, (long)drive);
+            return (short)noErr;
         }
-        if (state == 2 && m->ejectSeen == 1)
-            drvr_put_back(st, m);
-        m->ejectSeen = 2;
     }
+    if (e != (EvQEl *)0)
+        (void)Dequeue((QElemPtr)e, &LMGetEventQueue());
+    return drvr_unmount(st, m);
 }
 #endif
+#pragma GCC diagnostic pop
 
 /*
  * Eject and unmount are not the same thing, and conflating them strands
@@ -1745,32 +1712,14 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
      * guard that went with the shadow put back (ARCHAEOLOGY.md).
      */
 #if MM_DRVR_EJECTABLE == 3
-    {
-        short state = drvr_volume_state(mnt->driveNumber);
-
-        if (state != 0) {
-            /*
-             * THE DISK STAYS IN, whichever way the volume is up.  Taking
-             * it out is mode 1's offline volume with no way back (a real
-             * 7.6.1 hung at `Eject Disk`); unmounting is decision 33's
-             * deadlock (a 6.0.8 Plus froze).  What happens next is
-             * decided at accRun, once the Finder has finished.
-             */
-            mnt->ejectSeen = 1;
-            mm_log_event(&st->log, state == 2 ? "ejectoff" : "ejectlive",
-                         mnt->driveNumber, 0);
-            /*
-             * Offline: the diskEvt goes now, as `.ShrinkWrap` posts it,
-             * so that an access to the volume before the next accRun --
-             * the "Please insert the disk" alert, which stops SystemTask
-             * and so would wait for ever for an accRun (4.1, one build of
-             * this) -- finds the disk already "inserted".
-             */
-            if (state == 2)
-                drvr_put_back(st, mnt);
-            return (short)noErr;
-        }
-    }
+    /*
+     * THE DISK STAYS IN, whichever way the volume is up.  Taking it out
+     * is mode 1's offline volume with no way back (a real 7.6.1 hung at
+     * `Eject Disk`); unmounting is decision 33's deadlock (a 6.0.8 Plus
+     * froze).  drvr_eject_watch tears down only once the volume has gone.
+     */
+    mnt->ejectSeen = 1;
+    return drvr_eject_watch(st, mnt);
 #else
     if (drvr_volume_on_drive(mnt->driveNumber)) {
 #if MM_DRVR_EJECTABLE == 2
@@ -2014,26 +1963,20 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
     case kEjectCode:
         if (mnt == (MMMount *)0)
             return (short)nsvErr;
-#if MM_DRVR_EJECTABLE == 3
-        {
-            short err = drvr_eject(st, mnt);
-
-            /* An eject that left the mount up asks for time to finish,
-               twice a second; it is never given back (a few compares). */
-            if (mnt->inUse && mnt->ejectSeen) {
-                dce->dCtlDelay  = 30;
-                dce->dCtlFlags |= kDNeedTimeFlag;
-            }
-            return err;
-        }
-#else
         return drvr_eject(st, mnt);
-#endif
 
 #if MM_DRVR_EJECTABLE == 3
-    case kAccRunCode:
-        drvr_acc_run(st);
+    case kAccRunCode: {
+        /* dNeedTime and the delay are in the header (mm_drvr_header.S). */
+        MMMount *m   = &st->mount[0];
+        MMMount *end = m + st->maxMounts;
+
+        for (; m < end; m++) {
+            if (m->ejectSeen)
+                (void)drvr_eject_watch(st, m);
+        }
         return (short)noErr;
+    }
 #endif
 
     case kKillCode:

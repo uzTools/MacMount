@@ -160,8 +160,9 @@ $(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h $(CORE_HDR) \
                          $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(LOWMEM_WARN) $(M68K_FLAGS) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
 
-$(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S | $(M68K_BUILD)
-	$(M68K_CC) -c $< -o $@
+$(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S \
+                                $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
+	$(M68K_CC) $(DRVR_DEFS) -c $< -o $@
 
 $(M68K_BUILD)/mm_defer.o: testdrvr/mm_defer.c testdrvr/mm_defer.h \
                           | $(M68K_BUILD)

@@ -164,15 +164,15 @@ padlock shows, Get Info names the image, the panel's Unmount and its
 row stay right; an ISO 9660 and an HFS CD image the same on 7.5.3 and
 8.1. The online branch, forced from an application (`EjectLive`),
 leaves the volume up and readable. Default build byte-identical; the
-variant +470 bytes. *Open against the bar:* **at the floor the variant
-gets three mount slots, the default five** (decision 34: 4.1, 512 KB,
-twice each); on 9.2.2 the Trash, the panel's Unmount and the entry are not read; the LC475's 7.6.1 `Eject Disk` (the hang this answers)
+variant shrunk to +118 bytes (7838), and **at the floor it gets the
+default's five mount slots** (decision 34: 4.1, 512 KB, twice each; the
+first build, +470, got three); its gestures re-run on 4.1, 6.0.8, 7.5.3
+and 8.1. *Open against the bar:* on 9.2.2 the Trash, the panel's Unmount and the entry are not read; the LC475's 7.6.1 `Eject Disk` (the hang this answers)
 and any real machine are not run (`BENCH.md` Session 8, on the share as
 `MacMount-eject3.bin`); 4.1 and 6.0.8's MultiFinder eject every fresh
 mount once or more and the variant puts it back — the panel's own
 post-mount diskEvt starts it (`MACOS-NOTES.md`). *The maintainer's
-call:* whether to run it on the LC475 and the Plus, what the two slots
-are worth, and then whether to reopen decision 27's "never 2" — no
+call:* whether to run it on the LC475 and the Plus, and then whether to reopen decision 27's "never 2" — no
 decision text changes until then.
 
 **"Where: unknown drive."** Answered, measured: Get Info prints the

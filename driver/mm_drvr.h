@@ -94,8 +94,8 @@
  * number and the allocation: the lookups were already searches over an
  * array, because the array was always going to arrive.
  *
- * A slot is 262 bytes, taken at Open whether or not anything is ever
- * mounted in it — it was 1530, being a whole MMExtentMap, until the
+ * A slot is 270 bytes (`sizeof (MMMount)`, read off the 2026-12-11
+ * build), taken at Open whether or not anything is ever mounted in it — it was 1530, being a whole MMExtentMap, until the
  * extents moved into the pool below — and the floor target is a
  * Macintosh Plus with a 1 MB system heap it shares with the Finder and
  * the control panel (decision 34).  A machine that cannot spare eight
@@ -204,7 +204,7 @@ typedef char mm_drvr_pool_holds_one_image[
  * floor still grants all eight slots with the list at this size
  * (`VERIFIED.md`) — 24 entries are 1824 bytes against twelve's 912.
  * A loaded row is a location and an identity, 76 bytes; a mount slot
- * was a whole MMExtentMap at 1530 and is 262 with the pool above, so
+ * was a whole MMExtentMap at 1530 and is 270 with the pool above, so
  * the ratio that made this easy is a third of what it was and the
  * conclusion is unchanged: the thing that saves the user a trip
  * through Standard File costs less than a third of the thing that puts
@@ -459,9 +459,10 @@ typedef struct {
 #if MM_DRVR_EJECTABLE == 3
     /*
      * An eject has arrived on this drive and found its volume still up,
-     * online or offline (`drvr_eject`, mode 3).  The entry is taken out
-     * at the next accRun that finds no volume on the drive.  In the byte
-     * of padding after hostGone, so the slot does not grow.
+     * online or offline (`drvr_eject_watch`, mode 3): accRun looks again
+     * until the volume has gone.  Cleared by drvr_unmount, so a free slot
+     * is never watched.  In the byte of padding after hostGone, so the
+     * slot does not grow.
      */
     uint8_t     ejectSeen;
 #endif

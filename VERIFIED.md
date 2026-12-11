@@ -3444,7 +3444,10 @@ the teardown deferred to accRun, the Trash, Put Away and Eject unmount
 or leave a readable volume on every tier run, with no alert, no entry
 left and no hang; Get Info names the image; the same holds for a CD
 image, ISO 9660 under Foreign File Access included. The default build
-is unchanged. At the floor the variant costs two of five mount slots.**
+is unchanged. At the floor the variant, shrunk to 7838 bytes, gets the
+default's five mount slots** (corrected 2026-12-11: the first build,
+8190 bytes, got three; the gesture tables below are that build's, and
+the shrunk build's re-runs are in *The shrink*).
 Emulated only (Mini vMac Plus, Basilisk II Quadra 650, QEMU G4), by hand
 with `tools/vmac/live.py`, `tools/bii/live.py` and `tools/qemu/live.py`;
 `drvq` read from RAM after each gesture, MMLog read on the machine.
@@ -3456,7 +3459,7 @@ and `cd_hfs_2352.bin` (HFS), both CD kind.
 | `.MacMount` | bytes |
 |---|---|
 | default build, this commit and its parent | 7720, byte-identical |
-| `make eject-variant3` | 8190 (+470); `MMMount` and `MMDriver` unchanged in size (the flag sits in padding) |
+| `make eject-variant3` | **7838 (+118)**, since the shrink; 8190 (+470) as first run. `MMMount` (270 bytes) and `MMDriver` unchanged in size (the flag sits in padding) |
 
 | tier | Trash | Put Away | Eject Disk / Cmd-E | entry after | padlock | Get Info "Where:" | re-mount | panel Unmount | the row after the volume went |
 |---|---|---|---|---|---|---|---|---|---|
@@ -3492,17 +3495,23 @@ removed, the row said Mount.
 
 **The floor, both builds, the same session twice each** (4.1, 512 KB:
 boot, Control Panel, Load `apm_hfs.img`, Mount, close, launch MMLog off
-the boot disk):
+the boot disk; `MM_MINREP_MOUNTLOG=1 tools/vmac/panel.py --system 4
+--minrep --image fixtures/apm_hfs.img` runs it):
 
 | build | `open -32 N` (mount slots) | MMLog's sys heap, free / largest | ejects after the mount |
 |---|---|---|---|
 | default | 5, both runs | 1640 / 944, both runs | none; the volume online |
-| `make eject-variant3` | 3, both runs | 1714 / 1014, both runs | two, `ejectoff` each, one `ejectback`; volume back online |
+| `make eject-variant3`, 7838 bytes | **5, both runs** | 1526 / 826, both runs | two (`eject 7 0`, `repeat 1 0`); volume back online |
+| the same, before its last 24 bytes, 7862 | 4, one run | 1772 / 1072 | two; back online |
+| `make eject-variant3` as first run, 8190 | 3, both runs | 1714 / 1014, both runs | two, `ejectoff` each, one `ejectback`; volume back online |
 
-The driver's 470 bytes cost two slots here: `drvr_open` asks the heap for
-five and comes down one at a time (decision 40), and with the bigger code
-resident it stopped at three. Free memory is higher with the variant
-because three slots are smaller than five.
+`drvr_open` asks the heap for eight slots and comes down one at a time
+(decision 40); a slot is 270 bytes, so code and slots trade byte for
+byte: the heap the variant leaves after one mount is the default's less
+its extra code plus any slot it did not take (7862: 944 − 142 + 270 =
+1072, as read). The fifth slot's threshold, from this table: over 7838
+and at most 7862 bytes of `.MacMount`, so the default (7720) has between
+118 and 141 bytes to spare before it too drops to four.
 
 **The ejects right after a mount, bisected** (4.1, 512 KB, the same
 sequence): the variant with the panel's post-mount diskEvt
@@ -3529,6 +3538,49 @@ Two earlier builds of the same variant failed, one way each:
 |---|---|---|
 | diskEvt posted from Control (`.ShrinkWrap`'s way), every time | 6.0.8 MultiFinder | `eject`/`ejectback` loop on the mount's own drive, ring wrapped (167 lines); it ended by itself |
 | diskEvt posted only from accRun | 4.1, 512 KB | "Please insert the disk: Test Volume" right after a mount, volume offline (`drv 0 dref 7`), never cleared |
+
+**The shrink** (same day, `driver/mm_drvr.c` `drvr_eject_watch`; the
+default build byte-identical, 7720, panels identical past the MacBinary
+dates). Sizes measured one step at a time with `nm -S` before any run:
+
+| step | `.MacMount` |
+|---|---|
+| first build | 8190 |
+| `dNeedTime` and the 30-tick delay in the `DRVR` header, not set by Control (copied into the DCE at Open; Plus ROM `device_mgr`) | 8150 (−40) |
+| the eject and accRun one function; the three tags `ejectoff`, `ejectlive`, `ejectrun` gone | 7936 (−214) |
+| accRun's loop by pointer (an index cost a ×270 twice) | 7908 (−28) |
+| no once-only repost counter; the put-back's tag the shared `"eject"` | 7884 (−24) |
+| one walk of the VCB queue deciding in place, no state value | 7866 (−18) |
+| a slot freed clears its flag, so accRun tests one byte | 7862 (−4) |
+| the put-back logs nothing; `_PostEvent`'s message by `ext.l` | **7838** (−24, of which the log line 20) |
+
+The "Where:" text, "MacMount image" after both icons, costs **26 bytes**
+(7862 → 7836 without it); kept. What behaves differently from the first
+build, by reading: accRun runs from Open (a loop of compares while no
+eject is marked); a mount still offline at an accRun with no diskEvt
+queued gets one again (it was once only), never a second while one is
+queued; an eject that finds no volume also withdraws a queued diskEvt
+for the drive; MMLog shows `eject 7 0` per eject and the teardown's
+`unmount`, nothing else.
+
+Re-run on the 7838 build (`tools/vmac/panel.py` with
+`--panel build/m68k/MacMount-eject3.bin`, `tools/bii/panel.py --cdev`):
+
+| tier | run | result |
+|---|---|---|
+| 4.1, 512 KB | Trash (`--minrep`, `MM_MINREP_TRASH=1`, `hfs_800k.img`) | no alert, gone, row says Mount |
+| 4.1 | Command-E (`--until open --eject-then-insert`) | `eject 7 0`, then reads: the volume stays, not dimmed |
+| 4.1 | the whole sequence, `apm_hfs.img` | panel Unmount works (`eject`, `unmount`), second image mounts on drive 7; padlock |
+| 6.0.8, 1 MB, Finder alone | the whole sequence, `hfs_800k.img` | Unmount: "A file on the volume is still open" (as shipped); Trash no alert, gone (`eject 7 0`, `repeat 1 0`, `unmount 7 0`), row Mount, second mount on drive 7 |
+| 6.0.8 | Command-E | volume stays, reads |
+| 6.0.8 | `EjectLive` as the log app | Control 7 → 0, `drv 7` before and after, GetVInfo 0, root entry read; volume still on the desktop |
+| 7.5.3, 4 MB | the whole sequence, `apm_hfs.img` | panel Unmount works; Trash of the second (a DC 4.2 image) no alert, gone, `eject`, `unmount` |
+| 7.5.3 | Eject Disk | `eject 7 0`, reads; volume stays |
+| 8.1, 64 MB | Trash, `apm_hfs.img` | no alert, gone, row says Mount |
+
+Not re-run on the 7838 build: Put Away, Get Info (the icon and text bytes
+are identical to the first build's), 6.0.8's MultiFinder, 7.0.1, 9.2.2,
+CD images, the online branch followed by a Trash, and `drvq` from RAM.
 
 **Not reached:** on 9.2.2 the Trash, the panel's Unmount and the drive queue (the pointer stopped answering after Put Away, and `tools/qemu/live.py`'s `drvq` found no guest RAM); the HFS CD image to the Trash on 7.5.3, a CD
 image on 7.0.1, the LC475 or any real hardware, the 7.6.1 `Eject Disk`

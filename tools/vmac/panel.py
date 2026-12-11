@@ -3390,6 +3390,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             return steps + [("close", close_panel), ("again", reopen),
                             ("shutdown", shut_down)]
         steps += [("mount", mount)]
+        # MM_MINREP_MOUNTLOG: mounted, the panel closed, and MMLog -- the
+        # floor's heap after one mount, the same few steps for any build
+        # (the ejectable variant's floor table, VERIFIED.md).
+        if os.environ.get("MM_MINREP_MOUNTLOG"):
+            return steps + [("close", close_panel), ("log", log_app)]
         # RUNG 3: mounted and LEFT mounted -- close the panel and open it
         # again with the volume still up.
         if os.environ.get("MM_MINREP_STAYMOUNTED"):
@@ -4580,6 +4585,21 @@ def eject_then_insert(mac, dpy, system, work, floppy, ring=None,
 
     if not eject:
         return insert_floppy(mac, dpy, work, floppy, ring)
+    if system in PRE7:
+        # 4.1 and 6.0.8, after `--until open`: the volume's own window
+        # closed twice, as `trash` does, and Command-E for the menu item.
+        mac.click(*VOLUME_CLOSE[system])
+        time.sleep(0.8)
+        mac.click(*VOLUME_CLOSE[system])
+        mac.shot("folder-closed", settle=2.0)
+        mac.click(*MOUNTED_DISK[system])
+        mac.shot("eject-selected", settle=1.5)
+        mac.key("alt+e")                   # Mini vMac: Alt is Command
+        mac.shot("ejected", settle=5.0)
+        if ring:
+            ring("after Eject Disk")
+        insert_floppy(mac, dpy, work, floppy, ring)
+        return
     # The Control Panels folder's window is in front, on the BOOT disk, and
     # with it open Eject Disk ejected the boot disk (the first run of this
     # did exactly that).  Closed first, so the volume is the selection.

@@ -216,14 +216,14 @@ Plus ROM source, not run:* `_Eject` on a drive at 8 or more only takes
 the volume offline and never calls the driver; below 8 it closes the
 volume's B-trees, offlines it, then sends Control 7 — so the volume
 comes back only through MountVol (a diskEvt), never by the driver.
-*Where:* `drvr_eject`, `drvr_acc_run`.
+*Where:* `drvr_eject`, `drvr_eject_watch`.
 
 ### "Please insert the disk" stops SystemTask, so an accRun never comes
 
 *Measured* on 4.1, 512 KB: a build that put the disk back only from
 accRun left a just-mounted volume offline under the alert for good. The
 alert waits for a diskEvt; post it from the eject itself, once
-(`drvr_put_back`: never a second while one is queued — each extra
+(`drvr_eject_watch`: never a second while one is queued — each extra
 diskEvt meets an online volume, `volOnLinErr`, and the application's
 DIBadMount ejects again: a loop, measured on 6.0.8's MultiFinder).
 
@@ -244,7 +244,9 @@ mounted and hands `volOnLinErr` to DIBadMount, which ejects. *Where:*
 table and issues `_ControlImmed` csCode 65 to every DCE with
 `dNeedTime` and `dOpened` set and `drvrActive` clear, every `dCtlDelay`
 ticks. So a driver's accRun never overlaps its own queued request.
-*Where:* `drvr_acc_run`.
+`_Open` copies `drvrFlags`, `drvrDelay` and `drvrEMask` from the `DRVR`
+header into the DCE, so a driver can ask for accRun in its header with
+no code. *Where:* `drvr_eject_watch`, `driver/mm_drvr_header.S`.
 
 ### A code resource may be bigger than 32K; nothing in it may be 32K from what it calls
 
