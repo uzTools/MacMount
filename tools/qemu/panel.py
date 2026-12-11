@@ -478,6 +478,30 @@ def copy_image(mac, stem, volume, disk, image_path, fragment=False):
     mac.shot(stem + "-e-panel-again.png", settle=2.0)
 
 
+def read_file(mac, stem, path):
+    """Open a file on the mounted volume and photograph its contents.
+
+    The volume's window is the active one, so typing selects in it and
+    Command-O opens; folders on the way are opened the same way.  Then
+    the application is quit and every Finder window closed
+    (Command-Option-W), so nothing holds the volume when it is unmounted.
+    """
+    parts = path.split("/")
+    for n, folder in enumerate(parts[:-1]):
+        mac.key(*type_ahead(folder))
+        mac.key("meta_l-o")
+        mac.shot(stem + "-8a%d-folder.png" % n, settle=3.0)
+    mac.key(*type_ahead(parts[-1]))
+    mac.shot(stem + "-8b-file-selected.png", settle=1.5)
+    mac.key("meta_l-o")
+    mac.shot(stem + "-8c-file-read.png", settle=12.0)
+    mac.key("meta_l-q")
+    mac.shot(stem + "-8d-application-quit.png", settle=4.0)
+    mac.click(*DESKTOP)
+    mac.key("meta_l-alt-w")
+    mac.shot(stem + "-8e-windows-closed.png", settle=2.0)
+
+
 def survive(mac, args, stem, volume):
     """Close the panel and open it again — decision 41, on this tier.
 
@@ -647,6 +671,12 @@ def main():
                          "claim, and the run WITHOUT this is the one that "
                          "says the panel fails in words rather than in "
                          "some other way")
+    ap.add_argument("--read-file", default=None,
+                    help="after the volume is open, open this file in it "
+                         "by type-ahead, FOLDER/FILE: the Finder hands it "
+                         "to its application, which reads every byte "
+                         "through the mounted volume.  A TEXT file, so "
+                         "SimpleText shows it")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
     ap.add_argument("--seconds", type=float, default=35.0,
                     help="host seconds to wait AFTER the menu bar appears; "
@@ -852,6 +882,9 @@ def run(args, work):
         select_on_desktop(mac, args.volume_name)
         mac.key("meta_l-o")
         mac.shot(stem + "-8-volume-open.png", settle=4.0)
+
+        if args.read_file:
+            read_file(mac, stem, args.read_file)
 
         if args.unmount:
             # The panel asking, in application context — decision 33: the

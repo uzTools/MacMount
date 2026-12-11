@@ -405,7 +405,8 @@ before the check, so `ioResult` read 0 in all six attempts.
 
 The boot is unreliable on a loaded host: OpenBIOS stopped after
 `Trying cd:,\:tbxi...` on five of seven runs while another project had the
-other core. Idle, about a minute.
+other core, and on all four 600 s boots of 2026-12-11 while two other
+emulators ran. Idle, about a minute (under one that night).
 
 ### The two routes to a file's extents, on every tier
 
@@ -3718,9 +3719,16 @@ loaded as data run on a 68040).
 | System 7.0.1, 4 MB | the same | "Apple .dmg, uncompressed, ISO 9660, 6.4M, partition 1 of 2" |
 | System 6.0.8, 1 MB | `fixtures/hfsplus_bare.img` | "Mac OS Extended needs Mac OS 8.1 or later. Nothing was loaded." |
 | Mac OS 8.1, Basilisk II | `qemu/template-extended.dsk` (Drive Setup's HFS wrapper with HFS+) | "Raw image, HFS, 33M, partition 7 of 8"; mounted "untitled", **0 items, 32.3 MB available** (the embedded HFS+ volume) |
+| Mac OS 9.2.2, QEMU `mac99`, 2026-12-11, panel at `6c00453` | `FirmwareRestorationCD.dmg`, copied by the Finder onto `untitled`, Drive Setup's Mac OS Extended volume (`qemu/template-extended.dsk`), and loaded from there | row "Apple .dmg, uncompressed, HFS+, 6.4M, partition 2 of 2", Locked ticked, no box; **Firmware Restoration CD** mounted, disc icon, window "5 items, zero K available"; EnglishLicense.rtf in its LICENSE folder (TEXT/ttxt) opened by SimpleText, its text matching the partition's file read on Linux (`7z`); Unmount: icon gone, row back to Mount, Unload live |
 
-Not run: **Mac OS 9.2.2** — two 900 s boots stopped at OpenBIOS's
-`Trying cd:,\\:tbxi` (host load ~3); `OPEN_ITEMS.md` §2.46.
+The 9.2.2 row is `tools/qemu/panel.py --host-disk --image
+fixtures/real/FirmwareRestorationCD.dmg --volume-name "Firmware
+Restoration CD" --read-file LICENSE/EnglishLicense.rtf --unmount
+--boot-timeout 600`; shots `hp922-6-loaded.png`, `-7-mounted.png`,
+`-8-volume-open.png`, `-8c-file-read.png`, `-9-unmounted.png`. Its
+capture is decision 37's (`FSFCBLen` 4) over an HFS+ host. (Corrected
+2026-12-11: until then this row read "not run", after two 900 s boots
+stopped at OpenBIOS on a loaded host.)
 
 ### 2.39 under emulation: a floppy inserted after an EJECT (2026-11-01)
 

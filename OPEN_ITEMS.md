@@ -108,12 +108,13 @@ drop, and icons drew after names. Fixed in emulation (6.0.8, 7.5.3):
 `refresh` invalidates the rows only and runs the update at once. *To
 close:* the LC475 shows neither (`BENCH.md` Session 7b).
 
-### 2.46 HFS+ inside an image, on Mac OS 9.2.2 and the iMac
+### 2.46 HFS+ inside an image, on the iMac
 
-Decision 38 has run on System 7 and Mac OS 8.1. Not run: **Mac OS 9.2.2**
-under QEMU (did not boot past OpenBIOS; `VERIFIED.md`) and the **iMac**
-(`BENCH.md` Session 4). 9.2.2 differs in capture (decision 37), not
-presentation.
+Decision 38 has run on System 7, Mac OS 8.1 and Mac OS 9.2.2 under QEMU,
+the image on a Mac OS Extended host there (`VERIFIED.md` § `M142: Mac OS
+Extended inside an image, on the systems that read it (2026-11-01)`).
+Not run: the **iMac** (`BENCH.md` Session 4). *To close:* an HFS+ image
+mounted and a file read there.
 
 ### 2.40 The companion programs are not integrated, because they are not published
 
