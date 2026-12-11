@@ -14,9 +14,14 @@ and then reads commands appended to OUT/cmd, one per line:
                            open file, read out of the emulated RAM
   drvq                   — the drive queue and the volumes' drive fields
                            (tools/bii/live.py's reader, on this RAM)
+  peek ADDR LEN          — LEN bytes of the emulated RAM at hex ADDR
   quit
 
-and logs each with its wall-clock time in OUT/log.  At --speed 1x the
+panel.py --live hands its booted machine to the same loop once its own
+steps are done, and adds `insert PATH` (a disk into the running machine,
+tools/vmac/insert.py) and `ring` (the driver's log, out of the RAM).
+
+It logs each with its wall-clock time in OUT/log.  At --speed 1x the
 emulated Plus keeps real time when the host keeps up, so the log is the
 stopwatch; run it alone on a core.  Every emulator goes through guard.py.
 
@@ -29,24 +34,15 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 import guard                                        # noqa: E402
 import run as vrun                                  # noqa: E402
 from panel import Mac                               # noqa: E402
-ap = argparse.ArgumentParser()
-ap.add_argument("out"); ap.add_argument("disks", nargs="+")
-ap.add_argument("--mem", default="4M"); ap.add_argument("--speed", default="1x")
-a = ap.parse_args()
-os.makedirs(a.out, exist_ok=True)
-cmdf = os.path.join(a.out, "cmd"); logf = open(os.path.join(a.out, "log"), "a", buffering=1)
-open(cmdf, "a").close()
-emu = os.path.join(vrun.VMAC_HOME, "mv-%s%s" % (a.mem, "-" + a.speed if a.speed else ""), "minivmac")
-dpy = vrun.Display(limit=7200)
-proc = guard.spawn([emu, "-r", os.path.join(vrun.VMAC_HOME, "vMac.ROM")] + [os.path.abspath(d) for d in a.disks],
-                   limit=7000, env=dpy.env(), stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
-t0 = time.time()
-def log(s): logf.write("%8.2f %s\n" % (time.time() - t0, s))
-log("boot")
-mac = Mac(dpy, a.out, "live")
-done = 0
-ram = None
-try:
+def serve(mac, proc, out, mem, log, extra=None):
+    """The command loop, on a machine somebody else booted: panel.py's
+    --live hands over here once its own steps are done.  `extra` maps a
+    command name to a function of (words, line) for commands only the
+    caller can serve (panel.py's `insert` and `ring`)."""
+    cmdf = os.path.join(out, "cmd")
+    open(cmdf, "a").close()
+    done = 0
+    ram = None
     while proc.poll() is None:
         lines = open(cmdf).read().splitlines()
         if len(lines) <= done:
@@ -71,14 +67,17 @@ try:
                 while time.time() < end:
                     path = mac.shot(p[1], settle=0.0, park=False); log("  " + path)
                     time.sleep(max(0.0, every - 0.3))
-            elif c in ("ram", "drvq"):
+            elif c in ("ram", "drvq", "peek"):
                 if ram is None:
                     from soak import MacRAM, MEM_BYTES
-                    ram = MacRAM(vrun.child_pid(proc), MEM_BYTES[a.mem])
+                    ram = MacRAM(vrun.child_pid(proc), MEM_BYTES[mem])
                     if not ram.find():
                         ram = None; log("  RAM not found"); continue
+                if c == "peek":             # peek ADDR LEN, hex, big-endian RAM
+                    log("  %s: %s" % (p[1], ram.read(int(p[1], 16), int(p[2])).hex()))
+                    log("< " + c); continue
                 if c == "drvq":
-                    import runpy
+                    import runpy  # noqa: E401
                     bii = runpy.run_path(os.path.join(os.path.dirname(HERE), "bii", "live.py"),
                                          run_name="bii_live")
                     ram.vname = lambda v: ram.read(v + 45, min(ram.read(v + 44, 1)[0], 27)).decode("mac_roman")
@@ -89,8 +88,27 @@ try:
                 for ref, (name, raw) in sorted(fcb_dump(ram).items()):
                     # fcbFlags at 4 (bit 0 write permission), fcbEOF at 8
                     log("  %5d %-31s flags %02x eof %d" % (ref, name, raw[4], int.from_bytes(raw[8:12], "big")))
-            elif c == "quit": raise SystemExit(0)
+            elif extra and c in extra: extra[c](p, line)
+            elif c == "quit": return
             log("< " + c)
-finally:
-    log("end")
-    guard.reap(proc); dpy.close()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out"); ap.add_argument("disks", nargs="+")
+    ap.add_argument("--mem", default="4M"); ap.add_argument("--speed", default="1x")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    logf = open(os.path.join(a.out, "log"), "a", buffering=1)
+    emu = os.path.join(vrun.VMAC_HOME, "mv-%s%s" % (a.mem, "-" + a.speed if a.speed else ""), "minivmac")
+    dpy = vrun.Display(limit=7200)
+    proc = guard.spawn([emu, "-r", os.path.join(vrun.VMAC_HOME, "vMac.ROM")] + [os.path.abspath(d) for d in a.disks],
+                       limit=7000, env=dpy.env(), stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
+    t0 = time.time()
+    def log(s): logf.write("%8.2f %s\n" % (time.time() - t0, s))
+    log("boot")
+    try:
+        serve(Mac(dpy, a.out, "live"), proc, a.out, a.mem, log)
+    finally:
+        log("end")
+        guard.reap(proc); dpy.close()

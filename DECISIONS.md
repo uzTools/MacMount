@@ -886,6 +886,19 @@ such a row says "Mounted." until its volume goes. `describe_rows` in
 `reconcile` because which rows may be captured is decided by which are
 mounted.
 
+*The location follows the file while it is open, and a row whose disk
+is out is not asked about.* A mounted image can be moved or renamed in
+the Finder, and its open file's control block follows it; the row's
+location is taken from that file before the panel closes it
+(`row_relocate`), so the identity check that would have dropped the row
+finds it where it now is. A row whose image's volume is EJECTED (VCB
+kept, no drive) is not captured, mounted or asked for its locked bit:
+any File Manager call naming that volume waits for the disk, and on
+System 6 there is no way out of that wait (`MACOS-NOTES.md`). It says
+which disk is out, and Unload and Unmount still work. A row whose file
+cannot be found is still dropped without a box: the capture runs on
+null events, where a modal box re-enters the cdev under System 6.
+
 ## 42. Map-sized memory is the caller's, never the stack
 
 **Anything map-sized is the caller's, never a stack local — and the

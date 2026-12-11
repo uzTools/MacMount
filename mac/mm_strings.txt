@@ -57,6 +57,7 @@ kSTooLongForAName             "\" \xD0 too long for a volume name, so two images
 kSAFileOnThe               "A file on the volume is still open. Dragging the volume to the Trash unmounts it."
 kSMountedTheImageCannot    "Mounted; the image cannot be read now."
 kSMountedBeforeThisVisit   "Mounted before this visit."
+kSIsNotInADrive            " is not in a drive."
 kSTheListIsFull            "The list is full, so "
 kSOneOfTheItems            "one of the items dropped was not loaded. Unload an image and drag it again."
 kSOfTheItemsDropped        " of the items dropped were not loaded. Unload images and drag them again."

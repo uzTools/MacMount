@@ -154,14 +154,26 @@ the application deliver "later". *Where:* `testdrvr/mm_defer.h`.
 ### The host disk can be swapped under a mount, and the drive number does not say
 
 Reads go to the host disk's driver by `ioRefNum` and drive (`ioVRefNum`);
-neither identifies the DISK. After a floppy swap every read lands on the
-new disk at offsets composed for the old one: a volume that lists
-correctly and reads another disk's blocks, then a Finder saying "minor
-repairs", then "damaged". Since 0.7.0 the host volume's `vcbCrDate` is
-recorded at mount and checked before each Prime; a different volume or
-none answers `offLinErr` and latches (`drvr_host_stamp`,
-`drvr_host_present`; 164 bytes of `DRVR`). A disk removed and reinserted
-between two reads is indistinguishable, and harmless.
+neither identifies the DISK. After a floppy swap every read would land on
+the new disk at offsets composed for the old one. Since 0.7.0 the host
+volume's `vcbCrDate` is recorded at mount and checked before each Prime;
+a different volume or none answers `offLinErr` and latches
+(`drvr_host_stamp`, `drvr_host_present`; 164 bytes of `DRVR`). A disk
+removed and reinserted between two reads is indistinguishable, and
+harmless.
+
+*Measured* (Mini vMac, 6.0.8, Finder alone, image file on a second disk,
+its volume mounted): dragging the HOST disk to the Trash only ejects it —
+its VCB stays, offline, because the mount holds the image file open.
+Then: opening a document on the image volume gives "The following
+application is busy or damaged" (the application was on the image),
+then "needs minor repairs", "The desktop file couldn't be created", and
+the Finder unmounts the image volume itself (MMLog `hostgone 7 2`). That
+is the bench's report (SE/30, 2026-12-11). Reads do not resume when the
+disk comes back (the latch); not fixed, by the maintainer's ruling
+(2026-12-11). Opening the panel afterwards asked for the host disk; fixed in the
+panel (§ `A File Manager call naming an ejected volume asks for the
+disk, and on System 6 there is no way out`).
 
 Walking the VCB queue in driver context is legal (low-memory list, not a
 File Manager call), but literal-address dereferences fail `-Warray-bounds`;
@@ -509,12 +521,39 @@ drive 8; biased so the first mount got drive 8, the first click killed it.
 nothing in the log, plenty of heap. *Where:* `mm_post_event` in
 `mac/mm_mac.c`.
 
-### A System 6 Finder holds a mounted volume's desktop file open
+### A System 6 Finder holds a mounted volume's desktop file open, and System 6's UnmountVol refuses for it
 
-`PBUnmountVol` on a volume the 6.0.8 Finder shows returns `fBsyErr`
-always; only the Trash works, and the panel says so. System 7 and Mac OS
-9.2.2 do not: the panel's Unmount succeeds. *Where:* `mac/mm_cdev.c`
-(`refresh`); `tools/vmac/panel.py` (`trash`).
+*Measured, 6.0.8, Finder alone:* `PBUnmountVol` on a volume the Finder
+shows returns `fBsyErr` because the Finder holds the volume's `Desktop`
+open as a resource file in its own chain. *Read from RAM, 6.0.8 Plus:*
+`_UnmountVol` is patched in the system heap; on an HFS volume it answers
+`fBsyErr` for any open file with a CNID of 16 or more, before the ROM's
+unmount (which would close them). *Measured:* the panel closing that
+`Desktop` with `CloseResFile` and unmounting again works, on 6.0.8 and
+4.1; `ResError` after it can be non-zero (the changed map cannot be
+written back to a read-only volume) while the file is closed all the
+same. If the unmount still fails the Finder reopens its `Desktop` by
+itself. *Measured, 6.0.8 MultiFinder:* the panel's Unmount works from the
+DA Handler layer, where the Finder's `Desktop` is in another chain; how
+it gets past the patch is not known. System 7 and Mac OS 9.2.2 hold no
+`Desktop`. *Where:* `mac/mm_cdev.c` (`close_finder_desktop`).
+
+### A File Manager call naming an ejected volume asks for the disk, and on System 6 there is no way out
+
+*Measured, 6.0.8 (Finder alone, MultiFinder):* any call naming an
+ejected volume (VCB kept, `vcbDrvNum` 0, `vcbDRefNum` the drive number)
+puts up "Please insert the disk:" and waits; Command-period does not
+dismiss it, so a disk that has gone leaves only the power switch. 7.5.3
+cancels it with Command-period. The panel therefore asks the VCB queue
+before any call that names a loaded image's volume. *Where:*
+`mm_mac_volume_ejected` (`mac/mm_mac.c`), `row_away` (`mac/mm_cdev.c`).
+
+### An open file's control block follows it when the Finder moves it
+
+*Measured, 6.0.8:* dragging a mounted image file into a folder on the
+same volume changes its FCB's parent directory (`fcbDirID`) to the
+folder. So the panel takes a mounted row's location from the open file
+before closing it (`row_relocate`, `mac/mm_cdev.c`).
 
 ### A System 6 Finder cannot create a desktop file on a read-only volume
 

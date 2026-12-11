@@ -518,6 +518,10 @@ typedef struct {
     /* What the list frame was last invalidated for, so a refresh that
        only moved the selection redraws two rows and not five. */
     short       framedFirst;
+    /* Which rows' disks were out at the last null event, one bit a row:
+       a disk ejected or put back while the panel is open changes no
+       drive of ours, so reconcile would not notice (row_away). */
+    long        awayMask;
     short       framedRows;
     unsigned char framedSig[kRowsVisible];
     /*
@@ -1624,6 +1628,23 @@ static Boolean row_stranded(const MMRow *r)
     return (Boolean)(r->driveNum != 0 && r->volRef == 0);
 }
 
+/*
+ * WHETHER THE DISK THE IMAGE FILE IS ON HAS BEEN EJECTED, asked of the
+ * VCB queue and never of the File Manager.  A File Manager call naming
+ * an ejected volume asks for the disk and waits, and a floppy that has
+ * gone elsewhere leaves only the power switch (SE/30, 6.0.8,
+ * 2026-12-11).  So a row this says yes to is not captured, not
+ * mounted and not asked for its locked bit; it says where its file is,
+ * and Unload and Unmount still work.  Asked each time, never kept
+ * (decision 28): the disk can come back at any moment.  `name`, when
+ * given, gets the disk's name.
+ */
+static Boolean row_away(const MMRow *r, unsigned char *name)
+{
+    return (Boolean)(!r->adopted && r->hostVRefNum != 0
+                     && mm_mac_volume_ejected(r->hostVRefNum, name));
+}
+
 static MMRow *row_for_drive(MMPanel *pan, short drive)
 {
     short i;
@@ -2407,8 +2428,13 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
 
     /* ---- and what it is ---- */
 
-    if (item_set(dlg, base, kRowItem(slot, kRowType), kSetText, 0,
-                 r->typeText))
+    /* Or where it is, when that disk is out: which disk to put back. */
+    if (row_away(r, s)) {
+        pcat_str(s, kSIsNotInADrive);
+        fit_line(s, (short)(box.right - box.left));
+    } else
+        pcopy(s, r->typeText, (unsigned char)(sizeof r->typeText - 1));
+    if (item_set(dlg, base, kRowItem(slot, kRowType), kSetText, 0, s))
         changed = true;
     return changed;
 }
@@ -2632,8 +2658,12 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      */
     full = (Boolean)(sel != 0 && !mounted && !stranded
                      && mm_mac_mounts_full(pan->drvrRef));
+    /* And grey while the image's disk is out: mounting would ask for it.
+       The row's own second line says so (decision 3). */
     item_set(dlg, base, kMountBtn, kSetHilite,
-             (short)(sel != 0 && !full ? 0 : 255), 0);
+             (short)(sel != 0 && !full
+                     && (mounted || stranded || !row_away(sel, 0))
+                     ? 0 : 255), 0);
     {
         Str255 title;
 
@@ -2739,6 +2769,36 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
  * that was holding it gives it up here, so nothing else will close it
  * afterwards.
  */
+static void save_loaded(MMPanel *pan);
+
+/*
+ * WHERE THE IMAGE FILE IS NOW, read off the file the mount holds open
+ * before it is closed.  The Finder can move or rename an open file, and
+ * the open file's control block follows it; the row's location does
+ * not.  Without this the next capture looked where the file had been,
+ * failed, and the row was dropped.  Matched by identity (decision 41),
+ * and only for a row whose file IS the image: a cue sheet's row is
+ * found through the sheet, not the image the mount holds.
+ */
+static void row_relocate(MMPanel *pan, short ref)
+{
+    MMRow  found;
+    MMRow *r;
+
+    if (!fcb_row(ref, &found) || found.fileName[0] == 0)
+        return;
+    r = row_for_file(pan, found.hostVRefNum, found.fileID, 0);
+    if (r == 0 || !pequal(row_image_name(r), r->fileName))
+        return;
+    r->vRefNum = found.vRefNum;
+    r->dirID   = found.dirID;
+    pcopy(r->fileName, found.fileName,
+          (unsigned char)(sizeof r->fileName - 1));
+    pcopy(r->imageName, found.fileName,
+          (unsigned char)(sizeof r->imageName - 1));
+    save_loaded(pan);
+}
+
 static void collect_orphans(MMPanel *pan)
 {
     short    ref;
@@ -2769,6 +2829,7 @@ static void collect_orphans(MMPanel *pan)
          * gets the same number, and a row holding it is that image's.
          */
         if (ref != 0 && mm_mac_file_is(ref, fileID)) {
+            row_relocate(pan, ref);
             for (i = 0; i < pan->nRows; i++) {
                 if (pan->row[i].imageRefNum == ref)
                     pan->row[i].imageRefNum = 0;
@@ -2804,6 +2865,8 @@ static short row_locked(const MMRow *r)
 
     if (r->adopted)
         return 0;
+    if (row_away(r, 0))
+        return r->fileLocked;           /* asking would ask for the disk */
     /*
      * The IMAGE's bit, which for a row described by a cue sheet is not
      * the row's own file: loading locks the image (decision 35 is about
@@ -3348,7 +3411,7 @@ static Boolean describe_rows(MMPanel *pan)
             i++;
             continue;
         }
-        if (describe_row(pan, r)) {
+        if (row_away(r, 0) || describe_row(pan, r)) {
             i++;
             continue;
         }
@@ -4522,7 +4585,8 @@ static void do_mount(MMPanel *pan, short index)
     Str255 s;
     OSErr  err;
 
-    if (index < 0 || index >= pan->nRows)
+    if (index < 0 || index >= pan->nRows
+        || row_away(&pan->row[index], 0))
         return;
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
@@ -4826,6 +4890,54 @@ static void do_mount_held(MMPanel *pan, short index)
  * has been torn down: report it rather than half-unmounting and
  * stranding the user (decision 18).
  */
+/*
+ * WHAT THE SYSTEM 6 FINDER'S TRASH DOES FIRST: let go of the volume's
+ * Desktop file.  That Finder holds it open, as a resource file in its
+ * own chain, for as long as it shows the volume, and System 6's
+ * UnmountVol patch refuses with fBsyErr while any file of the volume
+ * past the B-trees is open (`MACOS-NOTES.md`).  Closed here only when
+ * every file open on the volume is a root file named Desktop, and only
+ * through CloseResFile, which takes the map out of the chain it is in;
+ * a Desktop in another layer's chain (MultiFinder) is not closed, and a
+ * user's open document keeps the refusal.  The Finder notices the volume
+ * gone and drops its icon; if the unmount still fails it reopens its
+ * Desktop by itself (measured).  The volume is
+ * read-only (decision 35), so nothing the Finder held is unwritten.
+ */
+static Boolean close_finder_desktop(short vol)
+{
+    FCBPBRec f;
+    Str255   name;
+    short    i, k, n = 0;
+    short    desk[4];
+
+    for (i = 1; ; i++) {
+        f.ioCompletion = 0;
+        f.ioNamePtr    = name;
+        f.ioVRefNum    = vol;
+        f.ioRefNum     = 0;
+        f.ioFCBIndx    = i;
+        if (PBGetFCBInfoSync(&f) != noErr)
+            break;
+        if (f.ioFCBParID != 2 || name[0] != 7 || n == 4)
+            return false;
+        for (k = 0; k < 7; k++)
+            if (name[1 + k] != (unsigned char)"Desktop"[k])
+                return false;
+        desk[n++] = f.ioRefNum;
+    }
+    /*
+     * ResError is not asked.  CloseResFile writes a changed map back
+     * first, which on this read-only volume fails, and it closes the file
+     * all the same: measured, the Desktop was closed and the refusal came
+     * from having believed the error (6.0.8, Finder alone).  Whether it
+     * worked is what the unmount that follows says.
+     */
+    for (k = 0; k < n; k++)
+        CloseResFile(desk[k]);
+    return (Boolean)(n != 0);
+}
+
 static void do_unmount(MMPanel *pan, short index)
 {
     MMRow *r;
@@ -4839,16 +4951,16 @@ static void do_unmount(MMPanel *pan, short index)
         return;
 
     err = mm_mac_unmount(pan->drvrRef, r->driveNum);
+    if (err == fBsyErr && close_finder_desktop(r->volRef))
+        err = mm_mac_unmount(pan->drvrRef, r->driveNum);
     if (err != noErr) {
         if (err == fBsyErr) {
             /*
-             * The Finder holds a mounted volume's desktop file open for
-             * as long as it is showing the volume, so this is what the
-             * button gets whenever the Finder is running — closing the
-             * volume's windows does not release it.  Dragging the volume
-             * to the Trash does: the Finder lets go of its own file and
-             * then calls the driver's eject, which is decision 16 and
-             * decision 18 meeting.  Saying so is the difference between
+             * A file other than the Finder's Desktop is open on the
+             * volume (a document, an application running from it), or
+             * the Desktop could not be closed from here.  The Trash is
+             * the Finder's own way out for the second, and the first is
+             * the user's to close.  Saying so is the difference between
              * a refusal and a dead end.
              */
             pstr(s, kSAFileOnThe);
@@ -4869,8 +4981,10 @@ static void do_unmount(MMPanel *pan, short index)
      */
     collect_orphans(pan);
     if (r->imageRefNum != 0) {          /* parked by nobody: close it here */
-        if (mm_mac_file_is(r->imageRefNum, r->fileID))   /* still ours */
+        if (mm_mac_file_is(r->imageRefNum, r->fileID)) { /* still ours */
+            row_relocate(pan, r->imageRefNum);
             (void)mm_mac_close_file(r->imageRefNum);
+        }
         r->imageRefNum = 0;
     }
 
@@ -5699,6 +5813,20 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
             if (describe_rows(pan))
                 save_loaded(pan);
             refresh(pan, dlg, numItems);
+        }
+        {
+            long  m = 0;
+            short i;
+
+            for (i = 0; i < pan->nRows && i < 32; i++)
+                if (row_away(&pan->row[i], 0))
+                    m |= 1L << i;
+            if (m != pan->awayMask) {
+                pan->awayMask = m;
+                if (describe_rows(pan))
+                    save_loaded(pan);
+                refresh(pan, dlg, numItems);
+            }
         }
 }
 

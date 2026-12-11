@@ -3665,6 +3665,63 @@ works on the LC475.
 **Not reached:** on 9.2.2 the Trash, the panel's Unmount and the drive queue (the pointer stopped answering after Put Away, and `tools/qemu/live.py`'s `drvq` found no guest RAM); the HFS CD image to the Trash on 7.5.3, a CD
 image on 7.0.1, the real Plus, a writable mount. MMLog's saved ring for
 each run is on the run's boot volume only (not kept).
+### An image on a removable host disk, and the panel's Unmount under a System 6 Finder (2026-12-11)
+
+**Measured: opening the panel while a loaded image's disk is ejected no
+longer asks for the disk; the row says which disk is out, Mount is
+grey, Unload and Unmount work. The panel's Unmount now unmounts under
+6.0.8's Finder alone, as the Trash does, and still refuses while a
+document on the volume is open. A mounted image moved to a folder keeps
+its row. The host disk going under a mounted volume is reproduced and
+NOT fixed (maintainer, 2026-12-11).** Driver unchanged (`.MacMount`
+7720 default, 7838 eject3, byte-identical), so floor slots unchanged.
+
+**The bench, SE/30, System 6.0.8, Finder alone, booted from its hard
+disk, `MacMount-eject3.bin` (11 December 12:27, 11abe53), by the
+maintainer:**
+
+| gesture | result |
+|---|---|
+| image on a floppy, mounted; the floppy to the Trash; open its text file | TeachText "cannot open this document. It may be in use by someone else."; after quitting, "Test Volume" "needs minor repairs" and cannot; its icon goes |
+| image on a floppy loaded, panel closed, floppy ejected; panel opened | "Please insert the disk" with no way out but the power switch |
+| mount, then the panel's Unmount at once, image never moved | "A file on the volume is still open. Dragging the volume to the Trash unmounts it." The Trash works |
+
+**Emulated** (Mini vMac Plus, `tools/vmac/panel.py --until open --live`;
+an 800K HFS image holding TeachText and a text file, on the harness's
+second disk `MMTest`; drive queue and MMLog read from RAM):
+
+| tier, build | case | before (shipping panel) | after |
+|---|---|---|---|
+| 6.0.8 1 MB Finder alone, default | host disk to the Trash, image mounted | host only ejected (VCB kept, `drv 0 dref 2`: the mount holds the image open); TeachText off the image "busy or damaged"; "needs minor repairs"; "desktop file couldn't be created"; the Finder unmounts the image volume; MMLog `hostgone 7 2` | not changed (ruling) |
+| same | then the panel opened | "Please insert the disk: MMTest"; Command-period does nothing | — |
+| 6.0.8 Finder alone, eject3 | host ejected with the image mounted (the Trash before, Command-E after); panel opened | "Please insert the disk: MMTest" | row "MMTest is not in a drive.", Unmount works, no alert; then Mount grey, Unload lit |
+| same | host Command-E with the image loaded only; panel opened; Unload | (the same alert) | no alert; row says the disk is out; Unload empties the list |
+| same | panel Unmount, Finder showing the volume (window open, closed, moved) | refused, the sentence above, every time | unmounts (`eject 7 0`, `unmount 7 0`); icon and window go; mounted again and read (the text file opens in TeachText) |
+| same | panel Unmount from TeachText with a file of the volume open | refused | refused, same sentence (the Desktop not touched) |
+| same | the image moved to a folder while mounted, then Unmount | — | row stays, re-described ("Raw image, HFS, 800K") and mounts again from the folder; the open file's FCB parent was the folder (`19`) |
+| 6.0.8 MultiFinder, eject3 | panel Unmount with TeachText holding a file of the volume | — | refused, `Desktop` still open |
+| same | the same after quitting TeachText | — | unmounts |
+| same | host Command-E, image mounted; panel; Unmount | — | row says the disk is out; unmounts with no alert |
+| 7.5.3 4 MB, eject3 | host Command-E, image mounted; panel; Unmount | — | row says the disk is out; unmounts, no alert. The Finder itself asked for MMTest once before the panel was opened; Command-period cancelled it |
+| 4.1 512 KB, default | mount, panel Unmount, Mount, open, Trash | — | all work; Trash leaves drive 7 for the panel to remove, as before |
+
+Diagnosis, from the runs: the 6.0.8 `_UnmountVol` patch (system heap,
+read from RAM) refuses an HFS volume with any open file of CNID 16 or
+more; the Finder's `Desktop` (CNID 18) is the only one. Closing it with
+`CloseResFile` and unmounting again works. Two runs of a build that
+gave up when `ResError` was non-zero after the close kept the refusal
+while the `Desktop` WAS closed; the build that does not ask unmounted in
+the same state. *Hypothesis:* the map had changed and could not be
+written back to the read-only volume. After a failed unmount the Finder reopened its `Desktop` and its
+window by itself.
+
+Not reached: a disk put back while the panel is open or after (Mini vMac
+answered "I could not open the disk image" to every drop in these runs,
+the same image and a fresh one); 6.0.8 with the default panel after the
+fix (the panel code is the same in both builds; the floor ran the
+default); 7.0.1; Mac OS 8/9; the real SE/30. The panel's `STR#`/code
+grew; `MacMount.bin` 140928 → 141824 bytes.
+
 ## A floppy that would not read, and the elimination that cleared the panels
 
 *LC475, System 7.6.1, 2026-09-30.* With three MacMount panels installed

@@ -982,6 +982,18 @@ short mm_mac_volume_on_drive(short driveNum);
 MMHostRefusal mm_mac_host_refusal(short vRefNum);
 
 /*
+ * Whether this volume's disk has been EJECTED: its VCB is still in the
+ * queue, with no drive (vcbDrvNum 0) and the drive's number where the
+ * driver's reference number was (vcbDRefNum positive).  Any File Manager
+ * call that names such a volume puts up "Please insert the disk" and
+ * waits for it, with no way out if the disk has gone
+ * (`MACOS-NOTES.md`), so the panel asks this first.  A walk of the
+ * low-memory VCB queue, not a File Manager call.  `name`, unless null,
+ * gets the volume's name when the answer is yes.
+ */
+Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name);
+
+/*
  * Installing things is not here, or anywhere near here, or anywhere in
  * this repository.  It is the **UzTools Installer**'s, because
  * installing is a once-per-machine act and because an installer can put

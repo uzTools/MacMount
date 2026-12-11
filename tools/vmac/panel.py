@@ -5077,6 +5077,10 @@ def main():
                          "LC475's failing evening was in and its "
                          "elimination never was: a volume EJECTED, which "
                          "the ejectable variants leave offline")
+    ap.add_argument("--live", action="store_true",
+                    help="after the steps (--until), read tools/vmac/"
+                    "live.py's commands from WORK/live/cmd, plus `insert "
+                    "PATH` and `ring`")
     ap.add_argument("--work", default=None)
     ap.add_argument("--no-prime", dest="prime", action="store_false",
                     help="skip giving the image a Desktop file first, which "
@@ -5759,6 +5763,40 @@ def main():
                               args.eject_then_insert,
                               lambda tag: dump_ring(tag, emu, 64),
                               eject=not args.insert_only)
+
+        if args.live:
+            # The machine as the steps left it, driven by hand from here:
+            # tools/vmac/live.py's commands, appended to WORK/live/cmd.
+            import live as vlive
+            from insert import drop_file
+            out = os.path.join(work, "live")
+            os.makedirs(out, exist_ok=True)
+            logf = open(os.path.join(out, "log"), "a", buffering=1)
+            t0 = time.time()
+
+            def log(s):
+                logf.write("%8.2f %s\n" % (time.time() - t0, s))
+
+            def insert(p, _line):
+                # The file itself, not a copy: a disk put back has to be
+                # the disk that came out.
+                took = drop_file(dpy.env(), dpy.window(),
+                                 os.path.abspath(p[1]))
+                log("  insert %s %s" % (p[1], "taken" if took
+                                         else "NOT taken"))
+
+            def ring(p, _line):
+                spans = ring_spans(emu, int(p[1]) if len(p) > 1 else 16)
+                for addr, body in spans[:1]:
+                    for one in body.decode("mac-roman",
+                                           "replace").splitlines():
+                        log("  | " + one)
+                if not spans:
+                    log("  ring not found")
+
+            log("live: %s, image volume %s" % (args.system, imgvol))
+            vlive.serve(mac, proc, out, args.mem, log,
+                        {"insert": insert, "ring": ring})
 
         # Wait for the machine to actually finish shutting down, because
         # that is what flushes and unmounts its volumes — and anything

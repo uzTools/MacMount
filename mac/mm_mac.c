@@ -419,6 +419,20 @@ MMHostRefusal mm_mac_host_refusal(short vRefNum)
     return vcb->vcbFSID != 0 ? kMMHostNoDriver : kMMHostOk;
 }
 
+Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+    short      i;
+
+    if (vcb == 0 || vcb->vcbDrvNum != 0 || vcb->vcbDRefNum <= 0)
+        return false;
+    if (name != 0) {
+        for (i = 0; i <= vcb->vcbVN[0] && i < 28; i++)
+            name[i] = vcb->vcbVN[i];
+    }
+    return true;
+}
+
 static DrvQEl *drive_entry(short driveNum)
 {
     QHdrPtr q = &LMGetDrvQHdr();
