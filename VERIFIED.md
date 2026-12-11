@@ -2412,6 +2412,57 @@ who closes it (2026-12-07)*.
   restart your Macintosh.", so its driver outlives the application
   (hypothesis: its mounts too).
 
+### Unmounting it from its panel while the Finder shows the volume (2026-12-11)
+
+**Measured: MountImage's panel Unmount fails, silently, under the 6.0.8
+Finder alone, and works under MultiFinder; the Finder's File > Eject does
+nothing under either; the Trash works under both. Read from its code:
+nothing in it closes a Desktop file.** One run per gesture and system,
+`tools/vmac/mountimage.py --unmount` (click the mounted row again, answer
+Yes to "Are you sure you want to unmount this image disk?", close the
+panel, Trash what is left) and `--eject` (close the panel, select the
+volume, File > Eject, Trash it), each with and without `--multifinder`.
+FCBs and volumes read from the emulated RAM after each step.
+
+| 6.0.8, Plus, `dc42_800k.image` | Finder alone, 1 MB | MultiFinder, 4 MB (panel in the DA Handler) |
+|---|---|---|
+| panel's Yes, the Finder showing the volume | volume up, no alert; its Desktop file (1130) and the image (848) open; row still padlocked | **volume gone**, no alert; its Desktop file (1318) and the image (1036) closed |
+| File > Eject, volume selected, panel closed | volume up, no alert, icon not greyed and unchanged 16 s later; Desktop file (1130) and image (848) open | the same (1318, 1036 open) |
+| Trash, after either | volume gone, no alert; both FCBs closed; reopened panel shows the row empty | the same, after Eject |
+
+- Its panel's unmount, read from `cdev` −4064: `_GetWDInfo`/`_CloseWD`
+  over the volume's working directories, `_GetVolInfo`, `_UnmountVol`,
+  and on success `_Eject`; a negative result ends the click with no
+  alert. That `_UnmountVol` answered `fBsyErr` under the Finder alone is
+  a hypothesis (the result is not shown; the Desktop file was open).
+- Its `_UnmountVol` and `_Eject` patches, read from `INIT` 0: one routine
+  finds the volume by `_HGetVolInfo` (or the drive queue, if it is
+  offline) and compares drive and driver with its eight slots. For an
+  image volume it calls the saved `_UnmountVol` on the caller's block,
+  for `_Eject` too, and only on `noErr` sends its driver Control
+  `$A001`, which closes the image through the saved `_Close` (a
+  read/write image gets its Disk Copy checksum rewritten first); the
+  caller gets `_UnmountVol`'s result and the real `_Eject` is never
+  called. For the volume holding an image file, it closes that image
+  volume's working directories and unmounts it the same way, then runs
+  the real trap. Its drive queue entries are added at boot and stay.
+- File > Eject, read from code against the row above: the `_Eject`
+  patch turns an eject of its own volume into the saved `_UnmountVol`,
+  which cannot succeed while the Finder holds the Desktop file
+  (hypothesis: `fBsyErr`, the Finder showing nothing), and the real
+  `_Eject` never runs, so the volume is not even put offline. Neither
+  patch nor its driver calls back into the File Manager from driver
+  context: the patch runs in the caller's context, and its Control
+  `$A001` is an ordinary synchronous call from there. Whether the Finder
+  issued `_Eject` at all was not traced.
+- Read from code, not found: anything that closes a Desktop file, or an
+  `_UnmountVol` that ignores open files. What lets the panel's unmount
+  under MultiFinder past the Finder's open Desktop file was not read;
+  the same `_UnmountVol`, issued by the Finder's own Eject, did not get
+  past it (hypothesis: MultiFinder treats a call from the DA Handler's
+  layer differently, not MountImage, which runs the same code in all
+  four cells).
+
 ## The 1 MB floor mounts FOUR volumes on the shipping build, and FIVE when the ceiling is raised — because the cdev now asks for the heap
 
 `mac/mm_cdev.r` carries a `sysz` and an `INIT` that is one `RTS`, so the

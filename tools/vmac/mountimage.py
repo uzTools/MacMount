@@ -11,12 +11,20 @@ it is seven, where MacMount allows one.
     tools/vmac/mountimage.py                 # boot, open its panel, stop
     tools/vmac/mountimage.py --mount 8       # and mount that many images
     tools/vmac/mountimage.py --hold [--multifinder] [--allow-changes]
+    tools/vmac/mountimage.py --unmount [--multifinder]
+    tools/vmac/mountimage.py --eject [--multifinder]
 
 --hold mounts one image, closes the Control Panel, and reads the file
 control blocks and the volume list out of the emulated RAM before and
 after (leaks.py's instruments), then opens the volume's window from the
 desktop; the image's Finder flags are read off the test volume once the
-emulator has gone.  --multifinder keeps MultiFinder and the DA Handler,
+emulator has gone.  --unmount mounts one image and then unmounts it the
+way its panel offers, by clicking the mounted slot again and answering
+Yes to its "Are you sure you want to unmount this image disk?", while
+the Finder shows the volume; then closes the panel and drags whatever is
+left to the Trash, reading the RAM after each step.  --eject mounts one
+image, closes the panel, selects the volume and chooses the Finder's
+File > Eject, then drags what is left to the Trash.  --multifinder keeps MultiFinder and the DA Handler,
 at 4 MB, where the default is the Finder alone at 1 MB.
 
 The archive is fetched once and checked against the MD5 the Macintosh
@@ -78,6 +86,15 @@ MI_ROW = (175, 99)
 # The "allow changes to the disk image" checkbox under its list,
 # measured off the same dialog's other-drive.png.
 MI_ALLOW = (114, 259)
+
+# Its "Are you sure you want to unmount this image disk?" alert's Yes:
+# ALRT -4045 at (100, 80), Yes at (45, 80, 67, 145) inside it, read
+# from the resources.
+MI_UNMOUNT_YES = (192, 156)
+
+# The 6.0.8 Finder's File > Eject, the menu's last item: twelve rows of
+# 16 below Open's 46 (three of them separators).
+FILE_EJECT_6 = (44, 222)
 
 # Its eight rows, in the panel: the first icon and the pitch between
 # them, measured off the same run's control-panel photograph.
@@ -200,7 +217,15 @@ def main():
                     help="with --hold: MultiFinder at 4 MB")
     ap.add_argument("--allow-changes", action="store_true",
                     help="with --hold: tick its Standard File checkbox")
+    ap.add_argument("--unmount", action="store_true",
+                    help="one image: mount, unmount it from the panel, "
+                         "close the panel, drag what is left to the Trash")
+    ap.add_argument("--eject", action="store_true",
+                    help="one image: mount, close the panel, select the "
+                         "volume and choose File > Eject")
     args = ap.parse_args()
+    if args.unmount or args.eject:
+        args.hold = True
     if args.hold:
         args.mount = 1
 
@@ -301,11 +326,38 @@ def main():
 
         if args.hold:
             report(ram, "mounted, panel open")
+        if args.unmount:
+            mac.click(MI_ICON_X, MI_ICON_Y0)
+            mac.shot("unmount-ask", settle=3.0)
+            mac.click(*MI_UNMOUNT_YES)
+            mac.shot("unmount-answered", settle=5.0)
+            report(ram, "panel's unmount answered Yes")
         if not args.without:
             mac.click(*panel.CLOSE_BOX["6"])
             mac.shot("desktop-after", settle=4.0)
         if args.hold:
             report(ram, "panel closed")
+        if args.eject:
+            mac.click(*panel.MOUNTED_DISK["6"])
+            mac.shot("volume-selected", settle=1.5)
+            mac.press(*panel.FILE_MENU["6"])
+            mac.move(panel.FILE_MENU["6"][0], FILE_EJECT_6[1])
+            mac.shot("file-menu", settle=1.0, park=False)
+            mac.release(*FILE_EJECT_6)
+            mac.shot("ejected", settle=6.0)
+            report(ram, "File > Eject")
+            mac.shot("ejected-later", settle=10.0)
+        if args.unmount or args.eject:
+            mac.drag(panel.MOUNTED_DISK["6"][0], panel.MOUNTED_DISK["6"][1],
+                     panel.TRASH["6"][0], panel.TRASH["6"][1])
+            mac.shot("trashed", settle=5.0)
+            report(ram, "volume dragged to the Trash")
+            mac.press(14, 10)
+            mac.move(20, 40)
+            mac.release(60, panel.CONTROL_PANEL_Y["6"])
+            mac.shot("control-panel-again", settle=4.0)
+            return
+        if args.hold:
             mac.click(*panel.MOUNTED_DISK["6"], count=2)
             mac.shot("volume-window", settle=5.0)
             report(ram, "volume window opened")
