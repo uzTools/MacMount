@@ -1491,6 +1491,33 @@ mount, MMLog): `open -32 5`, system heap **1526 free / 826 largest** —
 the merged driver's row in the table headed *The floor, both builds* exactly, since
 neither the driver's code (7838 bytes) nor its block changed.
 
+### The Finder and a locked file (2026-12-12)
+
+Mini vMac Plus, 4 MB, one live session each (`panel.py --minrep --live`,
+`--prelock` where the file is locked on the host before the boot, so the
+Finder lists it locked). Photographs under `docs/screenshots/lock-*`.
+Mounted = `A Test.img` loaded and mounted by the panel (Get Info shows
+Locked ticked), panel closed, MMTest's window opened, file dragged to the
+Trash. An unlocked file (`B Test.img`) dragged to the Trash and emptied
+on 6.0.8 is the control: taken, deleted. Host catalog not read after
+(the harness deletes its volume); the file's presence is the Finder's
+window and its free-space figure. Mac OS 9.2.2 not run (the QEMU harness
+boots a read-only CD and has no live mode over a writable host).
+
+| case | Trash | Empty Trash | after |
+|---|---|---|---|
+| 6.0.8 Finder alone, plain locked file (`lock-6-plain-refused.png`) | refused: "That item is locked or in use and can't be removed." | not reached | file stays in its window |
+| 6.0.8 Finder alone, mounted locked image, file held open (`lock-6-mounted-open-refused.png`) | refused, same text | not reached | volume still mounted (`drvq`) |
+| 6.0.8 MultiFinder, plain locked file (`lock-6mf-plain-refused.png`) | refused, same text | not reached | stays |
+| 6.0.8 MultiFinder, mounted locked image, file closed (`lock-6mf-mounted-taken.png`; run twice) | taken, no alert | deleted, no alert, 800K freed (`lock-6mf-mounted-emptied.png`) | volume still mounted, root listing read ("Read Me", `lock-6mf-volume-after.png`); file data not read |
+| the same, after Get Info on the image (`lock-6mf-getinfo-locked.png`) | refused, same text (`lock-6mf-after-getinfo-refused.png`) | not reached | stays |
+| 7.5.3 plain locked file | taken | refused: "The Trash cannot be emptied, because all of the items in it (other than folders) are locked. To delete locked items, hold down the Option key while you choose Empty Trash." (`lock-753-plain-empty-refused.png`) | stays in the Trash |
+| 7.5.3 mounted locked image, file held open | taken | refused, same text (`lock-753-mounted-empty-refused.png`) | volume still mounted |
+
+Not measured: Option-Empty Trash on 7.5.3; whether re-listing the folder
+(without Get Info) also refreshes the Finder's bit; 6.0.8 Empty Trash
+with a locked item in the Trash (the Finder alone refuses it before).
+
 ### A file that moved or went while nothing held it (decision 41, 2026-12-12)
 
 6.0.8 MultiFinder, 1 MB, one live session (`panel.py --multifinder

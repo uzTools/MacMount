@@ -25,6 +25,15 @@ with its number. **An item says what is missing.**
   Process Manager and, where there is none, whether MultiFinder is
   running (`mm_mac_file_outlives_panel`).
 
+  **"Only its lock protects it." overstates on 6.0.8.** Measured
+  2026-12-12 (`MACOS-NOTES.md` § `A System 6 Finder trusts the lock bit it
+  last read…`): the Finder honours a lock it has read, but a lock the
+  panel set after the Finder listed the volume does not stop a drag to
+  the Trash, and Empty Trash deletes the file under MultiFinder. The
+  string says the lock protects; on 6.0.8 MultiFinder it protects only
+  once the Finder has re-read the bit. Mac OS 9 was not measured. The
+  string is the maintainer's to change.
+
   **Segments after the first are held by nothing, on every system**
   (decision 47: ten FCBs on stock System 6). Deleting one under a mounted
   volume makes the volume read whatever lands there. The fix would be a

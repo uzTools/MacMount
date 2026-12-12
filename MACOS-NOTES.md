@@ -578,15 +578,25 @@ cancels it with Command-period. The panel therefore asks the VCB queue
 before any call that names a loaded image's volume. *Where:*
 `mm_mac_volume_ejected` (`mac/mm_mac.c`), `row_away` (`mac/mm_cdev.c`).
 
-### A System 6 Finder throws a locked file away without asking, once nothing holds it open
+### A System 6 Finder trusts the lock bit it last read, and a lock set after it read the folder does not stop it
 
-*Measured, 6.0.8 MultiFinder, 1 MB, 2026-12-12:* with an image mounted
-and locked by the panel, and the panel closed (which closes the image
-file under MultiFinder), the Finder dragged the image to the Trash and
-Empty Trash deleted it, no alert, the volume still up on its blocks.
-The lock stops nothing once the file is not open; the panel finds such
-a row at its next visit and unmounts it (decision 41). *Where:*
-`check_mounted_files`, `report_missing` (`mac/mm_cdev.c`).
+*Measured, 6.0.8 Plus, 4 MB, 2026-12-12 (`VERIFIED.md` § `The Finder and a locked file`):* a file locked before the Finder
+listed its folder is refused at the Trash ("That item is locked or in
+use and can't be removed.") with the Finder alone and under MultiFinder.
+An image the panel locked at mount, after the Finder had listed that
+volume, was dragged to the Trash with no alert and Empty Trash deleted
+it, the volume still up on its blocks, under MultiFinder (file closed;
+twice). The same image refused the same drag once Get Info had been
+asked on it (the box showed Locked ticked), and under the Finder alone
+(file held open) it refused as well. So the Finder is not ignoring
+`fLock`: it acts on the bit it cached, and Get Info refreshes it
+(*hypothesis*: the cause is the cached listing; not tested by a
+re-listing that leaves Get Info out). 7.5.3 moves a locked file to the
+Trash and Empty Trash refuses: "The Trash cannot be emptied, because all
+of the items in it (other than folders) are locked. To delete locked
+items, hold down the Option key while you choose Empty Trash." The panel
+finds a deleted row at its next visit and unmounts it (decision 41).
+*Where:* `check_mounted_files`, `report_missing` (`mac/mm_cdev.c`).
 
 ### An open file's control block follows it when the Finder moves it
 
