@@ -584,6 +584,33 @@ data 'dctb' (-4045, "MacMount is expanding", purgeable) {
     $"0000 0000 0000 FFFF"
 };
 
+/*
+ * THE WALK of a dropped folder or disk: where it is looking, how many
+ * images it has found, and Cancel — the expansion's box, without the bar,
+ * since nobody knows how many files a disk holds until it has been
+ * walked.  Its two lines are drawn by the panel into the items'
+ * rectangles (mac/mm_cdev.c, walk_draw), not set as item text, which
+ * does not reliably repaint (MACOS-NOTES.md).
+ */
+resource 'DLOG' (-4046, "MacMount is looking", purgeable) {
+    {80, 80, 156, 360},
+    dBoxProc,
+    invisible,
+    noGoAway,
+    0,
+    -4046,
+    "",
+    noAutoCenter
+};
+
+resource 'DITL' (-4046, "MacMount is looking", purgeable) {
+    {
+    /*  1 */ { 51, 211,  71, 270}, Button    { enabled,  "Cancel" },
+    /*  2 */ {  7,  10,  23, 270}, UserItem  { disabled },
+    /*  3 */ { 29,  10,  45, 270}, UserItem  { disabled }
+    }
+};
+
 /* ------------------------------------------------------------------ */
 /* Icons                                                               */
 /* ------------------------------------------------------------------ */

@@ -599,6 +599,9 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
 MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
                           MMMacWork *work, MMCapture *cap, long *parID);
 
+/* A progress box's Cancel (item 1), Escape or Command-period, polled. */
+Boolean mm_mac_box_stop(DialogPtr dlg);
+
 /*
  * Set or clear the image file's locked bit, by location (decision 35: a
  * mount locks it, and the panel clears only the lock it set).  It is

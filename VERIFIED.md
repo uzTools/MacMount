@@ -1482,6 +1482,7 @@ each step.
 | image locked on the host before the boot (`--prelock`), load, mount, Unmount | 6.0.8 Finder alone, 1 MB | ticked / ticked / ticked | 1 |
 | load, mount, Trash with the panel closed, panel reopened | 7.5.3, 4 MB | clear / ticked / clear | 0 |
 | load, mount, panel Unmount | 4.1, 512 KB | clear / ticked / clear | 0 |
+| image copied by the Finder onto a Mac OS Extended disk, load, mount, panel Unmount (`tools/qemu/panel.py --host-disk --unmount`) | 9.2.2, QEMU | clear / ticked / clear | (not read: an HFS+ catalog) |
 
 ### A file that moved or went while nothing held it (decision 41, 2026-12-12)
 
@@ -1494,6 +1495,23 @@ the image file under MultiFinder.
 | mounted A Test.img dragged to the Trash, Trash emptied | Stop box "“A Test.img” cannot be found." at the opening | OK: row gone, Test Volume gone from the desktop |
 | loaded (unmounted) B Test.img moved into a new folder | the row described as before (Disk Copy 4.2, HFS, 800K) | Mount mounts it from the folder, Locked ticked |
 | that mounted image moved back to the volume's root | row unchanged, Unmount lit | Unmount: volume gone, Locked clear; the bit 0 on the host after shutdown |
+
+### The walk's box, with Cancel (2026-12-12)
+
+A dropped disk walked under a box naming where it is and how many images
+it has found (`panel.py --drop-desktop --desk-refuse disk --folder-images
+--disk-files 500 --speed 1x --until drop --live`), 6.0.8 Finder alone,
+1 MB, at the Plus's own speed.
+
+| what | result |
+|---|---|
+| the box during the walk | "MMTest:Z Folder:Files 00:File 0019", "Disk images found: 3", Cancel; the path advancing between photographs |
+| Cancel clicked mid-walk | Note box "Stopped after looking at 45 files: 3 disk images loaded."; OK: the three rows kept, panel drawn whole |
+| the same, first build | "Sorry, a system error occurred. out of memory" after OK: the port was left on the disposed box (`MACOS-NOTES.md`); fixed before the row above |
+| the disk dropped again, Command-period | "Stopped after looking at 18 files: 3 disk images loaded." |
+| the disk dropped again, not stopped | the box closed by itself between 157 and 176 s after the drop (the host also running another emulator), four rows |
+| 4.1, 512 KB, full speed: the same disk dropped, not stopped | the box up ("MMTest:Z Folder:Files 05:File 0261"), gone within 1.5 s, four rows |
+| 4.1, 512 KB: dropped, Cancel at once | "Stopped after looking at 366 files: 3 disk images loaded."; OK: four rows, panel whole |
 
 ### Dragging onto the panel: the earlier senders (System 4.1, 6.0.8, 7.0.1)
 

@@ -953,6 +953,16 @@ a blank row; text drawn from a selection overdraws the previous one.
 `EraseRect` first; where something must survive (a default ring), use
 `PenMode(patBic)`. Applies to every user item the panel draws.
 
+### Disposing the window that is the current port leaves the port pointing at freed memory
+
+*Measured, 6.0.8 Plus, 1 MB, 2026-12-12:* the walk's box was made the
+current port and disposed without putting the previous port back; the
+stop box after it drew fine, and on its OK the panel's refresh drew
+through the freed port and the machine stopped with "out of memory".
+`GetPort` before, `SetPort` after `DisposeDialog`, and around anything
+that may change the port (`DialogSelect`). *Where:* `load_folder`,
+`walk_tick` (`mac/mm_cdev.c`).
+
 ### A modal box that has to keep looking needs ModalDialog's filter, and a cdev keeps the filter's state in the window
 
 *6.0.8 at 1 MB and 7.0.1.* `Alert` only waits. `ModalDialog`'s filter

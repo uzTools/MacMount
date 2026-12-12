@@ -2891,6 +2891,37 @@ MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
     return st;
 }
 
+/*
+ * Did the user ask a progress box to stop?  Its Cancel (item 1), Escape,
+ * or Command-period, which is what a Macintosh of this period means by
+ * "stop".
+ *
+ * Polled between pieces of work rather than waited on: the panel keeps
+ * the machine for the length of the job and hands it back a piece at a
+ * time, so a box that called ModalDialog would not return until
+ * something was clicked, and what has to happen in between is the work.
+ * One function for the expansion's box and the walk's (decision 12).
+ */
+Boolean mm_mac_box_stop(DialogPtr dlg)
+{
+    EventRecord ev;
+    DialogPtr   hit;
+    short       item;
+
+    if (!GetNextEvent(mDownMask | keyDownMask | autoKeyMask, &ev))
+        return false;
+
+    if (ev.what == keyDown || ev.what == autoKey) {
+        char c = (char)(ev.message & charCodeMask);
+        if (c == 0x1B)                                   /* Escape      */
+            return true;
+        return (Boolean)((ev.modifiers & cmdKey) != 0 && c == '.');
+    }
+    if (IsDialogEvent(&ev) && DialogSelect(&ev, &hit, &item))
+        return (Boolean)(hit == dlg && item == 1);
+    return false;
+}
+
 /* ------------------------------------------------------------------ */
 /* The image file's own locked bit                                     */
 /* ------------------------------------------------------------------ */

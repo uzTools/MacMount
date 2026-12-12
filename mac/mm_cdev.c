@@ -270,6 +270,7 @@ enum { kSayStop, kSayNote, kSayCaution };
  * writing a floppy's worth of file onto somebody's disk.
  */
 #define kMMExpandDialog (-4045)
+#define kMMWalkDialog   (-4046)
 #define kMMCompressedAlert       (-4044)
 #define kMMCompressedNoRoomAlert (-4043)
 
@@ -610,6 +611,15 @@ typedef struct {
      */
     long        walkDir[MM_WALK_DEPTH];
     short       walkIdx[MM_WALK_DEPTH];
+    /* Each depth's folder name, for the walk's box; [0] is what was
+       dropped.  The box itself, null until the walk has taken long
+       enough to show it; when its lines were last drawn; how many files
+       it has looked at; and whether the user stopped it. */
+    Str31       walkDirName[MM_WALK_DEPTH];
+    DialogPtr   walkDlg;
+    long        walkTick;
+    long        walkFiles;
+    Boolean     walkStopped;
     CInfoPBRec  walkPB;
     Str63       walkName;
 
@@ -4724,15 +4734,157 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
  * Returns how many of its files are images in the list afterwards, or -1
  * when the list filled up with files still to look at.
  */
-static short load_folder(MMPanel *pan, short vRefNum, long dirID)
-{
-    CInfoPBRec *ci    = &pan->walkPB;
-    short       depth = 0;
-    short       found = 0;
+/*
+ * THE WALK'S BOX.  Opened once the walk has run for a third of a second,
+ * so a folder of three images never flashes one; drawn at most four times
+ * a second, which on a Plus is what keeps the box from costing more than
+ * the walk it reports; polled for Cancel, Escape and Command-period after
+ * every file (mm_mac_box_stop, the expansion box's poll).  A box another
+ * load puts up over it (a compressed image's question) leaves part of it
+ * to repaint, which the next draw does.
+ */
+#define kWalkShowAfter   20             /* ticks before the box appears */
+#define kWalkDrawEvery   15             /* ticks between two draws      */
 
+/* One of the two lines: erased and drawn, cut at the LEFT with an
+   ellipsis when it is too wide, so the end of a path is what shows. */
+static void walk_line(DialogPtr dlg, short item, unsigned char *s)
+{
+    short  type;
+    Handle h;
+    Rect   box;
+    short  w;
+
+    GetDialogItem(dlg, item, &type, &h, &box);
+    w = (short)(box.right - box.left);
+    if (StringWidth(s) > w) {
+        while (s[0] > 1 && StringWidth(s) > w) {
+            short i;
+
+            for (i = 2; i < s[0]; i++)
+                s[i] = s[i + 1];
+            s[0]--;
+            s[1] = 0xC9;                /* the ellipsis */
+        }
+    }
+    EraseRect(&box);
+    MoveTo(box.left, (short)(box.bottom - 4));
+    DrawString(s);
+}
+
+static void walk_draw(MMPanel *pan, short depth, short found)
+{
+    Str255  s;
+    GrafPtr save;
+    short   i;
+
+    GetPort(&save);
+    SetPort((GrafPtr)pan->walkDlg);
+    if (pan->walkTick == 0) {
+        DrawDialog(pan->walkDlg);       /* the first time: the button */
+    } else if (!EmptyRgn(((WindowPeek)pan->walkDlg)->updateRgn)) {
+        BeginUpdate((WindowPtr)pan->walkDlg);
+        DrawDialog(pan->walkDlg);
+        EndUpdate((WindowPtr)pan->walkDlg);
+    }
+    s[0] = 0;
+    for (i = 0; i <= depth && i < MM_WALK_DEPTH; i++) {
+        pcatp(s, pan->walkDirName[i]);
+        pcat(s, ":");
+    }
+    if (s[0] + pan->walkName[0] < 255)
+        pcatp(s, pan->walkName);
+    walk_line(pan->walkDlg, 2, s);
+    s[0] = 0;
+    pcatnum(s, kSWalkFound, (long)found, kSNone);
+    walk_line(pan->walkDlg, 3, s);
+    SetPort(save);
+    pan->walkTick = (long)TickCount();
+}
+
+/* Shown when it is time, redrawn when it is time, and asked whether to
+   stop: true when the user has. */
+static Boolean walk_tick(MMPanel *pan, long started, short depth,
+                         short found)
+{
+    long now = (long)TickCount();
+
+    if (pan->walkDlg == 0) {
+        if (now - started < kWalkShowAfter)
+            return false;
+        pan->walkDlg = GetNewDialog(kMMWalkDialog, (Ptr)0, (WindowPtr)-1L);
+        if (pan->walkDlg == 0)
+            return false;               /* no box: the walk just runs */
+        ShowWindow((WindowPtr)pan->walkDlg);
+        walk_draw(pan, depth, found);
+    } else if (now - pan->walkTick >= kWalkDrawEvery) {
+        walk_draw(pan, depth, found);
+    }
+    {
+        /* The panel's port, kept: the loads in between measure their
+           rows' text in whatever port is current. */
+        GrafPtr save;
+        Boolean stop;
+
+        GetPort(&save);
+        stop = mm_mac_box_stop(pan->walkDlg);
+        SetPort(save);
+        if (stop) {
+            pan->walkStopped = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * The images in a dropped folder or disk, and in the folders inside it.
+ *
+ * Every file is offered to load_file quietly, in the catalog's order —
+ * the order the Finder lists a window by name — and nothing is decided
+ * by name or type: a file is an image because its bytes say so.  A file
+ * the Finder does not show is left alone, since the user cannot know it
+ * was in the drag.  A file already in the list is passed over by number
+ * before it is opened, so a folder holding a mounted image does not
+ * re-read it (MACOS-NOTES.md, on re-reading an image whose volume is
+ * mounted).
+ *
+ * Under the watch, put back before every file: a dropped hard disk has
+ * every visible file on it opened, and a compressed image's box puts the
+ * arrow up.  And under the walk's box once it takes long enough to need
+ * one (walk_tick): Cancel stops it, keeps what it loaded, and the caller
+ * says how far it got (pan->walkStopped, pan->walkFiles).
+ *
+ * Returns how many of its files are images in the list afterwards, or -1
+ * when the list filled up with files still to look at.
+ */
+static short load_folder(MMPanel *pan, short vRefNum, long dirID,
+                         const unsigned char *name)
+{
+    CInfoPBRec *ci      = &pan->walkPB;
+    short       depth   = 0;
+    short       found   = 0;
+    long        started = (long)TickCount();
+    GrafPtr     port;
+
+    /*
+     * The port is put back when the walk's box goes: left on a disposed
+     * dialog, everything the panel drew afterwards went through freed
+     * memory, and 6.0.8 stopped with "out of memory" (2026-12-12).
+     */
+    GetPort(&port);
     pan->walkDir[0] = dirID;
     pan->walkIdx[0] = 0;
+    pcopy(pan->walkDirName[0], name,
+          (unsigned char)(sizeof pan->walkDirName[0] - 1));
+    pan->walkName[0]  = 0;
+    pan->walkDlg      = 0;
+    pan->walkTick     = 0;
+    pan->walkFiles    = 0;
+    pan->walkStopped  = false;
     while (depth >= 0) {
+        if (walk_tick(pan, started, depth, found))
+            break;
         ci->hFileInfo.ioCompletion = 0;
         ci->hFileInfo.ioNamePtr    = pan->walkName;
         ci->hFileInfo.ioVRefNum    = vRefNum;
@@ -4740,6 +4892,7 @@ static short load_folder(MMPanel *pan, short vRefNum, long dirID)
         ci->hFileInfo.ioDirID      = pan->walkDir[depth];
         if (PBGetCatInfoSync(ci) != noErr) {
             depth--;                    /* this folder is done */
+            pan->walkName[0] = 0;
             continue;
         }
         if ((ci->hFileInfo.ioFlAttrib & 0x10) != 0) {
@@ -4747,11 +4900,15 @@ static short load_folder(MMPanel *pan, short vRefNum, long dirID)
                 depth++;
                 pan->walkDir[depth] = ci->dirInfo.ioDrDirID;
                 pan->walkIdx[depth] = 0;
+                pcopy(pan->walkDirName[depth], pan->walkName,
+                      (unsigned char)(sizeof pan->walkDirName[0] - 1));
+                pan->walkName[0] = 0;
             }
             continue;
         }
         if ((ci->hFileInfo.ioFlFndrInfo.fdFlags & 0x4000) != 0)
             continue;                   /* invisible */
+        pan->walkFiles++;
         /* By identity alone: a `.bin` whose sheet is already a row
            carries the sheet's name there, and is skipped without being
            read again — reading an image whose volume is up is what
@@ -4770,6 +4927,11 @@ static short load_folder(MMPanel *pan, short vRefNum, long dirID)
                       true))
             found++;
     }
+    if (pan->walkDlg != 0) {
+        DisposeDialog(pan->walkDlg);
+        pan->walkDlg = 0;
+    }
+    SetPort(port);
     InitCursor();
     return found;
 }
@@ -6023,7 +6185,25 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                         why = host_words(host);
                     } else {
                         why = kSItHoldsNoImage;
-                        found = load_folder(pan, dropVol, folderID);
+                        found = load_folder(pan, dropVol, folderID,
+                                            dropName);
+                    }
+                    /*
+                     * STOPPED by the user: what was loaded stays, the
+                     * rest of the drop is given up, and how far it got is
+                     * said once, as information.
+                     */
+                    if (pan->walkStopped) {
+                        msg[0] = 0;
+                        pcatnum(msg, kSWalkStopped, pan->walkFiles,
+                                kSWalkFiles);
+                        pcatnum(msg, kSNone, (long)found,
+                                found == 1 ? kSWalkLoadedOne
+                                           : kSWalkLoaded);
+                        (void)fdrop_forget_drops((WindowPtr)dlg);
+                        pan->walkStopped = false;
+                        say_alert(msg, kSayNote);
+                        break;
                     }
                     if (found > 0)
                         continue;

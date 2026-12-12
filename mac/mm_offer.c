@@ -246,36 +246,6 @@ static void draw_percent(DialogPtr dlg, uint16_t done, uint16_t total,
     SetDialogItemText(item, t);
 }
 
-/*
- * Did the user ask for it to stop?
- *
- * Polled between blocks rather than waited on, because the panel keeps
- * the machine for the length of the expansion and hands it back one
- * block at a time.  A box that called ModalDialog would not return until
- * something was clicked, and what has to happen in between is the work.
- *
- * Command-period as well as the button, which is what a Macintosh of
- * this period means by "stop" and costs two lines.
- */
-static Boolean expand_stop(DialogPtr dlg)
-{
-    EventRecord ev;
-    DialogPtr   hit;
-    short       item;
-
-    if (!GetNextEvent(mDownMask | keyDownMask | autoKeyMask, &ev))
-        return false;
-
-    if (ev.what == keyDown || ev.what == autoKey) {
-        char c = (char)(ev.message & charCodeMask);
-        if (c == 0x1B)                                   /* Escape      */
-            return true;
-        return (Boolean)((ev.modifiers & cmdKey) != 0 && c == '.');
-    }
-    if (IsDialogEvent(&ev) && DialogSelect(&ev, &hit, &item))
-        return (Boolean)(hit == dlg && item == 1);
-    return false;
-}
 
 
 /*
@@ -576,7 +546,7 @@ int mm_offer_run(MMOffer *o)
         if (dlg != 0) {
             draw_thermo(dlg, image->next, total);
             draw_percent(dlg, image->next, total, &shown);
-            if (expand_stop(dlg)) {
+            if (mm_mac_box_stop(dlg)) {
                 st = kMMErrParam;                 /* the user's answer  */
                 break;
             }
