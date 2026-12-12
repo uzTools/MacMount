@@ -529,14 +529,44 @@ open as a resource file in its own chain. *Read from RAM, 6.0.8 Plus:*
 `_UnmountVol` is patched in the system heap; on an HFS volume it answers
 `fBsyErr` for any open file with a CNID of 16 or more, before the ROM's
 unmount (which would close them). *Measured:* the panel closing that
-`Desktop` with `CloseResFile` and unmounting again works, on 6.0.8 and
-4.1; `ResError` after it can be non-zero (the changed map cannot be
+`Desktop` with `CloseResFile` and unmounting again works on 6.0.8.
+*Measured, 4.1 (corrected 2026-12-12; this said the panel closed it there
+too):* 4.1 has no such patch; the first `PBUnmountVol` succeeds and the
+ROM closes the volume's `DeskTop` (so spelled on 4.1) itself, so
+`close_finder_desktop` is never reached. *Measured, 6.0.8:* `ResError` after the close can be non-zero (the changed map cannot be
 written back to a read-only volume) while the file is closed all the
 same. If the unmount still fails the Finder reopens its `Desktop` by
 itself. *Measured, 6.0.8 MultiFinder:* the panel's Unmount works from the
 DA Handler layer, where the Finder's `Desktop` is in another chain; how
 it gets past the patch is not known. System 7 and Mac OS 9.2.2 hold no
 `Desktop`. *Where:* `mac/mm_cdev.c` (`close_finder_desktop`).
+
+### A System 6 Finder closes a vanished volume's Desktop by the refNum it kept, up to a second after the volume went
+
+*Measured, 6.0.8 Plus, Finder alone, 1 MB and 4 MB:* after the panel's
+Unmount, the Finder drops the volume's records (its volume and file
+records, each carrying the volume's `Desktop` refNum, end up in free heap
+blocks; the refNum is in no live block, global or stack word) and calls
+`_CloseResFile` with that refNum. A test build that opened a resource
+file into the freed slot had it closed and its map taken out of the
+chain when it did so inside the Unmount click or at the cdev's first null
+event; opened in another slot, or one second later, it stayed open.
+*Read from the Finder (6.1.8 `CODE` 2, `$712C`):* the routine that lets go
+of a volume pushes the record's refNum and calls `_CloseResFile` with it
+unconditionally. *Measured, 4.1 at 512 KB:* the same; and because the ROM
+unmount closed the `DeskTop` file without taking its map out, a resource
+file opened in that slot in the window lost its own map and FCB while the
+dead `DeskTop` map stayed in the chain under the same refNum.
+*Consequence:* between the Unmount and the Finder's next pass, a resource
+file opened into the Desktop's old slot is closed behind its owner's back.
+The panel opens no file through the Resource Manager, and the slot is the
+last of the three or four the unmount frees (image file, both B-trees,
+then the Desktop), in every run here, so the panel cannot reach it; anything that does open
+resource files must not do it in that window. *Hypothesis, not run:* on
+4.1 a File Manager open into that slot is closed too, since the dead map
+is still found. A double click on Unmount mounts again before the Finder
+looks; it keeps its records and reopens the `Desktop`, in the same slot
+(measured once). *Where:* `mac/mm_cdev.c` (`close_finder_desktop`).
 
 ### A File Manager call naming an ejected volume asks for the disk, and on System 6 there is no way out
 

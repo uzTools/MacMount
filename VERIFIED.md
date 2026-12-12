@@ -3738,6 +3738,42 @@ fix (the panel code is the same in both builds; the floor ran the
 default); 7.0.1; Mac OS 8/9; the real SE/30. The panel's `STR#`/code
 grew; `MacMount.bin` 140928 → 141824 bytes.
 
+### The Desktop refNum the panel closes, after the Finder lets go (2026-12-12)
+
+**Measured: the 6.0.8 Finder keeps nothing that names the closed
+`Desktop` once it has seen the volume go, and it lets go of it by calling
+`_CloseResFile` with the old refNum, after the panel's click and its first
+null event and within one second. Nothing the panel does reaches that
+window; a resource file deliberately put in the slot inside it is closed.
+No product change.** The runs: Mini vMac Plus, `tools/vmac/panel.py
+--until open --live`, the harness's 800K HFS image mounted and its window
+open, RAM read through `live.py`'s `peek` (FCBs, VCBs, the resource chain,
+every heap block). Builds of origin/main at d8b6433: the everyday panel,
+the eject3 panel, and test builds (not committed) that open a resource
+file `StaleTest` into a chosen FCB slot after the unmount.
+
+| tier | build | gesture | result |
+|---|---|---|---|
+| 6.0.8 1 MB, Finder alone | everyday | panel Unmount (`Desktop` was refNum 1130) | refNum 1130 left only in free heap blocks; no FCB, map or live word holds it |
+| same | everyday | mount again, Get Info on the file, Unmount with the Info window open | the new `Desktop` took 1130 again; Info and volume windows closed; 1130 again only in free blocks once the Control Panel closed (its own block held stale bytes) |
+| same | everyday | then a copy on MMTest, the Trash emptied, MMLog launched and quit, Shut Down | no bomb; MMLog `eject 7 0`, `unmount 7 0` both times |
+| same | test: `StaleTest` into 1130 inside the click | Unmount | `StaleTest` opened at 1130 (`ResError` 0), then closed and its map gone |
+| same | test: into the first free slot (942) | Unmount | `StaleTest` stays open at 942, map in the chain |
+| same | test: into 1130 at the first null event | Unmount | closed, as inside the click |
+| same | test: into 1130 one second later | Unmount, Control Panel closed, MMTest opened, 20 s | stays open, map in the chain |
+| 6.0.8 1 MB | test, eject3 driver | Unmount | closed at 1130, as above |
+| 6.0.8 4 MB | test | Unmount | closed at 1130, as above |
+| 6.0.8 1 MB | everyday | double click on Unmount (it mounts again under the second click) | the Finder kept its volume record (same master pointer) and a new `Desktop` map is open at 1130 |
+| 4.1 512 KB | test | Unmount | the first `PBUnmountVol` succeeds (no `fBsyErr`, the panel closes nothing); `StaleTest` opened at 1130 was closed and the old `DeskTop` map stayed in the chain as refNum 1130 |
+
+Not run: 6.0.8 MultiFinder (the Finder's `Desktop` is in another layer's
+chain there and the panel does not close it); byte-identity of files
+against their state before the run (the files compared after Shut Down
+had no pre-run copy, so no claim); a File Manager open into the slot on
+4.1. The finding and its consequence: `MACOS-NOTES.md` § `A System 6
+Finder closes a vanished volume's Desktop by the refNum it kept, up to a
+second after the volume went`.
+
 ## A floppy that would not read, and the elimination that cleared the panels
 
 *LC475, System 7.6.1, 2026-09-30.* With three MacMount panels installed
