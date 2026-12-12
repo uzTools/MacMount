@@ -56,6 +56,8 @@ kSAFileOnThe               "A file on the volume is still open. Dragging the vol
 kSMountedTheImageCannot    "Mounted; the image cannot be read now."
 kSMountedBeforeThisVisit   "Mounted before this visit."
 kSIsNotInADrive            " is not in a drive."
+kSCannotBeFound            "\xD3 cannot be found."
+kSCannotBeFoundRow         "Its file cannot be found."
 kSTheListIsFull            "The list is full, so "
 kSOneOfTheItems            "one of the items dropped was not loaded. Unload an image and drag it again."
 kSOfTheItemsDropped        " of the items dropped were not loaded. Unload images and drag them again."

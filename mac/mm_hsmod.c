@@ -9,4 +9,5 @@ void mm_hsmod_fill(MMHostModule *m)
 {
     m->open = mm_mac_capture_open;
     m->runs = mm_mac_host_runs;
+    m->find = mm_mac_find_file;
 }

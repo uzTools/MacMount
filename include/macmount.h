@@ -2169,13 +2169,14 @@ typedef struct {
 /*
  * The walk both catalog finds below are: along the leaf chain from
  * hdr->firstLeaf, comparing file numbers.  On kMMOk *record points at
- * the file record's DATA inside nodeBuf, at least l->recordBytes long.
+ * the file record's DATA inside nodeBuf, at least l->recordBytes long,
+ * and *parentID, when given, is the folder its key names.
  */
 MMStatus mm_catalog_leaf_find(const MMBTreeSource *src,
                               const MMBTreeHeader *hdr,
                               const MMCatalogLayout *l, uint32_t fileID,
                               uint8_t *nodeBuf, uint32_t nodeBufLen,
-                              const uint8_t **record);
+                              const uint8_t **record, uint32_t *parentID);
 
 /*
  * Find a file's catalog record BY FILE NUMBER, by walking the leaf chain.
@@ -2201,6 +2202,17 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
                              uint32_t fileID, uint32_t dataBytes,
                              uint8_t *nodeBuf, uint32_t nodeBufLen,
                              MMHfsCatalogFile *out);
+
+/*
+ * WHICH FOLDER a file is in, by its number, along the same walk: for an
+ * image file that has been moved while nothing held it open, which the
+ * panel then names to the File Manager to be sure of (decision 37).
+ * kMMErrNotFound means the walk completed and no file has that number.
+ */
+MMStatus mm_hfs_catalog_parent(const MMBTreeSource *src,
+                               const MMBTreeHeader *hdr, uint32_t fileID,
+                               uint8_t *nodeBuf, uint32_t nodeBufLen,
+                               uint32_t *parentID);
 
 /* ------------------------------------------------------------------ */
 /* HFS+, as a HOST volume                                              */
@@ -2278,6 +2290,12 @@ MMStatus mm_hfsplus_catalog_find(const MMBTreeSource *src,
                                  uint32_t fileID, uint32_t dataBytes,
                                  uint8_t *nodeBuf, uint32_t nodeBufLen,
                                  MMHfsPlusFile *out);
+
+/* Which folder a file is in, by its number (mm_hfs_catalog_parent). */
+MMStatus mm_hfsplus_catalog_parent(const MMBTreeSource *src,
+                                   const MMBTreeHeader *hdr,
+                                   uint32_t fileID, uint8_t *nodeBuf,
+                                   uint32_t nodeBufLen, uint32_t *parentID);
 
 /* ------------------------------------------------------------------ */
 /* ISO 9660                                                            */

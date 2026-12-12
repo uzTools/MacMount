@@ -305,6 +305,22 @@ void test_hfsplus(void)
     ordinary_volume(&t);
     CHECK_EQ(find(&t, 100, 800u * 1024u, &cf), kMMOk);
     CHECK_EQ(cf.fileID, 100);
+    {
+        MMBTreeSource  src;
+        MMBTreeHeader  hdr;
+        static uint8_t node[NODESZ];
+        uint32_t       par = 0;
+
+        src.ctx      = &t;
+        src.readNode = cat_read;
+        CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &hdr), kMMOk);
+        CHECK_EQ(mm_hfsplus_catalog_parent(&src, &hdr, 102, node,
+                                           sizeof node, &par), kMMOk);
+        CHECK_EQ(par, 17);
+        CHECK_EQ(mm_hfsplus_catalog_parent(&src, &hdr, 999, node,
+                                           sizeof node, &par),
+                 kMMErrNotFound);
+    }
     CHECK_EQ(cf.dataLogicalBytes, 800u * 1024u);
     CHECK_EQ(cf.dataExtents[0].startBlock, 10);
     CHECK_EQ(cf.dataExtents[0].blockCount, 20);

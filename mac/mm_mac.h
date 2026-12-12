@@ -592,6 +592,14 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
                                 MMHfsExtent *out, uint32_t *outCount);
 
 /*
+ * Which folder holds the file with this number on this volume, read off
+ * the host volume's catalog (decision 37) -- for a loaded image whose
+ * file has moved while nothing held it open.  In the host module.
+ */
+MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
+                          MMMacWork *work, MMCapture *cap, long *parID);
+
+/*
  * Set or clear the image file's locked bit, by location (decision 35: a
  * mount locks it, and the panel clears only the lock it set).  It is
  * what other software sees; it stops nothing MacMount does.

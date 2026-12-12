@@ -153,7 +153,7 @@ MMStatus mm_hfsplus_catalog_find(const MMBTreeSource *src,
     mm_zero(out, (uint32_t)sizeof(*out));
 
     st = mm_catalog_leaf_find(src, hdr, &kPlusCatalog, fileID, nodeBuf,
-                              nodeBufLen, &d);
+                              nodeBufLen, &d, (uint32_t *)0);
     if (st != kMMOk)
         return st;
 
@@ -227,4 +227,19 @@ MMStatus mm_hfsplus_parse_header(const uint8_t *buf, uint32_t len,
         return kMMErrCorrupt;
 
     return kMMOk;
+}
+
+/* Which folder a file is in, by its number: mm_hfs_catalog_parent's
+   walk with this layout. */
+MMStatus mm_hfsplus_catalog_parent(const MMBTreeSource *src,
+                                   const MMBTreeHeader *hdr,
+                                   uint32_t fileID, uint8_t *nodeBuf,
+                                   uint32_t nodeBufLen, uint32_t *parentID)
+{
+    const uint8_t *d;
+
+    if (!parentID)
+        return kMMErrParam;
+    return mm_catalog_leaf_find(src, hdr, &kPlusCatalog, fileID, nodeBuf,
+                                nodeBufLen, &d, parentID);
 }

@@ -488,6 +488,16 @@ typedef struct {
      */
     Boolean     weLocked;
     /*
+     * Its file cannot be found: not where the row says, and no file on
+     * its volume has its number any more (or the volume has gone).  Set
+     * wherever that is found out — on a null event too — and SAID only at
+     * a moment a box is safe (report_missing): at a click, a key, or the
+     * panel's activation, never from a null event, where a modal box
+     * re-enters the cdev under System 6 (MACOS-NOTES.md).  Until then the
+     * row says so on its own line.  Not kept between visits.
+     */
+    Boolean     missing;
+    /*
      * True for a volume that was already up when the panel opened — a
      * previous visit, MMProbe, anything.  There is no image file behind
      * it and no capture that could be run again, so it offers Unmount
@@ -3333,6 +3343,92 @@ static MMRow *compressed_row(MMPanel *pan, MMRow *r, short vRefNum,
  * The two numbers are what a later visit checks the location against
  * before believing it again (decision 41).
  */
+/*
+ * WHERE A ROW'S IMAGE FILE IS NOW, asked by its number: 1 with the folder
+ * and the name it has there, 0 when no file on its volume has that number
+ * any more or the volume itself has gone, -1 when it could not be asked
+ * (no memory, a host volume no disk driver serves).
+ *
+ * For a file that moved while nothing held it open — under 6.0.8's
+ * MultiFinder and on Mac OS 9 closing the panel closes its files — which
+ * row_relocate cannot follow, since there is no file control block left
+ * to read.  The catalog says which folder (decision 37's walk, in the
+ * host module); the File Manager is then asked for that number in that
+ * folder, and only its answer is believed (decision 22).
+ */
+static short file_by_number(MMPanel *pan, const MMRow *r, long *parID,
+                            unsigned char *name)
+{
+    CInfoPBRec ci;
+    MMStatus   st;
+    OSErr      err;
+    short      i;
+
+    if (r->fileID == 0 || r->hostVRefNum == 0)
+        return -1;
+    mm_mac_capture_close(&pan->cap);
+    if (!need_work(pan) || !hold_module(pan, kModHost))
+        return -1;
+    st = pan->hs.find(r->hostVRefNum, r->fileID, pan->work, &pan->cap,
+                      parID);
+    if (st == kMMErrNoSpace && pan->cap.hostRefusal == kMMHostHFSPlus
+        && pan->work->bigNode == 0) {
+        /* Mac OS Extended's four-kilobyte nodes, as a capture asks. */
+        pan->work->bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
+        if (pan->work->bigNode != 0) {
+            pan->work->bigNodeLen = MM_BT_NODE_MAX;
+            st = pan->hs.find(r->hostVRefNum, r->fileID, pan->work,
+                              &pan->cap, parID);
+            DisposePtr((Ptr)pan->work->bigNode);
+            pan->work->bigNode    = 0;
+            pan->work->bigNodeLen = 0;
+        }
+    }
+    release_module(pan, kModHost);
+    if (st == kMMErrNotFound)
+        return 0;
+    if (st != kMMOk)
+        return -1;
+    for (i = 1; ; i++) {
+        ci.hFileInfo.ioCompletion = 0;
+        ci.hFileInfo.ioNamePtr    = name;
+        ci.hFileInfo.ioVRefNum    = r->hostVRefNum;
+        ci.hFileInfo.ioDirID      = *parID;
+        ci.hFileInfo.ioFDirIndex  = i;
+        err = PBGetCatInfoSync(&ci);
+        if (err == fnfErr)
+            return 0;                   /* the folder walked: not there */
+        if (err != noErr)
+            return -1;
+        if ((ci.hFileInfo.ioFlAttrib & 0x10) == 0
+            && (uint32_t)ci.hFileInfo.ioDirID == r->fileID)
+            return 1;
+    }
+}
+
+/* Found again: the row names the file where it is now, by the volume's
+   own number and the folder's (as fcb_row does), and the session is
+   told. */
+static void row_moved(MMPanel *pan, MMRow *r, long parID,
+                      const unsigned char *name)
+{
+    r->vRefNum = r->hostVRefNum;
+    r->dirID   = parID;
+    pcopy(r->fileName, name, (unsigned char)(sizeof r->fileName - 1));
+    pcopy(r->imageName, name, (unsigned char)(sizeof r->imageName - 1));
+    save_loaded(pan);
+}
+
+/* Not found: the row says so until a box may (report_missing). */
+static void row_missing(MMRow *r)
+{
+    r->missing         = true;
+    pstr(r->typeText, kSCannotBeFoundRow);
+    r->infoText[0][0]  = 0;
+    r->infoText[1][0]  = 0;
+    r->kind            = (unsigned char)kMMMediaUnknown;
+}
+
 static void row_from_capture(MMPanel *pan, MMRow *r)
 {
     pcopy(r->imageName, pan->cap.name,
@@ -3483,12 +3579,134 @@ static Boolean describe_rows(MMPanel *pan)
             i++;
             continue;
         }
-        /* The file is gone, or the location no longer names the file it
-           was made from.  Never drawn — see describe_row. */
+        /*
+         * Not where the row says, or the location names another file now:
+         * looked for by its number, on its volume.  Found, the row follows
+         * it; gone, the row says so and the box waits for a safe moment
+         * (report_missing).  A row that could not be asked about, or whose
+         * file is there and still will not describe, is dropped as it
+         * always was — see describe_row.
+         */
+        {
+            long  par;
+            Str63 nm;
+            short got = file_by_number(pan, r, &par, nm);
+
+            if (got > 0) {
+                row_moved(pan, r, par, nm);
+                if (describe_row(pan, r)) {
+                    i++;
+                    continue;
+                }
+            } else if (got == 0) {
+                row_missing(r);
+                i++;
+                continue;
+            }
+        }
         row_remove(pan, i);
         dropped = true;
     }
     return dropped;
+}
+
+/*
+ * A MOUNTED row's file, asked about once a visit, when the list comes
+ * back.  While the file is held open it cannot have gone — an open file
+ * cannot be deleted, and a move is followed through its control block
+ * (row_relocate).  Under 6.0.8's MultiFinder and on Mac OS 9 the panel's
+ * files were closed with the panel, so the image may have been moved or
+ * thrown away under its own volume: looked for where the row says, then
+ * by number.  Nothing here reads the image itself (decision 41).
+ */
+static void check_mounted_files(MMPanel *pan)
+{
+    short i;
+
+    for (i = 0; i < pan->nRows; i++) {
+        MMRow     *r = &pan->row[i];
+        CInfoPBRec ci;
+        Str63      nm;
+        long       par;
+        short      ref, got;
+        Boolean    there;
+
+        if (r->adopted || !row_mounted(r) || row_away(r, 0))
+            continue;
+        ref = mm_mac_mount_file_ref(pan->drvrRef, r->driveNum);
+        if (ref != 0 && mm_mac_file_is(ref, r->fileID))
+            continue;
+        pcopy(nm, r->fileName, (unsigned char)(sizeof nm - 1));
+        ci.hFileInfo.ioCompletion = 0;
+        ci.hFileInfo.ioNamePtr    = nm;
+        ci.hFileInfo.ioVRefNum    = r->vRefNum;
+        ci.hFileInfo.ioDirID      = r->dirID;
+        ci.hFileInfo.ioFDirIndex  = 0;
+        there = (Boolean)(PBGetCatInfoSync(&ci) == noErr
+                          && (ci.hFileInfo.ioFlAttrib & 0x10) == 0);
+        if (there && (uint32_t)ci.hFileInfo.ioDirID == r->fileID)
+            continue;
+        got = file_by_number(pan, r, &par, nm);
+        /* Moved, and nothing at its old place: followed.  Something else
+           there — its cue sheet, for a sheet's row — and the image found
+           by number: left as it is. */
+        if (got > 0 && !there)
+            row_moved(pan, r, par, nm);
+        else if (got == 0)
+            row_missing(r);
+    }
+}
+
+static void do_unmount(MMPanel *pan, short index);
+
+/*
+ * THE BOX FOR A FILE THAT CANNOT BE FOUND, said only where a box is safe:
+ * at a click, a key or the panel's activation, and at Mount — never from
+ * a null event, where under System 6 a modal box re-enters the cdev
+ * (MACOS-NOTES.md).  One box a row, and the row goes.  A row whose volume
+ * is still up has nothing behind it any more, so it is unmounted the way
+ * the panel's Unmount does it (decision 33) — as an adopted row, which
+ * do_unmount takes out of the list once its volume is down; if the
+ * unmount is refused, the row stays and still offers Unmount.  True when
+ * anything was said.
+ */
+static Boolean report_missing(MMPanel *pan)
+{
+    short   i;
+    Boolean any = false;
+    Str255  s;
+
+    for (i = 0; i < pan->nRows; ) {
+        MMRow *r = &pan->row[i];
+        short  had;
+
+        if (!r->missing) {
+            i++;
+            continue;
+        }
+        any        = true;
+        r->missing = false;
+        pset(s, "\xD2");
+        pcatp(s, r->fileName);
+        pcat_str(s, kSCannotBeFound);
+        say(pan, s);
+        if (row_mounted(r) || row_stranded(r)) {
+            had = pan->nRows;
+            r->adopted  = true;
+            r->weLocked = false;     /* there is no file left to unlock */
+            do_unmount(pan, i);
+            if (pan->nRows == had)
+                i++;
+            continue;
+        }
+        row_remove(pan, i);
+    }
+    if (any) {
+        if (pan->sel >= pan->nRows)
+            pan->sel = (short)(pan->nRows - 1);
+        save_loaded(pan);
+    }
+    return any;
 }
 
 static void save_loaded(MMPanel *pan)
@@ -4797,6 +5015,29 @@ static void do_mount_held(MMPanel *pan, short index)
         }
     }
 
+    /*
+     * Not captured, and not because of what is in it: the file may have
+     * moved while nothing held it open, or gone.  Looked for by number;
+     * found, it is captured where it is now; gone, it is said here, at
+     * the click, and the row goes (report_missing).
+     */
+    if (status != kMMOk && !expandable(pan->cap.info.refused)) {
+        long  par;
+        Str63 nm;
+        short got = file_by_number(pan, r, &par, nm);
+
+        if (got == 0) {
+            row_missing(r);
+            (void)report_missing(pan);
+            return;
+        }
+        if (got > 0 && (par != r->dirID || r->vRefNum != r->hostVRefNum
+                        || !pequal(nm, r->fileName))) {
+            row_moved(pan, r, par, nm);
+            status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
+        }
+    }
+
     if (status != kMMOk) {
         describe_image(pan, status, image);
         mm_mac_capture_close(&pan->cap);
@@ -5871,6 +6112,7 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
              */
             (void)reconcile(pan);
             mm_cdev_mark(10);
+            check_mounted_files(pan);
             if (describe_rows(pan))
                 save_loaded(pan);   /* the pruned list, said once */
             refresh(pan, dlg, numItems);
@@ -6013,6 +6255,21 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         pan->depth = 1;
     }
 
+    /*
+     * A file found missing since the last box (report_missing) is said
+     * before the click or key is acted on, and the click is then spent:
+     * the list it was aimed at has just changed under it.
+     */
+    if ((message == hitDev || message == keyEvtDev)
+        && report_missing(pan)) {
+        if (message == keyEvtDev)
+            event->what = nullEvent;
+        refresh(pan, dlg, numItems);
+        pan->depth = 0;
+        drop_work(pan);
+        return cdevValue;
+    }
+
     switch (message) {
     case hitDev:
         if (!cdev_hit(pan, dlg, item, numItems, event)) {
@@ -6059,8 +6316,13 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * entries.  Cheaper than being wrong.
          */
         cdev_sync_rows(pan, dlg, numItems);
-        if (message == activDev)
+        if (message == activDev) {
             cdev_reread_locks(pan, dlg, numItems);
+            if (report_missing(pan)) {
+                use_panel_font(dlg);
+                refresh(pan, dlg, numItems);
+            }
+        }
         break;
 
     case closeDev:

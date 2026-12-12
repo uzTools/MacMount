@@ -24,6 +24,8 @@ typedef struct MMHostModuleTag {
                      MMMacWork *work, MMCapture *cap, int sheetCheck,
                      MMCaptureRoute route, int *isSheet);
     MMHostRunsFn runs;
+    MMStatus (*find)(short hostVRefNum, uint32_t fileID, MMMacWork *work,
+                     MMCapture *cap, long *parID);
 } MMHostModule;
 
 /* The module's entry: fill the table.  At offset 0 of 'MMhs' (0). */

@@ -1483,6 +1483,18 @@ each step.
 | load, mount, Trash with the panel closed, panel reopened | 7.5.3, 4 MB | clear / ticked / clear | 0 |
 | load, mount, panel Unmount | 4.1, 512 KB | clear / ticked / clear | 0 |
 
+### A file that moved or went while nothing held it (decision 41, 2026-12-12)
+
+6.0.8 MultiFinder, 1 MB, one live session (`panel.py --multifinder
+--minrep --live`), the panel closed before each change, which closes
+the image file under MultiFinder.
+
+| what the Finder did with the panel closed | panel reopened | then |
+|---|---|---|
+| mounted A Test.img dragged to the Trash, Trash emptied | Stop box "“A Test.img” cannot be found." at the opening | OK: row gone, Test Volume gone from the desktop |
+| loaded (unmounted) B Test.img moved into a new folder | the row described as before (Disk Copy 4.2, HFS, 800K) | Mount mounts it from the folder, Locked ticked |
+| that mounted image moved back to the volume's root | row unchanged, Unmount lit | Unmount: volume gone, Locked clear; the bit 0 on the host after shutdown |
+
 ### Dragging onto the panel: the earlier senders (System 4.1, 6.0.8, 7.0.1)
 
 The System 6-style sender (`finderdrop/fdrop.c`) was rewritten several

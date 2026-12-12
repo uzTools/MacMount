@@ -83,7 +83,7 @@ MMStatus mm_catalog_leaf_find(const MMBTreeSource *src,
                               const MMBTreeHeader *hdr,
                               const MMCatalogLayout *l, uint32_t fileID,
                               uint8_t *nodeBuf, uint32_t nodeBufLen,
-                              const uint8_t **record)
+                              const uint8_t **record, uint32_t *parentID)
 {
     uint32_t nodeNum, guard = 0;
     uint32_t lenBytes = l->wide ? 2u : 1u;   /* a key length, a type  */
@@ -176,6 +176,16 @@ MMStatus mm_catalog_leaf_find(const MMBTreeSource *src,
             if (mm_be32(d + l->fileIDAt) != fileID)
                 continue;
 
+            /*
+             * The folder is the key's first field, two bytes in on both
+             * layouts: a length and a reserved byte on HFS, a two-byte
+             * length on HFS+.  A key too short to hold it is damage.
+             */
+            if (parentID) {
+                if (keyLen < 6u - lenBytes)
+                    return kMMErrCorrupt;
+                *parentID = mm_be32(nodeBuf + off + 2u);
+            }
             *record = d;
             return kMMOk;
         }
@@ -210,7 +220,7 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
     mm_zero(out, (uint32_t)sizeof(*out));
 
     st = mm_catalog_leaf_find(src, hdr, &kHfsCatalog, fileID, nodeBuf,
-                              nodeBufLen, &d);
+                              nodeBufLen, &d, (uint32_t *)0);
     if (st != kMMOk)
         return st;
 
@@ -233,4 +243,24 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
             mm_be16(d + CF_OFF_EXTREC + i * 4u + 2u);
     }
     return kMMOk;
+}
+
+/*
+ * Which folder a file is in, by its number: the same walk, and the
+ * record's key rather than its data.  No length is checked, because the
+ * caller has none: it has lost the file, which is why it is asking.  It
+ * checks the answer the other way round instead, by asking the File
+ * Manager for that number in that folder (mac/mm_mac.c, decision 37).
+ */
+MMStatus mm_hfs_catalog_parent(const MMBTreeSource *src,
+                               const MMBTreeHeader *hdr, uint32_t fileID,
+                               uint8_t *nodeBuf, uint32_t nodeBufLen,
+                               uint32_t *parentID)
+{
+    const uint8_t *d;
+
+    if (!parentID)
+        return kMMErrParam;
+    return mm_catalog_leaf_find(src, hdr, &kHfsCatalog, fileID, nodeBuf,
+                                nodeBufLen, &d, parentID);
 }

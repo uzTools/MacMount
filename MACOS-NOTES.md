@@ -578,6 +578,16 @@ cancels it with Command-period. The panel therefore asks the VCB queue
 before any call that names a loaded image's volume. *Where:*
 `mm_mac_volume_ejected` (`mac/mm_mac.c`), `row_away` (`mac/mm_cdev.c`).
 
+### A System 6 Finder throws a locked file away without asking, once nothing holds it open
+
+*Measured, 6.0.8 MultiFinder, 1 MB, 2026-12-12:* with an image mounted
+and locked by the panel, and the panel closed (which closes the image
+file under MultiFinder), the Finder dragged the image to the Trash and
+Empty Trash deleted it, no alert, the volume still up on its blocks.
+The lock stops nothing once the file is not open; the panel finds such
+a row at its next visit and unmounts it (decision 41). *Where:*
+`check_mounted_files`, `report_missing` (`mac/mm_cdev.c`).
+
 ### An open file's control block follows it when the Finder moves it
 
 *Measured, 6.0.8:* dragging a mounted image file into a folder on the

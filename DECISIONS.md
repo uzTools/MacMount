@@ -647,7 +647,10 @@ also what says `volStartBlock = 0` is true, which had been an
 assumption with a comment on it. Block 2 of the drive is now read and
 required to be *this volume's* MDB, agreeing with the VCB about
 allocation block size, start and count. It cannot agree if the two
-block zeros are different places. *An HFS+ host volume was refused by
+block zeros are different places. *The same walk answers a second question
+since 2026-12-12:* which folder holds a loaded image that moved while
+nothing held it open (decision 41), by the record's key rather than its
+data, the File Manager then asked to confirm. *An HFS+ host volume was refused by
 name here, and that guard is what made decision 38 safe to add: without
 it, lifting the FCB guard would read an HFS-shaped VCB the HFS+ File
 Manager fakes and compose a map naming somebody else's blocks.*
@@ -916,9 +919,25 @@ finds it where it now is. A row whose image's volume is EJECTED (VCB
 kept, no drive) is not captured, mounted or asked for its locked bit:
 any File Manager call naming that volume waits for the disk, and on
 System 6 there is no way out of that wait (`MACOS-NOTES.md`). It says
-which disk is out, and Unload and Unmount still work. A row whose file
-cannot be found is still dropped without a box: the capture runs on
-null events, where a modal box re-enters the cdev under System 6.
+which disk is out, and Unload and Unmount still work.
+
+*A file that moved while nothing held it open is found again by its
+number; one that is gone is SAID, and its row goes (ruled by the
+maintainer, 2026-12-12).* Under 6.0.8's MultiFinder and on Mac OS 9
+the panel's files close with the panel, so a loaded or mounted image
+can be moved or deleted where no control block follows it. The row's
+file number is looked for in the host volume's catalog by decision
+37's walk — one reader, and no second way of asking on the Systems
+that would offer one (decision 12) — and the File Manager is then asked
+for that number in that folder before the row believes it. A file no
+longer there, or on a volume that has gone, puts up "“name” cannot be
+found." and the row is removed, its volume unmounted first if it was
+up (decision 33). The box waits for a moment a box is safe — a click,
+a key, the panel's activation, or Mount — and never comes from a null
+event, where a modal box re-enters the cdev under System 6; until then
+the row says its file cannot be found. A row that could not be asked
+about (no memory, a host no disk driver serves) is still dropped
+without a box.
 
 ## 42. Map-sized memory is the caller's, never the stack
 

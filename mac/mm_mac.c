@@ -2803,6 +2803,94 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
                            work, out, outCount);
 }
 
+/*
+ * WHICH FOLDER A FILE IS IN NOW, by its number, for a loaded image whose
+ * file is no longer where the row says and that nothing held open while
+ * it moved (6.0.8's MultiFinder and Mac OS 9 close the panel's files
+ * when the panel closes).  The same walk the capture takes on Mac OS 9
+ * (decision 37): the host volume's catalog, read through its own disk
+ * driver, leaf by leaf, comparing numbers.  One reader, and no second way
+ * of asking on the systems that would offer one (decision 12).
+ *
+ * The answer is a folder and nothing else; the caller asks the File
+ * Manager for that number in that folder, which is the check that what
+ * the disk said is what the File Manager believes (decision 22).
+ *
+ * `cap` is scratch for the host disk's device and is left describing
+ * nothing open.  kMMErrNotFound: the volume is gone, or its catalog has
+ * no file with that number.  kMMErrNoSpace with hostRefusal
+ * kMMHostHFSPlus: the four-kilobyte node buffer is wanted (as a
+ * capture's is).  Anything else: it could not be asked.
+ */
+MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
+                          MMMacWork *work, MMCapture *cap, long *parID)
+{
+    const VCB       *vcb;
+    MMHostVol        hv;
+    MMDevice         dev;
+    MMFileExtentList fork;
+    MMForkSource     fs;
+    MMBTreeSource    src;
+    MMBTreeHeader    hdr;
+    uint8_t         *node    = work->node;
+    uint32_t         nodeLen = (uint32_t)sizeof(work->node);
+    uint32_t         par     = 0;
+    MMStatus         st;
+
+    if (fileID == 0 || parID == 0)
+        return kMMErrParam;
+    vcb = vcb_for_vrefnum(hostVRefNum);
+    if (vcb == 0)
+        return kMMErrNotFound;
+    cap->file.refNum  = 0;
+    cap->hostVRefNum  = hostVRefNum;
+    cap->hostRefusal  = mm_mac_host_refusal(hostVRefNum);
+    if (cap->hostRefusal != kMMHostOk)
+        return kMMErrUnsupported;
+    cap->disk.drvrRefNum = vcb->vcbDRefNum;
+    cap->disk.driveNum   = vcb->vcbDrvNum;
+    cap->disk.lastErr    = noErr;
+    cap->hostBlockCount  = drive_blocks(vcb->vcbDrvNum);
+    mm_mac_device(cap, &dev);
+    {
+        /* Flushed first: a move the Finder has just made may be only in
+           the File Manager's cache (MACOS-NOTES.md). */
+        ParamBlockRec flush;
+
+        flush.ioParam.ioCompletion = 0;
+        flush.ioParam.ioNamePtr    = 0;
+        flush.ioParam.ioVRefNum    = hostVRefNum;
+        (void)PBFlushVolSync(&flush);
+    }
+    st = host_volume(cap, &dev, vcb, work->node, sizeof(work->node), &hv);
+    if (st != kMMOk)
+        return st;
+    cap->hostPlus = (uint8_t)(hv.isPlus ? 1 : 0);
+    if (hv.isPlus) {
+        if (work->bigNode == 0 || work->bigNodeLen < MM_BT_NODE_MAX) {
+            cap->hostRefusal = kMMHostHFSPlus;
+            return kMMErrNoSpace;
+        }
+        node    = work->bigNode;
+        nodeLen = work->bigNodeLen;
+    }
+    st = open_tree(&hv.geom, &dev, hv.catalog, hv.catalogCount,
+                   hv.catalogBytes, &fork, &fs, &src, node, nodeLen, &hdr);
+    if (st != kMMOk)
+        return st;
+    if (hv.isPlus) {
+        st = mm_hfsplus_big_keys(node, hdr.nodeSize);
+        if (st == kMMOk)
+            st = mm_hfsplus_catalog_parent(&src, &hdr, fileID, node,
+                                           nodeLen, &par);
+    } else {
+        st = mm_hfs_catalog_parent(&src, &hdr, fileID, node, nodeLen, &par);
+    }
+    if (st == kMMOk)
+        *parID = (long)par;
+    return st;
+}
+
 /* ------------------------------------------------------------------ */
 /* The image file's own locked bit                                     */
 /* ------------------------------------------------------------------ */
