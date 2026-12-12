@@ -578,25 +578,23 @@ cancels it with Command-period. The panel therefore asks the VCB queue
 before any call that names a loaded image's volume. *Where:*
 `mm_mac_volume_ejected` (`mac/mm_mac.c`), `row_away` (`mac/mm_cdev.c`).
 
-### A System 6 Finder trusts the lock bit it last read, and a lock set after it read the folder does not stop it
+### A System 6 Finder trusts the lock bit it last read, and reads it again when the folder's date moves
 
-*Measured, 6.0.8 Plus, 4 MB, 2026-12-12 (`VERIFIED.md` § `The Finder and a locked file`):* a file locked before the Finder
-listed its folder is refused at the Trash ("That item is locked or in
-use and can't be removed.") with the Finder alone and under MultiFinder.
-An image the panel locked at mount, after the Finder had listed that
-volume, was dragged to the Trash with no alert and Empty Trash deleted
-it, the volume still up on its blocks, under MultiFinder (file closed;
-twice). The same image refused the same drag once Get Info had been
-asked on it (the box showed Locked ticked), and under the Finder alone
-(file held open) it refused as well. So the Finder is not ignoring
-`fLock`: it acts on the bit it cached, and Get Info refreshes it
-(*hypothesis*: the cause is the cached listing; not tested by a
-re-listing that leaves Get Info out). 7.5.3 moves a locked file to the
-Trash and Empty Trash refuses: "The Trash cannot be emptied, because all
-of the items in it (other than folders) are locked. To delete locked
-items, hold down the Option key while you choose Empty Trash." The panel
-finds a deleted row at its next visit and unmounts it (decision 41).
-*Where:* `check_mounted_files`, `report_missing` (`mac/mm_cdev.c`).
+*Measured, 6.0.8 Plus, 4 MB, 2026-12-12 (`VERIFIED.md` § `The Finder and a locked file`):* the Finder acts on the `fLock` it read
+when it listed the folder. A lock the panel set after that let a drag
+to the Trash through under MultiFinder (file closed) and Empty Trash
+deleted the image under its mounted volume; an unlock after that left
+the Finder refusing the unlocked file. Get Info, or closing and
+reopening the folder's window, re-reads the bit. So does moving the
+modification date of the folder that holds the file (`ioDrMdDat`, the
+root included), which is what the panel now does with every lock and
+unlock it makes: the drag is refused while mounted and taken after
+Unmount, with the window open throughout, in the root and in a folder,
+Finder alone and MultiFinder. 7.5.3 moves a locked file to the Trash
+and Empty Trash refuses: "The Trash cannot be emptied, because all of
+the items in it (other than folders) are locked. To delete locked
+items, hold down the Option key while you choose Empty Trash." *Where:*
+`mm_mac_file_lock` (`mac/mm_mac.c`).
 
 ### An open file's control block follows it when the Finder moves it
 

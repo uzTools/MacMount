@@ -550,7 +550,10 @@ set it. The panel's Unmount clears the bit only when that record says
 so; a lock the user set stays. A volume put away by the Trash, Put
 Away or an eject, with no panel involved, is unlocked at the next
 panel visit, when the row is found no longer mounted. A file on a
-volume that takes no change (a locked disk, a CD) is not tried. What
+volume that takes no change (a locked disk, a CD) is not tried. Every
+lock and unlock also moves the modification date of the folder that
+holds the file, so a System 6 Finder, which acts on the bit it read
+when it listed the folder, reads it again. What
 it replaced — loading locked, nothing ever unlocked — left every image
 ever loaded locked to every other program, with Get Info the only way
 back; its reason, that a panel cannot tell its own lock from the

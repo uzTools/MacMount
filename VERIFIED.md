@@ -1514,9 +1514,33 @@ boots a read-only CD and has no live mode over a writable host).
 | 7.5.3 plain locked file | taken | refused: "The Trash cannot be emptied, because all of the items in it (other than folders) are locked. To delete locked items, hold down the Option key while you choose Empty Trash." (`lock-753-plain-empty-refused.png`) | stays in the Trash |
 | 7.5.3 mounted locked image, file held open | taken | refused, same text (`lock-753-mounted-empty-refused.png`) | volume still mounted |
 
-Not measured: Option-Empty Trash on 7.5.3; whether re-listing the folder
-(without Get Info) also refreshes the Finder's bit; 6.0.8 Empty Trash
-with a locked item in the Trash (the Finder alone refuses it before).
+**The lock with the folder's date moved (`mm_mac_file_lock`, decision 35).**
+Same machine, 6.0.8 unless named, MMTest's window opened BEFORE the
+panel and left open through the mount, the panel closed, the drag made
+(the case the rows above left the file deletable in). Stock = the panel
+before the change, the same session's sequence.
+
+| case | drag to the Trash | then |
+|---|---|---|
+| stock, MultiFinder, window open through the mount | taken, no alert | the 881d5e5 result, reproduced |
+| stock, MultiFinder, window closed and reopened after the mount (`lock-6mf-stock-reopened-refused.png`) | refused, same text | close and reopen re-reads the bit |
+| stock, MultiFinder, Unmount (bit cleared), window open throughout (`lock-6mf-stock-unmounted-refused.png`) | refused, same text: the Finder still holds the lock | closed and reopened: taken |
+| fixed, MultiFinder (`lock-6mf-fixed-refused.png`) | refused, same text | Unmount, window open throughout: taken (`lock-6mf-fixed-unmounted-taken.png`) |
+| fixed, Finder alone | refused, same text | Unmount: taken, Empty Trash deleted it, 800K freed |
+| fixed, MultiFinder, `C Test.img` in a folder (`--in-folder`), that folder's window open (`lock-6mf-fixed-folder-refused.png`) | refused, same text | Unmount: taken |
+| fixed, MultiFinder, Test Volume put away by the Trash with the panel closed, panel reopened and closed (release_locks) | taken (`lock-6mf-fixed-putaway-taken.png`) | — |
+| fixed, 7.5.3, mounted image dragged | taken; Empty Trash refused, same text as above (`lock-753-fixed-empty-refused.png`) | Unmount from the panel with the file in the Trash: Empty Trash asks "The Trash contains 1 item…", OK deletes it |
+| fixed, 4.1 at 512 KB, `--minrep --expect-locked 0` (mount, Unmount, shutdown) | — | bit 0 on the host after shutdown |
+| fixed, 4.1 at 512 KB, `MM_MINREP_STAYMOUNTED=1 --expect-locked 1` | — | bit 1 on the host after shutdown |
+
+One run each. The driver was not rebuilt (7838 bytes, unchanged). The
+row of the earlier table that opened MMTest's window after the mount
+and was taken does not say whether that window had been open before;
+here a window closed and reopened re-read the bit.
+
+Not measured: Option-Empty Trash on 7.5.3; 6.0.8 Empty Trash with a
+locked item in the Trash (the Finder refuses it before); the date moved
+on an MFS host (the helper skips a folder it cannot ask).
 
 ### A file that moved or went while nothing held it (decision 41, 2026-12-12)
 

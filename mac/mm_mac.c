@@ -2944,17 +2944,45 @@ Boolean mm_mac_box_stop(DialogPtr dlg)
  * writes go to the host disk's own driver at composed device offsets,
  * where no File Manager convention is consulted.  The bit is what other
  * software sees, and what the panel shows.
+ *
+ * A changed bit also moves the modification date of the folder that
+ * holds the file, the root included, because a System 6 Finder acts on
+ * the bit it read when it listed that folder and reads it again when
+ * the folder's date moves (MACOS-NOTES.md, "A System 6 Finder
+ * trusts the lock bit it last read…").  No file is opened.  A folder
+ * that cannot be asked or set (an MFS host, a disk that takes no
+ * change) is left as it is, and the lock's own result is what returns.
  */
 OSErr mm_mac_file_lock(short vRefNum, long dirID, ConstStr255Param name,
                        Boolean lock)
 {
     HParamBlockRec hpb;
+    CInfoPBRec     ci;
+    OSErr          err;
 
     hpb.fileParam.ioCompletion = 0;
     hpb.fileParam.ioNamePtr    = (StringPtr)name;
     hpb.fileParam.ioVRefNum    = vRefNum;
     hpb.fileParam.ioDirID      = dirID;
-    return lock ? PBHSetFLockSync(&hpb) : PBHRstFLockSync(&hpb);
+    err = lock ? PBHSetFLockSync(&hpb) : PBHRstFLockSync(&hpb);
+    if (err != noErr)
+        return err;
+
+    ci.hFileInfo.ioCompletion = 0;
+    ci.hFileInfo.ioNamePtr    = (StringPtr)name;
+    ci.hFileInfo.ioVRefNum    = vRefNum;
+    ci.hFileInfo.ioDirID      = dirID;
+    ci.hFileInfo.ioFDirIndex  = 0;
+    if (PBGetCatInfoSync(&ci) != noErr)
+        return noErr;
+    ci.dirInfo.ioNamePtr   = 0;
+    ci.dirInfo.ioFDirIndex = -1;            /* the folder, by its number */
+    ci.dirInfo.ioDrDirID   = ci.hFileInfo.ioFlParID;
+    if (PBGetCatInfoSync(&ci) != noErr)
+        return noErr;
+    GetDateTime(&ci.dirInfo.ioDrMdDat);
+    (void)PBSetCatInfoSync(&ci);
+    return noErr;
 }
 
 /*
