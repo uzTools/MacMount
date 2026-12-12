@@ -44,8 +44,8 @@ a result — photograph the alert.
 ## Session 7b — today's panel, on `MacMount.bin`
 
 `OPEN_ITEMS.md` §2.45. **Delete every decoded MacMount panel first.**
-`MacMount.bin` is **142208** bytes, dated 11 December **23:40**, built
-from b2adf68 (any earlier one is stale). Load seven images or more, a CD among
+`MacMount.bin` is **146176** bytes, dated 12 December **02:03**, built
+from a9c3891 (any earlier one is stale). Load seven images or more, a CD among
 them.
 
 - [ ] **No flicker.** Scroll with the arrows, the scroll bar and its
@@ -103,6 +103,25 @@ SE/30, 6.0.8, Finder alone, booted from its hard disk, with the everyday
       name) is not in a drive.", Mount grey; **Unload** works. Again
       with the image mounted before the Command-E: the same row, and
       **Unmount** works.
+
+SE/30, the same panel, for the changes of 12 December (a9c3891):
+
+- [ ] **Locked only while mounted.** Load an image that is not locked:
+      the Locked box clear. Mount it: ticked, and Get Info on the file
+      in the Finder says Locked.
+- [ ] **Unlocked after Unmount.** The panel's Unmount: the box clear,
+      Get Info unticked. Mount again, drag the volume to the **Trash**,
+      close and open the panel: clear again.
+- [ ] **A lock of yours stays.** Lock an image in Get Info, Load,
+      Mount, Unmount: still locked.
+- [ ] **The walk's box.** Drag the hard disk's icon onto the panel:
+      within a second a box naming the folder and file being looked at,
+      "Disk images found: N" and Cancel. Click **Cancel**: "Stopped after
+      looking at N files: M disk images loaded.", the rows loaded so far
+      kept. Again with **Command-period**.
+- [ ] **No image in it.** Drag a folder holding no disk image onto the
+      panel: "“(folder)” was not loaded. It holds no disk image the panel
+      can load."
 
 ## Session 2 — the Plus at 1 MB
 
