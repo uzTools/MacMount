@@ -5692,8 +5692,8 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
              * A FOLDER is the images in it, and in the folders inside
              * it; a DISK is a folder too, its root (fsRtDirID), and
              * nothing else about it is different.  One that gave nothing
-             * says so, once, in its own word, since none of its files
-             * did.  One on a volume no capture could read -- no disk
+             * says so, once, in the same words for both (the maintainer,
+             * 2026-12-12), since none of its files did.  One on a volume no capture could read -- no disk
              * driver serves it, or it is an image's own volume -- is not
              * walked: every file in it would be opened to be refused for
              * the volume, so it is refused for it, in the words one of
@@ -5713,7 +5713,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                     if (host != kMMHostOk) {
                         why = host_words(host);
                     } else {
-                        why = kind == 2 ? kSItIsADisk : kSItIsAFolder;
+                        why = kSItHoldsNoImage;
                         found = load_folder(pan, dropVol, folderID);
                     }
                     if (found > 0)
