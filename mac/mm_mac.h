@@ -592,18 +592,16 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
                                 MMHfsExtent *out, uint32_t *outCount);
 
 /*
- * Set that bit.  Done once, when an image is loaded, and never undone by
- * us — the bit belongs to the file rather than to the session, and Get
- * Info is the way back.
- *
- * Safe on a file that is already locked, and safe with our own read path
- * open on it; the second of those is measured, in MACOS-NOTES.md.
- *
- * It does not stop MacMount writing to the image: our writes reach the
- * host disk's driver at composed device offsets, where no File Manager
- * convention is consulted.  It is what other software sees.
+ * Set or clear the image file's locked bit, by location (decision 35: a
+ * mount locks it, and the panel clears only the lock it set).  It is
+ * what other software sees; it stops nothing MacMount does.
  */
-OSErr mm_mac_lock_image(const MMCapture *cap);
+OSErr mm_mac_file_lock(short vRefNum, long dirID, ConstStr255Param name,
+                       Boolean lock);
+
+/* Whether the volume takes a change at all: not locked by the user or by
+   its tab, and not a CD. */
+Boolean mm_mac_volume_writable(short vRefNum);
 
 /*
  * Why writing into this image would be refused, or kMMWriteOk — asked
@@ -835,6 +833,18 @@ Boolean mm_mac_file_is(short refNum, uint32_t fileID);
 short          mm_mac_loaded_count(short drvrRef);
 void           mm_mac_loaded_set_count(short drvrRef, short n);
 MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
+
+/*
+ * WHETHER MACMOUNT LOCKED THE IMAGE FILE, kept in the entry's name
+ * length byte (decision 35).  The name is a Str63, so its length never
+ * reaches 64 and the top bit is free: the flag costs the driver no code
+ * and its block no byte (decision 34 -- the floor has no room for
+ * either).  The panel is the only reader and writer of an entry
+ * (decision 41), so mm_cdev.c's save_loaded and restore_loaded are the
+ * only two places that need to know.
+ */
+#define MM_LOADED_WE_LOCKED   0x80
+#define MM_LOADED_NAME_LENGTH 0x7F
 
 /*
  * The image file a mount is serving, by drive number, or 0.

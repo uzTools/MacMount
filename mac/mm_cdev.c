@@ -474,12 +474,19 @@ typedef struct {
      * The image file's own locked bit — 1, 0, or -1 when the File Manager
      * would not say.  Not a preference of ours and not remembered: it is
      * re-read from the file whenever the panel might have missed a change
-     * (decision 28), because the way to change it is the Finder's Get
-     * Info and a cached tick would be stale after exactly the action the
-     * panel tells the user to take.
+     * (decision 28) — at load, at mount and unmount, and on activation,
+     * which is when the user may have come back from the Finder's Get
+     * Info.
      */
     short       fileLocked;
-    OSErr       lockErr;         /* what setting it said, at load time  */
+    /*
+     * MacMount set that bit, at Mount, on a file that was not locked, and
+     * clears it when the volume goes (decision 35).  Kept in the driver's
+     * loaded list with the row (MM_LOADED_WE_LOCKED), so a volume put away
+     * by the Finder while no panel is open is unlocked by the next visit;
+     * a lock the user set is never ours to clear.
+     */
+    Boolean     weLocked;
     /*
      * True for a volume that was already up when the panel opened — a
      * previous visit, MMProbe, anything.  There is no image file behind
@@ -2674,9 +2681,9 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     /*
      * The tick box is bit 0 of the selected image's ioFlAttrib, the one
      * Get Info calls Locked, read off the file rather than remembered
-     * (decision 35).  It is permanently inactive: loading sets it, the
-     * Finder is where it is changed back, and the sentence at the top of
-     * the panel says so.
+     * (decision 35).  It is permanently inactive: a mount sets it on a
+     * file that was not locked and Unmount clears it again, and the
+     * sentence at the top of the panel says so.
      *
      * -1 means the File Manager would not say, and it draws unticked;
      * the difference between that and "not locked" is in the box the
@@ -2869,10 +2876,10 @@ static short row_locked(const MMRow *r)
         return r->fileLocked;           /* asking would ask for the disk */
     /*
      * The IMAGE's bit, which for a row described by a cue sheet is not
-     * the row's own file: loading locks the image (decision 35 is about
-     * the file a volume would come out of), so reading the sheet's bit
-     * here would show a tick box that disagreed with what the load had
-     * just done.
+     * the row's own file: a mount locks the image (decision 35 is about
+     * the file a volume comes out of), so reading the sheet's bit here
+     * would show a tick box that disagreed with what the mount had just
+     * done.
      */
     from = row_image_name(r);
     for (i = 0; i <= from[0]; i++)
@@ -2889,30 +2896,91 @@ static short row_locked(const MMRow *r)
 }
 
 /*
- * Loading marks the image read-only in the file system, and when that
- * fails the user has to be told: the tick box then shows the file as it
- * actually is — not locked — and without this nothing says why.  A
- * locked host disk and a file server with no write access are the two
- * ordinary reasons, and neither is ours to fix.
+ * THE LOCK FOR THE LENGTH OF A MOUNT (decision 35, as ruled 2026-12-12).
  *
- * A load that works says nothing at all.  The row is the report.
+ * At Mount, an image file that is not locked is locked, and the row
+ * remembers that it was MacMount that did it — in the driver's list, so
+ * the next visit knows too (save_loaded).  A file the user had locked is
+ * left alone and never unlocked by us.  A file on a volume that takes no
+ * change at all (a locked disk, a CD) is not tried: nothing can write it
+ * anyway, and the tick box shows it as it is.  A lock that fails anywhere
+ * else is said, once, as a caution: the volume is up regardless.
+ *
+ * `cap` names the image exactly as the mount's capture found it, which
+ * for a row described by a cue sheet is the image beside the sheet.
  */
-static void report_lock(MMPanel *pan, const MMRow *r)
+static void mount_lock(MMPanel *pan, MMRow *r, const MMCapture *cap)
 {
+    OSErr  err;
     Str255 s;
 
-    if (r->fileLocked == 1)
-        return;                         /* locked, which is what loading is */
-
-    if (r->fileLocked < 0) {
-        say_kind(pan, kSTheImageIsLoaded, kSayCaution);
+    (void)pan;
+    r->weLocked   = false;
+    r->fileLocked = row_locked(r);
+    if (r->fileLocked != 0 || !mm_mac_volume_writable(cap->hostVRefNum))
+        return;
+    err = mm_mac_file_lock(cap->vRefNum, cap->dirID, cap->name, true);
+    if (err == noErr) {
+        r->weLocked = true;
+        r->fileLocked = row_locked(r);
         return;
     }
-    if (r->lockErr != noErr) {
-        s[0] = 0;
-        pcatnum(s, kSCouldNotBeLocked, (long)r->lockErr,
-                kSLockItYourselfIn);
-        say_alert(s, kSayCaution);
+    s[0] = 0;
+    pcatnum(s, kSCouldNotBeLocked, (long)err, kSFullStop);
+    say_alert(s, kSayCaution);
+}
+
+/*
+ * And off again, once the volume is gone, if and only if it was ours.
+ *
+ * By location and checked by number: the file at the row's location must
+ * be the row's file (decision 41) before its bit is cleared, so a file
+ * that took the image's name in the meantime keeps its own lock.  Not
+ * while the image's disk is out — asking would ask for the disk
+ * (row_away) — and then the row keeps the flag for a later visit.
+ */
+static void mount_unlock(MMPanel *pan, MMRow *r)
+{
+    CInfoPBRec           ci;
+    Str63                name;
+    const unsigned char *from;
+    short                i;
+
+    if (!r->weLocked || row_away(r, 0))
+        return;
+    from = row_image_name(r);
+    for (i = 0; i <= from[0] && i < (short)sizeof name; i++)
+        name[i] = from[i];
+    ci.hFileInfo.ioCompletion = 0;
+    ci.hFileInfo.ioNamePtr    = name;
+    ci.hFileInfo.ioVRefNum    = r->vRefNum;
+    ci.hFileInfo.ioDirID      = r->dirID;
+    ci.hFileInfo.ioFDirIndex  = 0;
+    if (PBGetCatInfoSync(&ci) == noErr
+        && (ci.hFileInfo.ioFlAttrib & 0x10) == 0
+        && (uint32_t)ci.hFileInfo.ioDirID == r->fileID
+        && (ci.hFileInfo.ioFlAttrib & 0x01) != 0)
+        (void)mm_mac_file_lock(r->vRefNum, r->dirID, name, false);
+    r->weLocked   = false;
+    r->fileLocked = row_locked(r);
+    save_loaded(pan);
+}
+
+/*
+ * Every row whose volume has gone and whose lock was ours: the Trash, Put
+ * Away or an eject took the volume while no panel was looking, or while
+ * this one was.  Asked after every reconcile, which is what notices a
+ * volume gone; a row whose lock is not ours costs a comparison.
+ */
+static void release_locks(MMPanel *pan)
+{
+    short i;
+
+    for (i = 0; i < pan->nRows; i++) {
+        MMRow *r = &pan->row[i];
+
+        if (r->weLocked && !row_mounted(r) && !row_stranded(r))
+            mount_unlock(pan, r);
     }
 }
 
@@ -3451,6 +3519,8 @@ static void save_loaded(MMPanel *pan)
         for (j = 0; j <= (short)r->fileName[0]
                     && j < (short)sizeof e->name; j++)
             e->name[j] = r->fileName[j];
+        if (r->weLocked)
+            e->name[0] |= MM_LOADED_WE_LOCKED;
         n++;
     }
     mm_mac_loaded_set_count(pan->drvrRef, n);
@@ -3506,9 +3576,11 @@ static void restore_loaded(MMPanel *pan)
         r->dirID       = e->dirID;
         r->vRefNum     = e->vRefNum;
         r->hostVRefNum = e->hostVRefNum;
-        for (j = 0; j <= (short)e->name[0]
+        for (j = 0; j <= (short)(e->name[0] & MM_LOADED_NAME_LENGTH)
                     && j < (short)sizeof r->fileName; j++)
             r->fileName[j] = e->name[j];
+        r->fileName[0] = (unsigned char)(e->name[0] & MM_LOADED_NAME_LENGTH);
+        r->weLocked    = (Boolean)((e->name[0] & MM_LOADED_WE_LOCKED) != 0);
 
         /* One mark per image, and only for the first three: past that
            the column would run into the marks above it and a diagnostic
@@ -3583,7 +3655,6 @@ static MMRow *compressed_row(MMPanel *pan, MMRow *r, short vRefNum,
     r->dirID       = dirID;
     pcopy(r->fileName, name, (unsigned char)(sizeof r->fileName - 1));
     row_from_capture(pan, r);
-    r->lockErr     = mm_mac_lock_image(&pan->cap);
 
     /*
      * Said rather than derived, because there is no capture behind it to
@@ -4101,6 +4172,7 @@ static short mount_compressed_now(MMPanel *pan, MMRow *row, OSErr *refusal)
      */
     pan->cap.file.refNum = 0;
     pan->sel    = (short)(r - pan->row);
+    mount_lock(pan, r, &pan->cap);
     save_loaded(pan);
 #if MM_NOROOM_FAULT
     pan->noRoomNext = true;
@@ -4392,23 +4464,9 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
     describe_row_text(pan, status, r);
 
     /*
-     * And lock it, which is what "loaded" means here: the image the panel
-     * is holding is marked read-only in the file system, where the Finder
-     * shows it and where other software has to look.
+     * Nothing is changed on the file: a load reads it.  The lock is the
+     * mount's, for as long as the volume is up (decision 35).
      *
-     * Allowed to fail without failing the load.  A locked host disk or a
-     * file server with no write access refuses the change, and refusing
-     * to load the image over it would turn a display problem into a dead
-     * end — the tick box then shows the file as it actually is, which is
-     * the whole contract, and the volume line says why it could not be
-     * changed.
-     *
-     * Never undone.  The bit belongs to the file rather than to this
-     * visit; Get Info is the way back.
-     */
-    r->lockErr = mm_mac_lock_image(&pan->cap);
-
-    /*
      * And the file goes.  A loaded row holds nothing open, because it
      * holds no capture either: Mount runs the capture again from the
      * three things above, which is what makes six rows affordable and
@@ -4426,7 +4484,6 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
     /* And the session is told, so that closing the panel does not lose
        it (decision 41). */
     save_loaded(pan);
-    report_lock(pan, r);
     return true;
 }
 
@@ -4550,9 +4607,9 @@ static void do_load(MMPanel *pan)
  * where that file's bytes are.  Closing it early is decision 19's
  * failure arriving from inside the panel.
  *
- * It does not unlock the file.  Loading marked the image read-only in the
- * file system and that is a property of the file now, not of this panel
- * having it open.
+ * There is no lock to undo: the lock is the mount's (decision 35), and
+ * a row whose lock could not be cleared when its volume went — its disk
+ * was out — is tried once more here.
  */
 static void do_unload(MMPanel *pan, short index)
 {
@@ -4568,6 +4625,7 @@ static void do_unload(MMPanel *pan, short index)
         (void)mm_mac_close_file(r->imageRefNum);
         r->imageRefNum = 0;
     }
+    mount_unlock(pan, r);
     row_remove(pan, index);        /* and the row going is the report */
     save_loaded(pan);
 }
@@ -4799,6 +4857,11 @@ static void do_mount_held(MMPanel *pan, short index)
     r->imageRefNum      = pan->cap.file.refNum;
     pan->cap.file.refNum = 0;
 
+    /* The file is locked while the volume is up (decision 35), and the
+       session is told that it was us. */
+    mount_lock(pan, r, &pan->cap);
+    save_loaded(pan);
+
     /* ---- and the one thing a mount still has to say ---- */
 
     /*
@@ -4995,7 +5058,9 @@ static void do_unmount(MMPanel *pan, short index)
         return;
     }
     /* The row stays, loaded, with its button back to Mount — which is
-       the whole of what has to be said. */
+       the whole of what has to be said — and its file unlocked if the
+       lock was ours (decision 35). */
+    mount_unlock(pan, r);
     r->fileLocked = row_locked(r);
 
     /*
@@ -5241,6 +5306,9 @@ static Boolean reconcile(MMPanel *pan)
 
     if (changed)
         collect_orphans(pan);
+    /* A volume gone, by the Trash or while no panel was open: the lock
+       that went with it, if it was ours (decision 35). */
+    release_locks(pan);
     return changed;
 }
 

@@ -4743,6 +4743,16 @@ def main():
                          "cycles to give up after.  Not how many it runs — "
                          "the ring is measured after every one and the "
                          "loop stops on the wrap")
+    ap.add_argument("--prelock", action="store_true",
+                    help="lock the first image on the test volume before "
+                         "the boot, as a user's own lock (decision 35)")
+    ap.add_argument("--expect-locked", type=int, choices=(0, 1),
+                    default=None,
+                    help="the first image's locked bit the run must leave "
+                         "on disk at shutdown: 1 for a run that ends with "
+                         "it mounted or with --prelock, 0 for one that "
+                         "ends with its volume gone and the panel opened "
+                         "since")
     ap.add_argument("--minrep", action="store_true",
                     help="the smallest sequences for OPEN_ITEMS 2.13: one "
                          "image, mounted, then put away either by the "
@@ -5463,6 +5473,17 @@ def main():
         finally:
             subprocess.run(["humount", imgvol], capture_output=True)
         print("panel: %s on %s is a text file" % (names[0], IMAGE_VOLUME))
+    if args.prelock:
+        # The USER's lock, set before the machine ever sees the file: a
+        # mount must leave it, and an unmount must not clear it
+        # (decision 35).
+        hfs_run("hmount", imgvol)
+        try:
+            hfs_run("hattrib", "+l", ":" + hfs_host_name(names[0]))
+        finally:
+            subprocess.run(["humount", imgvol], capture_output=True)
+        print("panel: %s on %s is locked before the boot"
+              % (names[0], IMAGE_VOLUME))
     if args.desk_refuse == "folder" and args.folder_images and args.folder_fill:
         fill = sorted(f for f in os.listdir(args.folder_fill)
                       if not f.startswith((".", "@")) and f != "NOTES.txt"
@@ -6135,23 +6156,16 @@ def main():
         flags = file_flags(imgvol, names[0])
         print("panel: %s filFlags 0x%02X, locked bit %d"
               % (names[0], flags, flags & 1))
-        # --getinfo ends with the Finder having UNLOCKED it, so the bit is
-        # expected the other way round there — and checking for the value
-        # the run should have produced, rather than for "locked", is what
-        # makes each run able to fail.
-        want = 0 if args.getinfo else 1
-        if (flags & 1) != want:
-            if want:
-                raise SystemExit(
-                    "panel: loading the image did not lock it on disk "
-                    "(filFlags 0x%02X).  The panel showing it ticked and "
-                    "the catalog saying otherwise means the lock never "
-                    "left the File Manager." % flags)
+        # What the bit should be depends on how the sequence ENDED, since
+        # decision 35 (2026-12-12): a mount locks a file that was not
+        # locked and the volume going unlocks it, and a load changes
+        # nothing.  So the run says what it expects; one that does not
+        # say is reported and not judged.
+        want = args.expect_locked
+        if want is not None and (flags & 1) != want:
             raise SystemExit(
-                "panel: Get Info's Locked box was unticked and the file is "
-                "still locked on disk (filFlags 0x%02X).  Either the click "
-                "missed or the Finder could not unlock a file MacMount "
-                "holds open." % flags)
+                "panel: the image's locked bit on disk is %d and the run "
+                "expected %d (filFlags 0x%02X)" % (flags & 1, want, flags))
 
 
 if __name__ == "__main__":

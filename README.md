@@ -52,9 +52,10 @@ A Plus at 1 MB with 36 volumes through one `DRVR`, from a build with the
 count raised; 36 is where the harness stopped. The shipped 8 and 24 are a
 choice (decision 40; limits in `MACOS-NOTES.md`).
 
-**Every mount is read-only, and loading an image locks it** — the file's
-own locked bit, shown by Get Info and by the panel's checkbox. MacMount
-never clears it; Get Info does. Writing into a shadow file was built and
+**Every mount is read-only, and the image file is locked while it is
+mounted** — the file's own locked bit, shown by Get Info and by the
+panel's checkbox. Unmounting clears it again, unless the user had
+locked the file first. Writing into a shadow file was built and
 measured, and is parked for system heap: `PARKED.md` §2.4.
 
 ## What mounts

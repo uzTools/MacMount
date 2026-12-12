@@ -44,7 +44,7 @@ decision 26.
 - 32. The shadow is the volume's size, preallocated, contiguous if possible (parked)
 - 33. The caller unmounts; the driver tears down; nothing calls back into the driver
 - 34. The floor is a budget; resident growth gets a floor run first
-- 35. Read-only status is the image file's locked bit; we never clear it
+- 35. Read-only status is the image file's locked bit; a mount locks it, and only our own lock is cleared
 - 36. Unreachable code costs system heap; writing's wiring is out
 - 37. Read the catalog from disk, found by CNID, when FCBs are gone
 - 38. HFS+ as host everywhere; inside an image only where the File Manager reads it
@@ -531,26 +531,40 @@ floor is 512 KB under System 4.1. Where the two disagree the smaller
 one is the floor, and a run at 1 MB is no longer the run this rule
 asks for.
 
-## 35. Read-only status is the image file's locked bit; we never clear it
+## 35. Read-only status is the image file's locked bit; a mount locks it, and only our own lock is cleared
 
 **The read-only status is the image file's own locked bit, and the
-system owns it.** Decisions 1 and 3 described a preference the panel
-held for the length of a mount. What replaced it is smaller and harder
-to get wrong: there is no preference. The checkbox shows bit 0 of the
-image file's `ioFlAttrib` — the bit Get Info shows — read off the file
-rather than remembered, and loading an image sets it. One fact in one
-place: two mechanisms that could disagree became one that cannot, and
-it survives what a session preference does not.
+file is locked for exactly as long as its volume is up.** Decisions 1
+and 3 described a preference the panel held for the length of a mount.
+What replaced it is smaller and harder to get wrong: there is no
+preference. The checkbox shows bit 0 of the image file's `ioFlAttrib`
+— the bit Get Info shows — read off the file rather than remembered.
+One fact in one place: two mechanisms that could disagree became one
+that cannot.
 
-*It is never unlocked by us.* Loading locks; unloading does not
-unlock, and neither does unmounting or closing the panel. The bit
-belongs to the file rather than to the visit, so a panel that reverted
-it would silently undo a lock the user had set themselves — and, a
-cdev being thrown away between visits, it could not tell the two cases
-apart. Get Info is the way back, and the line beside the checkbox says
-so. The panel re-reads the bit rather than caching it, on load and on
-activation, the second because being brought to the front is when the
-user has come back from Get Info.
+*Ruled by the maintainer, 2026-12-12: lock at mount, unlock at
+unmount, and only what MacMount locked.* Loading reads the file and
+changes nothing. Mount locks a file that is not locked and records, in
+the driver's loaded list beside the row (decision 41), that MacMount
+set it. The panel's Unmount clears the bit only when that record says
+so; a lock the user set stays. A volume put away by the Trash, Put
+Away or an eject, with no panel involved, is unlocked at the next
+panel visit, when the row is found no longer mounted. A file on a
+volume that takes no change (a locked disk, a CD) is not tried. What
+it replaced — loading locked, nothing ever unlocked — left every image
+ever loaded locked to every other program, with Get Info the only way
+back; its reason, that a panel cannot tell its own lock from the
+user's, is answered by the record.
+
+*The record is one bit*, the top bit of the entry's name length byte:
+a Str63's length never reaches 64, so it costs the driver no code and
+its block no byte, and the floor has room for neither (decision 34).
+It lives exactly as long as the session. **The known residue:** a
+restart or a crash while a volume is mounted loses it, and that file
+stays locked; Get Info undoes it. The panel re-reads the bit rather
+than caching it — on load, at mount and unmount, and on activation,
+the last because being brought to the front is when the user may have
+come back from Get Info.
 
 *The panel does not offer to change it*, which is `MM_WRITE_IMPLEMENTED`
 being 0 in `mac/mm_cdev.c`. Every mount this build makes is read-only.
@@ -857,7 +871,9 @@ reserve check already decides what the machine can afford.
 
 *What is kept is a location and an identity, and nothing that could be
 displayed:* where the file is, the volume's reference number, and the
-file's catalog node ID. **The identity is what makes the location
+file's catalog node ID. And one bit beside them, never displayed:
+whether MacMount locked the file at mount, so a later visit clears
+only its own lock (decision 35). **The identity is what makes the location
 safe.** Under System 6 Standard File hands back a working directory
 reference number, a table entry with a lifetime of its own, so a
 location resolved a quarter of an hour ago is not promised to still

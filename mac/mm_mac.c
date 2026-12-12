@@ -2808,38 +2808,47 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
 /* ------------------------------------------------------------------ */
 
 /*
- * Lock it.
+ * Lock it, or unlock it: bit 0 of the file's ioFlAttrib, the bit the
+ * Finder's Get Info calls Locked.
  *
- * Called once, when an image is loaded, and never undone by us: the bit
- * belongs to the file rather than to this session, so a panel that
- * unlocked on unload would silently undo a lock the user had set
- * themselves — and a machine that lost power between the two would leave
- * the question of who owns it unanswerable.  The way back is Get Info,
- * which is where the bit already lives.
+ * A mount locks an image that was not locked, and the panel's Unmount
+ * unlocks it again only when it was this program that locked it
+ * (decision 35, as ruled 2026-12-12); a lock the user set is never
+ * touched.  Loading reads the file and changes nothing.
  *
- * Safe to call on a file that is already locked: the File Manager takes
- * the request and the bit stays 1.
- *
- * It runs with our own read path already open on the file, which
- * mm_mac_capture left there on purpose, and that is measured rather than
- * assumed — MACOS-NOTES.md, "PBHSetFLock works on a file we already hold
- * open for reading".  So the load sequence stays capture-then-lock and
- * needs no special order.
+ * Locking a file we already hold open for reading works, which is
+ * measured rather than assumed (MACOS-NOTES.md, "PBHSetFLock works on a
+ * file we already hold open for reading"), so the mount can lock after
+ * its capture has opened the file.
  *
  * What this does NOT do is stop MacMount writing to the image.  Our
  * writes go to the host disk's own driver at composed device offsets,
  * where no File Manager convention is consulted.  The bit is what other
  * software sees, and what the panel shows.
  */
-OSErr mm_mac_lock_image(const MMCapture *cap)
+OSErr mm_mac_file_lock(short vRefNum, long dirID, ConstStr255Param name,
+                       Boolean lock)
 {
     HParamBlockRec hpb;
 
     hpb.fileParam.ioCompletion = 0;
-    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
-    hpb.fileParam.ioVRefNum    = cap->vRefNum;
-    hpb.fileParam.ioDirID      = cap->dirID;
-    return PBHSetFLockSync(&hpb);
+    hpb.fileParam.ioNamePtr    = (StringPtr)name;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    return lock ? PBHSetFLockSync(&hpb) : PBHRstFLockSync(&hpb);
+}
+
+/*
+ * Whether a file on this volume could be locked at all: a disk locked in
+ * the Finder or by its tab (vcbAtrb bits 15 and 7), and a CD, refuse
+ * every change, so the mount does not try (decision 35).
+ */
+Boolean mm_mac_volume_writable(short vRefNum)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+
+    return (Boolean)(vcb != (const VCB *)0
+                     && (vcb->vcbAtrb & 0x8080) == 0);
 }
 
 /* ------------------------------------------------------------------ */

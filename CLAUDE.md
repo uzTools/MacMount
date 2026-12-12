@@ -192,7 +192,7 @@ A decision changes only when the maintainer rules (29).
 31. Present what a Macintosh CD drive would have.
 33. The caller unmounts; the driver tears down; nothing calls back into the driver.
 34. The floor is a budget; resident growth gets a floor run first.
-35. Read-only status is the image file's locked bit; we never clear it.
+35. Read-only status is the image file's locked bit; a mount locks it, and only our own lock is cleared.
 36. Unreachable code costs system heap; writing's wiring is out.
 37. Read the catalog from disk, found by CNID, when FCBs are gone.
 38. HFS+ as host everywhere; inside an image only where the File Manager reads it.

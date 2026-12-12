@@ -1469,6 +1469,20 @@ which Classic Mac OS refuses for an open file.
 | the volume's free space grows by the image's 800K | 1,532K → 2,332K | 1.4 MB → 2.2 MB |
 | **and the file is gone from the volume's catalog on the host** | ✓ | ✓ |
 
+### The lock is the mount's (decision 35, 2026-12-12)
+
+`panel.py --minrep`, `--expect-locked` checks the image's catalog bit
+on the host after the shutdown; the panel's tick box photographed at
+each step.
+
+| sequence | system | tick box: loaded / mounted / after | bit on disk at shutdown |
+|---|---|---|---|
+| load, mount, panel Unmount | 6.0.8 Finder alone, 1 MB | clear / ticked / clear | 0 |
+| load, mount, Trash with the panel closed, panel reopened | 6.0.8 Finder alone, 1 MB | clear / ticked / clear | 0 |
+| image locked on the host before the boot (`--prelock`), load, mount, Unmount | 6.0.8 Finder alone, 1 MB | ticked / ticked / ticked | 1 |
+| load, mount, Trash with the panel closed, panel reopened | 7.5.3, 4 MB | clear / ticked / clear | 0 |
+| load, mount, panel Unmount | 4.1, 512 KB | clear / ticked / clear | 0 |
+
 ### Dragging onto the panel: the earlier senders (System 4.1, 6.0.8, 7.0.1)
 
 The System 6-style sender (`finderdrop/fdrop.c`) was rewritten several
