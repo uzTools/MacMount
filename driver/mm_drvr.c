@@ -35,62 +35,33 @@
 #define kEjectCode       7
 #define kTagBufCode      8      /* the Sony driver's tgBuffCode     */
 /*
- * THE EJECTABLE VARIANT — off in every shipping build.
+ * EJECTABLE, THE WAY APPLE'S IMAGE DRIVERS ARE (`DECISIONS.md` 16, 27;
+ * read out of `.ShrinkWrap™ 3.5` and Disk Copy 6.2's `.HDI`, measured in
+ * `VERIFIED.md`, "Apple's answer in our driver, the third ejectable
+ * variant, on six tiers").
  *
- * `OPEN_ITEMS.md` §2.38: from outside MacMount there is no clean way to
- * put a volume down.  `diskInPlace = 8` announces a NON-ejectable drive,
- * so the Finder greys `Eject Disk` and the Trash raises a warning whose
- * second sentence is untrue of a virtual volume.
- *
- * With this set, three things change together and they are one change:
- * the drive announces 2, an eject on a LIVE volume merely takes the
- * medium out, and Prime answers `offLinErr` once it is out.  The Finder
- * then does its own unmount, in its own context, and the eject that
- * follows finds no volume and finishes the teardown — which is the
- * shipping path's second half, unaltered.
- *
- * **No File Manager call is added and none is removed**, which is the
- * whole reason this is safe where the obvious version of 2 was not.
- * `PBUnmountVol` from inside a Control call is decision 33's deadlock,
- * and an ejectable drive is put away medium-first, so with 2 the eject
- * arrives while the volume is still live — that is what froze a System
- * 6.0.8 Plus, and screen marks inside `drvr_eject` are what convicted
- * it.  Here the live case never calls anybody.
- *
- * Measured once on a branch that no longer exists and recorded in
- * `VERIFIED.md`: clean 2 of 2 on the floor and on System 7.0.1, no
- * dimmed offline volume, and System 7's Finder sends the eject it has
- * never otherwise sent us.  The code was not kept; this is written back
- * from that record and has not been run.
- */
-#ifndef MM_DRVR_EJECTABLE
-#define MM_DRVR_EJECTABLE 0
-#endif
-
-/*
- * MODE 3, Apple's image drivers' answer (`OPEN_ITEMS.md` §2.38; read out
- * of `.ShrinkWrap™ 3.5` and Disk Copy 6.2's `.HDI`, `VERIFIED.md`):
- * ejectable, and an eject that finds the volume still up never takes the
- * disk out.  One function, `drvr_eject_watch`, asked by the eject and by
- * every accRun after it until the volume has gone:
+ * `diskInPlace = 8` announces a NON-ejectable drive, so the Finder greys
+ * `Eject Disk` and the Trash raises a warning whose second sentence is
+ * untrue of a virtual volume.  The drive announces 2, and an eject that
+ * finds the volume still up never takes the disk out.  One function,
+ * `drvr_eject_watch`, asked by the eject and by every accRun after it
+ * until the volume has gone:
  *
  *   - no volume left (the Finder unmounted it: the Trash; or none when
- *     the eject came, as shipped): tear down;
+ *     the eject came): tear down;
  *   - volume OFFLINE (`_Eject`: `Eject Disk`, Cmd-E): post diskEvt for
  *     the drive, so GetNextEvent's MountVol puts it back online;
  *   - volume ONLINE (an eject sent as a Control call with the volume up;
  *     neither Apple driver has this branch): change nothing.
  *
+ * Taking the disk out was tried and hung a real 7.6.1; unmounting from
+ * inside the eject is decision 33's deadlock and froze a 6.0.8 Plus.
  * No File Manager call, no allocation, nothing calls back into the
  * driver (decision 33).  Control 21/22 also carry a "Where:" string.
  */
-#if MM_DRVR_EJECTABLE == 3
 #define MM_DRVR_WHERE 14, 'M', 'a', 'c', 'M', 'o', 'u', 'n', 't', ' ', \
                       'i', 'm', 'a', 'g', 'e'
 #define kAccRunCode     65
-#else
-#define MM_DRVR_WHERE 0x00, 0x00
-#endif
 
 #define kIconIDCode     20
 #define kDriveIconCode  21
@@ -1057,20 +1028,6 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     if (mnt == (MMMount *)0)
         return (short)nsvErr;
 
-#if MM_DRVR_EJECTABLE && MM_DRVR_EJECTABLE != 3
-    /*
-     * A DRIVE WITH NOTHING IN IT HAS NOTHING TO READ.  Only the ejectable
-     * variant can be in that state with a mount still live — the shipping
-     * path empties the drive and dequeues it in one call — and it is what
-     * tells the Finder the medium has gone, which is what makes it do its
-     * own unmount.
-     */
-    if (mnt->driveFlags[1] == 0) {
-        mm_log_event(&st->log, "offline", mnt->driveNumber, 0);
-        return (short)offLinErr;
-    }
-#endif
-
     /*
      * AND THE HOST DISK, which is a different question from our own
      * drive having something in it.  Unconditional, because it is not a
@@ -1421,13 +1378,11 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      * is a property of the disk, not of the drive — and the disk goes in
      * below.
      *
-     * ONCE A DISK IS IN, the value is 8, "non-ejectable disk in place",
-     * and it reads as a violation of decision 16 without being one: with
-     * 8 the Finder's Trash unmounts the volume, and with 2, the ejectable
-     * value, the drag does nothing at all.  Both were measured on a
-     * System 6 Finder (MACOS-NOTES.md, "Dragging the volume to the Trash
-     * needs diskInPlace to say NON-ejectable"); ARCHAEOLOGY.md has what
-     * each system does afterwards.  Do not change it to 2.
+     * ONCE A DISK IS IN, the value is 2, "ejectable disk in place"
+     * (decision 27).  Spent as an eject that unmounts or takes the disk
+     * out, 2 froze a 6.0.8 Plus and hung a real 7.6.1; with the eject
+     * that keeps the disk in (drvr_eject_watch) it works on every tier
+     * measured.  Do not change it back to 8 without reading 27.
      */
     mnt->driveFlags[0] = 0x80u;         /* write-protected, always */
     mnt->driveFlags[1] = 0;               /* no disk in it yet */
@@ -1461,7 +1416,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     volBlocks = mnt->map.totalBytes / MM_VBLOCK_BYTES;
     mnt->drive.dQDrvSz  = (unsigned short)(volBlocks & 0xFFFFu);
     mnt->drive.dQDrvSz2 = (unsigned short)(volBlocks >> 16);
-    mnt->driveFlags[1]  = MM_DRVR_EJECTABLE ? 2 : 8;
+    mnt->driveFlags[1]  = 2;
 
     mm_log_event(&st->log, "mount", mnt->driveNumber,
                  (int32_t)volBlocks);
@@ -1538,9 +1493,7 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
         st->tocOwner = (MMMount *)0;
 
     mnt->inUse = 0;
-#if MM_DRVR_EJECTABLE == 3
     mnt->ejectSeen = 0;     /* a free slot is never watched */
-#endif
     mnt->driveNumber = 0;
     return (short)noErr;
 }
@@ -1566,21 +1519,6 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
    as tightly as it is.  Everything else in this file keeps the check. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Warray-bounds"
-#if MM_DRVR_EJECTABLE != 3
-static Boolean drvr_volume_on_drive(short drive)
-{
-    QHdrPtr q = &LMGetVCBQHdr();
-    VCB    *v;
-
-    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
-        if (v->vcbDrvNum == drive)
-            return true;
-    }
-    return false;
-}
-#endif
-
-#if MM_DRVR_EJECTABLE == 3
 /*
  * The diskEvt for a drive that nobody has taken yet, or null.  The OS
  * event queue is a low-memory list like the VCB queue: reading it, and
@@ -1653,26 +1591,17 @@ static short drvr_eject_watch(MMDriver *st, MMMount *m)
         (void)Dequeue((QElemPtr)e, &LMGetEventQueue());
     return drvr_unmount(st, m);
 }
-#endif
 #pragma GCC diagnostic pop
 
 /*
  * Eject and unmount are not the same thing, and conflating them strands
- * the user.  Ejecting a real floppy leaves the volume offline — dimmed
- * icon, and the system demanding the disk back — which is meaningless for
- * a virtual volume and has no way out of it.
- *
- * So an eject control call genuinely unmounts, removes the drive queue
- * entry and leaves nothing behind.  If a file on the volume is still open
- * the unmount fails, and that answer is passed straight back rather than
- * half-tearing-down.
+ * the user.  An eject control call never unmounts from here (decision 33)
+ * and never takes the disk out: it marks the mount, and
+ * `drvr_eject_watch` removes the drive queue entry and the slot once the
+ * Finder has unmounted the volume itself.
  */
 static short drvr_eject(MMDriver *st, MMMount *mnt)
 {
-#if !MM_DRVR_EJECTABLE
-    OSErr err;   /* only the unmounting branch below has one */
-#endif
-
     mm_log_event(&st->log, "eject", mnt->driveNumber, 0);
 
     /*
@@ -1703,83 +1632,15 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
      * trap, with no volume on the drive — stops the machine.  Same
      * driver, same code, one context apart.  It is why the Trash works
      * today on System 6: that Finder sends a Control call.  VERIFIED.md.
-     *
-     * The live-volume case is unchanged and so is its hazard: the File
-     * Manager writes the master directory block on the way out of a DIRTY
-     * volume, and that write is a Prime request to a driver already
-     * inside a Control.  PBUnmountVol from here is safe only while
-     * nothing this driver serves is writable; a writable mount needs the
-     * guard that went with the shadow put back (ARCHAEOLOGY.md).
      */
-#if MM_DRVR_EJECTABLE == 3
     /*
      * THE DISK STAYS IN, whichever way the volume is up.  Taking it out
-     * is mode 1's offline volume with no way back (a real 7.6.1 hung at
+     * is an offline volume with no way back (a real 7.6.1 hung at
      * `Eject Disk`); unmounting is decision 33's deadlock (a 6.0.8 Plus
      * froze).  drvr_eject_watch tears down only once the volume has gone.
      */
     mnt->ejectSeen = 1;
     return drvr_eject_watch(st, mnt);
-#else
-    if (drvr_volume_on_drive(mnt->driveNumber)) {
-#if MM_DRVR_EJECTABLE == 2
-        /*
-         * MODE 2: ANSWER, AND CHANGE NOTHING.
-         *
-         * Mode 1 below took the medium out and hung a real 7.6.1 at
-         * `Eject Disk` — not because the File Manager did anything to
-         * us, but because a mounted volume whose disk has gone is
-         * decision 18's offline state and there is no way back into it.
-         * The driver was never re-entered; it answered and returned.
-         *
-         * So this mode does not create that state at all: the disk stays
-         * in place, the volume stays mounted, and the eject answers
-         * `noErr` having done nothing. What it is FOR is one question
-         * the bench has not been asked — whether `Eject Disk` then does
-         * nothing quietly, or whether the Finder unmounts on its own
-         * once its eject has "succeeded", which would be the whole thing
-         * working.
-         *
-         * It cannot unmount from here. That is `PBUnmountVol` from
-         * inside a File Manager call, decision 33, measured twice.
-         */
-        mm_log_event(&st->log, "ejectnop", mnt->driveNumber, 0);
-        return (short)noErr;
-#elif MM_DRVR_EJECTABLE
-        /*
-         * TAKE THE MEDIUM OUT AND STOP.  No File Manager call, so
-         * decision 33's deadlock cannot be reached; Prime answers
-         * offLinErr from here on, the Finder unmounts the volume in its
-         * own context, and the eject it sends afterwards finds no volume
-         * and falls through to the teardown below.
-         *
-         * The drive queue entry and the mount slot are deliberately kept:
-         * a drive whose disk has been taken out is a state a drive is
-         * allowed to be in, and dequeuing one whose volume is still up is
-         * decision 18's stranding.
-         */
-        mnt->driveFlags[1] = 0;
-        mm_log_event(&st->log, "diskout", mnt->driveNumber, 0);
-        return (short)noErr;
-#else
-        ParamBlockRec pb;
-
-        pb.volumeParam.ioCompletion = 0;
-        pb.volumeParam.ioNamePtr    = 0;
-        pb.volumeParam.ioVRefNum    = mnt->driveNumber;
-        err = PBUnmountVol(&pb);
-        /* A file on the volume is still open: that answer goes straight
-           back rather than half-tearing-down.  nsvErr is still tolerated
-           here, because a volume can go between the look and the call. */
-        if (err != noErr && err != nsvErr) {
-            mm_log_event(&st->log, "ejectbusy", mnt->driveNumber, (int32_t)err);
-            return (short)err;
-        }
-#endif
-    }
-#endif /* MM_DRVR_EJECTABLE == 3 */
-
-    return drvr_unmount(st, mnt);
 }
 
 /*
@@ -1965,7 +1826,6 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
             return (short)nsvErr;
         return drvr_eject(st, mnt);
 
-#if MM_DRVR_EJECTABLE == 3
     case kAccRunCode: {
         /* dNeedTime and the delay are in the header (mm_drvr_header.S). */
         MMMount *m   = &st->mount[0];
@@ -1977,7 +1837,6 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
         }
         return (short)noErr;
     }
-#endif
 
     case kKillCode:
         /* Nothing is queued yet, so there is nothing to kill. */

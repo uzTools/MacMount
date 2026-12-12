@@ -68,33 +68,31 @@ them.
       3-TestImages, itself, onto the panel. Expect at once "“Real” was
       not loaded. That volume has no disk driver." and nothing loaded.
 
-## Session 8 — the eject3 test build, `MacMount-eject3.bin`
+## Session 8 — the Trash, Eject and the panel, on the everyday MacMount
 
-`OPEN_ITEMS.md` §2.38. **A test build, not for everyday use**:
-`MacMount-eject3.bin`, **142336** bytes, dated 11 December **23:40**,
-built from b2adf68 (the shrunk driver of 11abe53, today's panel),
-decodes as "MacMount eject3".
-Delete any decoded "MacMount eject3" from an earlier visit first. **One panel at a
-time** (NOTES.txt in 2-Programs): unmount everything, take MacMount
-out, restart, put "MacMount eject3" in its place, restart. Both open
-`.MacMount`, and the first one opened after a restart is the driver both
-then use. Put MacMount back afterwards. It is the one running if Get
-Info on a mounted CD image says "Where: … MacMount image".
+`DECISIONS.md` 16 and 27. The third ejectable build is merged: the
+everyday `MacMount.bin` in `2-Programs` (dated 12 December) is the only
+panel, and there is no separate test build or floppy. Delete any decoded
+"MacMount" or "MacMount eject3" from an earlier visit first, then
+restart. The LC475 (7.6.1) and the SE/30 (6.0.8) have already run the
+Trash and Eject (`VERIFIED.md`); what is left is the Plus and the panel
+fixes.
 
-Plus, 6.0.8, the floppy `MacMount Plus 1 eject3.image` (write it on its
-own disk; the desktop says "Plus 1 eject3"):
+Plus, 6.0.8: **the four Plus floppies carry the panel from before the
+merge until they are rebuilt** (they still announce `diskInPlace` 8), so
+write the first one after the rebuild, or put the everyday `MacMount.bin`
+on a disk by hand.
 
 - [ ] Mount `NDIF 800K` and drag "Test Volume" to the **Trash**: expect it
       gone with no alert, and its row saying Mount.
 - [ ] Mount it again, select it, **Command-E**: expect the icon to stay
       and its window to read.
-- [ ] The panel's **Unmount**: expect what the everyday panel does here.
+- [ ] The panel's **Unmount**: expect the volume gone and no alert.
 - [ ] **MMLog**: photograph it, and write down `open -32 N` (expect 8
       at 1 MB); expect `eject` then `unmount` after the Trash.
 
-SE/30, 6.0.8, Finder alone, booted from its hard disk, with
-`MacMount-eject3.bin` from the share decoded and installed (the Plus
-floppy above still carries the 11abe53 panel):
+SE/30, 6.0.8, Finder alone, booted from its hard disk, with the everyday
+`MacMount.bin` decoded and installed:
 
 - [ ] Mount an image, then the panel's **Unmount** at once: expect the
       volume gone, no alert, its row saying Mount (it said "A file on

@@ -3405,7 +3405,7 @@ expand (decision 41), not on open (only the drag-diagnostic build does).
 
 ## The ejectable value hangs at `Eject Disk` — and decision 18 said so
 
-*LC475, System 7.6.1, `MacMount-eject.bin` (`MM_DRVR_EJECTABLE=1`),
+*LC475, System 7.6.1, the first ejectable build, MacMount-eject.bin (mode 1, since removed),
 2026-09-29.*
 
 | gesture | result |
@@ -3490,6 +3490,8 @@ people's code and are not committed.
 
 ### Apple's answer in our driver, the third ejectable variant, on six tiers (2026-12-11)
 
+**Merged 2026-12-12 (maintainer's ruling).** The switch is gone and its behaviour is the only one: the default build's `.MacMount` (7838 bytes, sha256 9f1c00fa…e5334f) and its panel resources are byte-identical to the third build's, MacBinary dates and CRC aside. "The default build is unchanged" below describes the build before the merge.
+
 **Measured: with `diskInPlace` 2, an eject that keeps the disk in, and
 the teardown deferred to accRun, the Trash, Put Away and Eject unmount
 or leave a readable volume on every tier run, with no alert, no entry
@@ -3510,7 +3512,7 @@ and `cd_hfs_2352.bin` (HFS), both CD kind.
 | `.MacMount` | bytes |
 |---|---|
 | default build, this commit and its parent | 7720, byte-identical |
-| `make eject-variant3` | **7838 (+118)**, since the shrink; 8190 (+470) as first run. `MMMount` (270 bytes) and `MMDriver` unchanged in size (the flag sits in padding) |
+| the third ejectable build, since merged (2026-12-12) | **7838 (+118)**, since the shrink; 8190 (+470) as first run. `MMMount` (270 bytes) and `MMDriver` unchanged in size (the flag sits in padding) |
 
 | tier | Trash | Put Away | Eject Disk / Cmd-E | entry after | padlock | Get Info "Where:" | re-mount | panel Unmount | the row after the volume went |
 |---|---|---|---|---|---|---|---|---|---|
@@ -3552,9 +3554,9 @@ the boot disk; `MM_MINREP_MOUNTLOG=1 tools/vmac/panel.py --system 4
 | build | `open -32 N` (mount slots) | MMLog's sys heap, free / largest | ejects after the mount |
 |---|---|---|---|
 | default | 5, both runs | 1640 / 944, both runs | none; the volume online |
-| `make eject-variant3`, 7838 bytes | **5, both runs** | 1526 / 826, both runs | two (`eject 7 0`, `repeat 1 0`); volume back online |
+| the third ejectable build, 7838 bytes | **5, both runs** | 1526 / 826, both runs | two (`eject 7 0`, `repeat 1 0`); volume back online |
 | the same, before its last 24 bytes, 7862 | 4, one run | 1772 / 1072 | two; back online |
-| `make eject-variant3` as first run, 8190 | 3, both runs | 1714 / 1014, both runs | two, `ejectoff` each, one `ejectback`; volume back online |
+| the third ejectable build as first run, 8190 | 3, both runs | 1714 / 1014, both runs | two, `ejectoff` each, one `ejectback`; volume back online |
 
 `drvr_open` asks the heap for eight slots and comes down one at a time
 (decision 40); a slot is 270 bytes, so code and slots trade byte for
@@ -3615,7 +3617,7 @@ for the drive; MMLog shows `eject 7 0` per eject and the teardown's
 `unmount`, nothing else.
 
 Re-run on the 7838 build (`tools/vmac/panel.py` with
-`--panel build/m68k/MacMount-eject3.bin`, `tools/bii/panel.py --cdev`):
+`--panel` with the third ejectable build's panel, `tools/bii/panel.py --cdev`):
 
 | tier | run | result |
 |---|---|---|
@@ -3634,7 +3636,7 @@ are identical to the first build's), 6.0.8's MultiFinder, 7.0.1, 9.2.2,
 CD images, the online branch followed by a Trash, and `drvq` from RAM.
 
 **On the LC475 (7.6.1), 2026-12-11, by the maintainer**, the 7838 build
-(`MacMount-eject3.bin`, 11 December 12:27), a floppy-kind image:
+(the third ejectable build, 11 December 12:27), a floppy-kind image:
 
 | gesture | result |
 |---|---|
@@ -3677,7 +3679,7 @@ NOT fixed (maintainer, 2026-12-11).** Driver unchanged (`.MacMount`
 7720 default, 7838 eject3, byte-identical), so floor slots unchanged.
 
 **The bench, SE/30, System 6.0.8, Finder alone, booted from its hard
-disk, `MacMount-eject3.bin` (11 December 12:27, 11abe53), by the
+disk, the third ejectable build (11 December 12:27, 11abe53), by the
 maintainer:**
 
 | gesture | result |

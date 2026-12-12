@@ -148,8 +148,8 @@ $(M68K_BUILD)/%.o: src/%.S | $(M68K_BUILD)
 # with a different define leaves the old object in place and links the
 # old code, silently.
 #
-# What it is for today is MM_DRVR_EJECTABLE (1, 2, 3), the variants in
-# OPEN_ITEMS.md 2.38: `make eject-variant`, `eject-variant2`, `eject-variant3`.
+# What it is for today is MM_DRVR_FORCE_SYNC and MM_DRVR_TRACE, the
+# bench variants below.
 DRVR_DEFS ?=
 
 $(M68K_BUILD)/drvr_defs.stamp: force | $(M68K_BUILD)
@@ -766,36 +766,6 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
 
 cdev: $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-nodrag.bin
 
-# THE EJECTABLE VARIANT, for the bench and not for dist/.
-#
-# OPEN_ITEMS.md 2.38: the drive announces diskInPlace = 2, an eject on a
-# live volume takes the medium out instead of unmounting, and Prime
-# answers offLinErr once it is out.  What it is FOR is one A/B at a real
-# machine -- does Eject Disk go live, does the Trash stop warning, and is
-# the volume ever left dimmed and offline (decision 18).
-#
-# It is deliberately NOT in dist/.  Decision 43 pins two published panels
-# by name and sha256 in the UzTools Installer, and a third download would
-# be a third thing for somebody to install by mistake.  This one is
-# carried to the bench and nowhere else.
-#
-# A clean build rather than an incremental one: the flag changes the
-# driver, the driver is carried inside the panel, and the stamp only
-# guards the object it is attached to.
-.PHONY: eject-variant
-eject-variant:
-	$(MAKE) clean-m68k
-	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_EJECTABLE=1
-	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-eject.bin
-	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject.bin \
-	    --name "MacMount ejectable"
-	@echo "    $(M68K_BUILD)/MacMount-eject.bin -- decodes to 'MacMount ejectable'"
-	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
-
-# Mode 2: ejectable, and the eject answers without changing anything.
-# Mode 1 hung at Eject Disk by creating decision 18's offline volume;
-# this one never creates it.  The open question is whether the Finder
-# then unmounts on its own.
 .PHONY: sync-variant
 # Every read on the synchronous path, for an A/B against the deferred
 # completion a real SCSI driver produces (BENCH.md Session 7, BIGDISK).
@@ -836,31 +806,6 @@ names-variant:
 	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-names.bin \
 	    --name "MacMount names"
 	@echo "    $(M68K_BUILD)/MacMount-names.bin -- decodes to 'MacMount names'"
-	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
-
-.PHONY: eject-variant2
-eject-variant2:
-	$(MAKE) clean-m68k
-	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_EJECTABLE=2
-	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-eject2.bin
-	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject2.bin \
-	    --name "MacMount eject2"
-	@echo "    $(M68K_BUILD)/MacMount-eject2.bin -- decodes to 'MacMount eject2'"
-	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
-
-# Mode 3: Apple's image drivers' answer (OPEN_ITEMS.md 2.38).  Ejectable;
-# an eject that finds the volume up keeps the disk in -- offline, it posts
-# diskEvt to put it back, online it changes nothing -- and accRun takes
-# the entry out once the Finder has unmounted.  Control 21/22 carry a
-# "Where:" text.  A bench build, like the two above.
-.PHONY: eject-variant3
-eject-variant3:
-	$(MAKE) clean-m68k
-	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_EJECTABLE=3
-	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-eject3.bin
-	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject3.bin \
-	    --name "MacMount eject3"
-	@echo "    $(M68K_BUILD)/MacMount-eject3.bin -- decodes to 'MacMount eject3'"
 	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
 
 .PHONY: clean-m68k

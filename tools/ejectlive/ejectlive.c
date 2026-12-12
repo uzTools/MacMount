@@ -2,8 +2,8 @@
  * EjectLive -- send Control csCode 7 (eject) to every drive owned by
  * `.MacMount` whose volume is ONLINE, from an application, with the
  * volume left mounted: the call a System 6 Finder makes for a
- * non-ejectable drive, aimed at the ejectable variant's online branch
- * (`make eject-variant3`, OPEN_ITEMS.md 2.38), which no Finder reaches
+ * non-ejectable drive, aimed at the driver's online branch
+ * (decision 27), which no Finder reaches
  * because `_Eject` offlines the volume first.  Shows, per drive, the
  * result and the volume's drive fields before and after; the volume is
  * then read (GetVInfo, and the root directory's first entry) to say

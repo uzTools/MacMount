@@ -11,7 +11,7 @@
  * result only) and Status 43 (DriverGestalt) for a few selectors -- and
  * lists the volume queue with the fields that tie a volume to a drive.
  * Written to read Apple's self-mounting image beside a MacMount volume
- * (OPEN_ITEMS.md 2.38).  Each run is APPENDED to the report, so two runs
+ * (decision 27).  Each run is APPENDED to the report, so two runs
  * (before and after a gesture) land in one file.
  */
 #include <Devices.h>

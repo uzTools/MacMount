@@ -184,10 +184,10 @@ explanation of the bench's earlier mount refusal (`VERIFIED.md`).
 
 Ejecting keeps the VCB (the 128K's one-drive disk swapping); the next
 access asks "Please insert the disk:" and waits. A virtual volume can
-never come back, so that wait is for ever: `MM_DRVR_EJECTABLE=1`
-(`diskInPlace = 2`, medium taken out on eject) **hung a real LC475 under
+never come back, so that wait is for ever: a build with
+`diskInPlace = 2` and the medium taken out on eject **hung a real LC475 under
 7.6.1 at `Eject Disk`**. Put Away unmounts first. Decisions 16, 18, 27;
-`OPEN_ITEMS.md` §2.38. *Where:* `drvr_mount`, `drvr_eject`.
+*Where:* `drvr_mount`, `drvr_eject`.
 
 Mac OS 8.1 differs: `Eject Disk` on an ejectable image drive
 (`.ShrinkWrap™ 3.5`, `.HDI`) left no VCB and no entry — the Finder
@@ -196,10 +196,10 @@ the SMI's, finding its volume offline, posts diskEvt and the volume is
 back online at once (7.5.3). *Measured:* `VERIFIED.md` § `Apple's image
 drivers beside ours: the byte, the eject, the Trash (2026-12-10)`.
 
-### Dragging the volume to the Trash needs `diskInPlace` to say NON-ejectable
+### Dragging the volume to the Trash: what `diskInPlace` 8 and 2 do, and what ships
 
 The Finder compares this byte for **equality with 8**. Measured on 6.0.8
-and 7.0.1:
+and 7.0.1 (the first four rows are history; the last is what ships):
 
 | `diskInPlace` | 6.0.8 | 7.0.1 |
 |---|---|---|
@@ -207,9 +207,9 @@ and 7.0.1:
 | 2, eject unmounts | **dies at the drag** (3 of 3 bombs; later a freeze): `PBUnmountVol` inside `drvr_eject` never returns — decision 33's deadlock | eject arrives |
 | 2, eject unmounts nothing (branch `eject-contract`) | works: Prime answers `offLinErr`, Finder unmounts | works, and sends the eject |
 | `$48` | inert: no call, volume stays | — |
-| 2, eject keeps the disk in, accRun tears down (`make eject-variant3`) | works, no alert; the eject finds the volume OFFLINE | works, no alert; unmount first, the eject finds no volume |
+| 2, eject keeps the disk in, accRun tears down (**ships**, decision 27) | works, no alert; the eject finds the volume OFFLINE | works, no alert; unmount first, the eject finds no volume |
 
-None of the 2 variants is adopted; `make eject-variant` builds one, `make eject-variant3` the one that passed six emulated tiers (`VERIFIED.md`). The
+The last row passed six emulated tiers and the LC475 and SE/30 (`VERIFIED.md`), and was merged 2026-12-12. The
 order the entry is filled in (`drvr_mount`/`drvr_unmount`, empty drive
 then disk) is NOT a cause: varied together with 2 it was wrongly convicted
 in seven bombs. Change one thing at a time. Earlier text here claimed the
@@ -219,7 +219,7 @@ in seven bombs. Change one thing at a time. Earlier text here claimed the
 
 ### With `diskInPlace` below 8, the eject arrives with the volume already OFFLINE
 
-*Measured* (MMLog, `make eject-variant3`): with 2, `Eject Disk`/Cmd-E on
+*Measured* (MMLog, the third ejectable build, since merged): with 2, `Eject Disk`/Cmd-E on
 4.1, 6.0.8, 7.0.1 and 7.5.3 and the 4.1/6.0.8 Trash reach the driver
 with the VCB's drive field 0 and the drive number in `vcbDRefNum`;
 7.x Put Away and Trash, and 8.1's Eject, unmount first — for an ISO
@@ -639,7 +639,7 @@ the catalog's; `hvol` reads the MDB's. Patch all four, same length.
 
 ### Get Info's "Where:" is the string after the icon Control 21/22 returns
 
-*Measured* with `make eject-variant3`: "MacMount image" on 4.1 and
+*Measured* with the third ejectable build, since merged (2026-12-12): "MacMount image" on 4.1 and
 6.0.8, "Test Volume, MacMount image" on 7.0.1, 7.5.3 and 8.1. A drive
 refusing 21/22 (a floppy image) reads "AppleTalk" on 4.1 and 6.0.8 and
 "unknown drive" on 8.1. *Where:* `MM_DRVR_WHERE` in `driver/mm_drvr.c`.

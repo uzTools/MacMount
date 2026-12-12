@@ -456,7 +456,6 @@ typedef struct {
      */
     uint32_t    hostVolStamp;
     uint8_t     hostGone;
-#if MM_DRVR_EJECTABLE == 3
     /*
      * An eject has arrived on this drive and found its volume still up,
      * online or offline (`drvr_eject_watch`, mode 3): accRun looks again
@@ -465,7 +464,6 @@ typedef struct {
      * slot does not grow.
      */
     uint8_t     ejectSeen;
-#endif
     /*
      * The composed map: its fileOffset field holds a byte offset on the
      * host device, not in the image file.  The driver may not call the

@@ -176,7 +176,7 @@ A decision changes only when the maintainer rules (29).
 13. Probe capabilities, never version numbers.
 14. One path now; the panel no longer displays it (amended 2026-12-01).
 15. Displayed volume names are not identifiers.
-16, 27. Ejectable presentation REOPENED (`OPEN_ITEMS.md` §2.38); `diskInPlace` stays 8 — never 2.
+16, 27. Ejectable: `diskInPlace` 2, and an eject keeps the disk in (Apple's image drivers' answer).
 17. Writing matters most for floppies.
 18. Eject unmounts and removes the drive queue entry (narrowed by 33).
 19. An incomplete capture refuses by name, never truncates.

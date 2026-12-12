@@ -127,67 +127,15 @@ release notes in `tools/make_dist.sh`; for the installer, restore the
 pin duty under "Cutting a release" in `CLAUDE.md` and the `--extfs`
 emulator run. Panel strings need nothing (decision 43).
 
-### 2.38 How the volume is presented — decisions 16 and 27, reopened
+### 2.38 Get Info says "unknown drive" for a floppy image
 
-Reopened by the maintainer 2026-09-28, off the LC475. **Open:** no clean
-unmount from outside MacMount — the Trash works but asks the user to
-agree to a sentence untrue of a virtual volume, and Get Info says
-"Where: unknown drive". **Settled:** `Eject Disk` stays greyed
-(2026-09-30); an eject can only leave an offline volume or deadlock
-(decision 33).
-
-**Measurements** (`VERIFIED.md`; read before setting the byte to 2):
-
-- `diskInPlace = 2`, eject unmounting: froze a 6.0.8 Plus at the drag
-  (`PBUnmountVol` never returns inside `drvr_eject`).
-- `diskInPlace = 2`, eject only emptying the drive: clean on 6.0.8 and
-  7.0.1, **hangs a real 7.6.1** at `Eject Disk`.
-- `diskInPlace = 8` on 7.0.1: the Trash never reaches the driver; the
-  drive queue entry is stranded.
-- `$48`: inert; no call arrives.
-
-`make eject-variant` and `eject-variant2` build the losing variants (mode
-1 hangs the machine). A replacement must unmount from Trash and Put Away
-on every tier, never let an eject reach a live volume, never strand the
-entry, and show the padlock.
-
-**The variant, run 2026-12-11** (`VERIFIED.md` § `Apple's answer in our driver, the third ejectable variant, on six
-tiers (2026-12-11)`; `make eject-variant3`): `diskInPlace`
-2; an eject that finds the volume up keeps the disk in (offline: one
-diskEvt puts it back, never two queued; online: nothing); accRun tears
-down once the volume has gone, withdrawing an unread diskEvt; an eject
-finding no volume tears down at once. Control 21/22 carry "MacMount
-image". Emulated 4.1 (512 KB), 6.0.8 Finder and MultiFinder, 7.0.1,
-7.5.3, 8.1, 9.2.2 (Eject, Put Away, padlock, Get Info): Trash and Put Away unmount with no alert and no entry
-left, Eject leaves a readable volume (8.1: unmounts, as Apple's), the
-padlock shows, Get Info names the image, the panel's Unmount and its
-row stay right; an ISO 9660 and an HFS CD image the same on 7.5.3 and
-8.1. The online branch, forced from an application (`EjectLive`),
-leaves the volume up and readable. Default build byte-identical; the
-variant shrunk to +118 bytes (7838), and **at the floor it gets the
-default's five mount slots** (decision 34: 4.1, 512 KB, twice each; the
-first build, +470, got three); its gestures re-run on 4.1, 6.0.8, 7.5.3
-and 8.1. *Open against the bar:* on 9.2.2 the Trash, the panel's Unmount and the entry are not read; on the LC475 (7.6.1, 2026-12-11) `Eject Disk` leaves the
-volume up and readable, no hang, and the Trash and Put Away unmount with
-no alert, and a re-mount works; Get Info says "unknown drive" for every
-kind there while `DriveInfo` (Control 23) is asked and refused — the
-SE/30 (6.0.8, off the eject3 floppy) the same: the Trash unmounts, Eject puts the volume
-back. **Ruled 2026-12-11: Eject stays a put-back below Mac OS 8** — no
-unmount from inside the driver, no INIT; the Trash and Put Away are the
-way out, as with Apple's own image drivers there. The real Plus is left
-(`BENCH.md` Session 8); 4.1 and 6.0.8's MultiFinder eject every fresh
-mount once or more and the variant puts it back — the panel's own
-post-mount diskEvt starts it (`MACOS-NOTES.md`). *The maintainer's
-call:* whether to run it on the LC475 and the Plus, and then whether to reopen decision 27's "never 2" — no
-decision text changes until then.
-
-**"Where: unknown drive."** Answered, measured: Get Info prints the
-Pascal string after Control 21/22's icon and mask ("Test Volume,
-MacMount image" on 7.x and 8.1), so a floppy image, which refuses 21/22
-by design, still reads "unknown drive" (8.1) or "AppleTalk" (4.1,
-6.0.8). *To close:* decide whether a floppy image answers 21/22 — that
-is carrying a floppy picture, which the refusal exists to avoid — and
-whether the variant's text is the one wanted.
+Measured: Get Info prints the Pascal string after Control 21/22's icon
+and mask ("Test Volume, MacMount image" on 7.x and 8.1), so a floppy
+image, which refuses 21/22 by design, still reads "unknown drive" (8.1)
+or "AppleTalk" (4.1, 6.0.8); a 7.6.1 asks `DriveInfo` (Control 23) and is
+refused for every kind (`VERIFIED.md`). *To close:* decide whether a
+floppy image answers 21/22 — that is carrying a floppy picture, which
+the refusal exists to avoid — and whether a 7.6.1 should be answered 23.
 
 ### 2.39 A floppy inserted while running would not read, with the panels installed
 

@@ -25,7 +25,7 @@ decision 26.
 - 13. Probe capabilities, never version numbers
 - 14. One path now; the panel no longer displays it (amended 2026-12-01)
 - 15. Displayed volume names are not identifiers
-- 16. REOPENED: present the volume as ejectable (OPEN_ITEMS §2.38)
+- 16. Present the volume as ejectable
 - 17. Writing matters most for floppies
 - 18. Eject unmounts and removes the drive queue entry (narrowed by 33)
 - 19. An incomplete capture refuses by name, never truncates
@@ -35,7 +35,7 @@ decision 26.
 - 23. A data property may branch a function, not fork it
 - 24. Verify the case, not the average
 - 25. A remedy failing with the problem is a fallback, not the fix
-- 27. REOPENED: the byte is measured — diskInPlace stays 8, never 2
+- 27. The byte is measured — diskInPlace is 2, and an eject keeps the disk in
 - 28. The panel remembers nothing it displays (narrowed by 41)
 - 29. CLAUDE.md and DECISIONS.md change with the model, in the same commit; neither tracks state
 - 30. The user picks the cue sheet; the sheet names its image
@@ -193,20 +193,22 @@ distinct images can display the same one. Never treat the displayed
 name as an identifier, and show the full name alongside the truncated
 one.
 
-## 16. REOPENED: present the volume as ejectable (OPEN_ITEMS §2.38)
+## 16. Present the volume as ejectable
 
-**REOPENED — `OPEN_ITEMS.md` §2.38.** It said: present the volume as
-ejectable, so dragging to the Trash and "Put Away" unmount it the way
-MountImage behaved, the byte that produces this being not the
-ejectable one (decision 27). **What reopened it is that there is no
-clean way to unmount from outside MacMount**, which is what this
-decision existed to provide: on a real 7.6.1 `Eject Disk` is greyed,
-and the Trash works but asks the user to agree to a sentence that is
-untrue of a virtual volume. The only unmount to trust is the panel's
-own button. Nothing here is a correctness fault — decision 2 works,
-both halves, measured — and the padlock scare was retracted. The
-number stays because the code and the documents name it; what it no
-longer is, is settled.
+**Present the volume as ejectable**, so dragging it to the Trash and
+"Put Away" unmount it with no untrue alert and no drive queue entry
+left behind — the way MountImage behaved. Both are measured to do
+that. The Finder's `Eject Disk` and Command-E differ by system: on
+Systems 6 and 7 they put the volume straight back (harmless; the
+driver posts one diskEvt), on Mac OS 8 and 9 the Finder unmounts. The
+panel's Unmount stays. What had made this hard was that from outside
+MacMount there was no clean unmount: with `diskInPlace = 8` the Trash
+raised a sentence untrue of a virtual volume. The byte that produces
+the behaviour is in decision 27. Ruled 2026-12-11 (Eject stays a
+put-back below Mac OS 8: no unmount from inside the driver, no INIT)
+and 2026-12-12 (merged), after the LC475 (7.6.1) and SE/30 (6.0.8)
+bench runs; `VERIFIED.md`, "Apple's answer in our driver, the third
+ejectable variant, on six tiers (2026-12-11)".
 
 ## 17. Writing matters most for floppies
 
@@ -309,34 +311,37 @@ precondition is shown to the user rather than discovered by them. *The
 copy itself is out of scope — `OPEN_ITEMS.md` part 1 — because the
 thing that always works was built.*
 
-## 27. REOPENED: the byte is measured — diskInPlace stays 8, never 2
+## 27. The byte is measured — diskInPlace is 2, and an eject keeps the disk in
 
-**REOPENED — `OPEN_ITEMS.md` §2.38**, with decision 16, and the
-general rule in it is the part worth keeping: *a decision names a
-behaviour; the byte that produces it may say the opposite, and only
-the machine knows which.* Decision 16 asked for ejectable; the byte
-that produced it on a System 6 Finder is `diskInPlace = 8`,
-*non-ejectable*. So the behaviour is the decision, the value is an
-implementation detail to be measured, and **the measurement goes next
-to the value** — or the next reader sees `8`, reads it as a violation
-of decision 16, and changes it back.
+**A decision names a behaviour; the byte that produces it may say the
+opposite, and only the machine knows which.** Decision 16 asked for
+ejectable; the byte that produced it on a System 6 Finder was
+`diskInPlace = 8`, *non-ejectable*. So the behaviour is the decision,
+the value is an implementation detail to be measured, and **the
+measurement goes next to the value** — or the next reader sees the
+number, reads it as a violation of decision 16, and changes it.
 
-**What ships today is still 8**, and the drive-queue lifecycle around
-it is unchanged: `drvr_mount` enqueues with `diskInPlace = 0` and no
-size and fills both in afterwards, `drvr_unmount` empties the entry
-before it dequeues it, and 8 is unchanged wherever there IS a disk,
-including in the `DrvSts` a Status call hands back.
+**What ships is 2**, and the drive-queue lifecycle around it is
+unchanged: `drvr_mount` enqueues with `diskInPlace = 0` and no size and
+fills both in afterwards, and `drvr_unmount` empties the entry before
+it dequeues it.
 
-**Do not set the byte to 2. It has now failed both ways it can be
-spent**, which is the argument 8 was never made on. An eject on a
-live volume can only unmount it — `PBUnmountVol` from inside a
-Control call, decision 33's deadlock, which froze a System 6.0.8
-Plus — or take the medium out, which is decision 18's offline volume
-with no way back and **hangs a real 7.6.1 at `Eject Disk`**. There is
-no third thing. So 8 does not merely make the Trash work: it greys
-out a menu item that leads into a hang. `VERIFIED.md` and
-`OPEN_ITEMS.md` §2.38; `make eject-variant` still builds the losing
-variant, so the next person can run it rather than rebuild it.
+**2 failed twice as it was first spent**: an eject unmounting from
+inside Control (decision 33's deadlock, which froze a 6.0.8 Plus) and an
+eject taking the medium out (decision 18's offline volume, which hung a
+real 7.6.1 at `Eject Disk`). **The third answer, Apple's own image
+drivers', is what ships**: an eject that finds the volume offline posts
+one diskEvt to put it back; online, it does nothing; with no volume, it
+tears down at once; and accRun tears down once the Finder has unmounted.
+The panel's own post-mount diskEvt makes 4.1 and 6.0.8's MultiFinder
+eject a fresh mount, and the driver puts it back. `VERIFIED.md`,
+"Apple's answer in our driver, the third ejectable variant, on six tiers
+(2026-12-11)".
+
+**The cost is a floor fact** (decision 34): the driver is 7838 bytes,
+and at the 4.1, 512 KB floor it gets five mount slots with about 0 bytes
+of headroom — the fifth is lost between 7838 and 7862. Any driver growth
+needs a floor run first.
 
 ## 28. The panel remembers nothing it displays (narrowed by 41)
 

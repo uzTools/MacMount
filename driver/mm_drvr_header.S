@@ -42,23 +42,13 @@ DriverStart:
 	 * File Manager mark the VCB read-only at mount time and skip
 	 * rewriting the master directory block.
 	 *
-	 * dNeedTime and the delay stay zero.  They are for a driver that
-	 * wants periodic time from SystemTask; ours finishes its work in a
-	 * completion routine and needs no ticks of its own.
-	 *
-	 * Except the bench's MM_DRVR_EJECTABLE 3, whose accRun watches a
-	 * mount an eject has marked (`drvr_eject_watch`): dNeedTime, every 30
-	 * ticks, from Open -- the Device Manager copies these words into the
-	 * DCE, so asking costs no code, and an accRun with nothing marked is
-	 * a loop of compares.
+	 * dNeedTime is set, with a delay of 30 ticks from Open: accRun
+	 * watches a mount an eject has marked (`drvr_eject_watch`).  The
+	 * Device Manager copies these words into the DCE, so asking costs no
+	 * code, and an accRun with nothing marked is a loop of compares.
 	 */
-#if MM_DRVR_EJECTABLE == 3
 	.word	0x2F00			/* drvrFlags, and dNeedTime        */
 	.word	30			/* drvrDelay                       */
-#else
-	.word	0x0F00			/* drvrFlags                       */
-	.word	0			/* drvrDelay                       */
-#endif
 	.word	0			/* drvrEMask                       */
 	.word	0			/* drvrMenu                        */
 
