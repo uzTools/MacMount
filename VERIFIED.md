@@ -1483,6 +1483,13 @@ each step.
 | load, mount, Trash with the panel closed, panel reopened | 7.5.3, 4 MB | clear / ticked / clear | 0 |
 | load, mount, panel Unmount | 4.1, 512 KB | clear / ticked / clear | 0 |
 | image copied by the Finder onto a Mac OS Extended disk, load, mount, panel Unmount (`tools/qemu/panel.py --host-disk --unmount`) | 9.2.2, QEMU | clear / ticked / clear | (not read: an HFS+ catalog) |
+| load, mount, panel Unmount (`tools/bii/panel.py --unmount`) | 8.1, Basilisk II | clear / ticked / clear | not read |
+
+The floor with all four changes of 2026-12-12 (`a9c3891`'s panel,
+`MM_MINREP_MOUNTLOG=1 panel.py --system 4 --minrep`, 4.1, 512 KB, one
+mount, MMLog): `open -32 5`, system heap **1526 free / 826 largest** —
+the merged driver's row in the table headed *The floor, both builds* exactly, since
+neither the driver's code (7838 bytes) nor its block changed.
 
 ### A file that moved or went while nothing held it (decision 41, 2026-12-12)
 
@@ -1512,6 +1519,10 @@ it has found (`panel.py --drop-desktop --desk-refuse disk --folder-images
 | the disk dropped again, not stopped | the box closed by itself between 157 and 176 s after the drop (the host also running another emulator), four rows |
 | 4.1, 512 KB, full speed: the same disk dropped, not stopped | the box up ("MMTest:Z Folder:Files 05:File 0261"), gone within 1.5 s, four rows |
 | 4.1, 512 KB: dropped, Cancel at once | "Stopped after looking at 366 files: 3 disk images loaded."; OK: four rows, panel whole |
+| 7.5.3, 4 MB, MMTest dragged onto the panel (Drag Manager) | both images loaded; the walk over before the first photograph, so the box not seen |
+| 7.5.3, the startup disk dragged onto the panel | "“System 7.5” was not loaded. It holds no disk image the panel can load." within 2 s; the box not seen |
+| 6.0.8 MultiFinder, 1 MB, image + startup disk (`--drop-desktop --desk-refuse boot`) | image loaded; "“Macintosh” was not loaded. It holds no disk image the panel can load." |
+| 8.1, Basilisk II, a disk of four images (`tools/bii/panel.py --drop-disk local`) | four rows; the nested image's volume still refused by name |
 
 ### Dragging onto the panel: the earlier senders (System 4.1, 6.0.8, 7.0.1)
 
@@ -2796,6 +2807,8 @@ seven product names, ours included.
 
 - **Writing, in this build.** The driver announces write protection and returns `wPrErr`; `MM_WRITE_IMPLEMENTED` is 0, so the panel's checkbox has never been enabled.
 - **Anything above Mac OS 9.2.2** — the ceiling.
+- **The "cannot be found" box anywhere but 6.0.8's MultiFinder** (2026-12-12): Mac OS 9.2.2, where closing the panel also closes the image, is the other system it is for; its Finder was not driven to delete a file there. The search by number on an HFS+ host (`mm_hfsplus_catalog_parent`) is host-tested only.
+- **The walk's box on 7.5.3, 8.1 and 9.2.2**: their walks finished before a photograph could catch it, so Cancel and Command-period there are unrun.
 - **A four-bit or two-bit screen.** Same code branches as deep colour / one bit (`kIconDepthMin` is 4); at four bits beige and silver-blue both go light grey.
 - **System 7.5.5** (7.5.3 is run; 7.5.5 is an updater).
 - **A 68000 above System 7.5.3.** Not closable.
