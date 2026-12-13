@@ -17,6 +17,10 @@ import make_fixtures as mf
 probe, outbase, work = sys.argv[1:4]
 panel = sys.argv[4] if len(sys.argv) > 4 else None
 volname = sys.argv[5] if len(sys.argv) > 5 else "MacMount AFP Plus"
+# MKFLOPPY_APP names the program on the disk (default AFPProbe); MKFLOPPY_SYSHEAP=128
+# leaves the boot blocks' system heap at Apple's 128 KB (HeapTest's floppy).
+appname = os.environ.get("MKFLOPPY_APP", "AFPProbe")
+sysheap = os.environ.get("MKFLOPPY_SYSHEAP", "192")
 os.makedirs(work, exist_ok=True)
 DIR = "/media/mac/OS/System 6/System 6/System 6.0.8/"
 ENV = dict(os.environ, HOME=work)           # hfsutils' ~/.hcwd, private
@@ -68,14 +72,14 @@ try:
     hfs("hcopy", "-m", sysbin, ":System Folder:System")
     hfs("hrename", ":", (volname if panel else "AFPProbe Plus") + ":")
     hfs("hcopy", "-m", os.path.join(work, "AppleShare.bin"), ":System Folder:AppleShare")
-    hfs("hcopy", "-m", probe, ":AFPProbe")
+    hfs("hcopy", "-m", probe, ":" + appname)
     if panel:
         hfs("hcopy", "-m", panel, ":System Folder:MacMount")
     print(hfs("hvol").strip().splitlines()[-1]); print(hfs("hls", "-l", ":"), end="")
     print(hfs("hls", "-l", ":System Folder"), end="")
 finally:
     subprocess.run(["humount", dsk], env=ENV, capture_output=True)
-if panel:
+if panel and sysheap == "192":
     # bbSysHeapSize (boot blocks, offset 134): 128 KB leaves .MacMount no
     # room beside AppleShare's drivers on a 1 MB Plus ("error -108", BENCH
     # Session 10); 192 KB mounts.  The DC42 checksum below is of this data.

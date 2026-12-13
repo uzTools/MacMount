@@ -225,6 +225,23 @@ read it on the Plus. If the run stalls, the report holds everything up to
 the stall (it is written after every step); an AFP call that does not
 finish in 10 s ends the run.
 
+## Session 11 — HeapTest: why "The driver would not open: error -108" on the Plus (OPEN_ITEMS 2.37)
+
+Is the 128 KB system heap too small in total, or fragmented (free enough, no
+block big enough for the 7994-byte DRVR and its storage)? `HeapTest` reads
+the system zone, walks its blocks, then runs PurgeMem and CompactMem on it
+and reads it again. It opens no driver and mounts nothing.
+
+1. **Plus (1 MB):** boot "HeapTest Plus 6.0.8.image" from 1-Plus Floppies
+   (written to a floppy on the LC475). Its boot blocks keep Apple's 128 KB
+   system heap, the failing configuration; MacMount's panel is in the System
+   Folder.
+2. Chooser, AppleShare, the LC, log in, mount the share.
+3. Run `HeapTest`. An alert gives a one-line verdict; `HeapTest Report`
+   (TEXT) is on the boot volume. Send it back.
+4. Then Control Panel, MacMount: load an image from the share, Mount. Say
+   whether "error -108" appears.
+
 ## What this hardware cannot reach
 
 - **512 KB under System 4.1** — the floor is emulated only.
