@@ -272,6 +272,20 @@ for it.
     and unicast goes to `127.0.1.<last MAC byte>`. The shim gives each its
     own MAC byte and its own `127.0.1.N` address and fans a broadcast out
     to the peers. Without it the Chooser listed no server.
+- **Emulated Plus over AppleTalk, to time the wait (2026-12-13): not reached.**
+  Mini vMac's `-lt` (LocalTalk) is implemented for OS X only: its build tool
+  refuses it elsewhere and the backend is BPF carrying LocalTalk-over-Ethernet
+  (measured, read from the source). `spike/lt-bridge/` holds a UDP backend for
+  the X11 build (`LTUDP.h`, `OSGLUXWN.diff`; the patched build compiles) and
+  `ltbridge.py`, an LLAP-over-UDP to EtherTalk-over-udptunnel bridge (AARP
+  answered, DDP long/short converted); neither has run. Blocked: another
+  session ran emulators back to back for over 25 minutes (a `compute.lock`
+  queue), and the 8.1 server's File Sharing set-up is not kept anywhere
+  (`bii/MacOS81.dsk` is pristine). So no timing, read counts or sizes exist
+  for the wait. Known (measured, real hardware): one AFP read costs the same
+  on Plus and SE/30 (512 B 1-2 ticks, 4000 B 8-10), so the per-read network
+  cost does not explain the difference; hypothesis: the rest is the Plus's CPU
+  in MacMount's and the File Manager's own work, unseparated.
 - **On a real SE/30 the same holds** (measured, 2026-12-13, bench:
   `spike/afpprobe/`, report in `spike/afpprobe/reports/se30-2026-12-13.txt`).
   System 6.0.8 (About the Finder; `SysEnvirons` answers `$0607` on it),

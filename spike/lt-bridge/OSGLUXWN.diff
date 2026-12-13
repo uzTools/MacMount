@@ -1,0 +1,24 @@
+--- a/src/OSGLUXWN.c
++++ b/src/OSGLUXWN.c
+@@ -314,6 +314,11 @@
+ 
+ #include "CONTROLM.h"
+ 
++#if EmLocalTalk
++#include "LTUDP.h"
++#endif
++
++
+ /* --- text translation --- */
+ 
+ #if IncludePbufs
+@@ -4752,6 +4757,9 @@
+ 	if (ScanCommandLine())
+ 	if (LoadMacRom())
+ 	if (LoadInitialImages())
++#if EmLocalTalk
++	if (InitLocalTalk())
++#endif
+ #if UseActvCode
+ 	if (ActvCodeInit())
+ #endif
