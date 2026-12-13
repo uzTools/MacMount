@@ -3987,9 +3987,60 @@ stopped being refused.
 | the 8.1 startup disk, Macintosh HD: 1,423 visible files in 225 folders (`--drop-disk boot`), 2026-12-11 | walk over by the first photograph, 3 s after the drop; one row, `HyperCard241.img` (an NDIF on the stock disk), locked by the load like any loaded image; no box (`panel81disk-boot-04-walk-start.png`). The pointer stayed the arrow on 8.1. |
 
 Not run: a folder or disk too big for the list; a compressed image in a
-folder; a folder or disk from a real file server (AppleShare over AFP),
-and one gesture carrying a server folder and a local file; an MFS disk;
-a real hard disk on real hardware.
+folder; one gesture carrying a server folder and a local file; an MFS
+disk; a real hard disk on real hardware.
+
+### A real file server (AppleShare over AFP) on Mac OS 8.1 (2026-12-13)
+
+**Measured: an image, a folder and the volume itself, all on a real AFP
+share, are refused with the no-disk-driver box, unwalked; and a floppy
+image's file reads at about 400-540 KB/s over the emulated network.**
+Basilisk II (`tools/bii` machine, `ether slirp`), Mac OS 8.1, 64 MB, the
+Synology share's "Mac" volume at its IP address through Chooser,
+AppleShare, Server IP Address, with a limited read/write account. The
+share offers only the `DHX2` and `DHCAST128` log-on methods (read with an
+AFP `GetStatus` on port 548). 8.1's own client said "This file server does
+not use a recognizable log on sequence", with the share's `DHX UAM` in
+Extensions and again without it; AppleShare Client 3.8's `AppleShare`
+extension (from the unsegmented SMI, expanded on the host) in its place,
+with the UAM in `Extensions:AppleShare Folder`, offered "Encrypted
+Password transport" and mounted the share. TCP/IP had to be made active
+in its control panel first ("No response from the server" before).
+
+| on the mounted share, 8.1 | box |
+|---|---|
+| Load Image…, `KQ1 disk 1 floppy.image` (DC 4.2, 400K) | "That volume has no disk driver. Nothing was loaded." (`docs/screenshots/afp81-load-image-on-share.png`) |
+| folder `Real` dragged onto the panel | "“Real” was not loaded. That volume has no disk driver."; no row, not walked (`docs/screenshots/afp81-drop-folder-on-share.png`) |
+| the share's volume icon, "Mac", dragged on | "“Mac” was not loaded. That volume has no disk driver." (photographed, not kept) |
+
+Only the 400K image was loaded: the refusal is the volume's, so the size
+does not enter (not run for 800K/1.4M). Hypothesis, not tested: Mac OS 8.1's
+own client would work with a server offering `Cleartxt` or the two
+random-number methods.
+
+Reads, `FSOpen` and `FSRead` in a throw-away application (not kept)
+timed by `TickCount` (60 Hz), whole file, each chunk size twice (pass 0 /
+pass 1). **The emulated CPU is not a Macintosh's; what dominates is
+the network, so these bound nothing about an LC475 or an SE/30.**
+
+| file on the share | bytes | 512-byte reads | 4 KB reads | 32 KB reads |
+|---|---|---|---|---|
+| KQ1 floppy image | 409684 | 191 / 206 ticks | 41 / 163 | 71 / 54 |
+| `HFS 800K.img` | 819200 | 441 / 393 | 109 / 256 | 93 / 126 |
+| `RadiusWare 3.4.1.smi.bin` (stands for 1.4 MB; no 1.4 MB image is on the share) | 1494528 | 793 / 769 | 306 / 170 | 166 / 183 |
+
+At 32 KB: 800K in 1.5-2.1 s, 1.4 MB in 2.8-3.1 s (390-540 KB/s). At 512
+bytes: 800K in 6.6-7.4 s, 1.4 MB in 12.8-13.2 s. A Finder copy was not
+timed.
+
+System heap on the same machine (the throw-away application,
+`FreeMem`/`MaxBlock` with the system zone current): free **299804**,
+largest block **126432** with the panel open and nothing loaded;
+`NewPtrSys(1474560)` **succeeded**, and so did `NewPtrSys(8 MB)`, after
+which the zone showed **10358316 free** — 8.1 grew its system heap and
+kept it grown. Not measured: the same on 7.x, or any heap number on 6.0.8
+or 4.1 with a file server (the System 6 figures are those of the sections
+above: 19244 free with the Finder alone, `NewPtrSys` of 89588 fails).
 
 ## The 0.8.0 download, dragged onto
 

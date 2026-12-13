@@ -180,6 +180,26 @@ system-heap block, as decision 51 does — floppies on roomy machines
 only, and it reverses `CLAUDE.md`'s "no small image fits in RAM path",
 so decide there first.
 
+*Measured on a real AFP share, Mac OS 8.1 under Basilisk II
+(`VERIFIED.md` § `A real file server (AppleShare over AFP) on Mac OS
+8.1`):* the refusal is as described, for an image, a folder and the
+volume itself. File Manager reads of a file on the share work from
+application context: 800K in 1.5-2.1 s and 1.4 MB in 2.8-3.1 s at 32 KB
+a read (about 6 s and 13 s at 512 bytes), emulated network, so an
+ordering and not an LC475's figure. 8.1's system heap grew to take a
+1.4 MB `NewPtrSys` (299804 free before, 10 MB after an 8 MB one), so the
+RAM option fits there. It cannot where the system heap is fixed: the
+floor, and 6.0.8 with the Finder alone (19244 free, 89588 refused);
+6.0.8 under MultiFinder and 7.x with 800K or 1.4 MB are unmeasured. The
+copy is a snapshot (read-only by construction, a changed or vanished
+server file is not seen). *Not reached by emulation:* System 6 over a
+file server (AppleShare Client 3.8 and the share's `DHX UAM` mounted it
+on 8.1; nothing was tried for 6.0.8: hypothesis, from what is known of them, that
+its client is AppleTalk-only and that Mini vMac has no network device). The SE/30 reached a server only over
+LocalTalk to an LC475 (`finderdrop/NOTES.md`); the LC475 reaches the
+share by AppleShare over TCP with the `DHX UAM` (`BENCH.md` § `The
+kit`).
+
 ### 2.49 An image inside a mounted image cannot be mounted
 
 Refused: "That volume is a mounted disk image." A disk or folder dropped
