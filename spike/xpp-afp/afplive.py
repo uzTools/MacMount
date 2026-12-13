@@ -39,7 +39,7 @@ def main():
 
     m = Machine(disks, ram_mb=64, work=out, limit=3000)
     with open(m.cfg, "a") as f:
-        f.write("ether slirp\n")
+        f.write(os.environ.get("MM_NET", "ether slirp").replace(";", "\n") + "\n")
     with m:
         log("boot")
         ram, done, n = None, 0, 0
@@ -58,6 +58,8 @@ def main():
                 env = m.dpy.env()
                 if c == "click":
                     m.click(int(p[1]), int(p[2]), int(p[3]) if len(p) > 3 else 1)
+                elif c == "drag":
+                    m.drag(*[int(v) for v in p[1:5]])
                 elif c == "key":
                     m.key(*p[1:])
                 elif c == "type":

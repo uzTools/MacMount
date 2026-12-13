@@ -225,12 +225,40 @@ for it.
   session can carry a read. The VCB's own extension (offset `0xB2` on:
   `00 0A`, the server-record pointer at `0xBA`, the local-handle pointer
   at `0xCC`) holds no session number.
-- **Not measured**: a `.XPP` session over AppleTalk (the emulated network is
-  IP only, so the afpRead call itself is untested with a valid session);
-  whether a session exists in AppleShare's Open Transport endpoints (not
-  located). **Consequence**: over TCP there is no `.XPP` session
-  to reuse, so the approach is closed for the AppleShare 3.8 client
-  measured here.
+- **Over AppleTalk the same calls work** (measured, 2026-12-13, Mac OS 8.1
+  with AppleShare Client 3.7.4 and its Two-way Scrambled login, to a File
+  Sharing server on a second Basilisk II instance; a `.tmp` run, not in
+  `VERIFIED.md`). `afpGetSParms` scanned over `sessRefnum` 0 to 255
+  answered on exactly one, **76** (0 on it, `-1070` on 255 others), the
+  same number on two boots.
+  - **Session reference** (measured): the VCB extension's pointer at VCB
+    offset `0xBE` leads to a server record whose word at offset 4 is
+    `00 4C` (76); `vMServerAdr` (VCB offset `0xBA`) leads to the server's
+    ASP address block `01 00 net net node socket`.
+  - **Fork reference** (measured): the FCB word at offset 28 of the open
+    file, `00 1E` (30). `afpRead` (27) on forks 29 and 31 answered `-5019`;
+    on session 75, `-1070`.
+  - **Reads** (measured): through `.XPP` `AFPCommand` with no File Manager
+    call in the read path, synchronous and asynchronous (`ioResult` 1 at
+    issue, 0 after 1 to 2 ticks), at offsets 0, 1000, 1024 and 400000 and
+    lengths 32 to 30000 of an 800K image: every byte equal to `FSRead`'s
+    (the MDB `42 44 AB 0B` at 1024 included). A read across the end gave
+    `afpEOFErr` (-5009) with the 200 bytes that exist, equal to `FSRead`'s.
+    The image is mostly zero bytes, so the large reads prove length and
+    place and the 1024 read proves content.
+  - **Rig** (measured): `udptunnel` between two instances on one host
+    needed a shim, `spike/xpp-afp/reuse.c` (`LD_PRELOAD`): the instances
+    send the same source MAC (`42:32:7f:00:01:01`) and bind the same port,
+    and unicast goes to `127.0.1.<last MAC byte>`. The shim gives each its
+    own MAC byte and its own `127.0.1.N` address and fans a broadcast out
+    to the peers. Without it the Chooser listed no server.
+- **Not measured**: AppleTalk on 6.0.8 or 7.x (only 8.1 boots here); a real
+  wire; any client but the two above. **Consequence**: a program can read a
+  file on an AppleTalk share through `.XPP` with AppleShare's session (76
+  here) and the FCB's server fork reference, without the File Manager. That
+  the session record and the offset 28 reading hold on other versions is
+  hypothesis. Over TCP there is no `.XPP` session, so the approach does not
+  reach the AppleShare 3.8 TCP mounts.
 
 ### 2.49 An image inside a mounted image cannot be mounted
 

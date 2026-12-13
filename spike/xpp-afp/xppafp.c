@@ -12,6 +12,7 @@
  *   gen S HEXBYTES        general AFPCommand with command block bytes
  *   read S F OFF LEN sync|async   afpRead via .XPP, then FSRead of the
  *                         same range and a byte compare
+ *   (open also takes "#VREF:path" for two volumes of one name)
  *   quit
  * Nothing here knows the password: the login is done by hand.
  */
@@ -183,6 +184,10 @@ static void doOpen(const char *path)
 {
     Str255 p; OSErr e; short ref; unsigned char *f; short flen;
     short vref = 0;
+    if (path[0] == '#') {   /* "#VREF:rest": a volume by number, for two of one name */
+        const char *c = strchr(path, ':');
+        if (c) { vref = atoi(path + 1); path = c; }
+    } else
     {   /* "VOL:rest" -> vRefNum of VOL and ":rest" */
         const char *c = strchr(path, ':'); short i;
         if (c) {
