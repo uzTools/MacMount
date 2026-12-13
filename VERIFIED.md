@@ -4113,13 +4113,14 @@ the volume reads, unmounts and goes to the Trash.**
 | `RadiusWare v3.4.1` (the share's `Real` folder) | mounted; window opened; a README opened; the panel's Unmount worked; mounted again, then the volume dragged to the Trash worked: every step succeeded |
 | images in the share's `Synthetic` folder | the System 6 Finder's "Please unlock the disk ... desktop file couldn't be created" alert: the hand-made images have no Desktop file, the one local mounts show too (not AFP-specific) |
 | every action (mount, open a file, Trash) | takes a couple of seconds |
+| **SE/30**, 6.0.8 installed on its hard disk (About the Finder: System 576K, the System Folder's `sysz` requests), the panel copied off the floppy before the watch-cursor rebuild (same driver, 7994 bytes) | mounts with the system heap untouched; a file opened; the panel's Unmount; mounted again, then the Trash: every step succeeded. Mount and Trash noticeably faster than on the Plus (the maintainer's observation, not timed) |
 
 - The slowness is a **hypothesis, not measured**: LocalTalk's bandwidth
   (AFPProbe measured 4000 bytes in 8-10 ticks, about 25 KB/s, on the
   SE/30 and the Plus).
 - `mkfloppy.py` now writes the 192 KB heap; the floppy and `MacMount AFP
   test.bin` carry the panel with the watch cursor over Mount and Unmount.
-  Not run: the SE/30's mount, 7.x, MultiFinder.
+  Not run: 7.x, MultiFinder.
 
 ## The 0.8.0 download, dragged onto
 

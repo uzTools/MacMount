@@ -178,8 +178,8 @@ an AppleTalk AppleShare volume mounts through `.XPP` on Mac OS 8.1
 afp-read, 2026-12-13)`). The Plus mounts one on 6.0.8 (measured, `VERIFIED.md` § `An image
 mounted off an AppleShare volume, on a real Plus under System 6.0.8
 (2026-12-13)`; it needs a 192 KB system heap beside AppleShare).
-**Missing before it lands:** the SE/30's mount (`BENCH.md` Session 10)
-and a 7.x run, neither run; and one panel change built but not run on any
+The SE/30 mounts one on its installed 6.0.8 with its heap as it is (measured,
+same section). **Missing before it lands:** a 7.x run; and one panel change built but not run on any
 machine (compiled, `ci.sh` green): a row whose file
 is not where it was asks the file server's session instead of being
 refused as having no disk driver (it cannot be found by number there: no
