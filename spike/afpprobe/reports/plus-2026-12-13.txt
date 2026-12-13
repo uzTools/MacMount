@@ -1,0 +1,122 @@
+AFPProbe 1
+boot vRef -1, report file open
+machine 2 system 6.7 processor 1 keyboard 3
+MemTop 00100000 FCBSPtr 00001DC4 FSFCBLen 94
+== file 'HFS 800K.img' SFReply vRefNum -2
+== volume: PBHGetVInfo -> 0
+name 'Synthetic' vRef -2 sig 4244 attr 00000040 drvInfo 3 dRefNum -42 fsid 1 blkSiz 32768 nmAlBlks 64512 free 38541
+driver of dRefNum -42: '.AFPTranslator'
+== PBHGetVolParms -> 0 actual 18
+ vp 0000: 00 01 FF FF FC 00 00 02 18 BC 00 00 55 FB 11 3C
+ vp 0010: 00 40
+== VCB queue (head 00005CCA)
+VCB @00005CCA vRef -1 drv 1 dref -5 fsid 0 name 'AFPProbe Plus'
+VCB @000219C8 vRef -2 drv 3 dref -42 fsid 1 name 'Synthetic'
+== our VCB @000219C8, 256 bytes (0xB2 and on is the extension, if any):
+  vcb 0000: 00 00 00 00 00 00 00 00 42 44 2B 2B 37 88 2B 2B
+  vcb 0010: 37 88 00 00 00 24 00 00 00 00 FC 00 00 00 80 00
+  vcb 0020: 00 00 00 00 00 00 00 00 00 00 96 8D 09 53 79 6E
+  vcb 0030: 74 68 65 74 69 63 00 00 00 00 00 00 00 00 00 00
+  vcb 0040: 00 00 00 00 00 00 00 00 00 03 FF D6 00 01 FF FE
+  vcb 0050: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 0060: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 0070: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 0080: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 0090: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 00A0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 00B0: 00 00 02 36 00 07 00 10 00 01 00 00 55 FB 00 02
+  vcb 00C0: 19 00 54 D4 C8 78 07 01 00 00 00 00 00 00 00 00
+  vcb 00D0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  vcb 00E0: 00 00 00 00 00 00 00 00 99 99 99 99 99 99 99 99
+  vcb 00F0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+VCB 0xBA 000055FB  0xBE 00021900  0xC2 54D4C878  0xCC 00000000
+VCB 0xBA -> 000055FB: not a usable pointer (odd, below 0x400 or past MemTop 00100000)
+VCB 0xBE (server record) -> 00021900, 64 bytes:
+   0000: 00 00 02 02 00 10 FB FB 00 00 55 FA 00 16 00 00
+   0010: 00 00 00 00 00 02 A4 04 00 00 00 00 00 00 00 00
+   0020: 00 01 05 02 00 00 09 72 FF F5 00 FF 00 02 00 00
+   0030: 55 FB 00 00 00 00 00 00 00 00 00 00 00 1E 00 FF
+server record word at 4 = 16 (session candidate)
+vMServerAdr = 000055FB (vMAttrib FFFFFC00)
+vMServerAdr -> 000055FB: not a usable pointer (odd, below 0x400 or past MemTop 00100000)
+== PBOpen (read) -> 0 ref 472
+eof 819200
+FCB @00001F9C, 94 bytes:
+  fcb 0000: 00 00 40 05 00 00 00 00 00 0C 80 00 00 0B 80 00
+  fcb 0010: 00 00 00 00 00 02 19 C8 00 00 00 00 00 8B 00 00
+  fcb 0020: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fcb 0030: 00 00 00 00 00 00 00 00 00 00 00 00 40 04 0C 48
+  fcb 0040: 46 53 20 38 30 30 4B 2E 69 6D 67 00 00 00 00 00
+  fcb 0050: 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+FCB word at 28 = 139 (fork candidate)
+== OpenDriver .XPP -> 0 ref -41
+ASPGetParms -> 0 ioResult 0 maxCmd 578 quantum 4624
+== scan afpGetSParms over sessRefnum 0..255 (results other than -1070/-1072 listed)
+  session 16 ANSWERS: ioResult 0 cmdResult 0 rbSize 16
+   rep 0000: 80 00 00 00 01 00 09 53 79 6E 74 68 65 74 69 63
+   rep 0010: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  ioResult -1070 x 255
+  ioResult 0 x 1
+scan: 1 session(s) answer
+session: scan 16, server record 16 => AGREE
+== fork 139 and neighbours (session 16, 16 bytes at offset 0, sync)
+afpRead s16 f138 off 0 len 16 sync: ioResult 0 cmdResult -5019 rbSize 0, 1 ticks
+afpRead s16 f139 off 0 len 16 sync: ioResult 0 cmdResult 0 rbSize 16, 1 ticks
+  FSRead 16 bytes err 0; 16 of 16 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+afpRead s16 f140 off 0 len 16 sync: ioResult 0 cmdResult -5019 rbSize 0, 1 ticks
+== afpRead vs FSRead (session 16 fork 139, file size 819200)
+afpRead s16 f139 off 0 len 0 sync: ioResult 0 cmdResult 0 rbSize 0, 1 ticks
+  FSRead 0 bytes err 0; 0 of 0 bytes equal => MATCH (empty)
+afpRead s16 f139 off 0 len 1 sync: ioResult 0 cmdResult 0 rbSize 1, 1 ticks
+  FSRead 1 bytes err 0; 1 of 1 bytes equal => MATCH
+  afp 0000: 00
+  fm  0000: 00
+afpRead s16 f139 off 0 len 512 sync: ioResult 0 cmdResult 0 rbSize 512, 2 ticks
+  FSRead 512 bytes err 0; 512 of 512 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+afpRead s16 f139 off 1024 len 512 sync: ioResult 0 cmdResult 0 rbSize 512, 1 ticks
+  FSRead 512 bytes err 0; 512 of 512 bytes equal => MATCH
+  afp 0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+  fm  0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+afpRead s16 f139 off 1024 len 4000 sync: ioResult 0 cmdResult 0 rbSize 4000, 9 ticks
+  FSRead 4000 bytes err 0; 4000 of 4000 bytes equal => MATCH
+  afp 0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+  fm  0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+afpRead s16 f139 off 409600 len 1000 sync: ioResult 0 cmdResult 0 rbSize 1000, 2 ticks
+  FSRead 1000 bytes err 0; 1000 of 1000 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+afpRead s16 f139 off 819000 len 1000 sync: ioResult 0 cmdResult -5009 rbSize 200, 1 ticks
+  FSRead 200 bytes err -39; 200 of 200 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+afpRead s16 f139 off 0 len 0 async: ioResult 0 cmdResult 0 rbSize 0, 1 ticks
+  FSRead 0 bytes err 0; 0 of 0 bytes equal => MATCH (empty)
+afpRead s16 f139 off 0 len 1 async: ioResult 0 cmdResult 0 rbSize 1, 1 ticks
+  FSRead 1 bytes err 0; 1 of 1 bytes equal => MATCH
+  afp 0000: 00
+  fm  0000: 00
+afpRead s16 f139 off 0 len 512 async: ioResult 0 cmdResult 0 rbSize 512, 2 ticks
+  FSRead 512 bytes err 0; 512 of 512 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+afpRead s16 f139 off 1024 len 512 async: ioResult 0 cmdResult 0 rbSize 512, 2 ticks
+  FSRead 512 bytes err 0; 512 of 512 bytes equal => MATCH
+  afp 0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+  fm  0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+afpRead s16 f139 off 1024 len 4000 async: ioResult 0 cmdResult 0 rbSize 4000, 7 ticks
+  FSRead 4000 bytes err 0; 4000 of 4000 bytes equal => MATCH
+  afp 0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+  fm  0000: 42 44 AB 0B 72 80 AB 0B 72 80 01 00 00 01 00 03
+afpRead s16 f139 off 409600 len 1000 async: ioResult 0 cmdResult 0 rbSize 1000, 2 ticks
+  FSRead 1000 bytes err 0; 1000 of 1000 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+afpRead s16 f139 off 819000 len 1000 async: ioResult 0 cmdResult -5009 rbSize 200, 1 ticks
+  FSRead 200 bytes err -39; 200 of 200 bytes equal => MATCH
+  afp 0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  fm  0000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+VERDICT: AFP session 16 (same as record), fork 139. Reads equal to FSRead: sync 7 of 7, async 7 of 7.

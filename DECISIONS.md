@@ -62,6 +62,7 @@ decision 26.
 - 50. The panel expands a compressed image into a file the user names
 - 51. A compressed image mounts through the panel's decoder block, not the driver
 - 52. A MOOF decodes per track; a missing sector stays missing; it behaves as the real floppy
+- 53. An image on an AppleTalk file server is read through `.XPP` — experimental
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -1412,6 +1413,39 @@ would be. CD and hard-disk-sized images are unchanged.
 four megabytes read before a 1.4 MB disk could mount on a Plus;
 every sector's own checksum and address field already decide what
 is believed (decision 22).
+
+## 53. An image on an AppleTalk file server is read through `.XPP` — experimental
+
+**Experimental support, ruled by the maintainer on 2026-12-13: the driver
+may read an image on an AppleShare volume with AFP reads (`afpRead`,
+command 27) through the `.XPP` driver's `AFPCommand`, on AppleShare's own
+session.** The File Manager is still never called in driver context (33);
+`AFPCommand` is an asynchronous Device Manager call, legal there.
+
+*Why experimental.* The session reference is not documented: it is the
+word at offset 4 of the server record that the VCB extension points to at
+`0xBE`. Measured identical on Mac OS 8.1 (AppleShare 3.7.4), System 6.0.8
+on an SE/30 and System 6.0.8 on a Plus (`OPEN_ITEMS.md` § `2.37 An image on
+a volume with no disk driver cannot be mounted`); its number differs per
+machine (76, 76, 16), so it is read, never assumed. A client that lays it
+out differently is refused by name, not guessed at (39: the record's
+session must answer `afpGetSParms`). The panel and the documents call it
+experimental wherever it is offered.
+
+*Why it is not a second engine* (the maintainer left this to judgement).
+Decision 23's test is whether a format has to be written twice; it does
+not. The map, the formula, `mm_transfer_read`'s loop and every container
+stay one; only the last step differs — where a located run of file bytes
+is fetched from: the host disk's driver at an absolute address, or
+`.XPP` at a fork offset. That is one function asking one question of its
+mount, a branch. `CLAUDE.md`'s "no second image-access engine" names an
+engine *for modern systems*; this one exists for the oldest.
+
+*Bounds.* AppleTalk only: over TCP (AppleShare 3.7 and later on IP)
+`.XPP` holds no session, so those volumes keep the no-driver refusal.
+Read-only, as every mount (35). Resident growth gets a floor run before
+it lands (34); until it is measured this is a ruling on direction, not a
+build.
 
 ## Scope: the reasoning behind each format line
 

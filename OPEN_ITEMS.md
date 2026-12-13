@@ -264,7 +264,13 @@ for it.
   included; across the end `-5009` with the 200 bytes that exist. A
   4000-byte read took 8 to 10 ticks. Here `vMServerAdr` (VCB `0xBA`) is
   not a pointer but the server's AppleTalk address itself (`55FB 21 0E`).
-- **Not measured**: 7.x; the Plus; any AppleShare client but the 8.1 and
+- **On a real Plus the same holds** (measured, 2026-12-13, 1 MB, the
+  bench floppy, report `spike/afpprobe/reports/plus-2026-12-13.txt`):
+  session **16** (equal to the server record's word), fork **139** (138
+  and 140 `-5019`), 7 of 7 sync and 7 of 7 async reads equal to
+  `FSRead`'s. The session number differs per machine, so it is read from
+  the record, not assumed.
+- **Not measured**: 7.x; any AppleShare client but the 8.1 and
   System 6 ones. **Consequence**: on System 6 and 8.1 a program can read a
   file on an AppleTalk share through `.XPP` with AppleShare's session (the
   server record at VCB `0xBE`, word 4) and the FCB's server fork reference

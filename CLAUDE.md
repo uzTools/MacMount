@@ -65,7 +65,7 @@ bytes.
 | Interface | implementation only | A `cdev` everywhere, 4.1 to 9.2.2. One rectangle starting at x=87 fits every measured Control Panel origin; design for System 6's. A list of loaded images, one row each, with Unload and Mount (decision 40). Setting the machine up is a separate program (decision 43). |
 | File system | yes | The volume inside the image. HFS and MFS are in ROM. ISO 9660 and High Sierra go through an external file system (Apple's Foreign File Access, decision 49) — we write none. MFS is refused on Mac OS 8+, which removed it. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including 9.2.2's emulator. No native PPC driver. |
-| Image file access | yes | Extents captured at mount, then reads to the host disk's driver at absolute addresses. Where the bytes are comes from the FCBs, or from the host volume's catalog where FCBs are unreadable (decision 37). Host volume may be HFS or HFS+ (38). |
+| Image file access | yes | Extents captured at mount, then reads to the host disk's driver at absolute addresses. Where the bytes are comes from the FCBs, or from the host volume's catalog where FCBs are unreadable (decision 37). Host volume may be HFS or HFS+ (38). On an AppleTalk file server, AFP reads through `.XPP` instead (53, experimental). |
 | Container parser | **no** | Pure C, no Toolbox, fully tested on Linux; a hot loop may also be 68000 assembly, hashed against its C in CI (decision 12). |
 
 ### The central contract
@@ -210,6 +210,7 @@ A decision changes only when the maintainer rules (29).
 50. The panel expands a compressed image into a file the user names.
 51. A compressed image mounts through the panel's decoder block, not the driver.
 52. A MOOF decodes per track; a missing sector stays missing; it behaves as the real floppy.
+53. An image on an AppleTalk file server is read through `.XPP` on AppleShare's session — experimental, not yet built.
 
 ## Cutting a release
 
