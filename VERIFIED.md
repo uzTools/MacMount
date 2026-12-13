@@ -4042,6 +4042,59 @@ kept it grown. Not measured: the same on 7.x, or any heap number on 6.0.8
 or 4.1 with a file server (the System 6 figures are those of the sections
 above: 19244 free with the Finder alone, `NewPtrSys` of 89588 fails).
 
+### An image read through .XPP, mounted (branch afp-read, 2026-12-13)
+
+**Measured, on the branch only: an 800K image on an AppleTalk file server
+mounts, and its files read back byte for byte; the build costs the floor
+one mount slot.** Two Basilisk II instances, Mac OS 8.1, 64 MB, over
+`udptunnel` with `spike/xpp-afp/reuse.c` preloaded: one runs File Sharing,
+the other logs in as its owner with AppleShare 3.7.4 (Two-way Scrambled)
+and mounts its `Macintosh HD`. The image is a Disk Copy 4.2 wrap of an HFS
+volume holding a 300000-byte file of seeded random bytes (`Data`) and a
+`Read Me`.
+
+| on the client | result |
+|---|---|
+| Load Image…, `AFP DC.image` on the share | row "Disk Copy 4.2, HFS, 800K, on a file server (experimental)": the panel's own fork (FPOpenFork: read, deny write) opened, its first 256 bytes equal to the File Manager's |
+| Mount | `AFP Test` on the desktop, locked; Unmount offered |
+| `Data` dragged to the `Unix` volume | 300000 bytes, sha256 `0eab50c9…e2d90b67c`, equal to the file written into the image |
+| the same image mounted from the client's own disk, `Data` dragged the same way | the same 300000 bytes |
+| `Read Me` opened in SimpleText | "MacMount over AppleTalk." |
+| Unmount, Mount again, Unmount | volume gone, back, gone; no alert |
+
+- MMLog (`docs/screenshots/afp81-xpp-mount-log.png`): reads of 32 blocks
+  (16 KB) both `readasy`, finished from `.XPP`'s completion, and `readnow`,
+  finished inside the call. 16 KB is more than a session's quantum (4624),
+  so `.XPP` split them itself.
+- `afpRead` through `.XPP` on 8.1 writes the bytes moved back into the
+  command block's reqCount (measured with `spike/xpp-afp/xppafp.c`: 4624,
+  4625 and 16384 asked and moved; 4000 asked across the end, 200 moved and
+  `afpEOFErr`). The driver checks that count.
+- Two builds failed first, one way each: every read that finished from
+  `.XPP`'s completion was `ioErr` (the Finder: "couldn't be read, because a
+  disk error occurred"; `PBMountVol` -36). The fix between the second
+  failing run and the passing one was sign-extending D0 in
+  `DrvrAFPComplete` and nothing else (`MACOS-NOTES.md` § `.XPP completes an
+  AFPCommand with only D0's low word`). The command control block went
+  from 150 to Networking's 296 bytes between the first and second; which
+  of the two sizes 8.1 needs was not separated.
+
+**The floor**, decision 34's run (`MM_MINREP_MOUNTLOG=1 tools/vmac/panel.py
+--system 4 --minrep --image fixtures/apm_hfs.img`), once per build:
+
+| build | `.MacMount` | mount slot | `open -32 N` | MMLog's sys heap, free / largest |
+|---|---|---|---|---|
+| main at `098cc52` | 7838 bytes | 270 | 5 (§ `Apple's answer in our driver, the third ejectable variant, on six tiers (2026-12-11)`) | 1526 / 826 |
+| `afp-read`, before the D0 fix | 7992 | 274 | **4** | 1626 / 926 |
+| `afp-read` | 7994 (sha256 `452e7388…8964a73c`) | 274 | **4** | 1624 / 924 |
+
+The branch's resident growth is 156 bytes of code and 4 bytes a slot (the
+session and the fork reference). The `.XPP` parameter block lives in the
+bounce buffer, which a server's mount never uses (its device has 1-byte
+blocks), so the driver's block does not grow for it. The panel's code grew
+from 30614 to 30928 bytes. Not run: System 6 or 7 with the mount; a volume
+put away by the Trash; MacMount's own volume of an image on a server.
+
 ## The 0.8.0 download, dragged onto
 
 2026-10-23. `dist/MacMount-dragging.bin` for 0.8.0, `tools/vmac/panel.py

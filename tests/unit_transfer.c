@@ -794,3 +794,129 @@ void test_transfer_fixtures(void)
         }
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* A fork on a file server: 1-byte blocks (decision 53)                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The image file itself as the device, addressed in bytes, which is what
+ * the driver reads through .XPP when the image is on an AppleTalk file
+ * server: the host runs are one, the whole fork at offset 0.  Every
+ * container in the fixtures reads back the same as through the uncomposed
+ * map, and no step touches the bounce buffer, which on that mount holds
+ * the .XPP parameter block.
+ */
+static MMStatus fork_read(void *ctx, uint32_t firstBlock, uint32_t count,
+                          void *buf)
+{
+    FakeDisk *d = (FakeDisk *)ctx;
+
+    if (count == 0 || firstBlock > d->bytes || count > d->bytes - firstBlock)
+        return kMMErrRange;
+    d->reads++;
+    memcpy(buf, d->data + firstBlock, count);
+    return kMMOk;
+}
+
+static void fork_round_trip(const char *name)
+{
+    int              fill;
+    uint8_t         *data, *expect, *got;
+    uint32_t         len, i, volBlocks;
+    uint8_t          scratch[MM_SCRATCH_MIN];
+    uint8_t          bounceBuf[2048];
+    MemImage         img;
+    MMReader         r;
+    MMImageInfo      info;
+    MMExtentMap      virt, composed;
+    MMFileExtentList host;
+    FakeDisk         fd;
+    MMDevice         dev;
+
+    data = fixture_load(name, &len);
+    if (!data)
+        return;
+    img.data = data; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+    if (mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info) != kMMOk
+        || mm_build_map(&info, &virt) != kMMOk) {
+        free(data);
+        return;
+    }
+
+    memset(&host, 0, sizeof(host));
+    host.count = 1;
+    host.totalBytes = len;
+    host.extent[0].fileOffset   = 0;
+    host.extent[0].byteCount    = len;
+    host.extent[0].deviceOffset = 0;
+    CHECK_EQ(mm_compose_map(&virt, &host, &composed), kMMOk);
+
+    memset(&fd, 0, sizeof(fd));
+    memset(&dev, 0, sizeof(dev));
+    fd.data = data;
+    fd.bytes = len;
+    dev.ctx = &fd;
+    dev.blockSize = 1;
+    dev.blockCount = len;
+    dev.readBlocks = fork_read;
+
+    volBlocks = composed.totalBytes / 512u;
+    expect = (uint8_t *)malloc(composed.totalBytes);
+    got    = (uint8_t *)malloc(composed.totalBytes);
+    for (i = 0; i < volBlocks; i++) {
+        uint32_t done = 0;
+
+        while (done < 512u) {
+            uint32_t fileOff, contig, take;
+
+            CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i * 512u + done,
+                                   &fileOff, &contig, &fill), kMMOk);
+            take = (contig < 512u - done) ? contig : 512u - done;
+            memcpy(expect + i * 512u + done, data + fileOff, take);
+            done += take;
+        }
+    }
+
+    memset(bounceBuf, 0xA5, sizeof(bounceBuf));
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, 0, volBlocks, got,
+                              bounceBuf, sizeof(bounceBuf)), kMMOk);
+    CHECK(memcmp(got, expect, composed.totalBytes) == 0);
+    for (i = 0; i < volBlocks; i++) {
+        uint8_t one[512];
+
+        if (mm_transfer_read(MM_MAPREF(&composed), &dev, i, 1, one, bounceBuf,
+                             sizeof(bounceBuf)) != kMMOk
+            || memcmp(one, expect + i * 512u, 512) != 0) {
+            mm_test_fail(__FILE__, __LINE__, "%s: fork block %lu differs",
+                         name, (unsigned long)i);
+            break;
+        }
+    }
+    for (i = 0; i < sizeof(bounceBuf); i++) {
+        if (bounceBuf[i] != 0xA5) {
+            mm_test_fail(__FILE__, __LINE__, "%s: the bounce buffer was used",
+                         name);
+            break;
+        }
+    }
+
+    free(got);
+    free(expect);
+    free(data);
+}
+
+void test_transfer_fork(void)
+{
+    static const char *kNames[] = {
+        "hfs_800k.img", "dc42_800k.image", "iso_basic.iso",
+        "cd_mode1_2352.bin", "macbin_dc42_800k.bin", "tag524_800k.img"
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(kNames) / sizeof(kNames[0]); i++) {
+        if (fixture_exists(kNames[i]))
+            fork_round_trip(kNames[i]);
+    }
+}

@@ -1341,6 +1341,11 @@ static void describe_image_held(MMPanel *pan, MMStatus status,
         pcatnum(out, kSCommaSpace, (long)pan->cap.spanned, kSTrackFiles);
     }
 
+    /* Read through .XPP rather than a disk: experimental (decision 53),
+       and the row says so wherever it is offered. */
+    if (pan->cap.disk.afpFork != 0)
+        pcat_str(out, kSFileServer);
+
     /*
      * How many pieces the file is in.  Not a warning and not a reason to
      * refuse anything — decision 20 settled that — but it is the number

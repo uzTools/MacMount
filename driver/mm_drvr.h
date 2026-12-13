@@ -19,6 +19,7 @@
 #include "mm_images.h"
 
 #include <Devices.h>
+#include <stddef.h>          /* offsetof */
 
 /*
  * The log lives inside the same block as the rest of the state, so the
@@ -265,6 +266,62 @@ typedef struct {
 } MMLoadedImage;                  /* 76 bytes, on both ABIs */
 
 /*
+ * ONE AFPCommand, for an image on an AppleTalk file server (decision
+ * 53, experimental): Inside Macintosh: Networking's XPPParamBlock as far
+ * as wdPtr, then the command control block .XPP builds its request in
+ * (the 296 bytes Networking gives AFPCommand), then FPRead's command block,
+ * which .XPP rewrites as it goes, then the way back to the mount.  The
+ * driver's reads use all of it; the panel's own calls stop at the CCB
+ * and point cbPtr at a command of their own.
+ */
+typedef struct {
+    void    *qLink;
+    int16_t  qType;
+    int16_t  ioTrap;
+    Ptr      ioCmdAddr;
+    void    *ioCompletion;
+    int16_t  ioResult;
+    int32_t  cmdResult;           /* the server's: 0, or an AFP error   */
+    int16_t  ioVRefNum;
+    int16_t  ioRefNum;
+    int16_t  csCode;
+    int16_t  sessRefnum;
+    uint32_t aspTimeoutRetryCbSize; /* ATP timeout (s) and tries, a byte
+                                       each, then cbSize: one store    */
+    Ptr      cbPtr;
+    int16_t  rbSize;
+    Ptr      rbPtr;
+    int16_t  wdSize;
+    uint32_t asked;               /* wdPtr, which a read leaves alone:
+                                     the count, for DrvrAFPComplete    */
+    uint8_t  ccb[296];
+    uint16_t cmd;                 /* FPRead's command block, 14 bytes:
+                                     the command, then a pad byte      */
+    int16_t  fork;
+    uint32_t offset;
+    uint32_t reqCount;            /* asked; on return, bytes read      */
+    uint16_t newLine;             /* mask and character: none          */
+    ParmBlkPtr mountPB;           /* DrvrAFPComplete's way back        */
+} MMAfpCall;
+
+/* DrvrAFPComplete in mm_drvr_header.S reads these three offsets. */
+typedef char mm_afp_back_offset[
+    offsetof(MMAfpCall, mountPB) == 360 ? 1 : -1];
+typedef char mm_afp_asked_offset[
+    offsetof(MMAfpCall, asked) == 46 ? 1 : -1];
+typedef char mm_afp_count_offset[
+    offsetof(MMAfpCall, reqCount) == 354 ? 1 : -1];
+typedef char mm_afp_fits[
+    sizeof(MMAfpCall) <= MM_DRVR_BOUNCE_BYTES ? 1 : -1];
+
+#define MM_AFP_CALL        250    /* .XPP csCode: AFPCommand            */
+#define MM_AFP_CLOSE_FORK  4      /* the AFP commands, Inside AppleTalk */
+#define MM_AFP_GET_SPARMS  16
+#define MM_AFP_OPEN_VOL    24
+#define MM_AFP_OPEN_FORK   26
+#define MM_AFP_READ        27
+
+/*
  * What the control panel hands the driver to set a mount up.
  *
  * Everything in it was worked out in application context, where the File
@@ -306,7 +363,7 @@ typedef struct {
 #define MM_MEDIA_DISC     1
 #define MM_MEDIA_HARDDISK 2
 
-#define MM_MOUNT_SPEC_VERSION  10
+#define MM_MOUNT_SPEC_VERSION  11
 
 typedef struct {
     uint32_t    version;
@@ -396,6 +453,15 @@ typedef struct {
      * somebody else's program.
      */
     const MMDiscTOC *toc;
+    /*
+     * AN IMAGE ON AN APPLETALK FILE SERVER (decision 53, experimental):
+     * AppleShare's session and a fork the panel opened on it, read with
+     * afpRead through .XPP, whose reference number is hostDrvrRefNum.
+     * The map's offsets are then offsets in that fork.  afpFork is 0 on
+     * every other mount, and that is the question the driver asks.
+     */
+    int16_t     afpSession;
+    int16_t     afpFork;
 } MMMountSpec;
 
 struct MMDriver;
@@ -427,6 +493,14 @@ typedef struct {
     int16_t     hostDriveNum;
     uint16_t    hostBlockSize;
     uint32_t    hostBlockCount;
+    /*
+     * Or the image's own fork on an AppleTalk file server (decision 53,
+     * experimental; see MMMountSpec): 0 on every other mount.  With it,
+     * hostDrvrRefNum is .XPP and hostBlockSize is 1: a "block" is a byte
+     * of the fork, so no read bounces.
+     */
+    int16_t     afpSession;
+    int16_t     afpFork;
     /*
      * WHICH DISK those absolute block addresses belong to, because the
      * drive number does not say.  A one-drive Macintosh with the image

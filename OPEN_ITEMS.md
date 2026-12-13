@@ -172,6 +172,18 @@ fetches the first sector without the file.
 
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 
+*Branch `afp-read`, not on main (decision 53, experimental):* an image on
+an AppleTalk AppleShare volume mounts through `.XPP` on Mac OS 8.1
+(measured, `VERIFIED.md` § `An image read through .XPP, mounted (branch
+afp-read, 2026-12-13)`). **Missing before it lands:** the floor's fifth
+mount slot (the branch costs it: 5 to 4 at System 4.1, 512 KB); a run on
+System 6 (the Plus and the SE/30 measured the calls, not the mount); a
+fork the panel opened is closed only by the panel's Unmount, so a volume
+put away by the Trash leaves it open on the server until the session ends
+(hypothesis, from the code: nothing else closes it); a row re-found on a
+later visit (`mm_mac_find_file`) still refuses the volume; segmented,
+spanned and compressed images on a server are refused.
+
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in
 the same words and not walked, and so is a disk (`mm_mac_host_refusal`);

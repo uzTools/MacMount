@@ -777,11 +777,57 @@ static void drvr_setup_device(MMMount *mnt)
  */
 extern char DrvrIOComplete[];
 
+/*
+ * AN IMAGE ON AN APPLETALK FILE SERVER (decision 53, experimental): the
+ * same step, fetched from the image's own fork on the server instead of
+ * from a disk.  One AFPCommand (`.XPP`, csCode 250) carrying FPRead
+ * (command 27) on AppleShare's session and the fork the panel opened,
+ * asynchronous, into the same buffer the disk read would have filled.
+ * The mount's device has 1-byte blocks, so a step is a byte offset and
+ * a byte count and never bounces.  .XPP splits an FPRead longer than its
+ * quantum itself and says in reqCount how many bytes moved (Inside
+ * Macintosh: Networking, "AFPCommand"); DrvrAFPComplete fails a step
+ * whose count is short, whatever the server answered.
+ *
+ * The parameter block is MMAfpCall (mm_drvr.h).  It lives in the
+ * bounce buffer, which such a mount never uses: one request is in
+ * flight in this driver at a time (decision 33's queue), and every field
+ * is written on every step, because a disk mount's bounced read fills
+ * the same bytes.
+ *
+ * A synchronous read of such a mount (decision 14's A/B, an immediate
+ * call) goes to drvr_read_blocks, which asks .XPP for a _Read; .XPP
+ * takes none, so the Device Manager refuses it and the read fails.
+ */
+extern char DrvrAFPComplete[];
+
 static OSErr drvr_issue(MMMount *mnt, const MMReadRequest *req)
 {
-    drvr_fill_host_pb(mnt, req, req->buffer);
-    mnt->hostPB.ioParam.ioCompletion = (ProcPtr)DrvrIOComplete;
-    return PBReadAsync(&mnt->hostPB);
+    MMAfpCall *x;
+
+    if (mnt->afpFork == 0) {
+        drvr_fill_host_pb(mnt, req, req->buffer);
+        mnt->hostPB.ioParam.ioCompletion = (ProcPtr)DrvrIOComplete;
+        return PBReadAsync(&mnt->hostPB);
+    }
+
+    x = (MMAfpCall *)mnt->xfer.scratch;
+    x->ioCompletion = DrvrAFPComplete;
+    x->ioRefNum     = mnt->hostDrvrRefNum;
+    x->csCode       = MM_AFP_CALL;
+    x->sessRefnum   = mnt->afpSession;
+    x->aspTimeoutRetryCbSize = 0x0302000EuL;
+    x->cbPtr        = (Ptr)&x->cmd;
+    x->rbSize       = 0x7FFF;
+    x->rbPtr        = (Ptr)req->buffer;
+    x->cmd          = MM_AFP_READ << 8;
+    x->fork         = mnt->afpFork;
+    x->offset       = req->firstBlock;
+    x->reqCount     = req->blockCount;
+    x->asked        = req->blockCount;
+    x->newLine      = 0;
+    x->mountPB      = &mnt->hostPB;
+    return PBControlAsync((ParmBlkPtr)x);
 }
 
 /*
@@ -825,12 +871,17 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
  * The loop exists because of the re-entrancy noted in MMMount: a read
  * that completes inside PBReadAsync comes back here rather than nesting.
  */
-/* Did the host read deliver everything it was asked for? */
-static OSErr drvr_host_result(ParmBlkPtr hostPB, long result)
+/*
+ * Did the host read deliver everything it was asked for?  A file
+ * server's read has been judged already, by DrvrAFPComplete, and its
+ * result says so; the mount's own parameter block holds no count.
+ */
+static OSErr drvr_host_result(MMMount *mnt, long result)
 {
     if (result != noErr)
         return ioErr;
-    if (hostPB->ioParam.ioActCount != hostPB->ioParam.ioReqCount)
+    if (mnt->afpFork == 0
+        && mnt->hostPB.ioParam.ioActCount != mnt->hostPB.ioParam.ioReqCount)
         return ioErr;
     return noErr;
 }
@@ -897,7 +948,7 @@ static long drvr_pump_loop(MMMount *mnt)
         }
         if (!mnt->stepDone)
             return 0;                    /* really outstanding */
-        if (drvr_host_result(&mnt->hostPB, mnt->stepErr) != noErr) {
+        if (drvr_host_result(mnt, mnt->stepErr) != noErr) {
             TRACE_SITE(3, mnt->stepErr);
             return drvr_settle(mnt, ioErr, 0);
         }
@@ -991,7 +1042,7 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
        which is the path this whole exercise is about. */
     mnt->nDeferred++;
 
-    if (drvr_host_result(hostPB, result) != noErr) {
+    if (drvr_host_result(mnt, result) != noErr) {
         TRACE_SITE(5, result);
         return drvr_settle(mnt, ioErr, 0);
     }
@@ -1318,6 +1369,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostGone       = 0;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
+    mnt->afpSession     = spec->afpSession;
+    mnt->afpFork        = spec->afpFork;
     mnt->demand         = spec->demand;
     /*
      * A compressed image is read SYNCHRONOUSLY whatever the caller asked

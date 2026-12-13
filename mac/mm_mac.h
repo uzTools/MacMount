@@ -331,6 +331,15 @@ typedef struct {
     short drvrRefNum;
     short driveNum;
     OSErr lastErr;                     /* kept, so a failure can be named */
+    /*
+     * Or an image on an AppleTalk file server (decision 53, experimental):
+     * AppleShare's session and the fork the capture opened on it, with
+     * drvrRefNum .XPP.  The fork is the capture's to close until a mount
+     * takes it, exactly as the file is (mm_mac_capture_close).  0 on
+     * every disk.
+     */
+    short afpSession;
+    short afpFork;
 } MMMacDisk;
 
 /*

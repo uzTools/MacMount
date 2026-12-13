@@ -89,6 +89,16 @@ Judged early, good reads became `ioErr` and the Finder reported disk
 errors on CD images, on a different file each run. No emulator here shows
 it. *Where:* `driver/mm_drvr.c`, `drvr_pump`, `mm_drvr_complete`.
 
+### .XPP completes an AFPCommand with only D0's low word
+
+*Mac OS 8.1, AppleShare 3.7.4, Basilisk II, 2026-12-13; the SE's ROM
+`.XPP` reads the same way (`MOVE.W D0,ioResult` then `JSR` the completion,
+no IODone).* A completion routine that tests D0 as a long sees garbage in
+the high word: every afpRead that finished from an interrupt failed, and
+every one that finished inside `PBControlAsync` (judged by its word)
+passed. `ext.l d0` first. *Where:* `driver/mm_drvr_header.S`,
+`DrvrAFPComplete` (branch `afp-read`).
+
 ### PBReadAsync may return 1, and 1 is not an error
 
 A deferred request returns `ioInProgress` (+1). Treating every non-`noErr`
