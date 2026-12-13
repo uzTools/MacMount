@@ -252,13 +252,24 @@ for it.
     and unicast goes to `127.0.1.<last MAC byte>`. The shim gives each its
     own MAC byte and its own `127.0.1.N` address and fans a broadcast out
     to the peers. Without it the Chooser listed no server.
-- **Not measured**: AppleTalk on 6.0.8 or 7.x (only 8.1 boots here); a real
-  wire; any client but the two above. **Consequence**: a program can read a
-  file on an AppleTalk share through `.XPP` with AppleShare's session (76
-  here) and the FCB's server fork reference, without the File Manager. That
-  the session record and the offset 28 reading hold on other versions is
-  hypothesis. Over TCP there is no `.XPP` session, so the approach does not
-  reach the AppleShare 3.8 TCP mounts.
+- **On a real SE/30 the same holds** (measured, 2026-12-13, bench:
+  `spike/afpprobe/`, report in `spike/afpprobe/reports/se30-2026-12-13.txt`).
+  System reported by `SysEnvirons` as `$0607`, AppleShare's System 6
+  client, over LocalTalk to an LC475's File Sharing. `afpGetSParms`
+  answered on session **76** only (`-1070` on 255 others), equal to the
+  word at offset 4 of the server record at VCB offset `0xBE`. The FCB
+  word at offset 28 was **90**; forks 89 and 91 answered `-5019`. Seven
+  reads synchronous and seven asynchronous (offsets 0, 1024, 409600,
+  819000; lengths 0 to 4000) equal to `FSRead`'s, the MDB at 1024
+  included; across the end `-5009` with the 200 bytes that exist. A
+  4000-byte read took 8 to 10 ticks. Here `vMServerAdr` (VCB `0xBA`) is
+  not a pointer but the server's AppleTalk address itself (`55FB 21 0E`).
+- **Not measured**: 7.x; the Plus; any AppleShare client but the 8.1 and
+  System 6 ones. **Consequence**: on System 6 and 8.1 a program can read a
+  file on an AppleTalk share through `.XPP` with AppleShare's session (the
+  server record at VCB `0xBE`, word 4) and the FCB's server fork reference
+  (offset 28), without the File Manager. Over TCP there is no `.XPP`
+  session, so the approach does not reach the AppleShare 3.8 TCP mounts.
 
 ### 2.49 An image inside a mounted image cannot be mounted
 
