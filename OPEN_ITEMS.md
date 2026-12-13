@@ -254,8 +254,8 @@ for it.
     to the peers. Without it the Chooser listed no server.
 - **On a real SE/30 the same holds** (measured, 2026-12-13, bench:
   `spike/afpprobe/`, report in `spike/afpprobe/reports/se30-2026-12-13.txt`).
-  System reported by `SysEnvirons` as `$0607`, AppleShare's System 6
-  client, over LocalTalk to an LC475's File Sharing. `afpGetSParms`
+  System 6.0.8 (About the Finder; `SysEnvirons` answers `$0607` on it),
+  AppleShare's System 6 client, over LocalTalk to an LC475's File Sharing. `afpGetSParms`
   answered on session **76** only (`-1070` on 255 others), equal to the
   word at offset 4 of the server record at VCB offset `0xBE`. The FCB
   word at offset 28 was **90**; forks 89 and 91 answered `-5019`. Seven
