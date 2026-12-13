@@ -75,5 +75,13 @@ try:
     print(hfs("hls", "-l", ":System Folder"), end="")
 finally:
     subprocess.run(["humount", dsk], env=ENV, capture_output=True)
+if panel:
+    # bbSysHeapSize (boot blocks, offset 134): 128 KB leaves .MacMount no
+    # room beside AppleShare's drivers on a 1 MB Plus ("error -108", BENCH
+    # Session 10); 192 KB mounts.  The DC42 checksum below is of this data.
+    d = bytearray(open(dsk, "rb").read())
+    assert bytes(d[134:138]) == b"\x00\x02\x00\x00"
+    d[134:138] = b"\x00\x03\x00\x00"
+    open(dsk, "wb").write(d)
 open(outbase + ".image", "wb").write(
     mf.build_dc42(volname if panel else "AFPProbe Plus", open(dsk, "rb").read(), tags=True, encoding=0x01, fmt=0x22))

@@ -1449,6 +1449,11 @@ and the AFP path costs one mount there: **5 to 4 at System 4.1, 512 KB**
 on 2026-12-13 that this is accepted for now; shrinking the driver to win
 the slot back is deferred (`OPEN_ITEMS.md` § `2.37 An image on a volume
 with no disk driver cannot be mounted`).
+*User-facing caveat* (measured on a 1 MB Plus, 6.0.8, Finder alone): a
+System 6 machine that loads AppleShare may need a larger system heap than
+the boot blocks' 128 KB for `.MacMount` to open ("The driver would not
+open: error -108"); 192 KB worked (`VERIFIED.md` § `An image mounted off
+an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)`).
 
 ## Scope: the reasoning behind each format line
 

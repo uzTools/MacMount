@@ -227,16 +227,18 @@ finish in 10 s ends the run.
 
 ## Session 10 — MacMount mounts an image off an AppleShare volume (branch `afp-read`, decision 53)
 
-Experimental, AppleTalk only. Run on the **SE/30 (6.0.8)** and the **Plus
-(6.0.8)**, each to the LC over PhoneNet.
+Experimental, AppleTalk only. **Left to run: the SE/30 (6.0.8)**, to the LC
+over PhoneNet. (The Plus ran on 2026-12-13: `VERIFIED.md` § `An image
+mounted off an AppleShare volume, on a real Plus under System 6.0.8
+(2026-12-13)`.)
 
 1. **LC:** File Sharing on; share one folder holding an 800K image.
 2. **SE/30:** decode `MacMount AFP test.bin` (2-Programs) on a disk with
    the Chooser and the AppleShare extension, **after deleting any older
    decoded MacMount**; put it in the System Folder (a cdev). The System
    also needs the DRVR 40/41 and ALRT/DITL/STR# -15072 as in Session 9.
-   **Plus:** boot `MacMount AFP Plus 6.0.8.image` (1-Plus Floppies), which
-   has all of that and the panel.
+   If Mount says "The driver would not open: error -108", the boot
+   blocks' system heap is too small: say so, with the machine's RAM.
 3. Chooser, AppleShare, the LC, log in, mount the shared volume.
 4. Control Panel, MacMount: drag or Load the image from the share. **Say
    what its row says** (it should end "file server, experimental"), then
@@ -244,7 +246,7 @@ Experimental, AppleTalk only. Run on the **SE/30 (6.0.8)** and the **Plus
 5. Open a file inside the mounted volume.
 6. Press Unmount. Mount again, then drag the volume to the Trash.
 7. **Report:** the row's text after each step, any error or alert with
-   its number, and whether the SE/30 or Plus still answers. Take a
+   its number, and whether the SE/30 still answers. Take a
    photograph of the row after step 4. MMLog, if it is on the disk.
 
 ## What this hardware cannot reach

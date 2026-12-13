@@ -5908,15 +5908,22 @@ static void do_mount_toggle(MMPanel *pan)
 {
     if (pan->sel >= 0 && pan->sel < pan->nRows
         && (row_mounted(&pan->row[pan->sel])
-            || row_stranded(&pan->row[pan->sel])))
+            || row_stranded(&pan->row[pan->sel]))) {
+        /* The watch, for a mount or an unmount that may cross a network. */
+        busy();
         do_unmount(pan, pan->sel);
+        InitCursor();
+    }
     /* A double-click or Return on a row Mount is grey for does what the
        grey button does: nothing, with a beep.  The reason is already on
        the line beside the button (the maintainer's call, 2026-10-29). */
     else if (mm_mac_mounts_full(pan->drvrRef))
         SysBeep(1);
-    else
+    else {
+        busy();
         do_mount(pan, pan->sel);
+        InitCursor();
+    }
 }
 
 /*

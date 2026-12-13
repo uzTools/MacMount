@@ -4097,6 +4097,30 @@ blocks), so the driver's block does not grow for it. The panel's code grew
 from 30614 to 30928 bytes. Not run: System 6 or 7 with the mount; a volume
 put away by the Trash; MacMount's own volume of an image on a server.
 
+### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
+
+**Measured, branch `afp-read` (bench Session 10, maintainer at the
+machine): a Macintosh Plus, 1 MB, System 6.0.8 (Finder alone), the bench
+floppy `MacMount AFP Plus 6.0.8.image`, PhoneNet/LocalTalk to an LC475
+sharing folders with File Sharing, mounts an image from the share, and
+the volume reads, unmounts and goes to the Trash.**
+
+| step | result |
+|---|---|
+| Mount, boot blocks' system heap 128 KB (`0x20000`) | "The driver would not open: error -108" |
+| the same floppy, heap 192 KB (`0x30000`, the image patched, DC42 checksum recomputed) | mounts |
+| the row | "..., on a file server (experimental)" |
+| `RadiusWare v3.4.1` (the share's `Real` folder) | mounted; window opened; a README opened; the panel's Unmount worked; mounted again, then the volume dragged to the Trash worked: every step succeeded |
+| images in the share's `Synthetic` folder | the System 6 Finder's "Please unlock the disk ... desktop file couldn't be created" alert: the hand-made images have no Desktop file, the one local mounts show too (not AFP-specific) |
+| every action (mount, open a file, Trash) | takes a couple of seconds |
+
+- The slowness is a **hypothesis, not measured**: LocalTalk's bandwidth
+  (AFPProbe measured 4000 bytes in 8-10 ticks, about 25 KB/s, on the
+  SE/30 and the Plus).
+- `mkfloppy.py` now writes the 192 KB heap; the floppy and `MacMount AFP
+  test.bin` carry the panel with the watch cursor over Mount and Unmount.
+  Not run: the SE/30's mount, 7.x, MultiFinder.
+
 ## The 0.8.0 download, dragged onto
 
 2026-10-23. `dist/MacMount-dragging.bin` for 0.8.0, `tools/vmac/panel.py

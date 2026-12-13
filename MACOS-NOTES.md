@@ -1064,6 +1064,16 @@ the others eight; 4.2 patched to `0x10000` grants five. The floor's
 capacity belongs to the boot disk, not the RAM. *Where:* `VERIFIED.md`,
 the drag section's 512 KB table.
 
+### AppleShare's drivers leave too little system heap for `.MacMount` in 128 KB
+
+System 6's system heap is fixed by the boot blocks, and with AppleShare
+loaded (`.XPP`, `.AFPTranslator`, the Chooser extension) a 128 KB heap
+(`0x20000`, 6.0.8's) left `.MacMount` no room: Mount said "The driver
+would not open: error -108" (`memFullErr`). *Measured, real Plus, 1 MB,
+6.0.8, Finder alone, 2026-12-13:* with `bbSysHeapSize` patched to
+`0x30000` (192 KB) the mount worked. *Where:* `VERIFIED.md`, `An image
+mounted off an AppleShare volume, on a real Plus under System 6.0.8`.
+
 ### 6.0.8's MultiFinder at 512 KB leaves the system heap 9 KB free, and the driver needs 18
 
 *Measured with the dragging panel open; with the plain panel, and since
