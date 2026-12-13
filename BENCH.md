@@ -197,6 +197,32 @@ Get Info must say **Mac OS Extended**. **(C)** is a copy-back.
 - [ ] **Unmount by Trash, and again by Put Away.**
 - [ ] **MMLog, the `readnow` lines** — a real ATA driver may defer.
 
+## Session 9 — AFPProbe: can a program read through AppleShare itself (OPEN_ITEMS 2.37)
+
+A probe, not MacMount. It asks whether, on System 6, a program can find
+AppleShare's session and the server's fork reference and read a file with
+AFP reads through `.XPP`, as it could on Mac OS 8.1 (emulated). Run it on
+the **SE/30 (6.0.8, no MultiFinder)** and on the **Plus**.
+
+1. **LC:** System 7 File Sharing on, one shared folder holding any image
+   (an 800K one is enough). Both machines reach it over PhoneNet.
+2. **SE/30 or Plus:** AppleTalk active (Chooser). Chooser, AppleShare,
+   the LC, log in, mount the shared volume.
+3. Run `AFPProbe`. In the dialog pick the image on the shared volume. An
+   alert gives a one-line verdict; the machine writes `AFPProbe Report`
+   (TEXT, SimpleText or TeachText opens it) on the **boot volume**.
+4. Send back `AFPProbe Report`, from each machine, and say which.
+
+**SE/30:** AFPProbe.bin in 2-Programs; decode it on a disk that has the
+Chooser and the AppleShare extension (6.0.8's own System Folder does, if
+`AppleShare` is in it). **Plus:** boot "AFPProbe Plus
+6.0.8.image" in 1-Plus Floppies (written to a floppy on the LC475): it is a complete System
+6.0.8 with Chooser, `AppleShare` and AFPProbe, and the report lands on
+that floppy; copy it off with TeachText's Save As to a shared volume or
+read it on the Plus. If the run stalls, the report holds everything up to
+the stall (it is written after every step); an AFP call that does not
+finish in 10 s ends the run.
+
 ## What this hardware cannot reach
 
 - **512 KB under System 4.1** — the floor is emulated only.
