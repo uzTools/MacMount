@@ -200,6 +200,38 @@ LocalTalk to an LC475 (`finderdrop/NOTES.md`); the LC475 reaches the
 share by AppleShare over TCP with the `DHX UAM` (`BENCH.md` § `The
 kit`).
 
+*Measured, 2026-12-13, same machine (`spike/xpp-afp/`): AFP reads issued
+by hand through `.XPP` cannot reach this session.* AppleShare Client 3.8
+reached the share over TCP/IP, not AppleTalk, and `.XPP` holds no session
+for it.
+- **Transport** (measured): the volume's `PBHGetVolParms` `vMServerAdr`
+  points to a record `00 02 02 24` plus the server's IPv4 address
+  (port 548), and the server record AppleShare keeps (VCB extension offset
+  `0xC2`, a pointer) carries the string "`name (address) via TCP/IP`". The
+  volume's `vcbDRefNum` is `-42`, the driver `.AFPTranslator`.
+- **`.XPP`** (measured): `OpenDriver(".XPP")` gives `-41`, `.MPP` `-10`,
+  `.ATP` `-11`; `ASPGetParms` (csCode 249) answers `maxCmd 578`, `quantum
+  4624`, so the driver works. `AFPCommand` (csCode 250, afpGetSParms) on
+  every `sessRefnum` 0 to 255 returned `-1070` (`aspParamErr`) 256 times
+  out of 256. `afpRead` (command 27) on sessions 0, 1 and 2, with the
+  fork reference taken from the FCB below, returned `-1070` synchronously
+  and asynchronously (the asynchronous call set `ioResult` to `-1070` at
+  once, never 1); no byte arrived, so no comparison with `FSRead` exists.
+- **Where the server's fork reference probably is** (hypothesis from four
+  files): in each open AFP file's FCB the word at offset 28 (the
+  `fcbFlPos` position) is `02 00`, `04 00` and `05 00` for three files
+  opened one after another, and `00 01` in the volume's own
+  never-named FCB (`flNum 9`). Not confirmed against a server, because no
+  session can carry a read. The VCB's own extension (offset `0xB2` on:
+  `00 0A`, the server-record pointer at `0xBA`, the local-handle pointer
+  at `0xCC`) holds no session number.
+- **Not measured**: a `.XPP` session over AppleTalk (the emulated network is
+  IP only, so the afpRead call itself is untested with a valid session);
+  whether a session exists in AppleShare's Open Transport endpoints (not
+  located). **Consequence**: over TCP there is no `.XPP` session
+  to reuse, so the approach is closed for the AppleShare 3.8 client
+  measured here.
+
 ### 2.49 An image inside a mounted image cannot be mounted
 
 Refused: "That volume is a mounted disk image." A disk or folder dropped
