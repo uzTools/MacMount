@@ -1443,9 +1443,12 @@ engine *for modern systems*; this one exists for the oldest.
 
 *Bounds.* AppleTalk only: over TCP (AppleShare 3.7 and later on IP)
 `.XPP` holds no session, so those volumes keep the no-driver refusal.
-Read-only, as every mount (35). Resident growth gets a floor run before
-it lands (34); until it is measured this is a ruling on direction, not a
-build.
+Read-only, as every mount (35). Resident growth got its floor run (34),
+and the AFP path costs one mount there: **5 to 4 at System 4.1, 512 KB**
+(driver 7838 to 7994 bytes, mount slot 270 to 274). The maintainer ruled
+on 2026-12-13 that this is accepted for now; shrinking the driver to win
+the slot back is deferred (`OPEN_ITEMS.md` § `2.37 An image on a volume
+with no disk driver cannot be mounted`).
 
 ## Scope: the reasoning behind each format line
 

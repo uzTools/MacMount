@@ -3011,6 +3011,8 @@ Still no stored ("not") DART written by anyone else has been read here.
 
 ## The floor is 512 KB under System 4.1, and the machine grants five mounts
 
+*Branch `afp-read` (not on main): the same run grants **four** mounts, driver 7994 bytes (§ `An image read through .XPP, mounted (branch afp-read, 2026-12-13)`); accepted, decision 53.*
+
 2026-09-23, Mini vMac. **Nothing in the shipping build changed**: same
 `MacMount.bin` (72064 bytes), `MM_DRVR_MAX_MOUNTS` 8, `sysz` 20480,
 `.MacMount` not rebuilt. The machine: an emulated Plus with **512 KB**

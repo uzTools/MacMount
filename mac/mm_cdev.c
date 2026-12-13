@@ -461,6 +461,17 @@ typedef struct {
      */
     unsigned char kind;          /* an MMMediaKind                      */
 
+    /*
+     * A volume of an image on a file server (decision 53): .XPP's
+     * reference, AppleShare's session and the fork the panel opened, as
+     * the driver holds them while the mount is up.  Copied here because a
+     * volume put away by the Trash is torn down by the driver, which
+     * cannot close a fork, and the number is gone with the mount.  Not
+     * displayed and not kept between visits (read again from the driver).
+     */
+    short       afpXpp;
+    short       afpSess;
+    short       afpFork;
     short       driveNum;        /* the drive it is mounted on, or 0    */
     short       volRef;          /* the volume on it, or 0              */
     /*
@@ -3194,6 +3205,23 @@ static Boolean need_work(MMPanel *pan)
     return true;
 }
 
+/* The working memory a fork close takes (MM_AFP_SCRATCH), or null when the
+   panel cannot have any: the fork is then left to the server. */
+static uint8_t *afp_scratch(MMPanel *pan)
+{
+    return need_work(pan) ? pan->work->node : (uint8_t *)0;
+}
+
+/* A row's own fork, closed once the driver no longer holds the mount:
+   the volume went by the Trash and nothing else closes it. */
+static void row_close_afp(MMPanel *pan, MMRow *r)
+{
+    if (r->afpFork != 0)
+        mm_mac_afp_close_fork(r->afpXpp, r->afpSess, r->afpFork,
+                              afp_scratch(pan));
+    r->afpFork = 0;
+}
+
 static void drop_work(MMPanel *pan)
 {
     if (pan->work != 0) {
@@ -3528,6 +3556,7 @@ static Boolean describe_row(MMPanel *pan, MMRow *r)
  */
 static void row_lost_volume(MMRow *r)
 {
+    r->afpFork      = 0;
     r->driveNum     = 0;
     r->volRef       = 0;
     r->typeText[0]     = 0;
@@ -5263,6 +5292,9 @@ static void do_mount_held(MMPanel *pan, short index)
      * closing a file a mounted volume is made of.
      */
     r->imageRefNum      = pan->cap.file.refNum;
+    r->afpXpp           = pan->cap.disk.drvrRefNum;
+    r->afpSess          = pan->cap.disk.afpSession;
+    r->afpFork          = pan->cap.disk.afpFork;
     pan->cap.file.refNum = 0;
 
     /* The file is locked while the volume is up (decision 35), and the
@@ -5421,9 +5453,9 @@ static void do_unmount(MMPanel *pan, short index)
     if (r->driveNum == 0)
         return;
 
-    err = mm_mac_unmount(pan->drvrRef, r->driveNum);
+    err = mm_mac_unmount(pan->drvrRef, r->driveNum, afp_scratch(pan));
     if (err == fBsyErr && close_finder_desktop(r->volRef))
-        err = mm_mac_unmount(pan->drvrRef, r->driveNum);
+        err = mm_mac_unmount(pan->drvrRef, r->driveNum, afp_scratch(pan));
     if (err != noErr) {
         if (err == fBsyErr) {
             /*
@@ -5532,6 +5564,8 @@ static Boolean reconcile(MMPanel *pan)
                 here = true;
         }
         if (here) {
+            r->afpFork = mm_mac_mount_afp(pan->drvrRef, r->driveNum,
+                                          &r->afpXpp, &r->afpSess);
             vol = mm_mac_volume_on_drive(r->driveNum);
             if (vol == r->volRef) {
                 i++;
@@ -5552,7 +5586,11 @@ static Boolean reconcile(MMPanel *pan)
                 i++;
                 continue;
             }
-            (void)mm_mac_unmount(pan->drvrRef, r->driveNum);
+            (void)mm_mac_unmount(pan->drvrRef, r->driveNum, afp_scratch(pan));
+        } else {
+            /* The driver tore the mount down (the Trash): its fork is
+               ours to close, from the copy the row kept. */
+            row_close_afp(pan, r);
         }
         row_lost_volume(r);
         changed = true;
@@ -5588,7 +5626,7 @@ static Boolean reconcile(MMPanel *pan)
         if (vol == 0) {
             /* Ours, and empty: nobody's row, no volume, nothing it can
                ever be used for until it is removed. */
-            if (mm_mac_unmount(pan->drvrRef, drives[d]) == noErr)
+            if (mm_mac_unmount(pan->drvrRef, drives[d], afp_scratch(pan)) == noErr)
                 changed = true;
             continue;
         }

@@ -225,6 +225,28 @@ read it on the Plus. If the run stalls, the report holds everything up to
 the stall (it is written after every step); an AFP call that does not
 finish in 10 s ends the run.
 
+## Session 10 — MacMount mounts an image off an AppleShare volume (branch `afp-read`, decision 53)
+
+Experimental, AppleTalk only. Run on the **SE/30 (6.0.8)** and the **Plus
+(6.0.8)**, each to the LC over PhoneNet.
+
+1. **LC:** File Sharing on; share one folder holding an 800K image.
+2. **SE/30:** decode `MacMount AFP test.bin` (2-Programs) on a disk with
+   the Chooser and the AppleShare extension, **after deleting any older
+   decoded MacMount**; put it in the System Folder (a cdev). The System
+   also needs the DRVR 40/41 and ALRT/DITL/STR# -15072 as in Session 9.
+   **Plus:** boot `MacMount AFP Plus 6.0.8.image` (1-Plus Floppies), which
+   has all of that and the panel.
+3. Chooser, AppleShare, the LC, log in, mount the shared volume.
+4. Control Panel, MacMount: drag or Load the image from the share. **Say
+   what its row says** (it should end "file server, experimental"), then
+   Mount.
+5. Open a file inside the mounted volume.
+6. Press Unmount. Mount again, then drag the volume to the Trash.
+7. **Report:** the row's text after each step, any error or alert with
+   its number, and whether the SE/30 or Plus still answers. Take a
+   photograph of the row after step 4. MMLog, if it is on the disk.
+
 ## What this hardware cannot reach
 
 - **512 KB under System 4.1** — the floor is emulated only.

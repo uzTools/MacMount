@@ -2927,7 +2927,9 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
 
         say("--- the image file the driver carried ---");
         say2("our file refNum  ", (long)cap->file.refNum);
-        uerr = mm_mac_unmount(drvrRef, driveNum);
+        static uint8_t afpScratch[MM_AFP_SCRATCH];
+
+        uerr = mm_mac_unmount(drvrRef, driveNum, afpScratch);
         say2("unmount          ", (long)uerr);
         if (uerr == noErr) {
             say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef, (void **)0, 0));

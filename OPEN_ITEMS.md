@@ -175,14 +175,21 @@ fetches the first sector without the file.
 *Branch `afp-read`, not on main (decision 53, experimental):* an image on
 an AppleTalk AppleShare volume mounts through `.XPP` on Mac OS 8.1
 (measured, `VERIFIED.md` § `An image read through .XPP, mounted (branch
-afp-read, 2026-12-13)`). **Missing before it lands:** the floor's fifth
-mount slot (the branch costs it: 5 to 4 at System 4.1, 512 KB); a run on
-System 6 (the Plus and the SE/30 measured the calls, not the mount); a
-fork the panel opened is closed only by the panel's Unmount, so a volume
-put away by the Trash leaves it open on the server until the session ends
-(hypothesis, from the code: nothing else closes it); a row re-found on a
-later visit (`mm_mac_find_file`) still refuses the volume; segmented,
+afp-read, 2026-12-13)`). **Missing before it lands:** a run on
+System 6 (the Plus and the SE/30 measured the calls, not the mount; the
+bench is `BENCH.md` Session 10), which is also the first run of two
+panel changes built but not run on any machine (compiled, `ci.sh` green):
+the panel closes its own fork when the Trash has put the volume away (the
+row keeps the fork's numbers while the mount is up), and a row whose file
+is not where it was asks the file server's session instead of being
+refused as having no disk driver (it cannot be found by number there: no
+catalog, so the row is dropped); the close's parameter block is the
+panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.
+The floor's fifth mount slot is deferred (decision 53, ruled 2026-12-13):
+the branch costs it, 5 to 4 at System 4.1, 512 KB. Closing it takes
+about 150 to 175 bytes saved in `.MacMount` (7994 now), measured by
+decision 34's floor run (`open -32 5`).
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in

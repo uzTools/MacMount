@@ -460,17 +460,23 @@ static OSErr afp_command(MMAfpCall *x, short xpp, short sess,
     return x->cmdResult == 0 ? noErr : (OSErr)x->cmdResult;
 }
 
-/* FPCloseFork, for a fork this layer opened. */
-static void afp_close_fork(short xpp, short sess, short fork)
+/* FPCloseFork, for a fork this layer opened.  `scratch` is the caller's
+   working memory, MM_AFP_SCRATCH bytes (it was the stack's); none, and
+   the fork is left open. */
+void mm_mac_afp_close_fork(short xpp, short sess, short fork,
+                           uint8_t *scratch)
 {
-    MMAfpCall x;
-    uint8_t   cmd[4];
+    uint8_t *cmd;
 
+    if (scratch == 0 || fork == 0)
+        return;
+    cmd    = scratch + 384;
     cmd[0] = MM_AFP_CLOSE_FORK;
     cmd[1] = 0;
     cmd[2] = (uint8_t)((uint16_t)fork >> 8);
     cmd[3] = (uint8_t)fork;
-    (void)afp_command(&x, xpp, sess, cmd, 4, (uint8_t *)0, 0);
+    (void)afp_command((MMAfpCall *)(void *)scratch, xpp, sess, cmd, 4,
+                      (uint8_t *)0, 0);
 }
 
 /*
@@ -485,18 +491,19 @@ static void afp_close_fork(short xpp, short sess, short fork)
  * over TCP has no .XPP session, and is refused by name as before.
  */
 typedef char mm_afp_call_fits_node[sizeof(MMAfpCall) <= 384 ? 1 : -1];
+typedef char mm_afp_scratch_fits[MM_AFP_SCRATCH >= 388 ? 1 : -1];
 
-static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
-                         long parID)
+/* AppleShare's session for a volume, believed only once it answers
+   FPGetSrvrParms (39): the one recognition a capture and a later look
+   for the file both go through.  Uses work->node. */
+static MMStatus afp_session(const VCB *vcb, MMMacWork *work, short *xppOut,
+                            short *sessOut)
 {
-    /* The node buffer is free: nothing below reads the host disk. */
-    MMAfpCall     *x    = (MMAfpCall *)(void *)work->node;
-    uint8_t       *cmd  = work->node + 384;
-    uint8_t       *rep  = work->node + 512;
+    MMAfpCall     *x   = (MMAfpCall *)(void *)work->node;
+    uint8_t       *cmd = work->node + 384;
+    uint8_t       *rep = work->node + 512;
     const uint8_t *rec;
-    short          xpp, sess, vol, fork;
-    uint8_t        n;
-    uint32_t       len, i;
+    short          xpp, sess;
 
     if (mm_mac_open_named((ConstStr255Param)"\p.XPP", &xpp) != noErr)
         return kMMErrUnsupported;
@@ -510,6 +517,24 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     cmd[0] = MM_AFP_GET_SPARMS;
     cmd[1] = 0;
     if (afp_command(x, xpp, sess, cmd, 2, rep, 256) != noErr)
+        return kMMErrUnsupported;
+    *xppOut  = xpp;
+    *sessOut = sess;
+    return kMMOk;
+}
+
+static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
+                         long parID)
+{
+    /* The node buffer is free: nothing below reads the host disk. */
+    MMAfpCall     *x    = (MMAfpCall *)(void *)work->node;
+    uint8_t       *cmd  = work->node + 384;
+    uint8_t       *rep  = work->node + 512;
+    short          xpp, sess, vol, fork;
+    uint8_t        n;
+    uint32_t       len, i;
+
+    if (afp_session(vcb, work, &xpp, &sess) != kMMOk)
         return kMMErrUnsupported;
 
     /* The volume's ID: FPOpenVol by the volume's name, which AFP allows
@@ -560,12 +585,12 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     if (afp_command(x, xpp, sess, cmd, 14, rep, (short)len) != noErr
         || mm_be32_inline(cmd + 8) != len
         || mac_file_read(&cap->file, 0, work->scratch, len) != kMMOk) {
-        afp_close_fork(xpp, sess, fork);
+        mm_mac_afp_close_fork(xpp, sess, fork, work->node);
         return kMMErrUnsupported;
     }
     for (i = 0; i < len; i++) {
         if (rep[i] != work->scratch[i]) {
-            afp_close_fork(xpp, sess, fork);
+            mm_mac_afp_close_fork(xpp, sess, fork, work->node);
             return kMMErrUnsupported;
         }
     }
@@ -574,6 +599,7 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     cap->disk.driveNum   = vcb->vcbDrvNum;  /* the host stamp's (Prime) */
     cap->disk.afpSession = sess;
     cap->disk.afpFork    = fork;
+    cap->afpWork         = work->node;   /* for the close; see MMCapture */
     cap->hostBlockCount  = cap->fileBytes;   /* 1-byte blocks */
     cap->host.count      = 1;
     cap->host.totalBytes = cap->fileBytes;
@@ -2262,6 +2288,7 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
     cap->cueName[0]    = 0;
     cap->hostRefusal   = kMMHostOk;
     cap->disk.afpFork  = 0;
+    cap->afpWork       = 0;
     cap->extentSource  = kMMExtentsFCB;
     cap->fileID        = 0;
     cap->vRefNum       = vRefNum;
@@ -2933,12 +2960,14 @@ void mm_mac_capture_close(MMCapture *cap)
         /* A file server's fork goes with the file: a mount that took
            the file took the fork (decision 53). */
         if (cap->disk.afpFork != 0)
-            afp_close_fork(cap->disk.drvrRefNum, cap->disk.afpSession,
-                           cap->disk.afpFork);
+            mm_mac_afp_close_fork(cap->disk.drvrRefNum,
+                                  cap->disk.afpSession, cap->disk.afpFork,
+                                  cap->afpWork);
         (void)mm_mac_close_file(cap->file.refNum);
         cap->file.refNum = 0;
     }
     cap->disk.afpFork = 0;
+    cap->afpWork      = 0;
 }
 
 /*
@@ -3026,6 +3055,18 @@ MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
     cap->file.refNum  = 0;
     cap->hostVRefNum  = hostVRefNum;
     cap->hostRefusal  = mm_mac_host_refusal(hostVRefNum);
+    /* A file server's volume is recognised as a capture recognises it
+       (decision 53), not refused as having no disk driver.  It has no
+       catalog to walk, so the number cannot be resolved here: unsupported,
+       with no refusal named. */
+    if (cap->hostRefusal == kMMHostNoDriver) {
+        short xpp, sess;
+
+        if (afp_session(vcb, work, &xpp, &sess) == kMMOk) {
+            cap->hostRefusal = kMMHostOk;
+            return kMMErrUnsupported;
+        }
+    }
     if (cap->hostRefusal != kMMHostOk)
         return kMMErrUnsupported;
     cap->disk.drvrRefNum = vcb->vcbDRefNum;
@@ -3630,7 +3671,7 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
 
 static const MMMount *mount_on_drive(short drvrRef, short driveNum);
 
-OSErr mm_mac_unmount(short drvrRef, short driveNum)
+OSErr mm_mac_unmount(short drvrRef, short driveNum, uint8_t *scratch)
 {
     ParamBlockRec vpb;
     CntrlParam    cpb;
@@ -3684,7 +3725,7 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum)
         ctl_pb(&cpb, drvrRef, driveNum, 7);  /* kEjectCode — decision 18 */
         err = PBControlSync((ParmBlkPtr)&cpb);
         if (err == noErr && fork != 0)
-            afp_close_fork(xpp, sess, fork);
+            mm_mac_afp_close_fork(xpp, sess, fork, scratch);
         return err;
     }
 }
@@ -3875,6 +3916,20 @@ Boolean mm_mac_mounts_full(short drvrRef)
             return false;
     }
     return true;
+}
+
+/* A mount's .XPP reference, session and fork, as the driver holds them,
+   or 0 for a mount that reads a disk. */
+short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
+                       short *sess)
+{
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
+
+    if (m == (const MMMount *)0 || m->afpFork == 0)
+        return 0;
+    *xpp  = m->hostDrvrRefNum;
+    *sess = m->afpSession;
+    return m->afpFork;
 }
 
 short mm_mac_mount_file_ref(short drvrRef, short driveNum)
