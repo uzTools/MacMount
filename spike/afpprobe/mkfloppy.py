@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AFPProbe bench floppy: Apple's System Tools 6.0.8 (stripped as
-bench-tools/plusfloppies.py does) + the AppleShare Chooser extension from
-Utilities 1 + AFPProbe.  Out: <out>.dsk (raw, for the emulator) and
+bench-tools/plusfloppies.py does) + the AppleShare Chooser extension and the
+.XPP/.AFPTranslator drivers (DRVR 40, 41) from Utilities 1 + AFPProbe.  Out: <out>.dsk (raw, for the emulator) and
 <out>.image (Disk Copy 4.2, what the LC475 writes a floppy from).
 
     mkfloppy.py AFPProbe.bin OUTBASE WORKDIR
@@ -33,6 +33,12 @@ u1 = os.path.join(work, "u1.dsk"); open(u1, "wb").write(raw("Utilities 1.image")
 hfs("hmount", u1)
 try:
     hfs("hcopy", "-m", ":System Folder:AppleShare", os.path.join(work, "AppleShare.bin"))
+    # The Installer's AppleShare package also adds DRVR 40 (.XPP) and 41
+    # (.AFPTranslator) to the System file (Installer Script inra 5141, 5142) and the AppleShare
+    # alert ALRT/DITL/STR# -15072;
+    # without them the Chooser says "Some AppleShare resources were not
+    # installed".  Utilities 1's System already holds both.
+    hfs("hcopy", "-m", ":System Folder:System", os.path.join(work, "U1System.bin"))
 finally:
     hfs("humount", u1)
 dsk = outbase + ".dsk"
@@ -46,7 +52,12 @@ try:
     sysbin = os.path.join(work, "System.bin")
     hfs("hcopy", "-m", ":System Folder:System", sysbin)
     subprocess.run([sys.executable, "/home/claude/bench-tools/stripres.py", sysbin,
-                    "snd :2", "snd :3", "snd :4"], check=True, capture_output=True)
+                    "snd :2", "snd :3", "snd :4",
+                    "+DRVR:40@" + os.path.join(work, "U1System.bin"),
+                    "+DRVR:41@" + os.path.join(work, "U1System.bin"),
+                    "+ALRT:-15072@" + os.path.join(work, "U1System.bin"),
+                    "+DITL:-15072@" + os.path.join(work, "U1System.bin"),
+                    "+STR#:-15072@" + os.path.join(work, "U1System.bin")], check=True, capture_output=True)
     hfs("hdel", ":System Folder:System")
     hfs("hcopy", "-m", sysbin, ":System Folder:System")
     hfs("hrename", ":", "AFPProbe Plus:")

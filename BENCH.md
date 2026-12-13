@@ -215,7 +215,9 @@ the **SE/30 (6.0.8, no MultiFinder)** and on the **Plus**.
 
 **SE/30:** AFPProbe.bin in 2-Programs; decode it on a disk that has the
 Chooser and the AppleShare extension (6.0.8's own System Folder does, if
-`AppleShare` is in it). **Plus:** boot "AFPProbe Plus
+`AppleShare` is in it); the SE/30's System also needs DRVR 40 (`.XPP`), DRVR 41
+(`.AFPTranslator`) and ALRT/DITL/STR# -15072, copied from Utilities 1's System, or the
+Chooser says "Some AppleShare resources were not installed". **Plus:** boot "AFPProbe Plus
 6.0.8.image" in 1-Plus Floppies (written to a floppy on the LC475): it is a complete System
 6.0.8 with Chooser, `AppleShare` and AFPProbe, and the report lands on
 that floppy; copy it off with TeachText's Save As to a shared volume or
