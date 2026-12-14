@@ -167,6 +167,18 @@ track of every MOOF in `fixtures/real`), so the seam is tested on every
 commit rather than trusted. Ruled on the first one, the GCR data field
 (`src/mm_moof_68k.S`): 0.68 s a track to 0.38 s, and smaller.
 
+*Amended by the maintainer, 2026-12-14: the driver will be rewritten
+wholly in 68000 assembly, once the file-server work (53) is settled.*
+The reason is the system heap: `.MacMount` is resident there, and on a
+System 6 machine with AppleShare logged in and Apple's 128 KB boot heap
+it was measured about 3 KB short (`OPEN_ITEMS.md` § `2.37 An image on a
+volume with no disk driver cannot be mounted`). Until then the C driver
+stands and bench floppies carry a larger boot heap. The rewrite ends
+with one full test batch across the tiers. Not yet settled, and to be
+ruled with the rewrite: whether the driver's shared core C
+(`mm_map_locate`, `mm_transfer_read`) stays the host-tested reference
+with the assembly checked against it in `ci.sh`, as for the hot loop.
+
 ## 13. Probe capabilities, never version numbers
 
 **Probe capabilities, never test OS version numbers.** Emulators and

@@ -172,7 +172,7 @@ A decision changes only when the maintainer rules (29).
 4. Read-only-ness follows the file system, not the container.
 5. The write choice is never sticky.
 6–11, 32. Shadow-file writing — parked (36).
-12. Divergence disables features; never two implementations of a function (amended: a hot loop in 68000 assembly beside its C, checked against it in CI).
+12. Divergence disables features; never two implementations of a function (amended: a hot loop in 68000 assembly beside its C, checked against it in CI; the driver to be rewritten wholly in assembly once 53 settles).
 13. Probe capabilities, never version numbers.
 14. One path now; the panel no longer displays it (amended 2026-12-01).
 15. Displayed volume names are not identifiers.
