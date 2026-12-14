@@ -3011,7 +3011,7 @@ Still no stored ("not") DART written by anyone else has been read here.
 
 ## The floor is 512 KB under System 4.1, and the machine grants five mounts
 
-*Branch `afp-read` (not on main): the same run grants **four** mounts, driver 7994 bytes (§ `An image read through .XPP, mounted (branch afp-read, 2026-12-13)`); accepted, decision 53.*
+*Branch `afp-read` (not on main): the same run granted **four** mounts at driver 7994 bytes, and grants **eight** since one request's state left the mount slot (2026-12-14: driver 7748 bytes, slot 86; § `An image read through .XPP, mounted (branch afp-read, 2026-12-13)`).*
 
 2026-09-23, Mini vMac. **Nothing in the shipping build changed**: same
 `MacMount.bin` (72064 bytes), `MM_DRVR_MAX_MOUNTS` 8, `sysz` 20480,
@@ -4089,6 +4089,7 @@ volume holding a 300000-byte file of seeded random bytes (`Data`) and a
 | main at `098cc52` | 7838 bytes | 270 | 5 (§ `Apple's answer in our driver, the third ejectable variant, on six tiers (2026-12-11)`) | 1526 / 826 |
 | `afp-read`, before the D0 fix | 7992 | 274 | **4** | 1626 / 926 |
 | `afp-read` | 7994 (sha256 `452e7388…8964a73c`) | 274 | **4** | 1624 / 924 |
+| `afp-read`, one request's state in `MMDriver` (2026-12-14) | 7748 (sha256 `e40e6707…54749882c1e`) | 86 | **8**, three runs | 2074 / 1506, two runs read |
 
 The branch's resident growth is 156 bytes of code and 4 bytes a slot (the
 session and the fork reference). The `.XPP` parameter block lives in the
@@ -4096,6 +4097,33 @@ bounce buffer, which a server's mount never uses (its device has 1-byte
 blocks), so the driver's block does not grow for it. The panel's code grew
 from 30614 to 30928 bytes. Not run: System 6 or 7 with the mount; a volume
 put away by the Trash; MacMount's own volume of an image on a server.
+
+**One request's state for the whole driver (2026-12-14, `b8a5cf0`).** The
+cursor, device, host parameter block and completion record moved from
+each mount slot into `MMDriver` (decision 33's one queue; an immediate
+Prime refused while `busy`, which now covers synchronous reads). Host
+tests unchanged (1662610 checks). Emulated, the 7748 build:
+
+| tier | run | result |
+|---|---|---|
+| 4.1, 512 KB | the floor run above, three times | `open -32 8`; MMLog 2074 / 1506 (two runs read) |
+| 4.1 | `--minrep`, `MM_MINREP_TRASH=1` | no alert, gone, row says Mount |
+| 4.1 | the whole sequence | mount, window, Trash, second image mounted and read |
+| 4.1 | `--wall`, seven images | seven `Test Volume`s on the desktop, the last opened (1 item, 778K available); the copy-off is the harness's known 4.1 defect |
+| 4.1 | `--wall`, eight images | the eighth mounts (row says Unmount) and the Finder answers "There isn't enough memory to work with another disk." (OPEN_ITEMS § `2.50 The floor grants eight mount slots and feeds seven`) |
+| 6.0.8, 1 MB, Finder alone | the whole sequence | mount, window, the panel's Unmount, second image mounted and read, MMLog |
+| 6.0.8, 1 MB, MultiFinder | the sequence; `--minrep` Trash | mount, window, Unmount; Trash: no alert, gone, row says Mount. The harness's later steps drift under MultiFinder (Standard File on the boot disk; the Special menu not reached) |
+| 6.0.8, 1 MB | MMProbe; MMProbe `--defer` | mounted and read; through `.MMDefer`: `late: deferred 1`, `inline 5`, `comps 6`, `settles 6`, `busy 0`, `result 0`, async mismatches 0 (columns 3-4 read with a scratch MMProbe that pages, not committed) |
+| 6.0.8, 7.0.1 | `soak.py`, 20 cycles a setup (HFS, ISO, SMI, bin/cue; DART and MOOF mounted compressed under MultiFinder; DART compressed on 7.0.1) | PASS, 0 error lines, nonrel growth 0 |
+| 7.0.1, 7.5.3, 4 MB | the whole sequence | mount, Trash or Put Away, mount again, reads |
+| 7.5.3 | audio-only `.cue`, Apple's CD stack | `Audio CD 1`, Track 1-5 |
+| 8.1, 64 MB | `tools/bii/panel.py`; `--unmount` ISO 9660 | mounted, window, Trash; ISO volume window (2 items), Unmount |
+| 9.2.2, QEMU | MMProbe | mounted and read, async mismatches 0, paths inline 17 |
+| 9.2.2 | `tools/qemu/panel.py` | not judged: loaded, then the pointer left the panel and Mount was never pressed |
+
+Not run: the AFP mount (the two-instance 8.1 rig's disks are gone, so
+the server is not set up), System 4.1 to 7.5.3 under 6.0.8's
+MultiFinder at 512 KB, a real machine.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 

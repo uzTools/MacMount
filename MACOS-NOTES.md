@@ -37,7 +37,10 @@ Prime, Control and Status share one request queue. So:
   hosts is reached through `dCtlStorage` directly**, never by Status or
   Control (`drvr_block` in `mac/mm_mac.c`);
 - two mounts can never be transferring at once, which is why one shared
-  `st->bounce` is safe.
+  `st->bounce` is safe, and (branch `afp-read`) one cursor, device, host
+  parameter block and completion record in `MMDriver` rather than in each
+  mount slot. An immediate Prime bypasses the queue, so Prime refuses one
+  while `busy`, which covers synchronous reads too.
 
 Replacing the panel's Control/Status calls with direct access did NOT cure
 the System 7.0.1 reopen bomb; that was the stack (below).
