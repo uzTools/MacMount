@@ -3375,6 +3375,28 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
     DCtlPtr dce;
 
     /*
+     * THE FIRST OPEN, ON A SYSTEM HEAP MADE AS WHOLE AS IT CAN BE.  The
+     * open loads the `DRVR` and its Open asks for one block of every
+     * slot and a reserve beside it (decision 40), all out of the system
+     * zone, and on System 6 that zone is fixed at boot.  What it holds
+     * free is not one run: purgeable resources and the holes between
+     * blocks break it up, and the driver needs the longest run.  Purging
+     * and compacting first took the HeapTest setup (SE/30, 6.0.8,
+     * AppleShare, 128 KB heap) from a largest block of 15374 bytes to
+     * 18630 (`BENCH.md`).  Only when `.MacMount` is not already open:
+     * then the open allocates nothing.  Both calls are the original
+     * Memory Manager's, on every System.
+     */
+    if (mm_mac_installed_driver() == 0) {
+        THz saved = GetZone();
+
+        SetZone(LMGetSysZone());
+        PurgeMem((Size)0x7FFFFFFFL);
+        CompactMem((Size)0x7FFFFFFFL);
+        SetZone(saved);
+    }
+
+    /*
      * OpenDriver looks in the unit table first and only then at the
      * resource chain, so this is idempotent: called again while a volume
      * is mounted it returns the same reference number and loads nothing.
