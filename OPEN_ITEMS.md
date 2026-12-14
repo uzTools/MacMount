@@ -285,6 +285,15 @@ behind that request (hypothesis, from the code; never run). *To close:*
 the capture composes the inner image's extents through the outer mount's
 map, so the driver reads the host disk.
 
+### 2.52 Mounting an image writable — parked, to come back to
+
+The maintainer, 2026-12-14: not next, but to be done. Every mount is
+read-only today (decisions 1 and 35); the shadow-file writing that was
+built and measured is parked with its cost in `PARKED.md` § `2.4 Writing
+— parked, and what bringing it back costs` (decision 36). *To close:* a
+ruling on which writing comes back (straight to the image, or through a
+shadow file), then decisions 1, 35 and 36 amended with it.
+
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 
 Asked 2026-11-30 (Disk Copy's "Make a Floppy"). Not built. **Needs a
