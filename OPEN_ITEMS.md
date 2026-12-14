@@ -90,8 +90,6 @@ with its number. **An item says what is missing.**
   §2.48.
 - **Contiguous copy of a fragmented image** (`kMMErrFragmented`): needs
   the removed write machinery (decision 36); a Finder copy does it.
-- **Double-click to mount, type/creator claiming**: needs a helper
-  application (the Finder never opens documents with a cdev).
 - **Auto-mount at startup**: an `INIT` spends a scarce mount and is the
   first persistent state.
 - **A second image-access engine "for modern systems".** The System 6
@@ -316,3 +314,25 @@ zone is the system zone). Write a track per call.
 *Measure first, on 4.1 and 6:* whether `.Sony` fills the drive queue
 entry's size; that `_Eject` on a drive with no volume reaches `.Sony`;
 whether a Finder remounts between unmount and eject.
+
+### 2.51 Double-click an image to mount it — proposed, needs a decision
+
+Asked 2026-12-14: users would want it. Queued by the maintainer after
+writable mounts (`PARKED.md` § `2.4 Writing — parked, and what bringing
+it back costs`) and §2.48. Not built. **Needs `CLAUDE.md`'s "What not to
+do" lifted** (double-click-to-mount, type/creator claiming).
+
+*Why a helper application* (hypothesis, from how the Finders open
+documents): the Finder never opens a document with a `cdev`; a System 7
+Finder opens a desk accessory from its document but passes it no file
+(the Note Pad opens its one fixed file); System 6's Finder opens no DA
+from a document. An application gets the file in `AppParmHandle`
+(Systems 4.1 to 9) or an `'odoc'` Apple event (System 7 on), so a small
+application owns the image types and hands the file to the panel's
+capture (decision 41's list, `mac/mm_mac.c`), then quits.
+
+*To decide:* which types it claims (an image's type is not its format:
+detection stays by content, `CLAUDE.md` § `Scope`), what happens to a
+file it cannot mount, and whether it is a separate program (decision 43)
+or shipped beside the panel.
+
