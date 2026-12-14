@@ -4120,6 +4120,7 @@ tests unchanged (1662610 checks). Emulated, the 7748 build:
 | 8.1, 64 MB | `tools/bii/panel.py`; `--unmount` ISO 9660 | mounted, window, Trash; ISO volume window (2 items), Unmount |
 | 9.2.2, QEMU | MMProbe | mounted and read, async mismatches 0, paths inline 17 |
 | 9.2.2 | `tools/qemu/panel.py` | not judged: loaded, then the pointer left the panel and Mount was never pressed |
+| 9.2.2 (2026-12-14, the 7748 build) | `tools/qemu/panel.py`, twice; `tools/qemu/probe.py`, once | **not judged**: every boot (four, two resets) stopped in OpenBIOS after `Trying cd:,\\:tbxi...` and never reached a menu bar (measured; `probe.py`, which mounted earlier, stops at the same screen), so the pointer and Mount were never reached. The tier is down on this host (hypothesis: QEMU 10.0.13 / OpenBIOS of 2026-08-29 against the pinned ISO; not isolated); the harness was not at fault this time |
 
 Not run: the AFP mount (the two-instance 8.1 rig's disks are gone, so
 the server is not set up), System 4.1 to 7.5.3 under 6.0.8's
