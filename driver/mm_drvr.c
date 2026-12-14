@@ -378,6 +378,18 @@ static MMDriver *drvr_state(DCtlPtr dce)
 }
 
 /*
+ * One line into the log ring.  A function of its own rather than
+ * mm_log_event at every call site, because each of the thirty-odd sites
+ * would otherwise compute the ring's address inside the block for
+ * itself, and every byte of this file is system heap at the floor.
+ */
+static __attribute__((noinline)) void drvr_log(MMDriver *st, const char *tag,
+                                               int32_t a, int32_t b)
+{
+    mm_log_event(&st->log, tag, a, b);
+}
+
+/*
  * Pull a pointer out of a control call's parameter words.
  *
  * Byte-wise, not a cast: csParam is an array of INTEGERs, so reading a
@@ -465,13 +477,20 @@ static Boolean drvr_host_present(MMMount *mnt)
     return true;
 }
 
+/*
+ * The slots are walked with a pointer and never an index: a slot is not a
+ * power of two long, so `mount[i]` is a multiply at every step, and the
+ * floor pays for the code that does it in system heap.
+ */
+#define DRVR_END(st)  ((st)->mount + (st)->maxMounts)
+
 static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
 {
-    int i;
+    MMMount *m;
 
-    for (i = 0; i < st->maxMounts; i++) {
-        if (st->mount[i].inUse && st->mount[i].driveNumber == drive)
-            return &st->mount[i];
+    for (m = st->mount; m < DRVR_END(st); m++) {
+        if (m->inUse && m->driveNumber == drive)
+            return m;
     }
     return (MMMount *)0;
 }
@@ -503,7 +522,7 @@ static int drvr_park_orphan(MMDriver *st, uint32_t *slot, uint32_t v)
             return i;                   /* where, for what goes with it */
         }
     }
-    mm_log_event(&st->log, "orphanfull", (int32_t)v, 0);
+    drvr_log(st, "orphanfull", (int32_t)v, 0);
     return -1;
 }
 
@@ -612,7 +631,7 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
     /* Nobody holds the table of contents, and the block is cleared, so
        this is the one field whose free value is not zero. */
     mm_log_init(&st->log, st->logBuf, MM_DRVR_LOG_BYTES);
-    mm_log_event(&st->log, "open", st->refNum, slots);
+    drvr_log(st, "open", st->refNum, slots);
 
     dce->dCtlStorage = (Handle)st;
     drvr_mark(8);                 /* and succeeded */
@@ -622,7 +641,7 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
 short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
 {
     MMDriver *st;
-    int       i;
+    MMMount  *m;
 
     (void)pb;
 
@@ -636,9 +655,9 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
      * holding a reference to a unit table slot that no longer exists,
      * which is not a recoverable state for the user.
      */
-    for (i = 0; i < st->maxMounts; i++) {
-        if (st->mount[i].inUse) {
-            mm_log_event(&st->log, "closebusy", st->mount[i].driveNumber, 0);
+    for (m = st->mount; m < DRVR_END(st); m++) {
+        if (m->inUse) {
+            drvr_log(st, "closebusy", m->driveNumber, 0);
             return (short)fBsyErr;
         }
     }
@@ -672,19 +691,20 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
  * ioVRefNum carries the DRIVE number.  One driver serves several drives,
  * so leaving it unset reads from whichever the stack happened to name.
  */
-static void drvr_fill_host_pb(MMMount *mnt, const MMReadRequest *req,
+static void drvr_fill_host_pb(MMDriver *st, const MMReadRequest *req,
                               const void *buffer)
 {
+    const MMMount *mnt = st->cur;
     long bytes = (long)req->blockCount * (long)mnt->hostBlockSize;
 
-    mnt->hostPB.ioParam.ioRefNum    = mnt->hostDrvrRefNum;
-    mnt->hostPB.ioParam.ioVRefNum   = mnt->hostDriveNum;
-    mnt->hostPB.ioParam.ioBuffer    = (Ptr)buffer;
-    mnt->hostPB.ioParam.ioReqCount  = bytes;
-    mnt->hostPB.ioParam.ioPosMode   = fsFromStart;
-    mnt->hostPB.ioParam.ioPosOffset = (long)req->firstBlock
-                                    * (long)mnt->hostBlockSize;
-    mnt->hostPB.ioParam.ioActCount  = 0;
+    st->hostPB.ioParam.ioRefNum    = mnt->hostDrvrRefNum;
+    st->hostPB.ioParam.ioVRefNum   = mnt->hostDriveNum;
+    st->hostPB.ioParam.ioBuffer    = (Ptr)buffer;
+    st->hostPB.ioParam.ioReqCount  = bytes;
+    st->hostPB.ioParam.ioPosMode   = fsFromStart;
+    st->hostPB.ioParam.ioPosOffset = (long)req->firstBlock
+                                   * (long)mnt->hostBlockSize;
+    st->hostPB.ioParam.ioActCount  = 0;
 }
 
 /*
@@ -696,7 +716,7 @@ static void drvr_fill_host_pb(MMMount *mnt, const MMReadRequest *req,
 static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
                                  uint32_t count, void *buf)
 {
-    MMMount      *mnt = (MMMount *)ctx;
+    MMDriver     *st = (MMDriver *)ctx;
     MMReadRequest req;
     OSErr         err;
 
@@ -704,13 +724,13 @@ static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
     req.blockCount = count;
     req.buffer     = buf;
     req.source     = (const void *)0;
-    drvr_fill_host_pb(mnt, &req, buf);
-    mnt->hostPB.ioParam.ioCompletion = 0;
+    drvr_fill_host_pb(st, &req, buf);
+    st->hostPB.ioParam.ioCompletion = 0;
 
-    err = PBReadSync(&mnt->hostPB);
+    err = PBReadSync(&st->hostPB);
     if (err != noErr)
         return kMMErrIO;
-    if (mnt->hostPB.ioParam.ioActCount != mnt->hostPB.ioParam.ioReqCount)
+    if (st->hostPB.ioParam.ioActCount != st->hostPB.ioParam.ioReqCount)
         return kMMErrTruncated;
     return kMMOk;
 }
@@ -718,22 +738,22 @@ static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
 /*
  * The device, rebuilt on every Prime.
  *
- * It points at the mount, which is where the host driver's reference
- * numbers live.  One place fills it in, which is one place to get it
- * wrong.
+ * Its context is the driver, whose `cur` is the mount, which is where
+ * the host driver's reference numbers live.  One place fills it in,
+ * which is one place to get it wrong.
  */
-static void drvr_setup_device(MMMount *mnt)
+static void drvr_setup_device(MMDriver *st, const MMMount *mnt)
 {
-    mnt->dev.ctx         = mnt;
-    mnt->dev.blockSize   = mnt->hostBlockSize;
-    mnt->dev.blockCount  = mnt->hostBlockCount;
+    st->dev.ctx         = st;
+    st->dev.blockSize   = mnt->hostBlockSize;
+    st->dev.blockCount  = mnt->hostBlockCount;
     /*
      * ONE QUESTION ABOUT THE MOUNT, not two implementations of a driver
      * — decision 23.  Everything above this line and everything below it
      * is the same for both; what differs is where a block comes from,
      * which is what MMDevice exists to say.
      */
-    mnt->dev.readBlocks  = drvr_read_blocks;
+    st->dev.readBlocks  = drvr_read_blocks;
     /*
      * A COMPRESSED IMAGE, READ WHERE IT IS (decision 50): the panel's
      * decoder, which starts with its own read function and is its own
@@ -741,8 +761,8 @@ static void drvr_setup_device(MMMount *mnt)
      * is what is in it.
      */
     if (mnt->demand != (void *)0) {
-        mnt->dev.ctx        = mnt->demand;
-        mnt->dev.readBlocks = *(MMStatus (**)(void *, uint32_t, uint32_t,
+        st->dev.ctx        = mnt->demand;
+        st->dev.readBlocks = *(MMStatus (**)(void *, uint32_t, uint32_t,
                                               void *))mnt->demand;
     }
     /*
@@ -801,17 +821,18 @@ extern char DrvrIOComplete[];
  */
 extern char DrvrAFPComplete[];
 
-static OSErr drvr_issue(MMMount *mnt, const MMReadRequest *req)
+static OSErr drvr_issue(MMDriver *st, const MMReadRequest *req)
 {
-    MMAfpCall *x;
+    const MMMount *mnt = st->cur;
+    MMAfpCall     *x;
 
     if (mnt->afpFork == 0) {
-        drvr_fill_host_pb(mnt, req, req->buffer);
-        mnt->hostPB.ioParam.ioCompletion = (ProcPtr)DrvrIOComplete;
-        return PBReadAsync(&mnt->hostPB);
+        drvr_fill_host_pb(st, req, req->buffer);
+        st->hostPB.ioParam.ioCompletion = (ProcPtr)DrvrIOComplete;
+        return PBReadAsync(&st->hostPB);
     }
 
-    x = (MMAfpCall *)mnt->xfer.scratch;
+    x = (MMAfpCall *)st->bounce;
     x->ioCompletion = DrvrAFPComplete;
     x->ioRefNum     = mnt->hostDrvrRefNum;
     x->csCode       = MM_AFP_CALL;
@@ -826,7 +847,7 @@ static OSErr drvr_issue(MMMount *mnt, const MMReadRequest *req)
     x->reqCount     = req->blockCount;
     x->asked        = req->blockCount;
     x->newLine      = 0;
-    x->mountPB      = &mnt->hostPB;
+    x->mountPB      = &st->hostPB;
     return PBControlAsync((ParmBlkPtr)x);
 }
 
@@ -836,17 +857,17 @@ static OSErr drvr_issue(MMMount *mnt, const MMReadRequest *req)
  * long is unambiguously returned in D0, and whether a pointer would be is
  * an ABI question not worth depending on inside a driver.
  */
-static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
+static long drvr_settle(MMDriver *st, OSErr err, long actCount)
 {
 #if MM_DRVR_TRACE
     /* steps this request took, the deepest completion nesting, and on a
        failure the host's own answer for the last step. */
-    mm_log_event(&mnt->owner->log, err == noErr ? "xok" : "xfail",
-                 (int32_t)(mnt->nSteps - mnt->traceSteps0),
-                 (int32_t)mnt->traceMaxDepth);
+    drvr_log(st, err == noErr ? "xok" : "xfail",
+             (int32_t)(st->cur->nSteps - st->traceSteps0),
+             (int32_t)st->traceMaxDepth);
     if (err != noErr)
-        mm_log_event(&mnt->owner->log, "xhost", mnt->traceHostRes,
-                     (int32_t)mnt->hostPB.ioParam.ioActCount);
+        drvr_log(st, "xhost", st->traceHostRes,
+                 (int32_t)st->hostPB.ioParam.ioActCount);
 #endif
     /*
      * ioActCount only.  ioResult is IODone's to write, and writing it
@@ -855,12 +876,12 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
      * Manager still has it queued, and reuse the parameter block under
      * us.
      */
-    if (mnt->done.pb != 0)
-        mnt->done.pb->ioParam.ioActCount = actCount;
-    mnt->done.result = (int32_t)err;
-    mnt->busy        = 0;
-    mnt->nSettles++;
-    return (long)&mnt->done;
+    if (st->done.pb != 0)
+        st->done.pb->ioParam.ioActCount = actCount;
+    st->done.result = (int32_t)err;
+    st->busy        = 0;
+    st->nSettles++;
+    return (long)&st->done;
 }
 
 /*
@@ -868,7 +889,7 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
  * finished.  Returns 0 while something is in flight, otherwise the block
  * the assembly hands to IODone.
  *
- * The loop exists because of the re-entrancy noted in MMMount: a read
+ * The loop exists because of the re-entrancy noted at MMDriver.inIssue: a read
  * that completes inside PBReadAsync comes back here rather than nesting.
  */
 /*
@@ -876,64 +897,64 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
  * server's read has been judged already, by DrvrAFPComplete, and its
  * result says so; the mount's own parameter block holds no count.
  */
-static OSErr drvr_host_result(MMMount *mnt, long result)
+static OSErr drvr_host_result(MMDriver *st, long result)
 {
     if (result != noErr)
         return ioErr;
-    if (mnt->afpFork == 0
-        && mnt->hostPB.ioParam.ioActCount != mnt->hostPB.ioParam.ioReqCount)
+    if (st->cur->afpFork == 0
+        && st->hostPB.ioParam.ioActCount != st->hostPB.ioParam.ioReqCount)
         return ioErr;
     return noErr;
 }
 
 #if MM_DRVR_TRACE
 /* Which check failed a request, and what the host parameter block held. */
-static void drvr_trace_site(MMMount *mnt, int32_t site, int32_t value)
+static void drvr_trace_site(MMDriver *st, int32_t site, int32_t value)
 {
-    mm_log_event(&mnt->owner->log, "xsite", site, value);
-    mm_log_event(&mnt->owner->log, "xreq",
-                 (int32_t)mnt->hostPB.ioParam.ioReqCount,
-                 (int32_t)mnt->hostPB.ioParam.ioActCount);
+    drvr_log(st, "xsite", site, value);
+    drvr_log(st, "xreq",
+             (int32_t)st->hostPB.ioParam.ioReqCount,
+             (int32_t)st->hostPB.ioParam.ioActCount);
 }
-#define TRACE_SITE(site, value) drvr_trace_site(mnt, (site), (int32_t)(value))
-static long drvr_pump_loop(MMMount *mnt);
+#define TRACE_SITE(site, value) drvr_trace_site(st, (site), (int32_t)(value))
+static long drvr_pump_loop(MMDriver *st);
 #else
 #define TRACE_SITE(site, value) ((void)0)
 #endif
 
-static long drvr_pump(MMMount *mnt)
+static long drvr_pump(MMDriver *st)
 {
 #if MM_DRVR_TRACE
     long r;
-    mnt->tracePumping++;
-    r = drvr_pump_loop(mnt);
-    mnt->tracePumping--;
+    st->tracePumping++;
+    r = drvr_pump_loop(st);
+    st->tracePumping--;
     return r;
 }
 
-static long drvr_pump_loop(MMMount *mnt)
+static long drvr_pump_loop(MMDriver *st)
 {
 #endif
     for (;;) {
         MMReadRequest req;
         int           more;
         OSErr         err;
-        MMStatus      st;
+        MMStatus      ts;
 
-        st = mm_transfer_next(&mnt->xfer, &req, &more);
-        if (st != kMMOk) {
-            TRACE_SITE(1, st);
-            return drvr_settle(mnt, ioErr, 0);
+        ts = mm_transfer_next(&st->xfer, &req, &more);
+        if (ts != kMMOk) {
+            TRACE_SITE(1, ts);
+            return drvr_settle(st, ioErr, 0);
         }
         if (!more)
-            return drvr_settle(mnt, noErr, (long)mnt->xfer.done);
+            return drvr_settle(st, noErr, (long)st->xfer.done);
 
-        mnt->stepDone = 0;
-        mnt->stepErr  = noErr;
-        mnt->inIssue  = 1;
-        mnt->nSteps++;
-        err = drvr_issue(mnt, &req);
-        mnt->inIssue  = 0;
+        st->stepDone = 0;
+        st->stepErr  = noErr;
+        st->inIssue  = 1;
+        st->cur->nSteps++;
+        err = drvr_issue(st, &req);
+        st->inIssue  = 0;
 
         /*
          * A POSITIVE result is not a failure.  It is ioInProgress: the
@@ -944,17 +965,17 @@ static long drvr_pump_loop(MMMount *mnt)
          */
         if (err < noErr) {
             TRACE_SITE(2, err);
-            return drvr_settle(mnt, err, 0);
+            return drvr_settle(st, err, 0);
         }
-        if (!mnt->stepDone)
+        if (!st->stepDone)
             return 0;                    /* really outstanding */
-        if (drvr_host_result(mnt, mnt->stepErr) != noErr) {
-            TRACE_SITE(3, mnt->stepErr);
-            return drvr_settle(mnt, ioErr, 0);
+        if (drvr_host_result(st, st->stepErr) != noErr) {
+            TRACE_SITE(3, st->stepErr);
+            return drvr_settle(st, ioErr, 0);
         }
-        if (mm_transfer_finish(&mnt->xfer) != kMMOk) {
+        if (mm_transfer_finish(&st->xfer) != kMMOk) {
             TRACE_SITE(4, 0);
-            return drvr_settle(mnt, ioErr, 0);
+            return drvr_settle(st, ioErr, 0);
         }
     }
 }
@@ -963,29 +984,31 @@ static long drvr_pump_loop(MMMount *mnt)
  * Entered from the assembly stub at interrupt time, with the parameter
  * block our own read used and its result.
  *
- * The parameter block is a field of MMMount, which is how this finds its
- * way back to the mount without a global to look in — a driver has no A5
- * and therefore no globals at all.
+ * The parameter block is a field of MMDriver, which is how this finds its
+ * way back to the driver without a global to look in — a driver has no
+ * A5 and therefore no globals at all — and `cur` is the mount.
  */
+#define DRVR_OF(hostPB) \
+    ((MMDriver *)(void *)((char *)(hostPB) - offsetof(MMDriver, hostPB)))
+
 #if MM_DRVR_TRACE
 static long drvr_complete(ParmBlkPtr hostPB, long result);
 
 long mm_drvr_complete(ParmBlkPtr hostPB, long result)
 {
-    MMMount *mnt;
-    long     r;
+    MMDriver *st = DRVR_OF(hostPB);
+    long      r;
 
-    mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
-    mnt->traceHostRes = (int32_t)result;
+    st->traceHostRes = (int32_t)result;
     /* A completion arriving while a pump is running, and not from inside
        its PBReadAsync, is two hands on one transfer. */
-    if (mnt->tracePumping != 0 && !mnt->inIssue)
-        mm_log_event(&mnt->owner->log, "xnest", (int32_t)mnt->tracePumping,
-                     (int32_t)(mnt->nSteps - mnt->traceSteps0));
-    if (++mnt->traceDepth > mnt->traceMaxDepth)
-        mnt->traceMaxDepth = mnt->traceDepth;
+    if (st->tracePumping != 0 && !st->inIssue)
+        drvr_log(st, "xnest", (int32_t)st->tracePumping,
+                 (int32_t)(st->cur->nSteps - st->traceSteps0));
+    if (++st->traceDepth > st->traceMaxDepth)
+        st->traceMaxDepth = st->traceDepth;
     r = drvr_complete(hostPB, result);
-    mnt->traceDepth--;
+    st->traceDepth--;
     return r;
 }
 
@@ -994,30 +1017,29 @@ static long drvr_complete(ParmBlkPtr hostPB, long result)
 long mm_drvr_complete(ParmBlkPtr hostPB, long result)
 #endif
 {
-    MMMount *mnt;
-
     /* hostPB is A0 as the Device Manager left it: never null
        (DrvrIOComplete in mm_drvr_header.S). */
-    mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
-    mnt->nComps++;
-    if (!mnt->busy) {
-        mnt->nCompNotBusy++;
+    MMDriver *st = DRVR_OF(hostPB);
+
+    st->nComps++;
+    if (!st->busy) {
+        st->nCompNotBusy++;
 #if MM_DRVR_TRACE
-        mm_log_event(&mnt->owner->log, "xlate", (int32_t)result,
-                     (int32_t)hostPB->ioParam.ioActCount);
+        drvr_log(st, "xlate", (int32_t)result,
+                 (int32_t)hostPB->ioParam.ioActCount);
 #endif
         return 0;              /* nothing outstanding; not ours to finish */
     }
 
-    if (mnt->inIssue) {
-        mnt->nCompInIssue++;
+    if (st->inIssue) {
+        st->nCompInIssue++;
 #if MM_DRVR_TRACE
         /* what a completion inside PBReadAsync carries, when it is not a
            clean whole read */
         if (result != noErr
             || hostPB->ioParam.ioActCount != hostPB->ioParam.ioReqCount)
-            mm_log_event(&mnt->owner->log, "xin", (int32_t)result,
-                         (int32_t)hostPB->ioParam.ioActCount);
+            drvr_log(st, "xin", (int32_t)result,
+                     (int32_t)hostPB->ioParam.ioActCount);
 #endif
         /*
          * Called from inside PBReadAsync.  Record it and unwind; the
@@ -1033,25 +1055,25 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
          * disk error in the Finder.  drvr_pump judges it after the call
          * returns, which is when the host block is finished with.
          */
-        mnt->stepDone = 1;
-        mnt->stepErr  = (int16_t)result;
+        st->stepDone = 1;
+        st->stepErr  = (int16_t)result;
         return 0;
     }
 
     /* Reached from an interrupt rather than from inside PBReadAsync,
        which is the path this whole exercise is about. */
-    mnt->nDeferred++;
+    st->cur->nDeferred++;
 
-    if (drvr_host_result(mnt, result) != noErr) {
+    if (drvr_host_result(st, result) != noErr) {
         TRACE_SITE(5, result);
-        return drvr_settle(mnt, ioErr, 0);
+        return drvr_settle(st, ioErr, 0);
     }
-    if (mm_transfer_finish(&mnt->xfer) != kMMOk) {
+    if (mm_transfer_finish(&st->xfer) != kMMOk) {
         TRACE_SITE(6, 0);
-        return drvr_settle(mnt, ioErr, 0);
+        return drvr_settle(st, ioErr, 0);
     }
 
-    return drvr_pump(mnt);
+    return drvr_pump(st);
 }
 
 /*
@@ -1087,8 +1109,8 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
      * one-drive machine it will be.
      */
     if (!drvr_host_present(mnt)) {
-        mm_log_event(&st->log, "hostgone", mnt->driveNumber,
-                     (int32_t)mnt->hostDriveNum);
+        drvr_log(st, "hostgone", mnt->driveNumber,
+                 (int32_t)mnt->hostDriveNum);
         return (short)offLinErr;
     }
 
@@ -1105,7 +1127,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
      * first place.
      */
     if (writing) {
-        mm_log_event(&st->log, "wprot", (int32_t)pb->ioParam.ioPosOffset, 0);
+        drvr_log(st, "wprot", (int32_t)pb->ioParam.ioPosOffset, 0);
         return (short)wPrErr;
     }
 
@@ -1122,30 +1144,31 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     vblock = (uint32_t)pb->ioParam.ioPosOffset / kMMPresentedBlockSize;
     blocks = (uint32_t)count / kMMPresentedBlockSize;
 
-    drvr_setup_device(mnt);
-
     /*
      * AN IMMEDIATE CALL WHILE A READ IS IN FLIGHT IS REFUSED.  noQueueBit
      * means the Device Manager bypassed the queue, so this can arrive in
-     * the middle of a queued read that is waiting on the host disk — and
-     * the synchronous path below would reuse the bounce buffer every
-     * mount shares and, on the same mount, the host parameter block that
-     * read still has queued.  Nothing issues immediate reads to us; the
-     * File Manager always queues.  So this is a refusal that has never
-     * been needed, written because the alternative is somebody else's
-     * read being corrupted rather than refused.
+     * the middle of a queued read — and the synchronous path below would
+     * reuse the bounce buffer, the device and the host parameter block
+     * that read is using, which every mount shares (MMDriver.cur).
+     * Nothing issues immediate reads to us; the File Manager always
+     * queues.  So this is a refusal that has never been needed, written
+     * because the alternative is somebody else's read being corrupted
+     * rather than refused.
+     *
+     * `busy` is set before anything shared is touched and stays set for
+     * as long as a read of either kind uses it, so an immediate call
+     * nested inside any read, synchronous or not, finds it.
      */
-    if (pb->ioParam.ioTrap & 0x0200) {
-        short i;
-
-        for (i = 0; i < st->maxMounts; i++) {
-            if (st->mount[i].busy) {
-                mm_log_event(&st->log, "nowbusy", (int32_t)vblock, i);
-                pb->ioParam.ioActCount = 0;
-                return (short)ioErr;
-            }
-        }
+    if ((pb->ioParam.ioTrap & 0x0200) && st->busy) {
+        drvr_log(st, "nowbusy", (int32_t)vblock,
+                 st->cur->driveNumber);
+        pb->ioParam.ioActCount = 0;
+        return (short)ioErr;
     }
+
+    st->busy = 1;
+    st->cur  = mnt;
+    drvr_setup_device(st, mnt);
 
     /*
      * Asynchronously, unless the mount asked for the canonical path or
@@ -1154,43 +1177,44 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
      * noQueueBit means the Device Manager bypassed the queue and wants an
      * RTS with the result in D0 — there is no queued request left for a
      * completion routine to finish, so going asynchronous there would
-     * strand it.  One request at a time per mount, because there is one
-     * cursor and one host parameter block, and both are fields of the
-     * mount rather than allocations — and a QUEUED request never finds
-     * its mount busy, because the queue is what serialises them, which is
-     * why `busy` is asked only about an immediate one, above.
+     * strand it.  One request at a time in the whole driver, because
+     * there is one cursor and one host parameter block, and both are
+     * fields of the driver rather than allocations — and a QUEUED request
+     * never finds the driver busy, because the queue is what serialises
+     * them, which is why `busy` is asked only about an immediate one,
+     * above.
      */
     if (!MM_DRVR_FORCE_SYNC && mnt->asyncReads
         && !(pb->ioParam.ioTrap & 0x0200)) {
 
         long settled;
 
-        status = mm_transfer_begin(&mnt->xfer, &mnt->map, &mnt->dev, vblock,
+        status = mm_transfer_begin(&st->xfer, &mnt->map, &st->dev, vblock,
                                    blocks, pb->ioParam.ioBuffer, st->bounce,
                                    MM_DRVR_BOUNCE_BYTES);
         if (status != kMMOk) {
-            mm_log_event(&st->log, "asyncerr", (int32_t)vblock,
-                         (int32_t)status);
+            drvr_log(st, "asyncerr", (int32_t)vblock,
+                     (int32_t)status);
+            st->busy = 0;
             pb->ioParam.ioActCount = 0;
             return (short)ioErr;
         }
 
-        mnt->done.pb     = pb;
-        mnt->done.dce    = dce;
-        mnt->done.result = noErr;
-        mnt->busy        = 1;
+        st->done.pb     = pb;
+        st->done.dce    = dce;
+        st->done.result = noErr;
 #if MM_DRVR_TRACE
-        mnt->traceSteps0   = mnt->nSteps;
-        mnt->traceMaxDepth = 0;
-        mnt->traceDepth    = 0;
+        st->traceSteps0   = mnt->nSteps;
+        st->traceMaxDepth = 0;
+        st->traceDepth    = 0;
 #endif
 
-        settled = drvr_pump(mnt);
+        settled = drvr_pump(st);
         if (settled == 0) {
             /* Genuinely outstanding: a completion routine will finish it
                from an interrupt, and only then does nDeferred move. */
-            mm_log_event(&st->log, "readasy", (int32_t)vblock,
-                         (int32_t)blocks);
+            drvr_log(st, "readasy", (int32_t)vblock,
+                     (int32_t)blocks);
             return MM_DRVR_IN_PROGRESS;
         }
 
@@ -1202,29 +1226,30 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
          * so the request must be finished the ordinary way — the stub
          * calls IODone with what is returned here, exactly once.
          */
-        mm_log_event(&st->log, "readnow", (int32_t)vblock,
-                     (int32_t)mnt->done.result);
-        return (short)mnt->done.result;
+        drvr_log(st, "readnow", (int32_t)vblock,
+                 (int32_t)st->done.result);
+        return (short)st->done.result;
     }
 
     mnt->nSync++;
-    status = mm_transfer_read(&mnt->map, &mnt->dev, vblock, blocks,
+    status = mm_transfer_read(&mnt->map, &st->dev, vblock, blocks,
                               pb->ioParam.ioBuffer, st->bounce,
                               MM_DRVR_BOUNCE_BYTES);
+    st->busy = 0;
 
     if (status != kMMOk) {
-        mm_log_event(&st->log, "readerr", (int32_t)vblock, (int32_t)status);
+        drvr_log(st, "readerr", (int32_t)vblock, (int32_t)status);
         pb->ioParam.ioActCount = 0;
         /*
          * A MOOF read the Sony driver would have failed: what it hands
          * back is what it read before giving up — every sector of the
          * tracks before, and the good ones of the track it failed on —
          * which the decoder counted (MMDemand.delivered).  A negative
-         * status comes from nowhere else, so ctx is that block.
+         * status comes from nowhere else, so the mount has that block.
          */
         if ((int)status < 0)
             pb->ioParam.ioActCount =
-                (long)((const MMDemand *)mnt->dev.ctx)->delivered;
+                (long)((const MMDemand *)mnt->demand)->delivered;
         /*
          * A MOOF's sector the disk does not have (decision 52) fails
          * with the number the Sony driver gives for it, because a
@@ -1238,7 +1263,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)((int)status < 0 ? (int)status : ioErr);
     }
 
-    mm_log_event(&st->log, "read", (int32_t)vblock, (int32_t)blocks);
+    drvr_log(st, "read", (int32_t)vblock, (int32_t)blocks);
     pb->ioParam.ioActCount = count;
     return (short)noErr;
 }
@@ -1279,13 +1304,12 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
  */
 static void drvr_pool_give(MMDriver *st, MMMount *mnt)
 {
-    MMMapRef *refs[MM_DRVR_MAX_MOUNTS];
-    int       j;
+    MMMapRef *refs[MM_DRVR_MAX_MOUNTS], **r = refs;
+    MMMount  *m;
 
-    if (st == (MMDriver *)0 || mnt == (MMMount *)0)
-        return;
-    for (j = 0; j < st->maxMounts; j++)
-        refs[j] = &st->mount[j].map;
+    /* Both callers hand a slot of this driver's: never null. */
+    for (m = st->mount; m < DRVR_END(st); m++)
+        *r++ = &m->map;
 
     mm_pool_give(st->pool, &st->poolUsed, refs, (uint16_t)st->maxMounts,
                  &mnt->map);
@@ -1322,7 +1346,6 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
 {
     MMMount *mnt;
     uint32_t volBlocks;
-    int      i;
 
     drvr_mark(1);
     if (spec == 0 || spec->version != MM_MOUNT_SPEC_VERSION) {
@@ -1347,15 +1370,10 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     if (spec->writeProtected == 0)
         return (short)paramErr;
 
-    mnt = (MMMount *)0;
-    for (i = 0; i < st->maxMounts; i++) {
-        if (!st->mount[i].inUse) {
-            mnt = &st->mount[i];
-            break;
-        }
+    for (mnt = st->mount; mnt->inUse; ) {
+        if (++mnt == DRVR_END(st))
+            return (short)fBsyErr;
     }
-    if (mnt == (MMMount *)0)
-        return (short)fBsyErr;
 
     /* What a Finder is told is in the drive, decided by detection in
        application context and carried here (MMMountSpec). */
@@ -1382,14 +1400,6 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->imageRefNum    = spec->imageRefNum;
     mnt->imageVRefNum   = spec->imageVRefNum;
     mnt->imageFileID    = spec->imageFileID;
-#if MM_DRVR_TRACE
-    mnt->owner          = st;
-#endif
-    mnt->busy           = 0;
-    mnt->inIssue        = 0;
-    mnt->stepDone       = 0;
-    mnt->done.pb        = 0;
-    mnt->done.dce       = 0;
 
     /*
      * The extents, out of the shared pool.  Refused with fBsyErr when
@@ -1401,8 +1411,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      */
     if (mm_pool_take(st->pool, (uint16_t)MM_DRVR_POOL_EXTENTS,
                      &st->poolUsed, spec->map, &mnt->map) != kMMOk) {
-        mm_log_event(&st->log, "poolful", (int32_t)spec->map->count,
-                     (int32_t)st->poolUsed);
+        drvr_log(st, "poolful", (int32_t)spec->map->count,
+                 (int32_t)st->poolUsed);
         return (short)fBsyErr;
     }
 
@@ -1413,7 +1423,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      */
     if (spec->toc != (const MMDiscTOC *)0) {
         if (st->tocOwner != (MMMount *)0) {
-            mm_log_event(&st->log, "tocbusy", st->tocOwner->driveNumber, 0);
+            drvr_log(st, "tocbusy", st->tocOwner->driveNumber, 0);
             drvr_pool_give(st, mnt);
             return (short)fBsyErr;
         }
@@ -1471,8 +1481,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->drive.dQDrvSz2 = (unsigned short)(volBlocks >> 16);
     mnt->driveFlags[1]  = 2;
 
-    mm_log_event(&st->log, "mount", mnt->driveNumber,
-                 (int32_t)volBlocks);
+    drvr_log(st, "mount", mnt->driveNumber,
+             (int32_t)volBlocks);
     return (short)noErr;
 }
 
@@ -1496,11 +1506,11 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
 
     err = Dequeue((QElemPtr)&mnt->drive, &LMGetDrvQHdr());
     if (err != noErr) {
-        mm_log_event(&st->log, "dequeue", mnt->driveNumber, (int32_t)err);
+        drvr_log(st, "dequeue", mnt->driveNumber, (int32_t)err);
         return (short)err;
     }
 
-    mm_log_event(&st->log, "unmount", mnt->driveNumber, 0);
+    drvr_log(st, "unmount", mnt->driveNumber, 0);
 
     /*
      * Hand the image file back.  The driver cannot close it — that is a
@@ -1616,7 +1626,7 @@ pascal OSErr drvr_post_event(short evCode, long evMsg) M68K_INLINE(0xA02F);
  * Low-memory reads, a Dequeue, `_PostEvent`; no File Manager call, no
  * allocation, nothing calls back into the driver (decision 33).  Written
  * for size: every byte of `.MacMount` is system heap, and at the floor
- * 270 bytes of it are a mount slot (decision 40).
+ * 86 bytes of it are a mount slot (decision 40).
  */
 static short drvr_eject_watch(MMDriver *st, MMMount *m)
 {
@@ -1655,7 +1665,7 @@ static short drvr_eject_watch(MMDriver *st, MMMount *m)
  */
 static short drvr_eject(MMDriver *st, MMMount *mnt)
 {
-    mm_log_event(&st->log, "eject", mnt->driveNumber, 0);
+    drvr_log(st, "eject", mnt->driveNumber, 0);
 
     /*
      * THE VOLUME IS LOOKED FOR BEFORE IT IS ASKED FOR, and the look is a
@@ -1741,15 +1751,15 @@ static short drvr_read_toc(MMDriver *st, MMMount *mnt, ParmBlkPtr pb)
     if (type == 1) {
         csParam[0] = (short)(((uint16_t)mm_toc_bcd(st->toc.firstTrack) << 8)
                              | mm_toc_bcd(st->toc.lastTrack));
-        mm_log_event(&st->log, "toc1", st->toc.firstTrack, st->toc.lastTrack);
+        drvr_log(st, "toc1", st->toc.firstTrack, st->toc.lastTrack);
         return (short)noErr;
     }
 
     if (type == 2) {
         csParam[0] = (short)(((uint16_t)st->toc.leadOut.min << 8)
                              | st->toc.leadOut.sec);
-        mm_log_event(&st->log, "toc2", st->toc.leadOut.min,
-                     st->toc.leadOut.sec);
+        drvr_log(st, "toc2", st->toc.leadOut.min,
+                 st->toc.leadOut.sec);
         return (short)noErr;
     }
 
@@ -1805,7 +1815,7 @@ static short drvr_read_toc(MMDriver *st, MMMount *mnt, ParmBlkPtr pb)
         }
     }
 
-    mm_log_event(&st->log, "toc3", (int32_t)first, (int32_t)want);
+    drvr_log(st, "toc3", (int32_t)first, (int32_t)want);
     return (short)noErr;
 }
 
@@ -1881,10 +1891,9 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
 
     case kAccRunCode: {
         /* dNeedTime and the delay are in the header (mm_drvr_header.S). */
-        MMMount *m   = &st->mount[0];
-        MMMount *end = m + st->maxMounts;
+        MMMount *m;
 
-        for (; m < end; m++) {
+        for (m = st->mount; m < DRVR_END(st); m++) {
             if (m->ejectSeen)
                 (void)drvr_eject_watch(st, m);
         }
@@ -1912,7 +1921,7 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
          * file, which is the one thing this whole design exists to
          * prevent.  Refusing is not a gap.
          */
-        mm_log_event(&st->log, "refuse", csCode, 0);
+        drvr_log(st, "refuse", csCode, 0);
         return (short)controlErr;
 
     case kDriveIconCode:
@@ -1930,8 +1939,8 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
             /* Which drive the question was about, because a call that
                finds no mount and a mount with no icon of its own are two
                different answers and one tag cannot say which. */
-            mm_log_event(&st->log, "iconnodrv", csCode,
-                         pb->cntrlParam.ioVRefNum);
+            drvr_log(st, "iconnodrv", csCode,
+                     pb->cntrlParam.ioVRefNum);
             return (short)controlErr;
         }
         {
@@ -1939,7 +1948,7 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
             uint8_t       *p    = (uint8_t *)&pb->cntrlParam.csParam[0];
 
             if (icon == (const uint8_t *)0) {
-                mm_log_event(&st->log, "iconkind", csCode, mnt->mediaKind);
+                drvr_log(st, "iconkind", csCode, mnt->mediaKind);
                 return (short)controlErr;
             }
             /* Byte-wise, like every other long that crosses this
@@ -1948,7 +1957,7 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
                misaligned access waiting for the wrong offset. */
             mm_put_be32(p, (uint32_t)(uintptr_t)icon);
         }
-        mm_log_event(&st->log, "icon", csCode, mnt->mediaKind);
+        drvr_log(st, "icon", csCode, mnt->mediaKind);
         return (short)noErr;
 
     case kIconIDCode:
@@ -2002,11 +2011,11 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
          * Both are logged, because a refusal that leaves no trace is a
          * question nobody can ask twice.
          */
-        mm_log_event(&st->log, "iconask", csCode, 0);
+        drvr_log(st, "iconask", csCode, 0);
         return (short)controlErr;
 
     default:
-        mm_log_event(&st->log, "control?", csCode, 0);
+        drvr_log(st, "control?", csCode, 0);
         return (short)controlErr;
     }
 }
@@ -2141,7 +2150,7 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * ASKS is a question no reasoning answers.  A refusal that leaves
          * no trace is a question nobody can ask twice.
          */
-        mm_log_event(&st->log, "status?", csCode, 0);
+        drvr_log(st, "status?", csCode, 0);
         return (short)statusErr;
     }
 
@@ -2150,45 +2159,43 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
         return (short)nsvErr;
 
     {
-        DrvSts *sts = (DrvSts *)&pb->cntrlParam.csParam[0];
-
-        sts->track       = 0;
         /*
-         * Announce the protection.  This byte, not the wPrErr returned
-         * from Prime, is what makes the File Manager mark the VCB
-         * read-only at mount time — and therefore what stops it
+         * A DrvSts is two bytes of track, then the four bytes the Disk
+         * Driver reads in front of the queue element, then the first
+         * twelve bytes of that element, then four that are zero -- and
+         * MMMount keeps the four flags and the element side by side for
+         * the Disk Driver's sake, so bytes 2..17 are a copy of sixteen
+         * of the mount's (the asserts below the function say so).
+         *
+         * Announce the protection: the first of the four, not the wPrErr
+         * returned from Prime, is what makes the File Manager mark the
+         * VCB read-only at mount time -- and therefore what stops it
          * rewriting the master directory block on a volume the user only
-         * looked at.
+         * looked at.  They are read OUT of the mount rather than restated
+         * here, because diskInPlace varies over the life of the drive.
+         *
+         * The middle has to be filled in: csParam arrives holding
+         * whatever the caller last had in those 22 bytes, so leaving the
+         * element out hands back a QUEUE LINK made of somebody else's
+         * stack -- and qLink is a pointer a caller walking the answer
+         * would follow.  The .Sony driver copies its own entry here; so
+         * does this.
          */
-        /*
-         * These four are the same four bytes the Disk Driver reads in
-         * front of the queue element, and they are read OUT of them
-         * rather than restated here: diskInPlace varies over the life of
-         * the drive now that the drive is plugged in before the disk goes
-         * in, so a Status call that answered 8 unconditionally would be
-         * describing a disk in a drive that has not got one.
-         */
-        sts->writeProt   = (SignedByte)mnt->driveFlags[0];
-        sts->diskInPlace = (SignedByte)mnt->driveFlags[1];
-        sts->installed   = (SignedByte)mnt->driveFlags[2];
-        sts->sides       = (SignedByte)mnt->driveFlags[3];
-        /*
-         * The middle of a DrvSts is the drive queue element and has to be
-         * filled in.  csParam arrives holding whatever the caller last had
-         * in those 22 bytes, so leaving these five alone hands back a
-         * QUEUE LINK made of somebody else's stack — and qLink is a
-         * pointer a caller walking the answer would follow.  The .Sony
-         * driver copies its own entry here; so does this.
-         */
-        sts->qLink       = mnt->drive.qLink;
-        sts->qType       = mnt->drive.qType;
-        sts->dQDrive     = mnt->drive.dQDrive;
-        sts->dQRefNum    = mnt->drive.dQRefNum;
-        sts->dQFSID      = mnt->drive.dQFSID;
-        sts->twoSideFmt  = (SignedByte)0;
-        sts->needsFlush  = (SignedByte)0;
-        sts->diskErrs    = 0;
+        uint8_t *d = (uint8_t *)&pb->cntrlParam.csParam[0];
+
+        mm_zero(d, (uint32_t)sizeof(DrvSts));
+        mm_copy(d + offsetof(DrvSts, writeProt), mnt->driveFlags,
+                (uint32_t)(offsetof(DrvSts, twoSideFmt)
+                           - offsetof(DrvSts, writeProt)));
     }
 
     return (short)noErr;
 }
+
+/* What the copy into a DrvSts above stands on. */
+typedef char mm_drvsts_flags_then_element[
+    offsetof(DrvSts, qLink) - offsetof(DrvSts, writeProt) == 4
+    && offsetof(MMMount, drive) - offsetof(MMMount, driveFlags) == 4
+    && offsetof(DrvSts, twoSideFmt) - offsetof(DrvSts, qLink) == 12
+    && offsetof(DrvQEl, dQDrvSz) == 12
+    && sizeof(DrvSts) == 22 ? 1 : -1];

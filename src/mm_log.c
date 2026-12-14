@@ -62,30 +62,31 @@ void mm_log_puts(MMLog *log, const char *s)
         log_byte(log, (uint8_t)*s++);
 }
 
-/* Signed decimal, without any of <stdio.h>. */
+/*
+ * A space, then a signed decimal, without any of <stdio.h>.  The space is
+ * here rather than at both call sites, and the digit is the remainder
+ * worked out from the quotient rather than asked for again: both are
+ * system heap in the driver.
+ */
 static void log_dec(MMLog *log, int32_t v)
 {
-    char     tmp[12];
+    char     tmp[10];              /* 4294967295 is ten digits */
     uint32_t n = 0;
-    uint32_t u;
+    uint32_t u = (uint32_t)v;
 
+    log_byte(log, (uint8_t)' ');
     if (v < 0) {
         log_byte(log, (uint8_t)'-');
         /* Negating INT32_MIN is undefined; go through the unsigned value
            instead, which is exact. */
-        u = (uint32_t)0 - (uint32_t)v;
-    } else {
-        u = (uint32_t)v;
+        u = (uint32_t)0 - u;
     }
+    do {
+        uint32_t q = u / 10u;
 
-    if (u == 0) {
-        log_byte(log, (uint8_t)'0');
-        return;
-    }
-    while (u > 0 && n < sizeof(tmp)) {
-        tmp[n++] = (char)('0' + (u % 10u));
-        u /= 10u;
-    }
+        tmp[n++] = (char)('0' + (u - q * 10u));
+        u = q;
+    } while (u != 0);
     while (n > 0)
         log_byte(log, (uint8_t)tmp[--n]);
 }
@@ -94,14 +95,14 @@ static void log_dec(MMLog *log, int32_t v)
  * One line per event: a short tag and two numbers.  Everything the driver
  * needs to report — a block number and a length, an error and a refnum —
  * fits that shape, and keeping it fixed means the writer needs no format
- * parser at all.
+ * parser at all.  The tag is written here rather than through
+ * mm_log_puts, whose checks mm_log_event has already made.
  */
 static void log_line(MMLog *log, const char *tag, int32_t a, int32_t b)
 {
-    mm_log_puts(log, tag);
-    log_byte(log, (uint8_t)' ');
+    while (*tag != '\0')
+        log_byte(log, (uint8_t)*tag++);
     log_dec(log, a);
-    log_byte(log, (uint8_t)' ');
     log_dec(log, b);
     log_byte(log, (uint8_t)'\n');
 }

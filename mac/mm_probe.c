@@ -1796,12 +1796,12 @@ static Boolean probe_say_late_counters(short drvrRef, ParamBlockRec *apb)
             say2("late: sync      ", (long)mt->nSync);
             say2("late: inline    ", (long)mt->nInline);
             say2("late: deferred  ", (long)mt->nDeferred);
-            say2("late: comps     ", (long)mt->nComps);
-            say2("late: notbusy   ", (long)mt->nCompNotBusy);
-            say2("late: inissue   ", (long)mt->nCompInIssue);
-            say2("late: settles   ", (long)mt->nSettles);
-            say2("late: busy      ", (long)mt->busy);
-            say2("late: result    ", (long)mt->done.result);
+            say2("late: comps     ", (long)ms->nComps);
+            say2("late: notbusy   ", (long)ms->nCompNotBusy);
+            say2("late: inissue   ", (long)ms->nCompInIssue);
+            say2("late: settles   ", (long)ms->nSettles);
+            say2("late: busy      ", (long)ms->busy);
+            say2("late: result    ", (long)ms->done.result);
         }
         if (ddce != 0 && ddce->dCtlStorage != 0) {
             const MMDeferPublic *ds =
