@@ -101,19 +101,6 @@ with its number. **An item says what is missing.**
 
 Parked: `PARKED.md` (§2.4). Dragging: `finderdrop/OPEN_ITEMS.md`.
 
-### 2.50 The floor grants eight mount slots and feeds seven
-
-Branch `afp-read`, measured 2026-12-14 (`VERIFIED.md` § `An image read
-through .XPP, mounted (branch afp-read, 2026-12-13)`): at 4.1, 512 KB,
-`.MacMount` takes all eight slots with 2074 bytes of system heap free
-after one mount; seven volumes reach the desktop and the eighth mounts
-but the Finder says "There isn't enough memory to work with another
-disk." Whether the machine keeps running after OK was not looked at.
-*Hypothesis:* about 310 bytes a volume (decision 40's figure) out of the
-same heap. *To close:* a gate the maintainer rules on (decision 40: a
-reserve scaled by the slots taken, or the ceiling), and the floor fed
-as many volumes as it grants.
-
 ### 2.45 The Load button flickers when the list moves
 
 LC475 (7.6.1), 2026-11-30: "Load Image…" flickered on scroll, Unload and

@@ -851,6 +851,12 @@ and a capacity stated, said once here so that a future session
 reading "five" treats it as a measurement to repeat rather than a
 number to preserve.
 
+*Ruled by the maintainer, 2026-12-14: at the floor the eighth volume may
+meet the Finder's own "There isn't enough memory to work with another
+disk."* With 86-byte slots (branch `afp-read`) System 4.1 at 512 KB grants
+all eight; seven reach the desktop. The Finder's message is clear, so no
+reserve is held back for the volume's own system-heap cost.
+
 ## 41. The loaded list lives in the driver: location and identity, nothing displayed
 
 **The list of LOADED images outlives a visit, and the session is what

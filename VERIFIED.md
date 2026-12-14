@@ -4110,7 +4110,7 @@ tests unchanged (1662610 checks). Emulated, the 7748 build:
 | 4.1 | `--minrep`, `MM_MINREP_TRASH=1` | no alert, gone, row says Mount |
 | 4.1 | the whole sequence | mount, window, Trash, second image mounted and read |
 | 4.1 | `--wall`, seven images | seven `Test Volume`s on the desktop, the last opened (1 item, 778K available); the copy-off is the harness's known 4.1 defect |
-| 4.1 | `--wall`, eight images | the eighth mounts (row says Unmount) and the Finder answers "There isn't enough memory to work with another disk." (OPEN_ITEMS § `2.50 The floor grants eight mount slots and feeds seven`) |
+| 4.1 | `--wall`, eight images | the eighth mounts (row says Unmount) and the Finder answers "There isn't enough memory to work with another disk." Accepted as is by the maintainer, 2026-12-14 (decision 40); whether the machine keeps running after OK not looked at |
 | 6.0.8, 1 MB, Finder alone | the whole sequence | mount, window, the panel's Unmount, second image mounted and read, MMLog |
 | 6.0.8, 1 MB, MultiFinder | the sequence; `--minrep` Trash | mount, window, Unmount; Trash: no alert, gone, row says Mount. The harness's later steps drift under MultiFinder (Standard File on the boot disk; the Special menu not reached) |
 | 6.0.8, 1 MB | MMProbe; MMProbe `--defer` | mounted and read; through `.MMDefer`: `late: deferred 1`, `inline 5`, `comps 6`, `settles 6`, `busy 0`, `result 0`, async mismatches 0 (columns 3-4 read with a scratch MMProbe that pages, not committed) |
