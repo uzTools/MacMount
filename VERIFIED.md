@@ -5613,3 +5613,17 @@ So it fixes nothing today and costs:
 Floor, 4.1 at 512 KB, `panel.py --system 4`: **`open -32 5`** with and
 without the flag. The MOOF decoder is the same bytes; 0.68 s a track
 stands.
+
+## The Desktop Manager's `<volume> DDB` / `DDF` pair in Preferences: a real CD makes it too, and it is not MacMount's
+
+*Emulated, 2026-12-15. QEMU 10.0 `q800` (Quadra 800 ROM), System **7.6.1** (the Legacy Recovery CD's System Folder on a SCSI disk) with Apple's own `Apple CD-ROM` driver, the disc a `scsi-cd` answering `CDU-8001`; and Mini vMac Plus, System **7.5.3**, `MacMount.bin` on both. No 7.6.1 image existed for the Plus, and no machine here has a real CD under 7.5.3. Every run ended in Special, Shut Down; the startup volume was read back with hfsutils.*
+
+| claim (measured) | evidence |
+|---|---|
+| A real CD under Apple's driver gets `Sixty Four DDB` (type BTFL, creator DMGR, 32768 B resource fork) and `Sixty Four DDF` (DTFL/DMGR, empty) in `System Folder:Preferences` when the disc is a 64 MB HFS volume with no Desktop DB/DF | two fresh overlays, same result; the Finder never opened a window |
+| The same drive and System make **no pair** for a hybrid CD that carries Desktop DB/DF (Cards & Casino), for a 1.4 MB HFS volume, or for an 800 KB HFS volume holding one file | one run each |
+| A second boot with the same disc **reuses** the pair: same two names, same dates | one run |
+| MacMount, same System 7.6.1 on the q800 (cdev in Apple Menu Items, volume named `Nineteen Char Name!`, 1.4 MB, no Desktop DB): volume on the desktop, **no pair**. Plus, 7.5.3, same image mounted twice, volume window opened: **no pair** | one run each; `Desktop DB`/`Desktop DF` at the root of the startup disk are the startup volume's own |
+| The 1.4 MB volume handed to the real CD drive as a disc also makes **no pair** | one run |
+
+Consequence: the pair is the System 7 Desktop Manager's, made on the startup disk for a volume with no desktop database of its own, and it is not specific to MacMount. What decides it is not the mount path: the 64 MB volume was **not** mounted through MacMount (the panel run with it on the q800 never opened the panel, a harness aiming failure), so *whether MacMount's own 64 MB mount makes the pair is unmeasured*. Hypothesis, unmeasured: volume size or allocation-block size (1024 B at 64 MB, 512 B at 1.4 MB) is the trigger. ISO 9660 through File Access was not tested: this System Folder has none (the disc gets the "unreadable, initialize?" box).
