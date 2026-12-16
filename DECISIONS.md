@@ -780,9 +780,9 @@ again**. That is cheaper and it is also righter: the file may have
 moved, been replaced or been made unreadable since it was loaded.
 
 *How many rows is a separate question from how many mounts, and the
-list must never be the smaller.* A row costs less than a third of a
-mount slot — a twentieth, until the mounts stopped each holding a
-whole map — so the number is chosen for SWAPPING — every image already in
+list must never be the smaller.* A row costs less than a mount slot
+(76 bytes against 86; a twentieth until the mounts stopped each holding
+a whole map, a third until one request's state left the slot) — so the number is chosen for SWAPPING — every image already in
 the list is a Standard File visit the user does not make, which
 matters most on the machine that mounts fewest. `MM_DRVR_MAX_LOADED`
 is 12 against a `MM_DRVR_MAX_MOUNTS` of 4; when six bounded four it
@@ -844,7 +844,7 @@ capacity is asked for rather than stated. Six of them were fed at
 once once — six volumes on the desktop across four geometries, one
 opened and read while the other five were up.
 
-*The number has MOVED SIX TIMES, and what moved it was the
+*The number has MOVED EIGHT TIMES, and what moved it was the
 driver's size rather than any decision here.* It was five; the
 expansion work grew `.MacMount` and the floor answered **three**;
 dropping the MacsBug names gave 700 bytes back and it answered
@@ -853,13 +853,21 @@ swapped disk cannot be read as the image's, took one back and it
 answered **five**; the thinning of M129 and M130 took 264 bytes off the `DRVR`
 and it answered **six**; a MOOF's missing sector failing with the
 Sony driver's own number, 20 bytes, took one back and it answers
-**five** (decision 52). Nothing about the gate changed on any of
-the six. So the figure above is what the
+**five** (decision 52). On branch `afp-read`, the file-server reads
+took one more (**four**, decision 53), and one request's state leaving
+each slot (274 bytes a slot to 86, 246 bytes off the `DRVR`) gave the
+floor **eight**. Nothing about the gate changed on any of the eight. So the figure above is what the
 floor granted on the day it was last measured and not a property of
 this program — which is the difference between a capacity asked for
 and a capacity stated, said once here so that a future session
 reading "five" treats it as a measurement to repeat rather than a
 number to preserve.
+
+*Ruled by the maintainer, 2026-12-14: at the floor the eighth volume may
+meet the Finder's own "There isn't enough memory to work with another
+disk."* With 86-byte slots (branch `afp-read`) System 4.1 at 512 KB grants
+all eight; seven reach the desktop. The Finder's message is clear, so no
+reserve is held back for the volume's own system-heap cost.
 
 ## 41. The loaded list lives in the driver: location and identity, nothing displayed
 
@@ -1455,9 +1463,18 @@ engine *for modern systems*; this one exists for the oldest.
 
 *Bounds.* AppleTalk only: over TCP (AppleShare 3.7 and later on IP)
 `.XPP` holds no session, so those volumes keep the no-driver refusal.
-Read-only, as every mount (35). Resident growth gets a floor run before
-it lands (34); until it is measured this is a ruling on direction, not a
-build.
+Read-only, as every mount (35). Resident growth got its floor run (34):
+the AFP path cost one mount there, **5 to 4 at System 4.1, 512 KB**
+(driver 7838 to 7994 bytes, mount slot 270 to 274), accepted by the
+maintainer on 2026-12-13. The shrink he then asked for (2026-12-14) won
+it back and more: one request's state moved out of the slots, driver
+7748 bytes, slot 86, the floor **8** (`VERIFIED.md` § `An image read
+through .XPP, mounted (branch afp-read, 2026-12-13)`).
+*User-facing caveat* (measured on a 1 MB Plus, 6.0.8, Finder alone): a
+System 6 machine that loads AppleShare may need a larger system heap than
+the boot blocks' 128 KB for `.MacMount` to open ("The driver would not
+open: error -108"); 192 KB worked (`VERIFIED.md` § `An image mounted off
+an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)`).
 
 ## Scope: the reasoning behind each format line
 

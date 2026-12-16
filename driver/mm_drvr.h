@@ -19,6 +19,7 @@
 #include "mm_images.h"
 
 #include <Devices.h>
+#include <stddef.h>          /* offsetof */
 
 /*
  * The log lives inside the same block as the rest of the state, so the
@@ -94,9 +95,10 @@
  * number and the allocation: the lookups were already searches over an
  * array, because the array was always going to arrive.
  *
- * A slot is 270 bytes (`sizeof (MMMount)`, read off the 2026-12-11
+ * A slot is 86 bytes (`sizeof (MMMount)`, read off the 2026-12-14
  * build), taken at Open whether or not anything is ever mounted in it — it was 1530, being a whole MMExtentMap, until the
- * extents moved into the pool below — and the floor target is a
+ * extents moved into the pool below, and 274 until the one request in
+ * flight moved into MMDriver — and the floor target is a
  * Macintosh Plus with a 1 MB system heap it shares with the Finder and
  * the control panel (decision 34).  A machine that cannot spare eight
  * gets fewer, and one that cannot spare two gets one, which is exactly
@@ -204,11 +206,12 @@ typedef char mm_drvr_pool_holds_one_image[
  * floor still grants all eight slots with the list at this size
  * (`VERIFIED.md`) — 24 entries are 1824 bytes against twelve's 912.
  * A loaded row is a location and an identity, 76 bytes; a mount slot
- * was a whole MMExtentMap at 1530 and is 270 with the pool above, so
- * the ratio that made this easy is a third of what it was and the
- * conclusion is unchanged: the thing that saves the user a trip
- * through Standard File costs less than a third of the thing that puts
- * a volume on the desktop, and sizing the cheap one to match the
+ * was a whole MMExtentMap at 1530, 274 with the pool above, and is 86
+ * since the request in flight moved out of it, so the ratio that made
+ * this easy is not what it was and the conclusion is unchanged: the
+ * thing that saves the user a trip through Standard File costs less
+ * than the driver's slot plus what the File Manager spends on a
+ * volume, and sizing the cheap one to match the
  * expensive one was backwards.  It matters most where the machine
  * mounts fewest: "mount, close the panel, use it, come back, unmount,
  * mount the next" is the floor's own sequence, and every image already
@@ -265,6 +268,62 @@ typedef struct {
 } MMLoadedImage;                  /* 76 bytes, on both ABIs */
 
 /*
+ * ONE AFPCommand, for an image on an AppleTalk file server (decision
+ * 53, experimental): Inside Macintosh: Networking's XPPParamBlock as far
+ * as wdPtr, then the command control block .XPP builds its request in
+ * (the 296 bytes Networking gives AFPCommand), then FPRead's command block,
+ * which .XPP rewrites as it goes, then the way back to the mount.  The
+ * driver's reads use all of it; the panel's own calls stop at the CCB
+ * and point cbPtr at a command of their own.
+ */
+typedef struct {
+    void    *qLink;
+    int16_t  qType;
+    int16_t  ioTrap;
+    Ptr      ioCmdAddr;
+    void    *ioCompletion;
+    int16_t  ioResult;
+    int32_t  cmdResult;           /* the server's: 0, or an AFP error   */
+    int16_t  ioVRefNum;
+    int16_t  ioRefNum;
+    int16_t  csCode;
+    int16_t  sessRefnum;
+    uint32_t aspTimeoutRetryCbSize; /* ATP timeout (s) and tries, a byte
+                                       each, then cbSize: one store    */
+    Ptr      cbPtr;
+    int16_t  rbSize;
+    Ptr      rbPtr;
+    int16_t  wdSize;
+    uint32_t asked;               /* wdPtr, which a read leaves alone:
+                                     the count, for DrvrAFPComplete    */
+    uint8_t  ccb[296];
+    uint16_t cmd;                 /* FPRead's command block, 14 bytes:
+                                     the command, then a pad byte      */
+    int16_t  fork;
+    uint32_t offset;
+    uint32_t reqCount;            /* asked; on return, bytes read      */
+    uint16_t newLine;             /* mask and character: none          */
+    ParmBlkPtr mountPB;           /* DrvrAFPComplete's way back        */
+} MMAfpCall;
+
+/* DrvrAFPComplete in mm_drvr_header.S reads these three offsets. */
+typedef char mm_afp_back_offset[
+    offsetof(MMAfpCall, mountPB) == 360 ? 1 : -1];
+typedef char mm_afp_asked_offset[
+    offsetof(MMAfpCall, asked) == 46 ? 1 : -1];
+typedef char mm_afp_count_offset[
+    offsetof(MMAfpCall, reqCount) == 354 ? 1 : -1];
+typedef char mm_afp_fits[
+    sizeof(MMAfpCall) <= MM_DRVR_BOUNCE_BYTES ? 1 : -1];
+
+#define MM_AFP_CALL        250    /* .XPP csCode: AFPCommand            */
+#define MM_AFP_CLOSE_FORK  4      /* the AFP commands, Inside AppleTalk */
+#define MM_AFP_GET_SPARMS  16
+#define MM_AFP_OPEN_VOL    24
+#define MM_AFP_OPEN_FORK   26
+#define MM_AFP_READ        27
+
+/*
  * What the control panel hands the driver to set a mount up.
  *
  * Everything in it was worked out in application context, where the File
@@ -306,7 +365,7 @@ typedef struct {
 #define MM_MEDIA_DISC     1
 #define MM_MEDIA_HARDDISK 2
 
-#define MM_MOUNT_SPEC_VERSION  10
+#define MM_MOUNT_SPEC_VERSION  11
 
 typedef struct {
     uint32_t    version;
@@ -396,6 +455,15 @@ typedef struct {
      * somebody else's program.
      */
     const MMDiscTOC *toc;
+    /*
+     * AN IMAGE ON AN APPLETALK FILE SERVER (decision 53, experimental):
+     * AppleShare's session and a fork the panel opened on it, read with
+     * afpRead through .XPP, whose reference number is hostDrvrRefNum.
+     * The map's offsets are then offsets in that fork.  afpFork is 0 on
+     * every other mount, and that is the question the driver asks.
+     */
+    int16_t     afpSession;
+    int16_t     afpFork;
 } MMMountSpec;
 
 struct MMDriver;
@@ -408,17 +476,6 @@ typedef struct {
     int16_t     imageVRefNum;     /* and which file it names, which  */
     uint32_t    imageFileID;      /* outlives the reference number   */
 
-#if MM_DRVR_TRACE
-    /*
-     * The block Open reserved, so that the trace can reach the log from
-     * a completion routine.  A back-pointer rather than a global, because
-     * a DRVR has no A5 and therefore no globals at all, and it is safe to
-     * hold because the block is non-relocatable and outlives every mount
-     * in it.  Bench builds only: nothing in a shipping driver reads it.
-     */
-    struct MMDriver *owner;
-#endif
-
     /*
      * The host disk, not the image file.  Reads go to this driver at
      * absolute block addresses, and the File Manager is never involved.
@@ -427,6 +484,14 @@ typedef struct {
     int16_t     hostDriveNum;
     uint16_t    hostBlockSize;
     uint32_t    hostBlockCount;
+    /*
+     * Or the image's own fork on an AppleTalk file server (decision 53,
+     * experimental; see MMMountSpec): 0 on every other mount.  With it,
+     * hostDrvrRefNum is .XPP and hostBlockSize is 1: a "block" is a byte
+     * of the fork, so no read bounces.
+     */
+    int16_t     afpSession;
+    int16_t     afpFork;
     /*
      * WHICH DISK those absolute block addresses belong to, because the
      * drive number does not say.  A one-drive Macintosh with the image
@@ -494,90 +559,23 @@ typedef struct {
     uint8_t     driveFlags[4];
     DrvQEl      drive;
 
-    /* ---- an asynchronous request in flight ---- */
-
     uint8_t     asyncReads;       /* what the mount was set up with    */
     /* The decoder, or null — see MMMountSpec.  A mount that has one
        reads through it, and it reads the host disk itself. */
     void       *demand;
-    uint8_t     busy;             /* a request is outstanding          */
 
     /*
-     * A host driver may complete a read from inside PBReadAsync rather
-     * than from an interrupt later — an emulated disk always will.  Left
-     * alone that recurses once per step, sixty-one frames deep for a CD
-     * track, at interrupt time, on a machine whose stack is measured in
-     * kilobytes.  So the completion records what happened and unwinds,
-     * and the loop that issued the read goes round again on its own
-     * stack instead.
-     */
-    uint8_t     inIssue;          /* inside PBReadAsync right now      */
-    uint8_t     stepDone;         /* it completed before returning     */
-    int16_t     stepErr;          /* its RESULT; the count is judged
-                                     after PBReadAsync returns          */
-
-    /*
-     * Which paths have actually executed, so a probe can say so rather
-     * than reason about it.  Reading correct bytes back does not
-     * distinguish a read serviced synchronously from one serviced
-     * asynchronously that finished before Prime returned, and guessing
-     * between them is how a test comes out green without having
-     * exercised the thing it was written for.
+     * Which paths have actually executed on this drive, so a probe can
+     * say so rather than reason about it (Status kMMPathsCode, by drive).
+     * Reading correct bytes back does not distinguish a read serviced
+     * synchronously from one serviced asynchronously that finished before
+     * Prime returned, and guessing between them is how a test comes out
+     * green without having exercised the thing it was written for.
      */
     uint32_t    nSync;            /* serviced by the synchronous loop  */
     uint32_t    nInline;          /* async, done before Prime returned */
     uint32_t    nDeferred;        /* async, finished from a completion */
     uint32_t    nSteps;           /* device reads issued, either way   */
-
-    /*
-     * Where the completion routine went, rather than what it achieved.
-     *
-     * The four above say which path serviced a request, and that turned
-     * out not to be enough to explain a request that was settled and
-     * never completed: `busy` back to 0 with `nDeferred` still 0 has
-     * more than one story behind it, and reading the code did not choose
-     * between them.  These four say which.
-     */
-    uint32_t    nComps;           /* completion routine entered        */
-    uint32_t    nCompNotBusy;     /* ...and found nothing outstanding  */
-    uint32_t    nCompInIssue;     /* ...from inside PBReadAsync        */
-    uint32_t    nSettles;         /* drvr_settle ran                   */
-#if MM_DRVR_TRACE
-    /* `make trace-variant` only: how deep completions nest inside one
-       another, and where in a request the chain was when it ended. */
-    uint16_t    traceDepth;
-    uint16_t    traceMaxDepth;
-    uint32_t    traceSteps0;
-    int32_t     traceHostRes;
-    uint16_t    tracePumping;
-#endif
-
-    /*
-     * The cursor, and the device it reads through.  Both live here
-     * rather than on Prime's stack because the completion routine runs
-     * long after Prime has returned, and nothing may be allocated.
-     */
-    MMTransfer  xfer;
-    MMDevice    dev;
-
-    /*
-     * The parameter block for our call into the host driver.  It is a
-     * field of this struct on purpose: the completion routine is handed
-     * its address and nothing else, so subtracting the offset is how it
-     * finds its way back here.  Nothing may move it.
-     */
-    ParamBlockRec hostPB;
-
-    /*
-     * What has to be finished when the last read lands.  Read by the
-     * assembly in mm_drvr_header.S, which loads A0, A1 and D0 from these
-     * three fields in this order, so they may not be reordered.
-     */
-    struct {
-        ParmBlkPtr pb;            /* +0: the request to complete       */
-        DCtlPtr    dce;           /* +4: our device control entry      */
-        int32_t    result;        /* +8: what to complete it with      */
-    } done;
 } MMMount;
 
 typedef struct MMDriver {
@@ -721,6 +719,93 @@ typedef struct MMDriver {
      * orphanRefNum so that nothing before the log moves.
      */
     uint32_t orphanFileID[MM_DRVR_MAX_MOUNTS];
+
+    /* ---- the one request in flight, whichever mount it is for ---- */
+
+    /*
+     * ONE OF EACH FOR THE WHOLE DRIVER, and not one per mount slot,
+     * because there is never more than one request to carry them.
+     * Prime, Control and Status share the driver's one Device Manager
+     * queue, and a queued request holds it until IODone: Prime's own
+     * when it finishes inline, our completion routine's when it does not.
+     * So no second queued request starts while a read of ANY mount is
+     * outstanding.  What bypasses the queue is checked: an immediate
+     * Prime is refused while `busy` and touches none of this before
+     * asking; accRun (`_ControlImmed`) comes from SystemTask only while
+     * the driver is not active (`MACOS-NOTES.md`) and touches none of it
+     * anyway; and a completion routine runs only for a read this issued,
+     * which is never settled before it has completed.  They were 188
+     * bytes in every slot.
+     *
+     * `cur` is the mount the request is for, set by Prime before anything
+     * else here is touched, and how a completion gets back to it.
+     */
+    MMMount    *cur;
+    uint8_t     busy;             /* a request is outstanding          */
+
+    /*
+     * A host driver may complete a read from inside PBReadAsync rather
+     * than from an interrupt later — an emulated disk always will.  Left
+     * alone that recurses once per step, sixty-one frames deep for a CD
+     * track, at interrupt time, on a machine whose stack is measured in
+     * kilobytes.  So the completion records what happened and unwinds,
+     * and the loop that issued the read goes round again on its own
+     * stack instead.
+     */
+    uint8_t     inIssue;          /* inside PBReadAsync right now      */
+    uint8_t     stepDone;         /* it completed before returning     */
+    int16_t     stepErr;          /* its RESULT; the count is judged
+                                     after PBReadAsync returns          */
+
+    /*
+     * Where the completion routine went, rather than what it achieved.
+     *
+     * The path counts in MMMount say which path serviced a request, and
+     * that turned out not to be enough to explain a request that was
+     * settled and never completed: `busy` back to 0 with `nDeferred`
+     * still 0 has more than one story behind it, and reading the code
+     * did not choose between them.  These four say which.
+     */
+    uint32_t    nComps;           /* completion routine entered        */
+    uint32_t    nCompNotBusy;     /* ...and found nothing outstanding  */
+    uint32_t    nCompInIssue;     /* ...from inside PBReadAsync        */
+    uint32_t    nSettles;         /* drvr_settle ran                   */
+#if MM_DRVR_TRACE
+    /* `make trace-variant` only: how deep completions nest inside one
+       another, and where in a request the chain was when it ended. */
+    uint16_t    traceDepth;
+    uint16_t    traceMaxDepth;
+    uint32_t    traceSteps0;
+    int32_t     traceHostRes;
+    uint16_t    tracePumping;
+#endif
+
+    /*
+     * The cursor, and the device it reads through.  Both live here
+     * rather than on Prime's stack because the completion routine runs
+     * long after Prime has returned, and nothing may be allocated.
+     */
+    MMTransfer  xfer;
+    MMDevice    dev;
+
+    /*
+     * The parameter block for our call into the host driver.  It is a
+     * field of this struct on purpose: the completion routine is handed
+     * its address and nothing else, so subtracting the offset is how it
+     * finds its way back here.  Nothing may move it.
+     */
+    ParamBlockRec hostPB;
+
+    /*
+     * What has to be finished when the last read lands.  Read by the
+     * assembly in mm_drvr_header.S, which loads A0, A1 and D0 from these
+     * three fields in this order, so they may not be reordered.
+     */
+    struct {
+        ParmBlkPtr pb;            /* +0: the request to complete       */
+        DCtlPtr    dce;           /* +4: our device control entry      */
+        int32_t    result;        /* +8: what to complete it with      */
+    } done;
     /*
      * Last, and a flexible array member, because the count is decided at
      * Open by asking the heap rather than by this file: a machine at the

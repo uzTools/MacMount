@@ -183,6 +183,26 @@ JIODONE = 0x08FC
  * below take it apart in that order.  A0 is loaded last, because it is
  * also the register holding the block itself.
  */
+/*
+ * The same, for an AFPCommand of a file server's mount (decision 53):
+ * A0 is the .XPP block in the bounce buffer (MMAfpCall in mm_drvr.h,
+ * which checks these offsets), and only D0's low word is the result:
+ * .XPP completes a call itself rather than through IODone, and a read
+ * that finished from an interrupt failed on the high word until it was
+ * extended here.  A step whose FPRead moved fewer bytes
+ * than it asked for (reqCount at 354, the count asked at 46) fails with
+ * ioErr; then the long at 360, the mount's own host parameter block, is
+ * how the routine below finds the mount.
+ */
+	.globl	DrvrAFPComplete
+DrvrAFPComplete:
+	ext.l	%d0			/* .XPP sets only the low word */
+	move.l	354(%a0),%d1		/* bytes read                 */
+	cmp.l	46(%a0),%d1		/* bytes asked                */
+	beq.s	1f
+	moveq	#-36,%d0		/* ioErr                      */
+1:	movea.l	360(%a0),%a0		/* MMAfpCall.mountPB          */
+
 	.globl	DrvrIOComplete
 DrvrIOComplete:
 	move.l	%d0,-(%sp)		/* arg 2: the host read's result */

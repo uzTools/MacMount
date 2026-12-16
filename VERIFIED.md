@@ -3011,6 +3011,8 @@ Still no stored ("not") DART written by anyone else has been read here.
 
 ## The floor is 512 KB under System 4.1, and the machine grants five mounts
 
+*Branch `afp-read` (not on main): the same run granted **four** mounts at driver 7994 bytes, and grants **eight** since one request's state left the mount slot (2026-12-14: driver 7748 bytes, slot 86; § `An image read through .XPP, mounted (branch afp-read, 2026-12-13)`).*
+
 2026-09-23, Mini vMac. **Nothing in the shipping build changed**: same
 `MacMount.bin` (72064 bytes), `MM_DRVR_MAX_MOUNTS` 8, `sysz` 20480,
 `.MacMount` not rebuilt. The machine: an emulated Plus with **512 KB**
@@ -4041,6 +4043,113 @@ which the zone showed **10358316 free** — 8.1 grew its system heap and
 kept it grown. Not measured: the same on 7.x, or any heap number on 6.0.8
 or 4.1 with a file server (the System 6 figures are those of the sections
 above: 19244 free with the Finder alone, `NewPtrSys` of 89588 fails).
+
+### An image read through .XPP, mounted (branch afp-read, 2026-12-13)
+
+**Measured, on the branch only: an 800K image on an AppleTalk file server
+mounts, and its files read back byte for byte; the build costs the floor
+one mount slot.** Two Basilisk II instances, Mac OS 8.1, 64 MB, over
+`udptunnel` with `spike/xpp-afp/reuse.c` preloaded: one runs File Sharing,
+the other logs in as its owner with AppleShare 3.7.4 (Two-way Scrambled)
+and mounts its `Macintosh HD`. The image is a Disk Copy 4.2 wrap of an HFS
+volume holding a 300000-byte file of seeded random bytes (`Data`) and a
+`Read Me`.
+
+| on the client | result |
+|---|---|
+| Load Image…, `AFP DC.image` on the share | row "Disk Copy 4.2, HFS, 800K, on a file server (experimental)": the panel's own fork (FPOpenFork: read, deny write) opened, its first 256 bytes equal to the File Manager's |
+| Mount | `AFP Test` on the desktop, locked; Unmount offered |
+| `Data` dragged to the `Unix` volume | 300000 bytes, sha256 `0eab50c9…e2d90b67c`, equal to the file written into the image |
+| the same image mounted from the client's own disk, `Data` dragged the same way | the same 300000 bytes |
+| `Read Me` opened in SimpleText | "MacMount over AppleTalk." |
+| Unmount, Mount again, Unmount | volume gone, back, gone; no alert |
+
+- MMLog (`docs/screenshots/afp81-xpp-mount-log.png`): reads of 32 blocks
+  (16 KB) both `readasy`, finished from `.XPP`'s completion, and `readnow`,
+  finished inside the call. 16 KB is more than a session's quantum (4624),
+  so `.XPP` split them itself.
+- `afpRead` through `.XPP` on 8.1 writes the bytes moved back into the
+  command block's reqCount (measured with `spike/xpp-afp/xppafp.c`: 4624,
+  4625 and 16384 asked and moved; 4000 asked across the end, 200 moved and
+  `afpEOFErr`). The driver checks that count.
+- Two builds failed first, one way each: every read that finished from
+  `.XPP`'s completion was `ioErr` (the Finder: "couldn't be read, because a
+  disk error occurred"; `PBMountVol` -36). The fix between the second
+  failing run and the passing one was sign-extending D0 in
+  `DrvrAFPComplete` and nothing else (`MACOS-NOTES.md` § `.XPP completes an
+  AFPCommand with only D0's low word`). The command control block went
+  from 150 to Networking's 296 bytes between the first and second; which
+  of the two sizes 8.1 needs was not separated.
+
+**The floor**, decision 34's run (`MM_MINREP_MOUNTLOG=1 tools/vmac/panel.py
+--system 4 --minrep --image fixtures/apm_hfs.img`), once per build:
+
+| build | `.MacMount` | mount slot | `open -32 N` | MMLog's sys heap, free / largest |
+|---|---|---|---|---|
+| main at `098cc52` | 7838 bytes | 270 | 5 (§ `Apple's answer in our driver, the third ejectable variant, on six tiers (2026-12-11)`) | 1526 / 826 |
+| `afp-read`, before the D0 fix | 7992 | 274 | **4** | 1626 / 926 |
+| `afp-read` | 7994 (sha256 `452e7388…8964a73c`) | 274 | **4** | 1624 / 924 |
+| `afp-read`, one request's state in `MMDriver` (2026-12-14) | 7748 (sha256 `e40e6707…54749882c1e`) | 86 | **8**, three runs | 2074 / 1506, two runs read |
+
+The branch's resident growth is 156 bytes of code and 4 bytes a slot (the
+session and the fork reference). The `.XPP` parameter block lives in the
+bounce buffer, which a server's mount never uses (its device has 1-byte
+blocks), so the driver's block does not grow for it. The panel's code grew
+from 30614 to 30928 bytes. Not run: System 6 or 7 with the mount; a volume
+put away by the Trash; MacMount's own volume of an image on a server.
+
+**One request's state for the whole driver (2026-12-14, `b8a5cf0`).** The
+cursor, device, host parameter block and completion record moved from
+each mount slot into `MMDriver` (decision 33's one queue; an immediate
+Prime refused while `busy`, which now covers synchronous reads). Host
+tests unchanged (1662610 checks). Emulated, the 7748 build:
+
+| tier | run | result |
+|---|---|---|
+| 4.1, 512 KB | the floor run above, three times | `open -32 8`; MMLog 2074 / 1506 (two runs read) |
+| 4.1 | `--minrep`, `MM_MINREP_TRASH=1` | no alert, gone, row says Mount |
+| 4.1 | the whole sequence | mount, window, Trash, second image mounted and read |
+| 4.1 | `--wall`, seven images | seven `Test Volume`s on the desktop, the last opened (1 item, 778K available); the copy-off is the harness's known 4.1 defect |
+| 4.1 | `--wall`, eight images | the eighth mounts (row says Unmount) and the Finder answers "There isn't enough memory to work with another disk." Accepted as is by the maintainer, 2026-12-14 (decision 40); whether the machine keeps running after OK not looked at |
+| 6.0.8, 1 MB, Finder alone | the whole sequence | mount, window, the panel's Unmount, second image mounted and read, MMLog |
+| 6.0.8, 1 MB, MultiFinder | the sequence; `--minrep` Trash | mount, window, Unmount; Trash: no alert, gone, row says Mount. The harness's later steps drift under MultiFinder (Standard File on the boot disk; the Special menu not reached) |
+| 6.0.8, 1 MB | MMProbe; MMProbe `--defer` | mounted and read; through `.MMDefer`: `late: deferred 1`, `inline 5`, `comps 6`, `settles 6`, `busy 0`, `result 0`, async mismatches 0 (columns 3-4 read with a scratch MMProbe that pages, not committed) |
+| 6.0.8, 7.0.1 | `soak.py`, 20 cycles a setup (HFS, ISO, SMI, bin/cue; DART and MOOF mounted compressed under MultiFinder; DART compressed on 7.0.1) | PASS, 0 error lines, nonrel growth 0 |
+| 7.0.1, 7.5.3, 4 MB | the whole sequence | mount, Trash or Put Away, mount again, reads |
+| 7.5.3 | audio-only `.cue`, Apple's CD stack | `Audio CD 1`, Track 1-5 |
+| 8.1, 64 MB | `tools/bii/panel.py`; `--unmount` ISO 9660 | mounted, window, Trash; ISO volume window (2 items), Unmount |
+| 9.2.2, QEMU | MMProbe | mounted and read, async mismatches 0, paths inline 17 |
+| 9.2.2 | `tools/qemu/panel.py` | not judged: loaded, then the pointer left the panel and Mount was never pressed |
+| 9.2.2 (2026-12-14, the 7748 build) | `tools/qemu/panel.py`, twice; `tools/qemu/probe.py`, once | **not judged**: every boot (four, two resets) stopped in OpenBIOS after `Trying cd:,\\:tbxi...` and never reached a menu bar (measured; `probe.py`, which mounted earlier, stops at the same screen), so the pointer and Mount were never reached. The tier is down on this host (hypothesis: QEMU 10.0.13 / OpenBIOS of 2026-08-29 against the pinned ISO; not isolated); the harness was not at fault this time |
+
+Not run: the AFP mount (the two-instance 8.1 rig's disks are gone, so
+the server is not set up), System 4.1 to 7.5.3 under 6.0.8's
+MultiFinder at 512 KB, a real machine.
+
+### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
+
+**Measured, branch `afp-read` (bench Session 10, maintainer at the
+machine): a Macintosh Plus, 1 MB, System 6.0.8 (Finder alone), the bench
+floppy `MacMount AFP Plus 6.0.8.image`, PhoneNet/LocalTalk to an LC475
+sharing folders with File Sharing, mounts an image from the share, and
+the volume reads, unmounts and goes to the Trash.**
+
+| step | result |
+|---|---|
+| Mount, boot blocks' system heap 128 KB (`0x20000`) | "The driver would not open: error -108" |
+| the same floppy, heap 192 KB (`0x30000`, the image patched, DC42 checksum recomputed) | mounts |
+| the row | "..., on a file server (experimental)" |
+| `RadiusWare v3.4.1` (the share's `Real` folder) | mounted; window opened; a README opened; the panel's Unmount worked; mounted again, then the volume dragged to the Trash worked: every step succeeded |
+| images in the share's `Synthetic` folder | the System 6 Finder's "Please unlock the disk ... desktop file couldn't be created" alert: the hand-made images have no Desktop file, the one local mounts show too (not AFP-specific) |
+| every action (mount, open a file, Trash) | takes a couple of seconds |
+| **SE/30**, 6.0.8 installed on its hard disk (About the Finder: System 576K, the System Folder's `sysz` requests), the panel copied off the floppy before the watch-cursor rebuild (same driver, 7994 bytes) | mounts with the system heap untouched; a file opened; the panel's Unmount; mounted again, then the Trash: every step succeeded. Mount and Trash noticeably faster than on the Plus (the maintainer's observation, not timed) |
+
+- The slowness is a **hypothesis, not measured**: LocalTalk's bandwidth
+  (AFPProbe measured 4000 bytes in 8-10 ticks, about 25 KB/s, on the
+  SE/30 and the Plus).
+- `mkfloppy.py` now writes the 192 KB heap; the floppy and `MacMount AFP
+  test.bin` carry the panel with the watch cursor over Mount and Unmount.
+  Not run: 7.x, MultiFinder.
 
 ## The 0.8.0 download, dragged onto
 

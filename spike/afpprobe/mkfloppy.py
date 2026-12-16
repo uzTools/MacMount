@@ -4,13 +4,23 @@ bench-tools/plusfloppies.py does) + the AppleShare Chooser extension and the
 .XPP/.AFPTranslator drivers (DRVR 40, 41) from Utilities 1 + AFPProbe.  Out: <out>.dsk (raw, for the emulator) and
 <out>.image (Disk Copy 4.2, what the LC475 writes a floppy from).
 
-    mkfloppy.py AFPProbe.bin OUTBASE WORKDIR
+    mkfloppy.py AFPProbe.bin OUTBASE WORKDIR [MacMount.bin [VOLNAME]]
+
+With MacMount.bin the panel goes into the System Folder too (the bench
+floppy for a mount over AppleShare, OPEN_ITEMS 2.37); the volume is then
+named VOLNAME, default "MacMount AFP Plus".
 """
 import os, subprocess, sys
 sys.path.insert(0, "/home/claude/macmount/tools")
 import make_fixtures as mf
 
 probe, outbase, work = sys.argv[1:4]
+panel = sys.argv[4] if len(sys.argv) > 4 else None
+volname = sys.argv[5] if len(sys.argv) > 5 else "MacMount AFP Plus"
+# MKFLOPPY_APP names the program on the disk (default AFPProbe); MKFLOPPY_SYSHEAP=128
+# leaves the boot blocks' system heap at Apple's 128 KB (HeapTest's floppy).
+appname = os.environ.get("MKFLOPPY_APP", "AFPProbe")
+sysheap = os.environ.get("MKFLOPPY_SYSHEAP", "192")
 os.makedirs(work, exist_ok=True)
 DIR = "/media/mac/OS/System 6/System 6/System 6.0.8/"
 ENV = dict(os.environ, HOME=work)           # hfsutils' ~/.hcwd, private
@@ -60,12 +70,22 @@ try:
                     "+STR#:-15072@" + os.path.join(work, "U1System.bin")], check=True, capture_output=True)
     hfs("hdel", ":System Folder:System")
     hfs("hcopy", "-m", sysbin, ":System Folder:System")
-    hfs("hrename", ":", "AFPProbe Plus:")
+    hfs("hrename", ":", (volname if panel else "AFPProbe Plus") + ":")
     hfs("hcopy", "-m", os.path.join(work, "AppleShare.bin"), ":System Folder:AppleShare")
-    hfs("hcopy", "-m", probe, ":AFPProbe")
+    hfs("hcopy", "-m", probe, ":" + appname)
+    if panel:
+        hfs("hcopy", "-m", panel, ":System Folder:MacMount")
     print(hfs("hvol").strip().splitlines()[-1]); print(hfs("hls", "-l", ":"), end="")
     print(hfs("hls", "-l", ":System Folder"), end="")
 finally:
     subprocess.run(["humount", dsk], env=ENV, capture_output=True)
+if panel and sysheap == "192":
+    # bbSysHeapSize (boot blocks, offset 134): 128 KB leaves .MacMount no
+    # room beside AppleShare's drivers on a 1 MB Plus ("error -108", BENCH
+    # Session 10); 192 KB mounts.  The DC42 checksum below is of this data.
+    d = bytearray(open(dsk, "rb").read())
+    assert bytes(d[134:138]) == b"\x00\x02\x00\x00"
+    d[134:138] = b"\x00\x03\x00\x00"
+    open(dsk, "wb").write(d)
 open(outbase + ".image", "wb").write(
-    mf.build_dc42("AFPProbe Plus", open(dsk, "rb").read(), tags=True, encoding=0x01, fmt=0x22))
+    mf.build_dc42(volname if panel else "AFPProbe Plus", open(dsk, "rb").read(), tags=True, encoding=0x01, fmt=0x22))

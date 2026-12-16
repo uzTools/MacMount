@@ -225,6 +225,24 @@ read it on the Plus. If the run stalls, the report holds everything up to
 the stall (it is written after every step); an AFP call that does not
 finish in 10 s ends the run.
 
+## Session 12 — the new driver (7748 bytes) over AppleShare (OPEN_ITEMS 2.37)
+
+The panel on the branch carries a smaller `.MacMount` (DRVR 31, 7748 bytes,
+was 7994). It decodes as "MacMount with dragging"; delete any decoded copy
+first.
+
+1. **SE/30** (installed 6.0.8): copy "MacMount AFP test.bin" from 2-Programs,
+   decode it, put the panel in the System Folder, restart.
+2. **Plus**: boot "MacMount AFP Plus 6.0.8.image" from 1-Plus Floppies.
+3. On each: Chooser, AppleShare, the LC, log in. Control Panel, MacMount:
+   load an image from the share, Mount, open a file, Unmount with the
+   button, Mount again, drag the volume to the Trash.
+4. Then load two or three images from the share and mount them at once.
+5. Report any error with its number.
+6. Optional, SE/30 booted from "HeapTest Plus 6.0.8.image" (128 KB heap): log
+   in, run `HeapTest`, then try to mount two images from the share. Say
+   whether "error -108" appears.
+
 ## What this hardware cannot reach
 
 - **512 KB under System 4.1** — the floor is emulated only.

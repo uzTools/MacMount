@@ -44,7 +44,13 @@ static MMStatus transfer_setup(MMTransfer *t, const MMMapRef *map,
 
     if (!t || !map || !dev || !dev->readBlocks || !scratch)
         return kMMErrParam;
-    if (dev->blockSize == 0 || (dev->blockSize % MM_VBLOCK_BYTES) != 0)
+    /*
+     * Whole disk blocks, or single bytes: a fork on a file server is read
+     * at any offset (decision 53), so every step is a direct read and the
+     * bounce buffer is never touched.
+     */
+    if (dev->blockSize != 1
+        && (dev->blockSize == 0 || (dev->blockSize % MM_VBLOCK_BYTES) != 0))
         return kMMErrParam;
     if (scratchLen < dev->blockSize)
         return kMMErrNoSpace;

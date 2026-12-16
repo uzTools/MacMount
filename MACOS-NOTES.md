@@ -37,7 +37,10 @@ Prime, Control and Status share one request queue. So:
   hosts is reached through `dCtlStorage` directly**, never by Status or
   Control (`drvr_block` in `mac/mm_mac.c`);
 - two mounts can never be transferring at once, which is why one shared
-  `st->bounce` is safe.
+  `st->bounce` is safe, and (branch `afp-read`) one cursor, device, host
+  parameter block and completion record in `MMDriver` rather than in each
+  mount slot. An immediate Prime bypasses the queue, so Prime refuses one
+  while `busy`, which covers synchronous reads too.
 
 Replacing the panel's Control/Status calls with direct access did NOT cure
 the System 7.0.1 reopen bomb; that was the stack (below).
@@ -88,6 +91,16 @@ Trust the result at completion, judge the count after the call returns.
 Judged early, good reads became `ioErr` and the Finder reported disk
 errors on CD images, on a different file each run. No emulator here shows
 it. *Where:* `driver/mm_drvr.c`, `drvr_pump`, `mm_drvr_complete`.
+
+### .XPP completes an AFPCommand with only D0's low word
+
+*Mac OS 8.1, AppleShare 3.7.4, Basilisk II, 2026-12-13; the SE's ROM
+`.XPP` reads the same way (`MOVE.W D0,ioResult` then `JSR` the completion,
+no IODone).* A completion routine that tests D0 as a long sees garbage in
+the high word: every afpRead that finished from an interrupt failed, and
+every one that finished inside `PBControlAsync` (judged by its word)
+passed. `ext.l d0` first. *Where:* `driver/mm_drvr_header.S`,
+`DrvrAFPComplete` (branch `afp-read`).
 
 ### PBReadAsync may return 1, and 1 is not an error
 
@@ -1053,6 +1066,16 @@ grants five slots (six after M129/M130; five again after decision 52),
 the others eight; 4.2 patched to `0x10000` grants five. The floor's
 capacity belongs to the boot disk, not the RAM. *Where:* `VERIFIED.md`,
 the drag section's 512 KB table.
+
+### AppleShare's drivers leave too little system heap for `.MacMount` in 128 KB
+
+System 6's system heap is fixed by the boot blocks, and with AppleShare
+loaded (`.XPP`, `.AFPTranslator`, the Chooser extension) a 128 KB heap
+(`0x20000`, 6.0.8's) left `.MacMount` no room: Mount said "The driver
+would not open: error -108" (`memFullErr`). *Measured, real Plus, 1 MB,
+6.0.8, Finder alone, 2026-12-13:* with `bbSysHeapSize` patched to
+`0x30000` (192 KB) the mount worked. *Where:* `VERIFIED.md`, `An image
+mounted off an AppleShare volume, on a real Plus under System 6.0.8`.
 
 ### 6.0.8's MultiFinder at 512 KB leaves the system heap 9 KB free, and the driver needs 18
 

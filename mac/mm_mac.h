@@ -331,6 +331,15 @@ typedef struct {
     short drvrRefNum;
     short driveNum;
     OSErr lastErr;                     /* kept, so a failure can be named */
+    /*
+     * Or an image on an AppleTalk file server (decision 53, experimental):
+     * AppleShare's session and the fork the capture opened on it, with
+     * drvrRefNum .XPP.  The fork is the capture's to close until a mount
+     * takes it, exactly as the file is (mm_mac_capture_close).  0 on
+     * every disk.
+     */
+    short afpSession;
+    short afpFork;
 } MMMacDisk;
 
 /*
@@ -341,6 +350,9 @@ typedef struct {
 typedef struct MMCaptureTag {
     MMMacFile        file;
     MMMacDisk        disk;
+    /* The caller's working memory the fork close uses (a pointer into
+       MMMacWork.node, set by the capture that opened the fork). */
+    uint8_t         *afpWork;
 
     uint32_t         fileBytes;
     /*
@@ -769,7 +781,16 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
  * this button do the same thing.  A file still open on the volume comes
  * back as fBsyErr and nothing is torn down.
  */
-OSErr mm_mac_unmount(short drvrRef, short driveNum);
+OSErr mm_mac_unmount(short drvrRef, short driveNum, uint8_t *scratch);
+
+/* The working memory a file server's fork close takes from its caller
+   (it was 364 bytes of the panel's stack): MM_AFP_SCRATCH bytes, and
+   MMMacWork.node is one.  Null, and the fork stays open on the server. */
+#define MM_AFP_SCRATCH 512
+void mm_mac_afp_close_fork(short xpp, short sess, short fork,
+                           uint8_t *scratch);
+short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
+                       short *sess);
 
 /*
  * Close a file by reference number.  Exposed for exactly one caller: the
