@@ -43,7 +43,7 @@ a result — photograph the alert.
 
 ## Session 13 — 0.9.0, before the tag
 
-The release candidate. **`MacMount.bin` in `2-Programs` is 148096 bytes,
+The release candidate. **`MacMount.bin` in `2-Programs` is 148352 bytes,
 dated 17 December**, and decodes to **MacMount** (no more "with
 dragging"); Get Info on the decoded panel says **0.9.0**. On every
 machine, **delete every decoded MacMount first** ("MacMount", "MacMount
@@ -53,6 +53,10 @@ December); rewrite them on the LC475.
 
 **LC475, 7.6.1**
 
+- [ ] **The list draws each row at once** (`OPEN_ITEMS.md` §2.45). Load
+      seven images or more, a CD among them; scroll with the arrows and
+      the bar, Unload a row, drop a file: each row's icon appears WITH its
+      name, and no name is drawn twice.
 - [ ] **Compressed, mounted.** Load `AUX ReadMe SE.dart`, choose to
       mount it compressed, Mount: its window opens and a file reads.
 - [ ] **Dragging**: three images at once from a Finder window, then a

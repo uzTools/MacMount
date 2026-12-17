@@ -5073,6 +5073,21 @@ Apple's own AppleShare SMI: 23 s to mount here.
 | the progress box, `AUX ReadMe SE.dart` Expand… | as expected |
 | the folder Real dragged from the share | as expected ("no disk driver", nothing loaded) |
 
+### A row drawn in one pass, in emulation (2026-12-17)
+
+The rows' text items are always hidden; `draw_list` draws each row's
+icon and then its two lines with `TETextBox`. Mini vMac, `tools/vmac/panel.py`:
+
+| run | result |
+|---|---|
+| 6.0.8, 4 MB, `--fixlist`, seven images | names, second lines, icons and the selection's inversion correct through the arrows, a letter, scrolling and seven mounts (shaded icons) |
+| 6.0.8, 1 MB, `--unload` | the list empty after Unload, no box or icon left |
+| 7.5.3, 4 MB, ordinary flow, `iso_basic.iso` | row drawn, selected, mounted, Trash |
+| 4.1, 512 KB, ordinary flow | two rows, the second selected and mounted |
+
+What an emulator cannot show is the timing; the LC475 is the check
+(`OPEN_ITEMS.md` §2.45).
+
 ### What redrew the Load button on the LC475 (2026-11-30/12-01)
 
 A probe build counted erasures of a mark inside "Load Image…". On the

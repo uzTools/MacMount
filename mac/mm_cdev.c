@@ -2160,22 +2160,44 @@ static void draw_media_icon(const unsigned char *blob, const Rect *where,
    showing.  A hidden item's rectangle has been moved 16384 pixels to the
    right by HideDialogItem, so it is left out rather than swallowing the
    answer. */
+/*
+ * A row's text item where it is DRAWN, and the text in it.
+ *
+ * The row's text items are always hidden (draw_row), so HideDialogItem's
+ * 16384 is taken back off here: the Dialog Manager draws nothing of a row,
+ * and draw_list draws its icon and its two lines in one pass.  Set by the
+ * Dialog Manager, a line was drawn when its text was set and again in the
+ * update, and the icon came only in the update, after every row's text:
+ * the LC475's icon a tenth of a second behind its name (2026-12-17).
+ * Answers the item's handle; an empty row's name is empty.
+ */
+static Handle row_line(DialogPtr dlg, short base, short slot, short which,
+                       Rect *box)
+{
+    Handle h = item_handle(dlg, base, kRowItem(slot, which), box);
+
+    if (box->left > 8192) {
+        box->left  = (short)(box->left - 16384);
+        box->right = (short)(box->right - 16384);
+    }
+    return h;
+}
+
+static Boolean row_occupied(DialogPtr dlg, short base, short slot)
+{
+    Rect   box;
+    Handle h = row_line(dlg, base, slot, kRowName, &box);
+
+    return (Boolean)(h != 0 && GetHandleSize(h) > 0);
+}
+
 static void row_extent(DialogPtr dlg, short base, short slot, Rect *out)
 {
-    short which;
+    Rect name, type;
 
-    SetRect(out, 0, 0, 0, 0);
-    for (which = 0; which < kRowItems; which++) {
-        Rect box;
-
-        (void)item_handle(dlg, base, kRowItem(slot, which), &box);
-        if (box.left > 8192)
-            continue;
-        if (out->right == 0)
-            *out = box;
-        else
-            UnionRect(out, &box, out);
-    }
+    (void)row_line(dlg, base, slot, kRowName, &name);
+    (void)row_line(dlg, base, slot, kRowType, &type);
+    UnionRect(&name, &type, out);
 }
 
 static pascal void draw_list(WindowPtr wp, short item)
@@ -2203,26 +2225,14 @@ static pascal void draw_list(WindowPtr wp, short item)
     PenNormal();
 
     /*
-     * FIRST, whatever is left below the last occupied row.
+     * FIRST, whatever is left below the last occupied row: an unloaded
+     * row would otherwise leave its box and its icon behind.
      *
-     * The Dialog Manager redraws a static text item by erasing its
-     * rectangle and drawing into it, so a row that has gone takes its
-     * TEXT with it.  Nothing does that for a USER item: this procedure
-     * only ever drew, so an unloaded row left its box and its floppy
-     * behind — the opposite of the "frame with nothing in it" the
-     * paragraph below says an empty list should be, and what the
-     * machine showed after Unload.
-     *
-     * ONE erase and not one per slot.  draw_row hides the slots from
+     * ONE erase and not one per slot.  draw_row empties the slots from
      * `nRows` on, so the empty ones are always the LAST ones: the first
-     * hidden slot down to the foot of the list is the whole of what can
-     * be stale, and finding it costs the loop it is already in.
-     *
-     * A hidden item has been moved SIDEWAYS — HideDialogItem adds 16384
-     * to left and right, which is why `left > 8192` reads as hidden all
-     * through this file — so its top is untouched and an empty slot can
-     * still say where it begins.  Two pixels above it, which is what the
-     * box below is inset by.
+     * empty slot down to the foot of the list is the whole of what can
+     * be stale.  Two pixels above it, which is what the box below is
+     * inset by.
      *
      * Before the divider and the outer frame rather than after, because
      * the erase reaches the frame's own line and would take a bite out
@@ -2231,9 +2241,9 @@ static pascal void draw_list(WindowPtr wp, short item)
     for (slot = 0; slot < kRowsVisible; slot++) {
         Rect gone;
 
-        (void)item_handle(dlg, base, kRowItem(slot, kRowName), &gone);
-        if (gone.left <= 8192)
-            continue;                        /* occupied */
+        if (row_occupied(dlg, base, slot))
+            continue;
+        (void)row_line(dlg, base, slot, kRowName, &gone);
         SetRect(&gone, (short)(frame.left + 1), (short)(gone.top - 2),
                        bar.left, bar.bottom);
         EraseRect(&gone);
@@ -2281,9 +2291,9 @@ static pascal void draw_list(WindowPtr wp, short item)
     for (slot = 0; slot < kRowsVisible; slot++) {
         Rect name, icon, extent;
 
-        (void)item_handle(dlg, base, kRowItem(slot, kRowName), &name);
-        if (name.left > 8192)
+        if (!row_occupied(dlg, base, slot))
             continue;                   /* an empty row draws nothing */
+        (void)row_line(dlg, base, slot, kRowName, &name);
 
         /* Level with the row's two lines of text, 24 pixels between
            them, and four short of the first character. */
@@ -2337,6 +2347,26 @@ static pascal void draw_list(WindowPtr wp, short item)
                                 (MMMediaKind)(nib & kRefKindOnly),
                                 (Boolean)((nib & kRefMounted) != 0), ct,
                                 (unsigned char *)pixels);
+        }
+
+        /*
+         * The row's two lines, straight after its icon, the way the
+         * Dialog Manager draws a static text item: TextBox erases the
+         * rectangle and draws into it.
+         */
+        {
+            short which;
+
+            for (which = 0; which < kRowItems; which++) {
+                Rect   line;
+                Handle h = row_line(dlg, base, slot, which, &line);
+
+                if (h == 0)
+                    continue;
+                HLock(h);
+                TETextBox(*h, GetHandleSize(h), &line, teJustLeft);
+                HUnlock(h);
+            }
         }
 
         /*
@@ -2405,9 +2435,9 @@ static pascal void draw_list(WindowPtr wp, short item)
 
 /*
  * One slot, showing one image — or nothing, in which case both of its
- * items are hidden rather than blanked.  A hidden item is out of the way
- * of the frame's drawing too: it is how draw_list tells an occupied row
- * from an empty one.
+ * lines are empty: that is how draw_list tells an occupied row from an
+ * empty one.  Its items are ALWAYS hidden, so the Dialog Manager never
+ * draws them; draw_list does, beside the icon (row_line says why).
  */
 static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
 {
@@ -2418,11 +2448,17 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     short   i;
     Boolean changed;
 
-    for (i = 0; i < kRowItems; i++)
-        item_set(dlg, base, kRowItem(slot, i), kSetShown,
-                 (short)(index < pan->nRows), 0);
+    changed = false;
+    for (i = 0; i < kRowItems; i++) {
+        item_set(dlg, base, kRowItem(slot, i), kSetShown, 0, 0);
+        if (index >= pan->nRows) {
+            s[0] = 0;
+            if (item_set(dlg, base, kRowItem(slot, i), kSetText, 0, s))
+                changed = true;
+        }
+    }
     if (index >= pan->nRows)
-        return false;
+        return changed;
     r = &pan->row[index];
 
     /* ---- the name ---- */
@@ -2467,7 +2503,8 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     }
     (void)item_handle(dlg, base, kRowItem(slot, kRowName), &box);
     fit_line(s, (short)(box.right - box.left));
-    changed = item_set(dlg, base, kRowItem(slot, kRowName), kSetText, 0, s);
+    if (item_set(dlg, base, kRowItem(slot, kRowName), kSetText, 0, s))
+        changed = true;
 
     /* ---- and what it is ---- */
 

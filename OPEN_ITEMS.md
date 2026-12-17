@@ -105,7 +105,11 @@ LC475 (7.6.1), 2026-12-17, the 12 December panel: "Load Image…" no
 longer flickers, but each row's icon still appears about 0.1 s after its
 name, and the name looks drawn twice (`VERIFIED.md` § `Session 7b on the
 LC475 (7.6.1), the 12 December panel (2026-12-17)`). Not seen in
-emulation. *To close:* name and icon appear together on the LC475.
+emulation. Fix built (2026-12-17): the rows' text items stay hidden and
+the list's own drawing procedure draws each row's icon and two lines
+together, so nothing is drawn twice; run in emulation on 4.1, 6.0.8 and
+7.5.3 (`VERIFIED.md`). *To close:* name and icon appear together on the
+LC475 (`BENCH.md` Session 13).
 
 ### 2.46 HFS+ inside an image, on the iMac
 
