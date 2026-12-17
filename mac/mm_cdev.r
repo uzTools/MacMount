@@ -746,17 +746,13 @@ resource 'BNDL' (-4064, purgeable) {
  * The version.  MM_VERSION in include/macmount.h is the source of truth
  * and tools/check_docs.py fails when this disagrees with it.
  *
- * `beta` rather than `release`, and the reason has CHANGED TWICE rather
- * than gone.  "No metal" went when an LC475 under 7.6.1 ran it; "not the
- * primary target" went when a Macintosh Plus at 1 MB under 6.0.8 opened
- * this panel from its Control Panel.  What is left is that the Plus has
- * MOUNTED nothing -- its drive failed first -- so the machine this
- * program is designed for has run the panel and not the program.  A
- * stage is a claim about confidence, and that is a beta.
+ * `beta` rather than `release`: a stage is a claim about confidence.
+ * The Plus, the primary target, has mounted an image only from a file
+ * server (decision 53, experimental).
  */
 resource 'vers' (1, purgeable) {
-    0x00, 0x81, beta, 0x00, verUS, "0.8.1",
-    "MacMount 0.8.1"
+    0x00, 0x90, beta, 0x00, verUS, "0.9.0",
+    "MacMount 0.9.0"
 };
 
 /*

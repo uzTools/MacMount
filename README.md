@@ -117,14 +117,20 @@ read. Where the heap has no room, only expansion is offered.
 | UDIF `.dmg`, UDZO deflate (2002) | expands | mounts compressed, or expands |
 
 Run on emulators at those two tiers only; UDCO (ADC in a `.dmg`) only in
-host tests. A real LC475 (7.6.1) has expanded a DART and AppleShare 3.8
-with an earlier build; mounting compressed has not met a real machine.
+host tests. A real LC475 (7.6.1) has expanded and mounted compressed a
+DART and AppleShare 3.8 (`VERIFIED.md`, 2026-11-30).
 bzip2, LZFSE, LZMA and NDIF's older kinds are refused by method.
 
 **Segmented NDIF**: pick the first segment; the rest must be in the same
 folder (matched by identifier, not name). **`.smi`** is NDIF, and on
 6.0.8 mounting is the only way in. **`.dmg`**: UDZO gets the box at load;
 UDRW and UDTO mount as they stand.
+
+**An image on a file server** (experimental, decision 53): on an
+AppleShare volume reached over AppleTalk, the image is read through
+AppleShare's own connection, and its row says so. Run on a real Plus and
+SE/30 under 6.0.8 and on an emulated Mac OS 8.1. Over TCP/IP it cannot
+be read: copy the image to a local disk.
 
 **Orange cells**: ISO 9660 and High Sierra are read by an external file
 system — Apple's Foreign File Access and its modules, which this project
@@ -215,8 +221,8 @@ Drag Manager and `finderdrop/fdrop.c` fails with ten conflicting-type
 errors. Regenerating fixtures needs `hfsutils`. Neither is needed for
 `make test`.
 
-`dist/` must be current before a tag; the two panels keep their
-published names.
+`dist/` must be current before a tag; one panel ships, `MacMount.bin`
+(decision 43).
 
 - **16-bit displacement reach.** `-mpcrel` reaches about 32 KB, so a
   link fails on the distance between two objects:

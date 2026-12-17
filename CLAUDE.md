@@ -200,7 +200,7 @@ A decision changes only when the maintainer rules (29).
 40. The panel is a list; mount capacity is asked of the machine (ceiling 8 mounts, 24 rows).
 41. The loaded list lives in the driver: location and identity, nothing displayed.
 42. Map-sized memory is the caller's, never the stack.
-43. Installing is a separate program; `dist/` current before a tag; published names stay.
+43. Installing is a separate program; `dist/` current before a tag; one panel ships, `MacMount.bin`, with FinderDrop (amended 2026-12-16).
 44. Bytes known but absent are a fill extent, inside the map.
 45. Confirm a guessed geometry far enough in that a wrong one fails.
 46. Evidence at the end of a file is asked first.
@@ -210,7 +210,7 @@ A decision changes only when the maintainer rules (29).
 50. The panel expands a compressed image into a file the user names.
 51. A compressed image mounts through the panel's decoder block, not the driver.
 52. A MOOF decodes per track; a missing sector stays missing; it behaves as the real floppy.
-53. An image on an AppleTalk file server is read through `.XPP` on AppleShare's session — experimental, not yet built.
+53. An image on an AppleTalk file server is read through `.XPP` on AppleShare's session — experimental.
 
 ## Cutting a release
 

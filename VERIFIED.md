@@ -1777,7 +1777,7 @@ DA Handler's 6168 bytes (not painted).
 `panel.py`, 2026-10-20/21, emulated Plus, log from memory (`--ring-log`)
 on every run. Evidence in `.tmp/tests3-evidence/<run>/`, `.tmp/tests4-evidence/<run>/`
 and `.tmp/tests5-evidence/<run>/` on the machine that ran them (not committed).
-Rounds two and three drove the shipped `dist/MacMount-dragging.bin`
+Rounds two and three drove the shipped MacMount-dragging.bin (0.8.x)
 (0.7.0) copied aside, with `FDROP_DIAG` only for refusals and the 6.0.8
 crash. Each System booted from its own System Tools floppy made into a
 stock disk by `tools/vmac/mkstock.py`, at 1 MB. Drag-routine site in CODE
@@ -4153,7 +4153,7 @@ the volume reads, unmounts and goes to the Trash.**
 
 ## The 0.8.0 download, dragged onto
 
-2026-10-23. `dist/MacMount-dragging.bin` for 0.8.0, `tools/vmac/panel.py
+2026-10-23. MacMount-dragging.bin for 0.8.0, `tools/vmac/panel.py
 --panel`, emulated Plus: 6.0.8 `--drop-many` (two rows, eight slots);
 6.0.8 under MultiFinder at 1 MB `--drop` (mounted); 4.1
 `--drop-desktop --drop-many` (mounted); 6.0.8 `--drop-desktop
@@ -4162,8 +4162,8 @@ addressing margin 748 bytes.
 
 ## The 0.8.1 download, with a folder dropped on it
 
-2026-10-23. `dist/MacMount-dragging.bin` for 0.8.1 on 6.0.8:
-`panel.py --panel dist/MacMount-dragging.bin --drop-desktop --desk-refuse
+2026-10-23. MacMount-dragging.bin for 0.8.1 on 6.0.8:
+`panel.py --panel <0.8.1 MacMount-dragging.bin> --drop-desktop --desk-refuse
 folder --folder-images` gave `loaded 3`, folder left in place. Payload
 identical to the build above except `vers`. `ci.sh` green.
 
@@ -5058,6 +5058,20 @@ copies to its BlueSCSI. Every line passed:
 | `AUX Boot Quadra.dart` loaded compressed: Mount to window | 2 s |
 
 Apple's own AppleShare SMI: 23 s to mount here.
+
+### Session 7b on the LC475 (7.6.1), the 12 December panel (2026-12-17)
+
+`BENCH.md` Session 7b, by the maintainer, `MacMount.bin` from `a9c3891`.
+
+| check | result |
+|---|---|
+| scroll, Unload, drop: "Load Image…" | still; no flicker |
+| each row's icon against its name | drawn about 0.1 s after the name (by eye); the name looks drawn twice (`OPEN_ITEMS.md` §2.45) |
+| the row icons, 24 pixels | all correct |
+| the panel's icon in Control Panels | correct |
+| the boxes: Note, Caution, Stop | all as expected |
+| the progress box, `AUX ReadMe SE.dart` Expand… | as expected |
+| the folder Real dragged from the share | as expected ("no disk driver", nothing loaded) |
 
 ### What redrew the Load button on the LC475 (2026-11-30/12-01)
 

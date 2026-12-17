@@ -73,7 +73,7 @@ def build_boot(system_tools, out, panel, home):
     hfs("hmount", out, home=home)
     for name in (":Installer", ":Installer Script"):
         hfs("hdel", name, home=home)
-    r = hfs("hcopy", "-m", panel, ":System Folder:MacMount with dragging",
+    r = hfs("hcopy", "-m", panel, ":System Folder:MacMount",
             home=home)
     if r.returncode != 0:
         raise SystemExit("swapcount: the panel would not copy in: %s"
@@ -135,7 +135,7 @@ def main():
                                               "System 6/System 6.0.8/"
                                               "System Tools.image")
     ap.add_argument("--panel", default=os.path.join(ROOT, "dist",
-                                                    "MacMount-dragging.bin"))
+                                                    "MacMount.bin"))
     ap.add_argument("--image", default=os.path.join(ROOT, "fixtures",
                                                     "mfs_400k.img"))
     ap.add_argument("--work", default=None,
@@ -194,7 +194,7 @@ def main():
     print("swapcount:   %s" % free)
 
     make_volume(diskB, 800, "MacMount", [
-        (args.panel, "MacMount with dragging", True),
+        (args.panel, "MacMount", True),
         (args.image, "MFS 400K.img", False)])
     print("swapcount: disk B — the carry floppy, panel + 400K image.")
 

@@ -17,17 +17,9 @@ byte at 101, so `hasBundle` is `0x20` at 73.
 
 **The name.**  What a MacBinary wrapper says the file is called is
 whatever Rez was told to call its output, which here is a BUILD name and
-not the name a Macintosh should see.  `build/m68k/MacMount.bin` is the
-panel WITH the System 6 drag sender in it, and `tools/make_dist.sh`
-swaps the two as it copies them into `dist/` because the published
-filenames are fixed the other way round (decision 43).  So the download
-called `MacMount-dragging.bin` decoded to a file called `MacMount`, and
-the other one to `MacMount-nodrag`: one name meaning opposite things
-depending on which route the file arrived by, and the way that fails is
-the wrong panel installed on the Plus — the tier the sender exists for,
-and the tier where nothing on the screen would say so.  The name the
-carry floppy uses is the one that is right, and this is what makes the
-two routes agree.
+not the name a Macintosh should see.  The panel is published as
+`MacMount.bin` and must decode to `MacMount`, the name the carry floppy
+uses, whichever route the file arrives by.
 
 Byte 73 and the name are both inside the range the header CRC at 124
 covers, so it is recomputed.  **The CRC is also the check**: the one we

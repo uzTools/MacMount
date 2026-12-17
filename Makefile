@@ -314,11 +314,7 @@ DRAG_HDR = finderdrop/fdrop.h
 # What is left is the route for Systems 3.3 to 6.0.8, the Drag Manager,
 # and the Plus ROM and later -- everything the panel ran on before.
 #
-# NODRAG_DEFS is the other panel's: no sender at all.  FDROP_ROM_64K
-# belongs to the sender, so with both routes off it changes no byte and
-# is not passed.
 DRAG_DEFS   = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_ROM_64K=0
-NODRAG_DEFS = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_SYSTEMS_3_3_TO_6_0_8=0
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
@@ -630,26 +626,11 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 	# And the two header fields Rez leaves wrong: the bundle bit, without
 	# which the Finder never reads the BNDL that is already there, and the
 	# NAME, which is a build name here and is not what a Macintosh should
-	# call this file.  This is the build WITH the drag sender; make_dist.sh
-	# publishes it as MacMount-dragging.bin.  tools/fix_macbinary.py says
-	# why both are wrong and why the rename cannot move anything.
-	python3 tools/fix_macbinary.py $@ --name "MacMount with dragging"
+	# call this file.  It is the only panel, built with the drag sender
+	# (decision 43).  tools/fix_macbinary.py says why both are wrong and
+	# why the rename cannot move anything.
+	python3 tools/fix_macbinary.py $@ --name "MacMount"
 
-# ---- and the same panel with no trap patches in it ----
-#
-# The sender -- the half of finderdrop/fdrop.c that makes dragging work where
-# there is no Drag Manager -- is two trap patches and a read of the
-# Finder's heap, and it is the most invasive thing this program does.  So
-# the installer carries a build without it and lets the user say which
-# they want (decision 43).
-#
-# Nothing is #if-ed out beyond three calls and the static functions only
-# they reach (finderdrop/fdrop.c says which): with those gone the sender is
-# unreachable and --gc-sections drops it, which is why this is a second
-# LINK rather than a second implementation.  No -Wno-unused-function: it
-# used to be here, and a host vendoring the library with -Werror had no
-# such exemption, so the guards went into fdrop.c instead.  The object
-# code is the same either way.
 # HOW CLOSE THE PANEL MAY COME to the end of its PC-relative addressing
 # range before the build stops.  Not a budget -- a tripwire.  A cdev
 # addresses everything as a signed 16-bit displacement, 32767 is the
@@ -668,103 +649,11 @@ CDEV_MARGIN_FLOOR = 512
 # missing or damaged").  So the build refuses to cross the largest size
 # known good, and a feature that needs more makes room first — the way
 # CDEV_MARGIN_FLOOR holds the addressing margin.  Measured on the panel
-# WITH the drag sender, the larger of the two.  MACOS-NOTES.md has the
+# with the drag sender, the only panel.  MACOS-NOTES.md has the
 # fact and VERIFIED.md the runs.
 CDEV_CODE_CEILING = 75000
 
-NODRAG = $(M68K_BUILD)/nodrag
-
-$(NODRAG)/fdrop.o: finderdrop/fdrop.c $(DRAG_HDR) \
-                     $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(NODRAG_DEFS) \
-	    $(MAC_INC) -c $< -o $@
-
-# MAC_DEFS here too, and the stamp with it.  The C half of this variant
-# gets both a rule above; the assembly half did not, so a diagnostic
-# build put FDROP_DIAG_EXTRA's references in one object and left its storage out of
-# the other, and the no-drag link failed on an undefined symbol while the
-# ordinary one succeeded.  The two halves of the sender are built with
-# the same flags or they are not the same sender.
-$(NODRAG)/fdrop_asm.o: finderdrop/fdrop.S $(DRAG_HDR) \
-                         $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_DEFS) $(NODRAG_DEFS) -Ifinderdrop -Imac -Iinclude \
-	    -c $< -o $@
-
-# And the host's own object, a third time over: mac/mm_cdev.c includes
-# finderdrop/fdrop.h, whose inline functions read the switches, so this
-# panel's copy is compiled with this panel's values.  It calls none of
-# them today and the two objects come out the same bytes; the rule is
-# here so that the day it calls one, each panel asks about the library
-# it is linked with.  Same prerequisites as the rule it shadows.
-$(NODRAG)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
-                     mac/mm_hsmod.h \
-                     mac/mm_exmod.h mac/mm_txmod.h $(DRAG_HDR) \
-                     mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \
-                     driver/mm_drvr.h \
-                     $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
-                     | $(M68K_BUILD)
-	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(NODRAG_DEFS) \
-	    $(MAC_INC) -c $< -o $@
-
-NODRAG_OBJ = $(patsubst $(M68K_BUILD)/fdrop.o,$(NODRAG)/fdrop.o,\
-             $(patsubst $(M68K_BUILD)/fdrop_asm.o,$(NODRAG)/fdrop_asm.o,\
-             $(patsubst $(M68K_BUILD)/mm_cdev.o,$(NODRAG)/mm_cdev.o,\
-             $(CDEV_OBJ))))
-
-$(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) $(CDEV_LD)
-	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0 --gc-sections \
-	    $(NODRAG_OBJ) -o $(NODRAG)/cdev_at_0.elf
-	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0x40000 --gc-sections \
-	    $(NODRAG_OBJ) -o $(NODRAG)/cdev_at_40000.elf
-	$(M68K_OC) -O binary $(NODRAG)/cdev_at_0.elf $@
-	$(M68K_OC) -O binary $(NODRAG)/cdev_at_40000.elf $(NODRAG)/moved.bin
-	cmp $@ $(NODRAG)/moved.bin \
-	    || (echo "FAIL: the no-drag cdev is not position-independent" \
-	        >&2; exit 1)
-	python3 tools/check_driver.py --code-resource $(NODRAG)/cdev_at_0.elf
-	python3 tools/check_margin.py $(NODRAG)/cdev_at_0.elf \
-	    --min $(CDEV_MARGIN_FLOOR)
-
-# $$read resolves where Rez runs, so the variant's Rez runs in its own
-# directory, holding its code resource under the name mac/mm_cdev.r reads
-# and a copy of the driver beside it.  One .r file, two products: the
-# items, the icon and the driver are the same in both, and a second copy
-# of that resource file is a second thing to keep true.
-#
-# It used to swap the variant into build/m68k's own MacMount.cdev and put
-# it back, which under make -j let the OTHER panel's Rez read the swapped
-# file: MacMount.bin came out as the no-drag panel, under the dragging
-# panel's name, and nothing failed.
-$(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
-                                   $(M68K_BUILD)/MacMount-nodrag.cdev \
-                                   $(M68K_BUILD)/MacMount.drvr \
-                                   $(M68K_BUILD)/MacMount.exmod \
-                                   $(M68K_BUILD)/MacMount.capmod \
-                                   $(M68K_BUILD)/MacMount.txmod \
-                                   $(M68K_BUILD)/MacMount.hsmod \
-                                   $(DCMOD_BINS) \
-                                   $(M68K_BUILD)/MacMount.icons \
-                                   $(M68K_BUILD)/mm_strings.r \
-                                   mac/mm_cdev_icons.r
-	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
-	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
-	cp $(M68K_BUILD)/MacMount.exmod $(NODRAG)/MacMount.exmod
-	cp $(M68K_BUILD)/MacMount.capmod $(NODRAG)/MacMount.capmod
-	cp $(M68K_BUILD)/MacMount.txmod $(NODRAG)/MacMount.txmod
-	cp $(M68K_BUILD)/MacMount.hsmod $(NODRAG)/MacMount.hsmod
-	cp $(DCMOD_BINS) $(NODRAG)/
-	cp $(M68K_BUILD)/MacMount.icons $(NODRAG)/MacMount.icons
-	cd $(NODRAG) && $(RETRO68)/bin/Rez \
-	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) -I$(CURDIR)/mac \
-	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt
-	# The plain panel, and the plain name: this is the one published as
-	# MacMount.bin and the one a user who reads nothing ends up with.
-	python3 tools/fix_macbinary.py $@ --name "MacMount"
-
-cdev: $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-nodrag.bin
+cdev: $(M68K_BUILD)/MacMount.bin
 
 .PHONY: sync-variant
 # Every read on the synchronous path, for an A/B against the deferred
@@ -772,7 +661,7 @@ cdev: $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-nodrag.bin
 sync-variant:
 	$(MAKE) clean-m68k
 	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_FORCE_SYNC=1
-	cp $(M68K_BUILD)/MacMount-nodrag.bin $(M68K_BUILD)/MacMount-sync.bin
+	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-sync.bin
 	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-sync.bin \
 	    --name "MacMount sync"
 	@echo "    $(M68K_BUILD)/MacMount-sync.bin -- decodes to 'MacMount sync'"
@@ -784,7 +673,7 @@ sync-variant:
 trace-variant:
 	$(MAKE) clean-m68k
 	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_TRACE=1
-	cp $(M68K_BUILD)/MacMount-nodrag.bin $(M68K_BUILD)/MacMount-trace.bin
+	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-trace.bin
 	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-trace.bin \
 	    --name "MacMount trace"
 	@echo "    $(M68K_BUILD)/MacMount-trace.bin -- decodes to 'MacMount trace'"

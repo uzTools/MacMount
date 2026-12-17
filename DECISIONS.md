@@ -52,7 +52,7 @@ decision 26.
 - 40. The panel is a list; mount capacity is asked of the machine (ceiling 8 mounts, 24 rows)
 - 41. The loaded list lives in the driver: location and identity, nothing displayed
 - 42. Map-sized memory is the caller's, never the stack
-- 43. Installing is a separate program; dist/ current before a tag; published names stay
+- 43. Installing is a separate program; dist/ current before a tag; one panel ships
 - 44. Bytes known but absent are a fill extent, inside the map
 - 45. Confirm a guessed geometry far enough in that a wrong one fails
 - 46. Evidence at the end of a file is asked first
@@ -1000,7 +1000,7 @@ block (system heap, sized at Open), the caller's working memory
 (application heap, per visit) and the stack (borrowed, and the
 smallest of the three by an order of magnitude).
 
-## 43. Installing is a separate program; dist/ current before a tag; published names stay
+## 43. Installing is a separate program; dist/ current before a tag; one panel ships
 
 **Installing is a SEPARATE PROGRAM, and it is not this one.** The
 panel had an Install button, then a box behind it when there were
@@ -1014,11 +1014,16 @@ everywhere" is intact**.
 
 *What this repository owes a release is BYTES.* **`dist/` must be
 current before a tag**, because the release publishes what is
-committed there, and **the two panels keep their published names** —
-`MacMount.bin` is the one that patches nothing and
-`MacMount-dragging.bin` is the one with the System 6 drag sender, and
-swapping those names would put the wrong panel behind anything that
-fetches one by name, with nothing downstream able to notice.
+committed there, and **one panel ships, `MacMount.bin`, the one built
+with FinderDrop's System 6 drag sender**; its wrapper decodes to
+`MacMount`.
+
+*Amended by the maintainer, 2026-12-16: only the panel with dragging
+ships, and it is called MacMount.* The panel without the sender is no
+longer built. Until 0.8.1 two panels were published, `MacMount.bin`
+patching nothing and `MacMount-dragging.bin` with the sender; from 0.9.0
+the first name is the second panel. The release notes and the public
+`README.md` do not mention the installer.
 
 *The panel got smaller, and that is the measurable half.* 49670
 bytes of code resource before any of this, 46652 after — every byte

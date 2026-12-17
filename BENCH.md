@@ -20,7 +20,7 @@ Chooser. Power-cycle the Wi-Fi bridge when the cable moves machines.
 
 ## Before you start
 
-- [x] **MMLog**, **MMProbe**, test images, the four Plus floppies.
+- [x] **MMLog**, **MMProbe**, test images, the Plus floppies.
 - [x] **A SCSI terminator and a cable**.
 - [x] **Apple CD-ROM 5.1.1** in `4-Apple` (Foreign File Access, System 6).
 
@@ -41,143 +41,84 @@ tools/bench/copyback.py "<share>/3-TestImages/Real/X.cue" "<share>/5-Reports/…
 PASS: every file matches, both forks. A file the Finder will not copy is
 a result — photograph the alert.
 
-## Session 7b — today's panel, on `MacMount.bin`
+## Session 13 — 0.9.0, before the tag
 
-`OPEN_ITEMS.md` §2.45. **Delete every decoded MacMount panel first.**
-`MacMount.bin` is **146176** bytes, dated 12 December **02:03**, built
-from a9c3891 (any earlier one is stale). Load seven images or more, a CD among
-them.
+The release candidate. **`MacMount.bin` in `2-Programs` is 148096 bytes,
+dated 17 December**, and decodes to **MacMount** (no more "with
+dragging"); Get Info on the decoded panel says **0.9.0**. On every
+machine, **delete every decoded MacMount first** ("MacMount", "MacMount
+with dragging", "MacMount AFP test"), install this one, restart. The
+five Plus floppies in `1-Plus Floppies` carry the same panel (17
+December); rewrite them on the LC475.
 
-- [ ] **No flicker.** Scroll with the arrows, the scroll bar and its
-      arrows, Unload a row, drop a file: "Load Image…" stays still, and
-      each row's icon appears with its name, not after it.
-- [ ] **The row icons**, 24 pixels: Apple's floppy, CD and hard disk in
-      colour; on a black-and-white screen, our own CD with a grey
-      quarter.
-- [ ] **The panel's icon**, a CD with a floppy over its hub, in the
-      Control Panels folder. If an older one shows, rebuild the desktop
-      (Command-Option at startup).
-- [ ] **The boxes.** Load an image twice: a Note, with the balloon, and
-      no Path line. A compressed image: the question with the Caution
-      triangle. A refusal (an ISO with no CD-ROM File Access, for one):
-      a Stop, with the hand, and no Driver line.
-- [ ] **The progress box**: `AUX ReadMe SE.dart`, **Expand…**: the name in curly quotes, a
-      percentage, the bar dark grey on lavender, Cancel on the bar's
-      line. Photograph it mid-way.
-- [ ] **A folder from the share** (bc19f7b): drag the folder Real in
-      3-TestImages, itself, onto the panel. Expect at once "“Real” was
-      not loaded. That volume has no disk driver." and nothing loaded.
+**LC475, 7.6.1**
 
-## Session 8 — the Trash, Eject and the panel, on the everyday MacMount
+- [ ] **Compressed, mounted.** Load `AUX ReadMe SE.dart`, choose to
+      mount it compressed, Mount: its window opens and a file reads.
+- [ ] **Dragging**: three images at once from a Finder window, then a
+      folder of them: one row each.
+- [ ] **Eight at once**: mount eight; the ninth's Mount is grey with
+      its reason.
 
-`DECISIONS.md` 16 and 27. The third ejectable build is merged: the
-everyday `MacMount.bin` in `2-Programs` (dated 12 December) is the only
-panel, and there is no separate test build or floppy. Delete any decoded
-"MacMount" or "MacMount eject3" from an earlier visit first, then
-restart. The LC475 (7.6.1) and the SE/30 (6.0.8) have already run the
-Trash and Eject (`VERIFIED.md`); what is left is the Plus and the panel
-fixes.
+**SE/30, 6.0.8, Finder alone, from its hard disk**
 
-Plus, 6.0.8: **the four Plus floppies carry the panel from before the
-merge until they are rebuilt** (they still announce `diskInPlace` 8), so
-write the first one after the rebuild, or put the everyday `MacMount.bin`
-on a disk by hand.
-
-- [ ] Mount `NDIF 800K` and drag "Test Volume" to the **Trash**: expect it
-      gone with no alert, and its row saying Mount.
-- [ ] Mount it again, select it, **Command-E**: expect the icon to stay
-      and its window to read.
-- [ ] The panel's **Unmount**: expect the volume gone and no alert.
-- [ ] **MMLog**: photograph it, and write down `open -32 N` (expect 8
-      at 1 MB); expect `eject` then `unmount` after the Trash.
-
-SE/30, 6.0.8, Finder alone, booted from its hard disk, with the everyday
-`MacMount.bin` decoded and installed:
-
-- [ ] Mount an image, then the panel's **Unmount** at once: expect the
-      volume gone, no alert, its row saying Mount (it said "A file on
-      the volume is still open" before b2adf68).
-- [ ] **An image on a floppy**: copy `NDIF 800K` to a floppy, Load it,
-      close the panel, select the floppy, **Command-E**, open the panel:
-      expect no "Please insert the disk", the row saying "(the floppy's
-      name) is not in a drive.", Mount grey; **Unload** works. Again
-      with the image mounted before the Command-E: the same row, and
-      **Unmount** works.
-
-SE/30, the same panel, for the changes of 12 December (a9c3891):
-
+- [ ] **Unmount at once.** Mount an image, then the panel's Unmount
+      straight away: the volume gone, no alert, the row says Mount.
 - [ ] **Locked only while mounted.** Load an image that is not locked:
-      the Locked box clear. Mount it: ticked, and Get Info on the file
-      in the Finder says Locked.
-- [ ] **Unlocked after Unmount.** The panel's Unmount: the box clear,
-      Get Info unticked. Mount again, drag the volume to the **Trash**,
-      close and open the panel: clear again.
-- [ ] **A lock of yours stays.** Lock an image in Get Info, Load,
-      Mount, Unmount: still locked.
+      Locked box clear. Mount: ticked, and the Finder's Get Info says
+      Locked. Unmount: both clear. Mount, drag the volume to the
+      **Trash**, close and reopen the panel: clear.
+- [ ] **A lock of yours stays.** Lock an image in Get Info, Load, Mount,
+      Unmount: still locked.
 - [ ] **The walk's box.** Drag the hard disk's icon onto the panel:
-      within a second a box naming the folder and file being looked at,
-      "Disk images found: N" and Cancel. Click **Cancel**: "Stopped after
-      looking at N files: M disk images loaded.", the rows loaded so far
-      kept. Again with **Command-period**.
+      within a second a box naming what is being looked at, "Disk images
+      found: N", Cancel. Click **Cancel**: "Stopped after looking at N
+      files: M disk images loaded.", rows so far kept. Again with
+      **Command-period**.
 - [ ] **No image in it.** Drag a folder holding no disk image onto the
       panel: "“(folder)” was not loaded. It holds no disk image the panel
       can load."
+- [ ] **An image on a floppy**: copy `NDIF 800K` to a floppy, Load it,
+      close the panel, eject the floppy with **Command-E**, reopen the
+      panel: no "Please insert the disk"; the row says "(the floppy's
+      name) is not in a drive.", Mount grey; Unload works.
+- [ ] **A file server** (experimental): Chooser, AppleShare, the LC, log
+      in. Load an image from the share: its row ends "on a file server
+      (experimental)". Mount, open a file, Unmount with the button, Mount
+      again, drag the volume to the Trash. Then two or three images from
+      the share mounted at once.
 
-## Session 2 — the Plus at 1 MB
+**Plus, 1 MB, 6.0.8 — the first local mount on the primary target**
 
-**READ THIS FIRST: THE IMAGE MUST STAY IN THE DRIVE while its volume is
-up** — so it goes on the boot disk (or a second drive, or SCSI). Swap it
-out and reads fail with `offLinErr`. Each floppy in `1-Plus Floppies`
-boots and carries its own images: boot the one the step needs and
-**never swap** (a swap asks for the system disk — the Mac, not MacMount).
+The image must stay in the drive while its volume is up, so each floppy
+boots and carries its own images: boot the one the step needs and never
+swap. Read each floppy back on the Plus before trusting it.
 
-Images on these floppies are primed. An image from `3-TestImages` will be
-put away with "Please unlock the disk … the desktop file couldn't be
-created" — the Finder, not a fault.
-
-**Read each floppy back on the Plus before trusting it** — one written on
-the LC475 once did not read on the Plus.
-
-- [ ] **Write the four floppies** on the LC475, from the `.image` files in
-      `1-Plus Floppies`, with Disk Copy: double-density media formatted
-      800K (the Plus cannot read 1.4 MB).
-- [ ] **Floppy 1, the first mount on metal.** Boot it. Control Panel ▸
-      MacMount ▸ Load Image… ▸ `NDIF 800K` ▸ Mount: expect "Test Volume"
-      on the desktop, padlocked, its window opening with **Read Me** in
-      it — open that with TeachText, on the floppy. Then run **MMLog**
-      and write down `open -32 N`.
-- [ ] **Floppy 1, the rest**, one at a time: `SMI 800K` (mounted, not
-      run), `NDIF seg 1of3` (expect "3 segments" on its row and the same
-      volume), `UDIF 800K.dmg`. Unmount each before the next: same
-      volume name.
-- [ ] **Floppy 1, the drag sender.** Leave the panel open, click the
-      desktop to bring the Finder forward, open the floppy's window, drag
-      `NDIF 800K` and `SMI 800K` together onto the panel's window. Expect
-      two rows.
-- [ ] **Floppy 2, MFS and the compressed box.** `MFS 56K.img` mounts
-      ("MFS Disk"). Then `NDIF ADC`, `DART rle.dart` and `UDIF udzo.dmg`:
-      each puts up the box at load: at 1 MB with the Finder alone, not
-      enough system memory to mount it compressed, "use MultiFinder or
-      expand it" (the floppy has no MultiFinder). Photograph it, then
-      Cancel (the floppy has 51K free). `NDIF other codec` is
-      refused by method.
-- [ ] **Floppy 4, an ISO with no translator.** Foreign File Access and
-      High Sierra File Access installed, ISO 9660 File Access not. Load
-      `ISO 9660.iso`: expect error -57 and "No File Access extension for
-      CD-ROM is installed." Photograph it. Then `High Sierra.iso`: expect
-      "MACMOUNT TEST" as a CD. MMLog: `open -32 N` again.
-- [ ] **Floppy 3, ISO 9660 and Nero.** `ISO 9660.iso` and `NRG tao.nrg`
-      each mount.
-- [ ] **A SCSI hard disk, if you have one.** Copy everything in
-      `3-TestImages` to it and mount (real interrupt completion).
-
-## Session 3 — the SE/30, only if something disagreed
-
-Repeat surprises, and images too big for an 800K floppy.
+- [ ] **Floppy 1.** Control Panel ▸ MacMount ▸ Load Image… ▸
+      `NDIF 800K` ▸ Mount: "Test Volume" on the desktop, padlocked, its
+      window holding **Read Me**; open it in TeachText. Then `SMI 800K`,
+      `NDIF seg 1of3` ("3 segments" on its row), `UDIF 800K.dmg`, one at
+      a time. Then drag `NDIF 800K` and `SMI 800K` together from the
+      floppy's window onto the panel: two rows. **MMLog**: write down
+      `open -32 N` (expect 8).
+- [ ] **Floppy 1, the Trash and Eject.** Mount `NDIF 800K`, drag "Test
+      Volume" to the Trash: gone, no alert, row says Mount. Mount again,
+      select it, **Command-E**: the icon stays and its window reads.
+- [ ] **Floppy 2.** `MFS 56K.img` mounts ("MFS Disk"). `NDIF ADC`: the
+      box at load says there is not enough system memory to mount it
+      compressed; photograph, Cancel. `NDIF other codec`: refused by
+      method.
+- [ ] **Floppy 3.** `ISO 9660.iso` and `NRG tao.nrg` each mount as a CD.
+- [ ] **Floppy 4.** `ISO 9660.iso`: error -57, "No File Access extension
+      for CD-ROM is installed." `High Sierra.iso`: "MACMOUNT TEST" as a
+      CD.
+- [ ] **The file-server floppy**, `MacMount AFP Plus 6.0.8`: Chooser,
+      AppleShare, the LC, log in; then the same steps as the SE/30's file
+      server.
 
 ## Session 4 — the iMac G3, no drive
 
-Panel 0.8.1, installed off the share. Copy images to the internal disk;
+Panel 0.9.0, installed off the share. Copy images to the internal disk;
 Get Info must say **Mac OS Extended**. **(C)** is a copy-back.
 
 - [ ] **Mount an image off the internal disk.** `HFS 800K.img`, (C).
@@ -196,52 +137,6 @@ Get Info must say **Mac OS Extended**. **(C)** is a copy-back.
 - [ ] **Dragging**: three images at once, and a folder of them.
 - [ ] **Unmount by Trash, and again by Put Away.**
 - [ ] **MMLog, the `readnow` lines** — a real ATA driver may defer.
-
-## Session 9 — AFPProbe: can a program read through AppleShare itself (OPEN_ITEMS 2.37)
-
-A probe, not MacMount. It asks whether, on System 6, a program can find
-AppleShare's session and the server's fork reference and read a file with
-AFP reads through `.XPP`, as it could on Mac OS 8.1 (emulated). Run it on
-the **SE/30 (6.0.8, no MultiFinder)** and on the **Plus**.
-
-1. **LC:** System 7 File Sharing on, one shared folder holding any image
-   (an 800K one is enough). Both machines reach it over PhoneNet.
-2. **SE/30 or Plus:** AppleTalk active (Chooser). Chooser, AppleShare,
-   the LC, log in, mount the shared volume.
-3. Run `AFPProbe`. In the dialog pick the image on the shared volume. An
-   alert gives a one-line verdict; the machine writes `AFPProbe Report`
-   (TEXT, SimpleText or TeachText opens it) on the **boot volume**.
-4. Send back `AFPProbe Report`, from each machine, and say which.
-
-**SE/30:** AFPProbe.bin in 2-Programs; decode it on a disk that has the
-Chooser and the AppleShare extension (6.0.8's own System Folder does, if
-`AppleShare` is in it); the SE/30's System also needs DRVR 40 (`.XPP`), DRVR 41
-(`.AFPTranslator`) and ALRT/DITL/STR# -15072, copied from Utilities 1's System, or the
-Chooser says "Some AppleShare resources were not installed". **Plus:** boot "AFPProbe Plus
-6.0.8.image" in 1-Plus Floppies (written to a floppy on the LC475): it is a complete System
-6.0.8 with Chooser, `AppleShare` and AFPProbe, and the report lands on
-that floppy; copy it off with TeachText's Save As to a shared volume or
-read it on the Plus. If the run stalls, the report holds everything up to
-the stall (it is written after every step); an AFP call that does not
-finish in 10 s ends the run.
-
-## Session 12 — the new driver (7748 bytes) over AppleShare (OPEN_ITEMS 2.37)
-
-The panel on the branch carries a smaller `.MacMount` (DRVR 31, 7748 bytes,
-was 7994). It decodes as "MacMount with dragging"; delete any decoded copy
-first.
-
-1. **SE/30** (installed 6.0.8): copy "MacMount AFP test.bin" from 2-Programs,
-   decode it, put the panel in the System Folder, restart.
-2. **Plus**: boot "MacMount AFP Plus 6.0.8.image" from 1-Plus Floppies.
-3. On each: Chooser, AppleShare, the LC, log in. Control Panel, MacMount:
-   load an image from the share, Mount, open a file, Unmount with the
-   button, Mount again, drag the volume to the Trash.
-4. Then load two or three images from the share and mount them at once.
-5. Report any error with its number.
-6. Optional, SE/30 booted from "HeapTest Plus 6.0.8.image" (128 KB heap): log
-   in, run `HeapTest`, then try to mount two images from the share. Say
-   whether "error -108" appears.
 
 ## What this hardware cannot reach
 

@@ -99,12 +99,13 @@ with its number. **An item says what is missing.**
 
 Parked: `PARKED.md` (§2.4). Dragging: `finderdrop/OPEN_ITEMS.md`.
 
-### 2.45 The Load button flickers when the list moves
+### 2.45 A row's icon draws after its name
 
-LC475 (7.6.1), 2026-11-30: "Load Image…" flickered on scroll, Unload and
-drop, and icons drew after names. Fixed in emulation (6.0.8, 7.5.3):
-`refresh` invalidates the rows only and runs the update at once. *To
-close:* the LC475 shows neither (`BENCH.md` Session 7b).
+LC475 (7.6.1), 2026-12-17, the 12 December panel: "Load Image…" no
+longer flickers, but each row's icon still appears about 0.1 s after its
+name, and the name looks drawn twice (`VERIFIED.md` § `Session 7b on the
+LC475 (7.6.1), the 12 December panel (2026-12-17)`). Not seen in
+emulation. *To close:* name and icon appear together on the LC475.
 
 ### 2.46 HFS+ inside an image, on the iMac
 
