@@ -53,10 +53,6 @@ December); rewrite them on the LC475.
 
 **LC475, 7.6.1**
 
-- [ ] **The list draws each row at once** (`OPEN_ITEMS.md` §2.45). Load
-      seven images or more, a CD among them; scroll with the arrows and
-      the bar, Unload a row, drop a file: each row's icon appears WITH its
-      name, and no name is drawn twice.
 - [ ] **Compressed, mounted.** Load `AUX ReadMe SE.dart`, choose to
       mount it compressed, Mount: its window opens and a file reads.
 - [ ] **Dragging**: three images at once from a Finder window, then a

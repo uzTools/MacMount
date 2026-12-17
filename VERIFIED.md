@@ -5042,7 +5042,7 @@ under System 7.
 `BENCH.md` Session 7b, by the maintainer; images on the internal disk,
 copies to its BlueSCSI. Every line passed:
 
-- **Keys**: arrows, typed letter, Return. Fault: holding an arrow makes "Load Image…" (default button) flicker (`OPEN_ITEMS.md` §2.45; fix built, not run).
+- **Keys**: arrows, typed letter, Return. Fault: holding an arrow makes "Load Image…" (default button) flicker (since fixed: § `Session 7b on the LC475 (7.6.1), the 12 December panel (2026-12-17)`).
 - **Scroll away**, **shaded icons**, **grey Mount's reason** ("All mount slots in use: unmount one first."), **audio disc** drawn as a disc on row and desktop.
 - **Speed**: icons drawn with the rows, "very fast"; Unmount ~100 ms by eye.
 - **Path line**: `AppleShare 3.8.smi.bin` loaded again gives one box, "That image is already loaded. Its row is selected." with "Path: extents + Device Manager, 2K buffer, async", no second row. Dropped again: selects the row silently (by design).
@@ -5066,7 +5066,7 @@ Apple's own AppleShare SMI: 23 s to mount here.
 | check | result |
 |---|---|
 | scroll, Unload, drop: "Load Image…" | still; no flicker |
-| each row's icon against its name | drawn about 0.1 s after the name (by eye); the name looks drawn twice (`OPEN_ITEMS.md` §2.45) |
+| each row's icon against its name | drawn about 0.1 s after the name (by eye); the name looks drawn twice (fixed the same day, § `A row drawn in one pass, in emulation (2026-12-17)`) |
 | the row icons, 24 pixels | all correct |
 | the panel's icon in Control Panels | correct |
 | the boxes: Note, Caution, Stop | all as expected |
@@ -5085,8 +5085,9 @@ icon and then its two lines with `TETextBox`. Mini vMac, `tools/vmac/panel.py`:
 | 7.5.3, 4 MB, ordinary flow, `iso_basic.iso` | row drawn, selected, mounted, Trash |
 | 4.1, 512 KB, ordinary flow | two rows, the second selected and mounted |
 
-What an emulator cannot show is the timing; the LC475 is the check
-(`OPEN_ITEMS.md` §2.45).
+**On the LC475 (7.6.1), 2026-12-17, by the maintainer**, the 148352-byte
+0.9.0 panel: the list no longer flickers; each row's icon and name come
+together.
 
 ### What redrew the Load button on the LC475 (2026-11-30/12-01)
 
