@@ -128,24 +128,6 @@ refused for every kind (`VERIFIED.md`). *To close:* decide whether a
 floppy image answers 21/22 — that is carrying a floppy picture, which
 the refusal exists to avoid — and whether a 7.6.1 should be answered 23.
 
-### 2.39 A floppy inserted while running would not read, with the panels installed
-
-LC475, 2026-09-30; not reproduced since. Kept so a second sighting is
-recognised.
-
-| | |
-|---|---|
-| floppy present at boot | reads |
-| floppy inserted while running | "unreadable disk, initialize?" |
-| floppy cable reseated | still unreadable |
-| every MacMount panel removed, restart | inserted floppies read |
-
-Excluded: `INIT` 0 is one `RTS`; `free_drive_number` never takes the
-floppy's number; the panel does not hook `ToExtFS`. Read fine since in
-every variant tried, on the LC (to 2026-10-27, panel `4aff754`) and in
-Mini vMac (2026-11-01, `panel.py --eject-then-insert FLOPPY`). Run left:
-on the LC, eject variant mounted, `Eject Disk`, then a floppy.
-
 ### 2.29 No real rip that declares a PREGAP to check against
 
 Gapped joins (decision 48) have run on a Plus at 1 MB only against our

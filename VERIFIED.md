@@ -3888,7 +3888,7 @@ mechanism found in what ships:
 | what runs at boot | `INIT` 0 is **2 bytes, `4E75` — one `RTS`**. `sysz` 0 grows the system heap by **4096** after the 16384 toll. `DRVR` 31 is not loaded at boot. |
 | whether we can take drive 1 | **No.** `free_drive_number` takes the highest number plus one (6 and up here; the floppy is 1). |
 
-Open as `OPEN_ITEMS.md` §2.39; not covered: a MOUNTED volume. If seen
+Was `OPEN_ITEMS.md` §2.39, deleted 2026-12-18 by the maintainer; not covered: a MOUNTED volume. If seen
 again, record which single panel is present, whether the panel was
 opened that boot, and whether the disk fails in another Macintosh.
 
@@ -4342,7 +4342,7 @@ HFS "Floppy", September's ejectable builds. **No reproduction**: every
 floppy inserted while running mounted — after mode 1's eject (ring
 `eject 7 0`, `unmount 7 0`), after mode 2's, and on today's build without
 eject on 7.5 and 6.0.8 at 1 MB (the Finder ejected the boot disk instead
-of ours). Mini vMac's floppy is not the LC's SWIM (`OPEN_ITEMS.md` §2.39).
+of ours). Mini vMac's floppy is not the LC's SWIM (the item is deleted).
 
 ### §2.45 on the emulators (2026-11-01)
 
