@@ -449,6 +449,9 @@ typedef struct {
      */
     uint32_t    hostCrDate;
     Boolean     onServer;
+    /* Its server was lost under its mounted volume and that has been
+       said (report_missing): once, until the volume is back. */
+    Boolean     lostSaid;
 
     /*
      * WHAT MEDIUM the image is of, for the icon drawn in front of the
@@ -1732,6 +1735,7 @@ static Boolean row_rebind(MMRow *r)
         return false;
     r->vRefNum     = v;
     r->hostVRefNum = v;
+    r->lostSaid    = false;
     r->typeText[0]    = 0;
     r->infoText[0][0] = 0;
     r->infoText[1][0] = 0;
@@ -3869,6 +3873,24 @@ static Boolean report_missing(MMPanel *pan)
         MMRow *r = &pan->row[i];
         short  had;
 
+        /*
+         * A MOUNTED image whose file server has gone is a volume nothing
+         * can be read from: said, and unmounted, as a file that cannot
+         * be found is.  The row stays, saying its server is not
+         * connected, because the server may come back (row_rebind).
+         */
+        if (!r->missing && r->onServer && !r->lostSaid
+            && row_mounted(r) && row_unreachable(r)) {
+            any         = true;
+            r->lostSaid = true;
+            pset(s, "\xD2");
+            pcatp(s, r->fileName);
+            pcat_str(s, kSServerLost);
+            say(pan, s);
+            do_unmount(pan, i);
+            i++;
+            continue;
+        }
         if (!r->missing) {
             i++;
             continue;
