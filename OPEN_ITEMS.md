@@ -149,10 +149,11 @@ when the volume returns under any reference number (measured,
 `VERIFIED.md` § `A row kept while its file server is gone (branch
 lost-server-row, 2026-12-18)`). Open there: after a server dies under a
 MOUNTED image, AppleShare 3.5 refused every reconnect, and the image
-file stays locked by us until one succeeds. Since then (not yet run): such
-a volume is said ("cannot be read: its file server is not connected")
-and unmounted at the next safe moment, as a deleted image's is, the row
-kept; whether closing the file lets AppleShare reconnect is unmeasured. The panel closing its own fork after
+such a volume is now said and unmounted at the next safe moment, as a
+deleted image's is, the row kept (measured, same section); AppleShare
+3.5 still refuses to reconnect until the client restarts, whether that
+is ours is not separated (a run with no MacMount would say); and a
+mount once showed Locked clear. The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.

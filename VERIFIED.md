@@ -4199,12 +4199,20 @@ at -3 and at -4. Mini vMac: 6.0.8 `panel.py --system 6` passes; the floor
 (`--system 4 --mem 512K`) passes its 24 steps and grants **8** mounts,
 1978 bytes free against 2074 before: the 96 bytes of 24 creation dates.
 
-After that run (`ci.sh` green, not yet run on a Macintosh): a server
-row says "Its file server is not connected." whether its volume is gone
-or left offline, and a row that cannot be reached shows the unknown
-icon and no information lines. Hypothesis, not separated: the refused
-reconnect is AppleShare 3.5 keeping the dead session while a file on it
-is open, here the image's fork.
+Then `546b158`, same rig: a server row says "Its file server is not
+connected." whether its volume is gone or left offline (as soon as the
+client's own alert is dismissed), with the unknown icon and no lines
+under the list. A MOUNTED image whose server was cold-restarted: at the
+next click, or at the panel's opening when it was closed, the box
+"“One.img” cannot be read: its file server is not connected.", then the
+volume unmounted and the row kept, Mount grey; no second box on a later
+click. AppleShare 3.5 still refused to reconnect ("Already connected",
+then "unexpectedly broken") with the volume already unmounted; only a
+restart of the client cleared it, after which the image's Locked box was
+clear. Not run: an unmount the Finder refuses. Seen, not separated: once
+after such a restart, Standard File froze the client on the Desktop
+level with the server volume selected; and one mount showed Locked
+clear.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
