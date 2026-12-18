@@ -5472,6 +5472,19 @@ static void do_mount_held(MMPanel *pan, short index)
     /* The file is locked while the volume is up (decision 35), and the
        session is told that it was us. */
     mount_lock(pan, r, &pan->cap);
+    /*
+     * A FILE SERVER'S IMAGE IS NOT KEPT OPEN through the File Manager:
+     * the driver reads its own fork, which also keeps writers out, and
+     * the row is matched to its volume by identity (as on Mac OS 9,
+     * where the file is closed with the panel anyway).  Kept open, the
+     * file outlives a lost connection: AppleShare 3.5 then cannot put its
+     * volume away and refuses every reconnect until a restart; closed,
+     * it cleans up and reconnects (emulated 7.5.3, decision 53).
+     */
+    if (r->afpFork != 0 && r->imageRefNum != 0) {
+        (void)mm_mac_close_file(r->imageRefNum);
+        r->imageRefNum = 0;
+    }
     save_loaded(pan);
 
     /* ---- and the one thing a mount still has to say ---- */

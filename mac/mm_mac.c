@@ -3512,9 +3512,10 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
     /*
      * The open image file goes with the mount, so that whatever tears
      * the mount down can hand it back to something allowed to close it.
-     * The driver only carries it; see MMMountSpec.
+     * The driver only carries it; see MMMountSpec.  Not a file server's:
+     * the panel closes that one once the volume is up (decision 53).
      */
-    spec->imageRefNum    = cap->file.refNum;
+    spec->imageRefNum    = cap->disk.afpFork != 0 ? 0 : cap->file.refNum;
     /*
      * NO DECODER, said rather than left.  The spec lives in the panel's
      * storage for the whole visit, and the compressed mount below fills

@@ -4227,8 +4227,16 @@ server dropped after Load alone, or after Mount and the panel's Unmount
 with the server up, leaves no VCB and the Chooser reconnects; dropped
 while the image is MOUNTED, the VCB stays offline and the reconnect is
 refused, before the panel is opened again. What AppleShare counts in
-that state (MacMount's own `FPOpenFork` on its session, or a request in
-flight on `.XPP`) is not separated. Also seen: the
+that state is **the panel's File Manager open of the image file**: a
+direct walk of the FCB buffer (`$34E`; indexed `PBGetFCBInfo` lists only
+the calling process's files, and this one is the Finder's) finds it on
+the server VCB after the drop. `PBClose` on it returns `-1070` but frees
+it, then `PBUnmountVol` returns 0 and the Chooser reconnects (twice, from
+cold boots); closed with the server up and the driver's fork, slot and
+drive left, the drop leaves nothing and the reconnect works. Closing
+MacMount's own fork, `closeSess` (`-1070`) and `PBKillIO` on `.XPP`
+change nothing. After such a reconnect, a mount made before the drop
+reads as "Mounted." though its session and fork are dead. Also seen: the
 mounted image's own volume carried its host's creation date (both made
 in the same second); and twice a warm restart of the client after a
 loss froze it.
