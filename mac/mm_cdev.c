@@ -2567,7 +2567,13 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     /* ---- and what it is ---- */
 
     /* Or where it is, when that disk is out: which disk to put back. */
-    if (row_away(r, s)) {
+    /* A server's volume can be left offline rather than gone, when a
+       file on it was open as the connection died (7.5.3, emulated,
+       2026-12-18): a server row says the same either way. */
+    if (r->onServer && row_unreachable(r)) {
+        pstr(s, kSServerNotConnected);
+        fit_line(s, (short)(box.right - box.left));
+    } else if (row_away(r, s)) {
         pcat_str(s, kSIsNotInADrive);
         fit_line(s, (short)(box.right - box.left));
     } else if (row_gone(r)) {
@@ -2671,11 +2677,17 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 
             for (vis = 0; vis < kRowsVisible; vis++) {
                 short idx  = (short)(pan->first + vis);
-                long  kind = (idx >= 0 && idx < pan->nRows)
-                               ? (long)pan->row[idx].kind
-                                 | (row_mounted(&pan->row[idx])
-                                      ? kRefMounted : 0L)
-                               : 0L;
+                long  kind = 0L;
+
+                /* A row whose file cannot be reached shows no medium:
+                   what it was is not what it is now. */
+                if (idx >= 0 && idx < pan->nRows) {
+                    const MMRow *rr = &pan->row[idx];
+
+                    kind = row_mounted(rr) ? (long)rr->kind | kRefMounted
+                         : row_unreachable(rr) ? (long)kMMMediaUnknown
+                         : (long)rr->kind;
+                }
 
                 ref |= (kind & kRefKindMask)
                          << (kRefKindShift + vis * kRefKindWidth);
@@ -2850,7 +2862,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 
         for (n = 0; n < kInfoLines; n++) {
             line[0] = 0;
-            if (sel != 0)
+            if (sel != 0 && (row_mounted(sel) || !row_unreachable(sel)))
                 pcopy(line, sel->infoText[n],
                       (unsigned char)(sizeof line - 1));
             /* And why Mount is grey, beside it (decision 3), on the last

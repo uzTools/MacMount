@@ -4181,6 +4181,31 @@ the server's address must not be part of the identity. Neither client
 kept the volume through the outage: both said the server had closed down
 and unmounted it. Hypothesis: the creation date is the shared volume's
 own, so it lasts as long as the server's disk.
+### A row kept while its file server is gone (branch `lost-server-row`, 2026-12-18)
+
+*Measured*, panel `be892ed` (`.MacMount` 7748 bytes), the rig above,
+7.5.3 client.
+
+| step | result |
+|---|---|
+| a server image loaded, panel closed, the volume put away, panel reopened | row kept: "Its file server is not connected.", Mount grey, Unload enabled |
+| logged in again with the server's other volume first (Images at -4), panel reopened | row described again; Mount mounted it and its Read Me read right; Unmount |
+| the same with the panel open throughout | the row changed to "not connected" and back on its own; Mount then worked |
+| Unload on a "not connected" row | row gone |
+| a server image MOUNTED, the server cold-restarted | "connection has unexpectedly closed down"; the server volumes went but the image's volume stayed, its window from cache, opening a file refused cleanly; the row said "Images is not in a drive." (the host VCB left offline, not removed); the panel's Unmount worked; Locked stayed ticked; the Chooser then refused every reconnect ("Already connected", then "unexpectedly broken"), so the rebind after this loss is not measured |
+
+`vcbCrDate` equals `PBHGetVInfo`'s `ioVCrDate` on the AppleShare volume,
+at -3 and at -4. Mini vMac: 6.0.8 `panel.py --system 6` passes; the floor
+(`--system 4 --mem 512K`) passes its 24 steps and grants **8** mounts,
+1978 bytes free against 2074 before: the 96 bytes of 24 creation dates.
+
+After that run (`ci.sh` green, not yet run on a Macintosh): a server
+row says "Its file server is not connected." whether its volume is gone
+or left offline, and a row that cannot be reached shows the unknown
+icon and no information lines. Hypothesis, not separated: the refused
+reconnect is AppleShare 3.5 keeping the dead session while a file on it
+is open, here the image's fork.
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
