@@ -57,6 +57,8 @@ kSAFileOnThe               "A file on the volume is still open. Dragging the vol
 kSMountedTheImageCannot    "Mounted; the image cannot be read now."
 kSMountedBeforeThisVisit   "Mounted before this visit."
 kSIsNotInADrive            " is not in a drive."
+kSServerNotConnected       "Its file server is not connected."
+kSDiskNotMounted           "Its disk is not mounted."
 kSCannotBeFound            "\xD3 cannot be found."
 kSCannotBeFoundRow         "Its file cannot be found."
 kSTheListIsFull            "The list is full, so "

@@ -624,6 +624,28 @@ Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name)
     return true;
 }
 
+uint32_t mm_mac_volume_date(short vRefNum)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+
+    return vcb == 0 ? 0 : (uint32_t)vcb->vcbCrDate;
+}
+
+short mm_mac_volume_dated(uint32_t date)
+{
+    QHdrPtr q = &LMGetVCBQHdr();
+    VCB    *v;
+
+    if (date == 0)
+        return 0;
+    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
+        if ((uint32_t)v->vcbCrDate == date
+            && !(v->vcbDrvNum == 0 && v->vcbDRefNum > 0))
+            return v->vcbVRefNum;
+    }
+    return 0;
+}
+
 static DrvQEl *drive_entry(short driveNum)
 {
     QHdrPtr q = &LMGetDrvQHdr();

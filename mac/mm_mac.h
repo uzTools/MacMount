@@ -876,7 +876,11 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
  * only two places that need to know.
  */
 #define MM_LOADED_WE_LOCKED   0x80
-#define MM_LOADED_NAME_LENGTH 0x7F
+/* And whether the file was on a file server, which is what the row says
+   while that server's volume is not mounted (the name never reaches 64,
+   so this bit is free too). */
+#define MM_LOADED_ON_SERVER   0x40
+#define MM_LOADED_NAME_LENGTH 0x3F
 
 /*
  * The image file a mount is serving, by drive number, or 0.
@@ -1034,6 +1038,24 @@ MMHostRefusal mm_mac_host_refusal(short vRefNum);
  * gets the volume's name when the answer is yes.
  */
 Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name);
+
+/*
+ * A volume's creation date, out of its VCB, or 0 when no volume has that
+ * reference number.  What survives a file server's volume being
+ * unmounted and mounted again, where its reference number may not
+ * (`VERIFIED.md` § `The file server on System 7.5.3, and a moved file,
+ * emulated (2026-12-18)`), so it is how a loaded row knows its volume
+ * again.  A walk of the VCB queue, not a File Manager call.
+ */
+uint32_t mm_mac_volume_date(short vRefNum);
+
+/*
+ * The reference number of a mounted volume created at `date`, or 0.  A
+ * volume that is ejected, whose VCB stays with no drive, is not one:
+ * naming it to the File Manager asks for the disk.  The first in the
+ * queue when two share a date, which only copies of one disk do.
+ */
+short mm_mac_volume_dated(uint32_t date);
 
 /*
  * Installing things is not here, or anywhere near here, or anywhere in

@@ -441,6 +441,14 @@ typedef struct {
      */
     short       hostVRefNum;
     uint32_t    fileID;
+    /*
+     * That volume's creation date, and whether it is a file server's:
+     * what knows the volume again when a lost connection has unmounted
+     * it and a new one has mounted it under another reference number
+     * (row_gone, row_rebind).  Kept in the driver's list with the rest.
+     */
+    uint32_t    hostCrDate;
+    Boolean     onServer;
 
     /*
      * WHAT MEDIUM the image is of, for the icon drawn in front of the
@@ -1688,6 +1696,55 @@ static Boolean row_away(const MMRow *r, unsigned char *name)
                      && mm_mac_volume_ejected(r->hostVRefNum, name));
 }
 
+/*
+ * WHETHER THE VOLUME THE IMAGE FILE IS ON HAS GONE: no volume with the
+ * row's reference number, or another volume under it, by its creation
+ * date.  A file server's volume goes when its connection is lost, and
+ * the row is kept, saying so, rather than dropped: the connection may
+ * come back (row_rebind).  Like row_away, asked of the VCB queue and
+ * never of the File Manager, and never kept.
+ */
+static Boolean row_gone(const MMRow *r)
+{
+    return (Boolean)(!r->adopted && r->hostVRefNum != 0
+                     && r->hostCrDate != 0
+                     && mm_mac_volume_date(r->hostVRefNum) != r->hostCrDate);
+}
+
+/*
+ * And back: the volume mounted again, found by its date, perhaps under
+ * another reference number.  Its folders and files keep their numbers
+ * (measured, `VERIFIED.md` § `The file server on System 7.5.3, and a
+ * moved file, emulated (2026-12-18)`), so the row's folder is still
+ * right and only the volume changes.  Only a row whose location is the
+ * volume's own number and a folder's, not a working directory, which
+ * did not outlive its volume.  The description is cleared, so the row
+ * is captured again, and the capture's identity check decides.
+ */
+static Boolean row_rebind(MMRow *r)
+{
+    short v;
+
+    if (!row_gone(r) || r->vRefNum != r->hostVRefNum)
+        return false;
+    v = mm_mac_volume_dated(r->hostCrDate);
+    if (v == 0)
+        return false;
+    r->vRefNum     = v;
+    r->hostVRefNum = v;
+    r->typeText[0]    = 0;
+    r->infoText[0][0] = 0;
+    r->infoText[1][0] = 0;
+    return true;
+}
+
+/* A row whose file cannot be reached now, for either reason: not
+   captured, not mounted, not asked for its locked bit. */
+static Boolean row_unreachable(const MMRow *r)
+{
+    return (Boolean)(row_away(r, 0) || row_gone(r));
+}
+
 static MMRow *row_for_drive(MMPanel *pan, short drive)
 {
     short i;
@@ -1796,6 +1853,7 @@ static Boolean fcb_row(short refNum, MMRow *out)
     out->hostVRefNum = fcb.ioFCBVRefNum;
     out->dirID       = fcb.ioFCBParID;
     out->fileID      = (uint32_t)fcb.ioFCBFlNm;
+    out->hostCrDate  = mm_mac_volume_date(out->hostVRefNum);
     pcopy(out->fileName, name, (unsigned char)(sizeof out->fileName - 1));
     /* The open file the driver is serving IS the image, whatever named
        it, so this is the one answer that needs no capture — which is what
@@ -2512,6 +2570,9 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     if (row_away(r, s)) {
         pcat_str(s, kSIsNotInADrive);
         fit_line(s, (short)(box.right - box.left));
+    } else if (row_gone(r)) {
+        pstr(s, r->onServer ? kSServerNotConnected : kSDiskNotMounted);
+        fit_line(s, (short)(box.right - box.left));
     } else
         pcopy(s, r->typeText, (unsigned char)(sizeof r->typeText - 1));
     if (item_set(dlg, base, kRowItem(slot, kRowType), kSetText, 0, s))
@@ -2742,7 +2803,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
        The row's own second line says so (decision 3). */
     item_set(dlg, base, kMountBtn, kSetHilite,
              (short)(sel != 0 && !full
-                     && (mounted || stranded || !row_away(sel, 0))
+                     && (mounted || stranded || !row_unreachable(sel))
                      ? 0 : 255), 0);
     {
         Str255 title;
@@ -2945,7 +3006,7 @@ static short row_locked(const MMRow *r)
 
     if (r->adopted)
         return 0;
-    if (row_away(r, 0))
+    if (row_unreachable(r))
         return r->fileLocked;           /* asking would ask for the disk */
     /*
      * The IMAGE's bit, which for a row described by a cue sheet is not
@@ -3019,7 +3080,7 @@ static void mount_unlock(MMPanel *pan, MMRow *r)
     const unsigned char *from;
     short                i;
 
-    if (!r->weLocked || row_away(r, 0))
+    if (!r->weLocked || row_unreachable(r))
         return;
     from = row_image_name(r);
     for (i = 0; i <= from[0] && i < (short)sizeof name; i++)
@@ -3509,12 +3570,41 @@ static void row_missing(MMRow *r)
     r->kind            = (unsigned char)kMMMediaUnknown;
 }
 
+/*
+ * The row's location as the volume's own number and its folder's, in
+ * place of the working directory System 6's Standard File hands back:
+ * a working directory dies with its volume, and a row kept while its
+ * volume is gone must find its folder again when the volume comes back
+ * (row_rebind).  Where the File Manager will not say (an MFS volume has
+ * no folders), the location stays as it was.
+ */
+static void row_on_volume(MMRow *r)
+{
+    CInfoPBRec ci;
+    Str63      nm;
+
+    if (r->vRefNum == r->hostVRefNum)
+        return;
+    pcopy(nm, r->fileName, (unsigned char)(sizeof nm - 1));
+    ci.hFileInfo.ioCompletion = 0;
+    ci.hFileInfo.ioNamePtr    = nm;
+    ci.hFileInfo.ioVRefNum    = r->vRefNum;
+    ci.hFileInfo.ioDirID      = r->dirID;
+    ci.hFileInfo.ioFDirIndex  = 0;
+    if (PBGetCatInfoSync(&ci) != noErr || ci.hFileInfo.ioFlParID == 0)
+        return;
+    r->vRefNum = r->hostVRefNum;
+    r->dirID   = ci.hFileInfo.ioFlParID;
+}
+
 static void row_from_capture(MMPanel *pan, MMRow *r)
 {
     pcopy(r->imageName, pan->cap.name,
           (unsigned char)(sizeof r->imageName - 1));
     r->hostVRefNum = pan->cap.hostVRefNum;
     r->fileID      = pan->cap.fileID;
+    r->hostCrDate  = mm_mac_volume_date(r->hostVRefNum);
+    r->onServer    = (Boolean)(pan->cap.disk.afpFork != 0);
     r->kind        = kMMMediaUnknown;
     if (hold_module(pan, kModText)) {
         r->kind = (unsigned char)pan->tx.mediaKind(&pan->cap.info);
@@ -3548,6 +3638,7 @@ static Boolean describe_row(MMPanel *pan, MMRow *r)
     describe_row_text(pan, status, r);
     row_from_capture(pan, r);
     mm_mac_capture_close(&pan->cap);
+    row_on_volume(r);
     r->fileLocked = row_locked(r);
     return true;
 }
@@ -3656,6 +3747,11 @@ static Boolean describe_rows(MMPanel *pan)
             i++;
             continue;
         }
+        /* Its volume gone: kept, saying so, unless it is back. */
+        if (row_gone(r) && !row_rebind(r)) {
+            i++;
+            continue;
+        }
         if (row_away(r, 0) || describe_row(pan, r)) {
             i++;
             continue;
@@ -3712,7 +3808,7 @@ static void check_mounted_files(MMPanel *pan)
         short      ref, got;
         Boolean    there;
 
-        if (r->adopted || !row_mounted(r) || row_away(r, 0))
+        if (r->adopted || !row_mounted(r) || row_unreachable(r))
             continue;
         ref = mm_mac_mount_file_ref(pan->drvrRef, r->driveNum);
         if (ref != 0 && mm_mac_file_is(ref, r->fileID))
@@ -3810,6 +3906,7 @@ static void save_loaded(MMPanel *pan)
         if (e == 0)
             break;                      /* the driver's room, not ours */
         e->fileID      = r->fileID;
+        e->hostCrDate  = r->hostCrDate;
         e->dirID       = r->dirID;
         e->vRefNum     = r->vRefNum;
         e->hostVRefNum = r->hostVRefNum;
@@ -3820,6 +3917,8 @@ static void save_loaded(MMPanel *pan)
             e->name[j] = r->fileName[j];
         if (r->weLocked)
             e->name[0] |= MM_LOADED_WE_LOCKED;
+        if (r->onServer)
+            e->name[0] |= MM_LOADED_ON_SERVER;
         n++;
     }
     mm_mac_loaded_set_count(pan->drvrRef, n);
@@ -3872,6 +3971,7 @@ static void restore_loaded(MMPanel *pan)
         if (r == 0)
             break;
         r->fileID      = e->fileID;
+        r->hostCrDate  = e->hostCrDate;
         r->dirID       = e->dirID;
         r->vRefNum     = e->vRefNum;
         r->hostVRefNum = e->hostVRefNum;
@@ -3880,6 +3980,7 @@ static void restore_loaded(MMPanel *pan)
             r->fileName[j] = e->name[j];
         r->fileName[0] = (unsigned char)(e->name[0] & MM_LOADED_NAME_LENGTH);
         r->weLocked    = (Boolean)((e->name[0] & MM_LOADED_WE_LOCKED) != 0);
+        r->onServer    = (Boolean)((e->name[0] & MM_LOADED_ON_SERVER) != 0);
 
         /* One mark per image, and only for the first three: past that
            the column would run into the marks above it and a diagnostic
@@ -5095,7 +5196,7 @@ static void do_mount(MMPanel *pan, short index)
     OSErr  err;
 
     if (index < 0 || index >= pan->nRows
-        || row_away(&pan->row[index], 0))
+        || row_unreachable(&pan->row[index]))
         return;
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
@@ -6395,9 +6496,13 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
             long  m = 0;
             short i;
 
-            for (i = 0; i < pan->nRows && i < 32; i++)
-                if (row_away(&pan->row[i], 0))
+            /* A gone volume that has come back is taken back here; the
+               change of mask then describes the row again. */
+            for (i = 0; i < pan->nRows && i < 32; i++) {
+                (void)row_rebind(&pan->row[i]);
+                if (row_unreachable(&pan->row[i]))
                     m |= 1L << i;
+            }
             if (m != pan->awayMask) {
                 pan->awayMask = m;
                 if (describe_rows(pan))
