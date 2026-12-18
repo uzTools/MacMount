@@ -153,7 +153,8 @@ such a volume is now said and unmounted at the next safe moment, as a
 deleted image's is, the row kept (measured, same section); AppleShare
 3.5 still refuses to reconnect until the client restarts, and that is
 ours: without MacMount it reconnects, and after a MacMount mount the
-server volume's VCB stays offline and busy with nothing open on it
+server volume's VCB stays offline and busy with nothing open on it,
+when the image was mounted at the drop and only then
 (measured, `VERIFIED.md` § `The file server on System 7.5.3, and a
 moved file, emulated (2026-12-18)`); a mount once showed Locked clear. The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the

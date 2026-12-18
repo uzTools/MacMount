@@ -4222,7 +4222,13 @@ once (twice, a document open in SimpleText or not). After a MacMount
 mount on it, the VCB stays, offline (drive 0, `vcbDRefNum` 5), with no
 FCB and no working directory on it; `PBUnmountVol` on it returns `-47`,
 before and after `PBEject` (0); the Chooser says "Already connected".
-What MacMount leaves that AppleShare counts is not known. Also seen: the
+Split, each case from a cold boot of both machines (`6d360ae`): the
+server dropped after Load alone, or after Mount and the panel's Unmount
+with the server up, leaves no VCB and the Chooser reconnects; dropped
+while the image is MOUNTED, the VCB stays offline and the reconnect is
+refused, before the panel is opened again. What AppleShare counts in
+that state (MacMount's own `FPOpenFork` on its session, or a request in
+flight on `.XPP`) is not separated. Also seen: the
 mounted image's own volume carried its host's creation date (both made
 in the same second); and twice a warm restart of the client after a
 loss froze it.
