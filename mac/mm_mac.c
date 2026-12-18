@@ -631,7 +631,7 @@ uint32_t mm_mac_volume_date(short vRefNum)
     return vcb == 0 ? 0 : (uint32_t)vcb->vcbCrDate;
 }
 
-short mm_mac_volume_dated(uint32_t date)
+short mm_mac_volume_dated(uint32_t date, short notDrvr)
 {
     QHdrPtr q = &LMGetVCBQHdr();
     VCB    *v;
@@ -640,7 +640,8 @@ short mm_mac_volume_dated(uint32_t date)
         return 0;
     for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
         if ((uint32_t)v->vcbCrDate == date
-            && !(v->vcbDrvNum == 0 && v->vcbDRefNum > 0))
+            && !(v->vcbDrvNum == 0 && v->vcbDRefNum > 0)
+            && (notDrvr == 0 || v->vcbDRefNum != notDrvr))
             return v->vcbVRefNum;
     }
     return 0;

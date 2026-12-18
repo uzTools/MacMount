@@ -1052,10 +1052,13 @@ uint32_t mm_mac_volume_date(short vRefNum);
 /*
  * The reference number of a mounted volume created at `date`, or 0.  A
  * volume that is ejected, whose VCB stays with no drive, is not one:
- * naming it to the File Manager asks for the disk.  The first in the
- * queue when two share a date, which only copies of one disk do.
+ * naming it to the File Manager asks for the disk.  Nor is a volume
+ * `notDrvr` serves: an image's volume can carry its host's date (two
+ * made in the same second, emulated 7.5.3, 2026-12-18), and an image
+ * file is never on one of ours.  The first in the queue when two still
+ * share a date; the capture that follows checks the file's identity.
  */
-short mm_mac_volume_dated(uint32_t date);
+short mm_mac_volume_dated(uint32_t date, short notDrvr);
 
 /*
  * Installing things is not here, or anywhere near here, or anywhere in

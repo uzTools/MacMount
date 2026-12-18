@@ -4214,6 +4214,19 @@ after such a restart, Standard File froze the client on the Desktop
 level with the server volume selected; and one mount showed Locked
 clear.
 
+**What blocks the reconnect** (*measured*, same rig, panel `546b158`,
+a scratch probe dumping the VCB queue, every FCB and every working
+directory). With no MacMount on the session, AppleShare removes the
+server volume's VCB itself after the drop and the Chooser reconnects at
+once (twice, a document open in SimpleText or not). After a MacMount
+mount on it, the VCB stays, offline (drive 0, `vcbDRefNum` 5), with no
+FCB and no working directory on it; `PBUnmountVol` on it returns `-47`,
+before and after `PBEject` (0); the Chooser says "Already connected".
+What MacMount leaves that AppleShare counts is not known. Also seen: the
+mounted image's own volume carried its host's creation date (both made
+in the same second); and twice a warm restart of the client after a
+loss froze it.
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the

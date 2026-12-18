@@ -1724,13 +1724,13 @@ static Boolean row_gone(const MMRow *r)
  * did not outlive its volume.  The description is cleared, so the row
  * is captured again, and the capture's identity check decides.
  */
-static Boolean row_rebind(MMRow *r)
+static Boolean row_rebind(MMPanel *pan, MMRow *r)
 {
     short v;
 
     if (!row_gone(r) || r->vRefNum != r->hostVRefNum)
         return false;
-    v = mm_mac_volume_dated(r->hostCrDate);
+    v = mm_mac_volume_dated(r->hostCrDate, pan->drvrRef);
     if (v == 0)
         return false;
     r->vRefNum     = v;
@@ -3764,7 +3764,7 @@ static Boolean describe_rows(MMPanel *pan)
             continue;
         }
         /* Its volume gone: kept, saying so, unless it is back. */
-        if (row_gone(r) && !row_rebind(r)) {
+        if (row_gone(r) && !row_rebind(pan, r)) {
             i++;
             continue;
         }
@@ -6533,7 +6533,7 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
             /* A gone volume that has come back is taken back here; the
                change of mask then describes the row again. */
             for (i = 0; i < pan->nRows && i < 32; i++) {
-                (void)row_rebind(&pan->row[i]);
+                (void)row_rebind(pan, &pan->row[i]);
                 if (row_unreachable(&pan->row[i]))
                     m |= 1L << i;
             }

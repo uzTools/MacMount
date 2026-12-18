@@ -151,9 +151,11 @@ lost-server-row, 2026-12-18)`). Open there: after a server dies under a
 MOUNTED image, AppleShare 3.5 refused every reconnect, and the image
 such a volume is now said and unmounted at the next safe moment, as a
 deleted image's is, the row kept (measured, same section); AppleShare
-3.5 still refuses to reconnect until the client restarts, whether that
-is ours is not separated (a run with no MacMount would say); and a
-mount once showed Locked clear. The panel closing its own fork after
+3.5 still refuses to reconnect until the client restarts, and that is
+ours: without MacMount it reconnects, and after a MacMount mount the
+server volume's VCB stays offline and busy with nothing open on it
+(measured, `VERIFIED.md` § `The file server on System 7.5.3, and a
+moved file, emulated (2026-12-18)`); a mount once showed Locked clear. The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.
