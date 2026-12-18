@@ -143,7 +143,14 @@ renamed on the server while the panel was closed is dropped without a
 word, on 7.5.3 and 8.1 (`VERIFIED.md` § `The file server on System
 7.5.3, and a moved file, emulated (2026-12-18)`). **Open:** System 7 on
 a real machine; and whether a dropped row should say so, as a local
-file that cannot be found does. The panel closing its own fork after
+file that cannot be found does. *Proposed, not decided:* keep a row
+whose server is gone, its Mount disabled with the reason (decision 3),
+so a lost connection costs nothing; it needs the loaded list to keep
+the volume's creation date beside its name, 4 bytes a row (96 for 24,
+decision 34's floor run first), since a reconnect may give the volume
+another vRefNum and keeps its date, folder and file numbers (measured,
+`VERIFIED.md` § `The file server on System 7.5.3, and a moved file,
+emulated (2026-12-18)`). The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.

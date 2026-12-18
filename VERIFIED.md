@@ -4158,6 +4158,29 @@ Rig, kept under `.tmp/afp7/` (not committed): the server disk with File
 Sharing set up, its XPRAM, the client disk and a `repeat.sh`. System 7.5
 pull-down menus need press, move and release, which `afplive.py` has
 not got.
+
+**What survives a reconnect** (*measured*, same rig, 2026-12-18; a probe
+program, `.tmp/afp7/volid/`, not committed). The server volume "Images"
+read with `PBHGetVInfo`, `PBHGetVolParms` and `PBGetCatInfo` at its first
+mount, after a log out and log in, after a cold restart of the server
+and a reconnect, and after a log in with the server's other volume
+mounted first; 7.5.3 (AppleShare 3.5) and 8.1 (3.7.4) clients.
+
+| value | across every reconnect |
+|---|---|
+| `ioVCrDate`, `ioVName`, `ioVSigWord`, `ioVAtrb`, `ioVFSID`, `ioVDRefNum` (-42) | unchanged |
+| a folder's dirID (16); a file's parent and file number (2/17, 16/21) | unchanged |
+| `ioVRefNum`, `ioVDrvInfo` | -3/5, but -4/6 when another server volume was mounted first |
+| `ioVLsMod` | new at every mount |
+| the server's AppleTalk node (`vMServerAdr`) | moved after the server's cold restart on 8.1 (`11` to `79`); kept on the 7.5.3 run |
+
+Consequence: a server image is found again by its volume's creation date
+and name, then its folder's dirID and the file's name or number; the
+vRefNum the loaded list keeps today does not survive (decision 41), and
+the server's address must not be part of the identity. Neither client
+kept the volume through the outage: both said the server had closed down
+and unmounted it. Hypothesis: the creation date is the shared volume's
+own, so it lasts as long as the server's disk.
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
