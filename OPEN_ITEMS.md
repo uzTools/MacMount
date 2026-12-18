@@ -163,14 +163,14 @@ fetches the first sector without the file.
 
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 
-*Branch `afp-read`, not on main (decision 53, experimental):* an image on
+*On main since 0.9.0 (decision 53, experimental):* an image on
 an AppleTalk AppleShare volume mounts through `.XPP` on Mac OS 8.1
 (measured, `VERIFIED.md` § `An image read through .XPP, mounted (branch
 afp-read, 2026-12-13)`). The Plus mounts one on 6.0.8 (measured, `VERIFIED.md` § `An image
 mounted off an AppleShare volume, on a real Plus under System 6.0.8
 (2026-12-13)`; it needs a 192 KB system heap beside AppleShare).
 The SE/30 mounts one on its installed 6.0.8 with its heap as it is (measured,
-same section). **Missing before it lands:** a 7.x run; and one panel change built but not run on any
+same section). **Missing:** a 7.x run; and one panel change built but not run on any
 machine (compiled, `ci.sh` green): a row whose file
 is not where it was asks the file server's session instead of being
 refused as having no disk driver (it cannot be found by number there: no
