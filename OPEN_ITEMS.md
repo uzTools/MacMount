@@ -161,11 +161,13 @@ afp-read, 2026-12-13)`). The Plus mounts one on 6.0.8 (measured, `VERIFIED.md` ย
 mounted off an AppleShare volume, on a real Plus under System 6.0.8
 (2026-12-13)`; it needs a 192 KB system heap beside AppleShare).
 The SE/30 mounts one on its installed 6.0.8 with its heap as it is (measured,
-same section). **Missing:** a 7.x run; and one panel change built but not run on any
-machine (compiled, `ci.sh` green): a row whose file
-is not where it was asks the file server's session instead of being
-refused as having no disk driver (it cannot be found by number there: no
-catalog, so the row is dropped). The panel closing its own fork after
+same section). System 7.5.3 mounts, reads, unmounts, takes the Trash
+and holds three at once, emulated; a row whose file was moved or
+renamed on the server while the panel was closed is dropped without a
+word, on 7.5.3 and 8.1 (`VERIFIED.md` ยง `The file server on System
+7.5.3, and a moved file, emulated (2026-12-18)`). **Open:** System 7 on
+a real machine; and whether a dropped row should say so, as a local
+file that cannot be found does. The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.

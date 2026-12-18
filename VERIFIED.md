@@ -4126,6 +4126,36 @@ Not run: the AFP mount (the two-instance 8.1 rig's disks are gone, so
 the server is not set up), System 4.1 to 7.5.3 under 6.0.8's
 MultiFinder at 512 KB, a real machine.
 
+
+### The file server on System 7.5.3, and a moved file, emulated (2026-12-18)
+
+*Measured*, panel `a4ff124` (0.9.0's code). Two Basilisk II instances,
+Quadra 650 ROM, AppleTalk over udptunnel with `spike/xpp-afp/reuse.c`.
+Server: Mac OS 8.1 File Sharing, a throwaway user inside the emulated
+server. Client: `vmac/System75.hfv` (7.5.3) with the Network control
+panel 3.0.2, EtherTalk Phase 2 and the AppleShare 3.5 Chooser extension
+added (AppleTalk 58.1.5). Images: raw HFS 800K and 1.4M, Disk Copy 4.2.
+
+| step, 7.5.3 client | result |
+|---|---|
+| Load an image from the server volume | row "…, on a file server (experimental)" |
+| Mount; open the volume and its Read Me | volume up, Locked ticked; the Read Me's text right |
+| the panel's Unmount; Mount again; the Trash | each as on a local disk, no alert |
+| three server images mounted at once | three volumes; a file read on one, a window opened on another |
+| two rows' files moved and renamed on the server, panel closed | on reopening both rows gone; no box, before or after a click |
+| a MOUNTED image's file moved on the server, panel closed | row kept as "Mounted.", its volume still reads; after Unmount the row describes it again, mounts, and survives a further reopen |
+
+Mac OS 8.1 client (AppleShare 3.7.4), same server: a server image
+mounts, reads and unmounts; its file moved on the server with the panel
+closed, the row is dropped without a word, as on 7.5.3.
+
+Seen, not judged: the second line of a server row is cut at the row's
+width ("…, on a file ser…").
+
+Rig, kept under `.tmp/afp7/` (not committed): the server disk with File
+Sharing set up, its XPRAM, the client disk and a `repeat.sh`. System 7.5
+pull-down menus need press, move and release, which `afplive.py` has
+not got.
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
