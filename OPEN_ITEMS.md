@@ -128,30 +128,6 @@ refused for every kind (`VERIFIED.md`). *To close:* decide whether a
 floppy image answers 21/22 — that is carrying a floppy picture, which
 the refusal exists to avoid — and whether a 7.6.1 should be answered 23.
 
-### 2.29 No real rip that declares a PREGAP to check against
-
-Gapped joins (decision 48) have run on a Plus at 1 MB only against our
-`cd_spangap.cue`. Of 250 Internet Archive cue sheets (2026-09-11), 30 are
-per-track, 62 carry `PREGAP`, none both. Of 1631 more items with a cue
-sheet (2026-12-18: Mac, hybrid, mixed-mode, CD-i, Video CD, Photo CD), 5
-have both, none usable: `queen-greatest-flix-i-and-ii-vcd` spans its
-track files but every `PREGAP` is `00:00:00` (and it is a CD-Bridge
-Video CD); `pyst-1996` and four DOS/Amiga discs of the same uploader put
-`PREGAP 00:02:00` on an audio track after a one-track volume. A wrong
-`PREGAP` costs a refusal.
-*To close:* one real per-track rip with `PREGAP` in
-`tools/get_real_samples.py`.
-
-### 2.25 No real NDIF of a partitioned disk
-
-Tested on a fixture only. Of 232 NDIF-shaped files searched (Macintosh
-Garden FTP, Apple's mirror) none has a driver descriptor; nor had any of
-100 Disk Copy-shaped files in 1346 Internet Archive items (2026-12-18:
-every `ER` first sector there was a raw image, not an NDIF). May not
-exist. *To close:* an uncompressed NDIF whose first
-sector is `ER`, in `tools/get_real_samples.py`; `tools/find_smi.py`
-fetches the first sector without the file.
-
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 
 *On main since 0.9.0 (decision 53, experimental):* an image on

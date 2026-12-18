@@ -1005,7 +1005,7 @@ through a stored chunk (copying an address would mount 32 KB early).
 On the host, `ndifpart` compares all 819200 bytes of the exposed volume
 against `hfs_800k.img`, and `window` checks `mm_map_window` over all 2080
 legal windows of a 64-block map, flat and 2352-framed, with a fill extent
-in each. No real partitioned NDIF is available (`OPEN_ITEMS.md` §2.25).
+in each. No real partitioned NDIF is known to exist (`VERIFIED.md` § `Never run anywhere`).
 
 ### An uncompressed `.dmg`, on all five systems
 
@@ -2897,6 +2897,8 @@ seven product names, ours included.
   | `dpcrom_xa_2336.iso` | 308904 | 16–308603 | none | — |
 
   A Video CD whose volume fits its data track would have one; the corpus's (*Seasons Greetings from Philips Media*) is CD-Bridge and refused by `fsBytes`.
+- **A real NDIF of a partitioned disk.** Fixtures only (§ `An NDIF of a partitioned disk, at the floor`). None among 232 NDIF-shaped files (Macintosh Garden FTP, Apple's mirror, 2026-09) nor 100 Disk Copy-shaped files in 1346 Internet Archive items (2026-12-18); every partitioned first sector found was a raw image. Possibly never made. A misread map fails the volume check and is refused.
+- **A real per-track rip with `PREGAP`.** Fixture only (`cd_spangap.cue`). None among 250 Internet Archive cue sheets (2026-09-11) and 1631 more items (2026-12-18): five had both, none with a real gap on a data track inside a spanning volume. A gap meaning something else would fail the volume check and be refused.
 - **A real XA disc above the Plus** (`bigdisk_xa.bin` mounts on 6.0.8 at the floor only).
 - **A real PLAIN Mode 2 track**, either sector size. Fixture only; 239 real cue sheets and 3000 Internet Archive items screened without one.
 - **A host volume whose block 2 is not its MDB** (`kMMHostVolume`): the check has only ever passed.

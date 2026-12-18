@@ -100,7 +100,7 @@ repeating it.
   one nobody here wrote.
 
 - **A PARTITIONED NDIF, on both shelves at once — and none was found.**
-  A different question with the same tools (`OPEN_ITEMS.md` §2.25): not
+  A different question with the same tools (no real partitioned NDIF found; `VERIFIED.md` § `Never run anywhere`): not
   whether an image is compressed but whether the disk inside it has a
   partition map.  232 files asked by content — Garden's 158 MacBinary
   images over 1.5 MB, and all 83 `.img.bin` on Apple's mirror — and not

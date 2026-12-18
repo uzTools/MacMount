@@ -121,7 +121,7 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M86 Mode 2 Form 1 / XA | XA Form 1 tracks mount, told apart by sector 16's subheader; Form 2 is refused by name. | VERIFIED.md |
 | M87 the fill extent | An uncompressed NDIF mounts through a zero-fill extent sentinel, for 178 bytes of DRVR. | DECISIONS.md 44 |
 | M88 plain Mode 2 and MODE2/2336 | Plain Mode 2 and 2336-byte tracks in both framings mount, confirmed on the volume descriptor. | DECISIONS.md 45 |
-| M89 the map cut to a window | An NDIF of a partitioned disk mounts by narrowing the map to the partition. | OPEN_ITEMS.md §2.25 |
+| M89 the map cut to a window | An NDIF of a partitioned disk mounts by narrowing the map to the partition. | VERIFIED.md |
 | M90 the uncompressed .dmg | Uncompressed UDIF mounts, its trailer read before the front of the file. | DECISIONS.md 46 |
 | M91 Apple's own .dmg | Apple's Firmware Restoration image mounts at the floor, and an Apple_HFS partition is probed before it is chosen. | DECISIONS.md 31 |
 | M92 the self-mounting image | An SMI's block map is found wherever it is in the resource map, so an uncompressed SMI mounts. | VERIFIED.md |
