@@ -3876,11 +3876,14 @@ static Boolean report_missing(MMPanel *pan)
         /*
          * A MOUNTED image whose file server has gone is a volume nothing
          * can be read from: said, and unmounted, as a file that cannot
-         * be found is.  The row stays, saying its server is not
+         * be found is.  So is one whose server came back while the panel
+         * was closed: its volume is there again, but the mount's session
+         * is the dead one, and the driver has latched it.  The row stays, saying its server is not
          * connected, because the server may come back (row_rebind).
          */
-        if (!r->missing && r->onServer && !r->lostSaid
-            && row_mounted(r) && row_unreachable(r)) {
+        if (!r->missing && r->onServer && !r->lostSaid && row_mounted(r)
+            && (row_unreachable(r)
+                || mm_mac_mount_host_lost(pan->drvrRef, r->driveNum))) {
             any         = true;
             r->lostSaid = true;
             pset(s, "\xD2");

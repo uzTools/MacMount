@@ -4235,8 +4235,21 @@ it, then `PBUnmountVol` returns 0 and the Chooser reconnects (twice, from
 cold boots); closed with the server up and the driver's fork, slot and
 drive left, the drop leaves nothing and the reconnect works. Closing
 MacMount's own fork, `closeSess` (`-1070`) and `PBKillIO` on `.XPP`
-change nothing. After such a reconnect, a mount made before the drop
-reads as "Mounted." though its session and fork are dead. Also seen: the
+change nothing.
+
+With the panel closing that file after a server mount (`0f1d4d7`, same
+rig, cold boots): no FCB of ours on the server volume; the image reads;
+a reopened panel matches the mount by identity ("Mounted.", Locked
+ticked), Unmount clears it. Server cold-restarted with the panel open:
+AppleShare removes its VCB itself; at the click the box, the volume
+unmounted, the row "not connected"; the Chooser **reconnects**, the row
+rebinds on its own, Mount reads the Read Me. Reconnected while the panel
+was closed: the row said "Mounted." and opening the volume gave the
+Finder's error -65 (the driver's latched host check), no hang, no wrong
+data; the panel's Unmount worked (a second -65 alert), and Mount then
+read right. 6.0.8 `panel.py --system 6` passes, `open -32 8`. Since then
+(`ci.sh` green, not run): a mount the driver has latched counts as lost,
+so that case gets the box and the unmount too. Also seen: the
 mounted image's own volume carried its host's creation date (both made
 in the same second); and twice a warm restart of the client after a
 loss froze it.

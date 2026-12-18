@@ -3978,6 +3978,13 @@ short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
     return m->afpFork;
 }
 
+Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum)
+{
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
+
+    return (Boolean)(m != (const MMMount *)0 && m->hostGone != 0);
+}
+
 short mm_mac_mount_file_ref(short drvrRef, short driveNum)
 {
     const MMMount *m = mount_on_drive(drvrRef, driveNum);

@@ -900,6 +900,15 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
 short mm_mac_mount_file_ref(short drvrRef, short driveNum);
 
 /*
+ * Whether the driver has found a mount's host volume gone under it (its
+ * latch: every read since has been refused).  What tells a server mount
+ * made before a lost connection from a healthy one once the user has
+ * reconnected: the host volume is back, with its date, and the mount's
+ * session and fork are still the dead ones (emulated 7.5.3, 2026-12-18).
+ */
+Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum);
+
+/*
  * WHICH FILE a mount is serving, by identity rather than by reference
  * number: the volume and the file's catalog node ID, carried by the
  * driver since the mount was made.
