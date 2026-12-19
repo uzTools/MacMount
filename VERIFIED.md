@@ -4321,6 +4321,49 @@ the same rig; each case from a cold boot of client and server).**
   device; and no System 6 AppleShare client is set up for the rig.
   Hypothesis: more than a half hour's work.
 
+### AFP over TCP through .AFPTranslator, emulated 8.1 (2026-12-19)
+
+*Measured*, panel and driver of branch `afp-tcp` at `f91cf22`
+(`build/m68k/MacMount.bin`), Basilisk II (Quadra 650 ROM, slirp), Mac OS
+8.1 client with AppleShare 3.7.4 over TCP to netatalk 4.2.3 in a private
+namespace (`spike/afp-tcp/`; rig in scratch, not committed). Three HFS
+images on the share (800K, 1.4M, 800K). Every case from a cold boot;
+every screenshot looked at.
+
+| case | result |
+|---|---|
+| 1. Load a TCP image; Mount; open the volume and its Read Me | row "Raw image, HFS, 800K, on a file server (experimental)"; volume up; Read Me right |
+| 1b. Data (300000 bytes) dragged from the mounted image to the host-shared `Unix` volume | host file's sha256 equals the share's `data.sha` (the copy went image to `Unix` directly, not by the client's own disk) |
+| 2. Unmount from the panel | volume goes; row stays loaded, Mount live; Locked clears (and the file's lock on the server clears) |
+| 3. Three TCP images mounted at once | three volumes; each Read Me names its own image |
+| 4. AppleTalk, 8.1 client, this panel (`afp7` rig, AppleShare over EtherTalk) | image mounts, Read Me right, Data's sha256 equal; Unmount; cold restart of the server with the panel open: AppleShare's alert, then at the next click the box "cannot be read: its connection to the file server was lost." and the volume unmounted, row "not connected" |
+| 4b. AppleTalk, 7.5.3 client, same | mounts, Read Me right; Unmount; the same box after the cold restart |
+| 5a. TCP, mounted, panel open, server stopped | AppleShare's alert; next click: the box, the volume unmounted, row kept "Its file server is not connected.", Mount grey, Locked still ticked (the server cannot be asked). After the server started and a log in: row rebinds with no click; Mount again, the Read Me right (the server's file stayed locked, as nothing unmounted it) |
+| 5b. TCP, mounted, panel closed, server stopped and started, logged in again, then **panel opened first** (two runs) | **no box**: row "Mounted.", Unmount live, the volume on the desktop. Finder opening the volume: "could not be opened, because a disk error occurred", every time; `MMLog` shows one `readnow 17 -36` and no `hostgone`. Unmount clears the row's state (Locked cleared, Mount live) |
+| 5b'. Same, with `TcpAfp` (the probe) having run `vol` before the stop | box at the panel's opening, volume unmounted. Not reproduced without the probe; cause not known |
+| 5c. TCP, row loaded and not mounted, server stopped | row "Its file server is not connected.", Mount grey; after the server started and a log in the row rebinds, Mount works, Read Me right |
+
+Probe facts (`TcpAfp`, `vol tcpimages`), measured: before the stop the
+translator's `_Status` 124 answered session 1, volume ID 1; `VCB+0xBE`
+is 0 and `vMServerAdr` is `00 02 02 24` + `0A 00 02 02`
+(AF_INET, 10.0.2.2). After the stop, start and a new log in: session 2,
+volume ID 1, `vcbDrvNum` 5 as before (`vcbDRefNum` -42), `VCB+0xBE` still
+0. So `drvr_host_stamp` has nothing of the session to mix in for TCP, and
+the stamp did not change: the driver never latched the lost host in 5b,
+and the read on the dead fork failed with -36 (`ioErr`, not `offLinErr`).
+Hypothesis: the stamp would see it if it read the translator's session
+(`_Status` 124, word +2) the way the mount does; the driver cannot call
+`_Status` in a read, so the session would have to be kept where the
+stamp can read it.
+
+Other: a mounted file's lock left by a run that ended with the volume
+mounted stays on the server (netatalk's AppleDouble `0x01a0`), and the
+next visit shows Locked ticked before any mount; not a defect of the
+panel, noted because it hides case 2 until cleared.
+
+Not run: the floor (the builder's), System 7.x over TCP, a Finder copy
+out of a TCP image beyond the single `Data` file, a real machine.
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
