@@ -4146,12 +4146,29 @@ added (AppleTalk 58.1.5). Images: raw HFS 800K and 1.4M, Disk Copy 4.2.
 | Mount; open the volume and its Read Me | volume up, Locked ticked; the Read Me's text right |
 | the panel's Unmount; Mount again; the Trash | each as on a local disk, no alert |
 | three server images mounted at once | three volumes; a file read on one, a window opened on another |
-| two rows' files moved and renamed on the server, panel closed | on reopening both rows gone; no box, before or after a click |
+| two rows' files moved and renamed on the server, panel closed (`8d40253` and before) | on reopening both rows gone; no box, before or after a click |
 | a MOUNTED image's file moved on the server, panel closed | row kept as "Mounted.", its volume still reads; after Unmount the row describes it again, mounts, and survives a further reopen |
 
 Mac OS 8.1 client (AppleShare 3.7.4), same server: a server image
 mounts, reads and unmounts; its file moved on the server with the panel
-closed, the row is dropped without a word, as on 7.5.3.
+closed, the row is dropped without a word, as on 7.5.3 (superseded by
+the next table).
+
+**A server row whose file is gone says so (2026-12-19, `73d375a`).**
+*Measured*, the same rig, 7.5.3 and 8.1 clients, each case from cold
+boots; four rows loaded (One, Two, Moved, Three), the panel closed, One
+moved into a folder, Two renamed and Moved deleted (Trash emptied) in
+the server's Finder, the panel reopened:
+
+| case | clients | result |
+|---|---|---|
+| the three changed rows | 7.5.3, 8.1 | on reopening the box "“One.img” cannot be found.", then (OK) the same for Two.img and Moved.img, one box per row; the rows went; Three.image stayed |
+| the healthy row, clicked twice, then Mount | 7.5.3, 8.1 | no box; mounted; the volume's window opened (Read Me) |
+| a MOUNTED image's file (One.img) moved on the server, panel closed, reopened, rows clicked | 7.5.3, 8.1 | no box; the row stays "Mounted."; the volume's window lists its files (8.1: the Read Me read right); a healthy mounted row beside it unchanged |
+
+Not run: a renamed or deleted file under a MOUNTED row; the second line
+of a "cannot be found" row photographed before the box (the box came
+first at the opening).
 
 Seen, not judged: the second line of a server row is cut at the row's
 width ("…, on a file ser…").
