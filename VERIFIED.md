@@ -4154,13 +4154,13 @@ closed, the row is dropped without a word, as on 7.5.3.
 Seen, not judged: the second line of a server row is cut at the row's
 width ("…, on a file ser…").
 
-Rig, kept under `.tmp/afp7/` (not committed): the server disk with File
+Rig, kept in scratch (not committed): the server disk with File
 Sharing set up, its XPRAM, the client disk and a `repeat.sh`. System 7.5
 pull-down menus need press, move and release, which `afplive.py` has
 not got.
 
 **What survives a reconnect** (*measured*, same rig, 2026-12-18; a probe
-program, `.tmp/afp7/volid/`, not committed). The server volume "Images"
+program in scratch, not committed). The server volume "Images"
 read with `PBHGetVInfo`, `PBHGetVolParms` and `PBGetCatInfo` at its first
 mount, after a log out and log in, after a cold restart of the server
 and a reconnect, and after a log in with the server's other volume

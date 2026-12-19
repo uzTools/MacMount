@@ -95,6 +95,11 @@ undocumented detail of AppleShare, so treat it as a trial. A server
 reached over TCP/IP cannot be read this way: copy the image to a local
 disk first.
 
+Under System 7.5.3, dragging a file out of such a volume in the Finder
+has frozen an emulated Macintosh; programs opening the same files did
+not. Until this is understood, on System 7 copy the image to a local
+disk instead of copying files out of it in the Finder.
+
 On a Macintosh Plus booted from a stock System 6 floppy, AppleShare
 leaves too little system memory for the driver to open ("The driver
 would not open: error -108"); a hard disk's System, or a floppy whose
