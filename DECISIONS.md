@@ -2,10 +2,10 @@
 
 Why MacMount is the way it is: every settled decision, by number, with
 what forced it and the measurements and values that would otherwise read
-as a violation. **Do not relitigate them.** `CLAUDE.md` carries the
-one-line index; read an entry here, through the Contents, before changing
-what it governs. A decision changes only when the maintainer rules, and
-then this file changes in the same commit (decision 29). There is no
+as a violation. **Do not relitigate them.** The Contents below is the
+one-line index; read an entry before changing what it governs. A
+decision changes only when the maintainer rules, and then this file
+changes in the same commit (decision 29). There is no
 decision 26.
 
 ## Contents
@@ -385,8 +385,8 @@ catches a renamed path, not a wrong idea.
 
 **Nothing else in `CLAUDE.md` or here is allowed to track state**, for the same
 reason. `CLAUDE.md` is loaded in full at the start of every session, so
-it carries the rule and the index, and the reasoning lives here, read
-through the Contents. The run that measured a decision, the hypothesis
+it carries the rules and a pointer to the Contents, and the reasoning
+lives here. The run that measured a decision, the hypothesis
 that was wrong on the way, and the milestone that built it belong in
 `VERIFIED.md`, `MACOS-NOTES.md` and `PROGRESS.md`.
 
@@ -1490,7 +1490,7 @@ an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)`).
 
 ## Scope: the reasoning behind each format line
 
-Moved here from `CLAUDE.md`, which keeps the scope list itself.
+Moved here from `CLAUDE.md`, which points here.
 
 **In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M), a
 **MOOF** (decision 52),
