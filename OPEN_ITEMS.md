@@ -164,15 +164,11 @@ panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.
 
 *Over TCP (decision 53, branch `afp-tcp`):* a reconnect with the panel
-closed is caught (the box at the panel's opening, emulated 8.1,
-`VERIFIED.md` § `AFP over TCP through .AFPTranslator, emulated 8.1
-(2026-12-19)`). Open: with the panel open, a stop after a mount made on a
-new session (5b's remount) leaves the volume up and the row "not
-connected", no box at any click and nothing logged after the stop, until
-the panel is reopened (reproduced twice, same section, "Rerun"; a cold-boot
-5a does not do it, cause unknown); a box seen once at the panel's opening
-after the probe ran, on the old build; 7.x and a real machine over TCP; a
-Finder copy of more than one file out of a TCP image.
+closed is caught, and so is a second loss after a remount (`128d92c`; the
+box at the click, emulated 8.1, `VERIFIED.md` § `AFP over TCP through
+.AFPTranslator, emulated 8.1 (2026-12-19)`). Open: a box seen once at the
+panel's opening after the probe ran, on the old build; 7.x and a real
+machine over TCP; a Finder copy of more than one file out of a TCP image.
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in

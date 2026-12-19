@@ -4402,6 +4402,18 @@ AppleTalk on the `afp7` rig, 8.1 and 7.5.3 clients).
 The odd 5a needs the stop to follow a mount made on a new session in the
 same boot; a mount on a first session did not show it (5a, cold boot, above).
 
+**The odd 5a fixed** (`128d92c` on main: a mount clears `lostSaid`; branch
+rebased onto it, *measured*, 2026-12-19, rebuilt with `make cdev`, two cold
+boots, each: 5b, OK, Mount on the new session, stop with the panel open,
+AppleShare's alert OK'd, one click on the row):
+
+| case | result |
+|---|---|
+| 5b (both boots) | box at the panel's opening; OK unmounts; Mount works |
+| odd 5a, run A and run B | the box "cannot be read: its connection to the file server was lost." at the click; OK: volume unmounted, row "Its file server is not connected.", Mount grey, Unload live |
+
+`./ci.sh` green on the rebased branch (FinderDrop 825b39d).
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
