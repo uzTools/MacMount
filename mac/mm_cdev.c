@@ -5478,6 +5478,9 @@ static void do_mount_held(MMPanel *pan, short index)
     /* The file is locked while the volume is up (decision 35), and the
        session is told that it was us. */
     mount_lock(pan, r, &pan->cap);
+    /* A new mount is a new connection's to lose: a loss said for the last
+       one must not keep this one's quiet (report_missing). */
+    r->lostSaid = false;
     /*
      * A FILE SERVER'S IMAGE IS NOT KEPT OPEN through the File Manager:
      * the driver reads its own fork, which also keeps writers out, and
