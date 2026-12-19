@@ -418,7 +418,7 @@ static void *ctl_pointer(const short *csParam)
  * is in it has not been mounted.  A caller that recorded a non-zero
  * stamp treats 0 as "gone", because it is.
  */
-static uint32_t drvr_host_stamp(short drive)
+static uint32_t drvr_host_stamp(short drive, short afp)
 {
     /*
      * The queue head read through a VOLATILE pointer to its low-memory
@@ -446,8 +446,30 @@ static uint32_t drvr_host_stamp(short drive)
     if (drive == 0)
         return 0;
     for (; v != (VCB *)0; v = (VCB *)v->qLink) {
-        if (v->vcbDrvNum == drive)
-            return (uint32_t)v->vcbCrDate;
+        if (v->vcbDrvNum == drive) {
+            /*
+             * A FILE SERVER'S VOLUME keeps its date across a lost
+             * connection and a new one, and the mount's fork is the old
+             * session's: read through it, the new session may answer for
+             * another file.  AppleShare's session number (decision 53:
+             * the word at 4 in the record VCB+0xBE points to) is new at
+             * every connection and fixed within one, measured on
+             * emulated 7.5.3 (76, 332, 588, ...), so it goes into the
+             * stamp.  Byte-wise, and a pointer that is odd is no record.
+             */
+            uint32_t stamp = (uint32_t)v->vcbCrDate;
+
+            if (afp) {
+                const uint8_t *rec = *(const uint8_t *const *)
+                    (const void *)((const uint8_t *)v + 0xBE);
+
+                if (rec != (const uint8_t *)0
+                    && ((uint32_t)(uintptr_t)rec & 1u) == 0)
+                    stamp ^= ((uint32_t)rec[4] << 24)
+                           | ((uint32_t)rec[5] << 16);
+            }
+            return stamp;
+        }
     }
     return 0;
 }
@@ -470,7 +492,8 @@ static Boolean drvr_host_present(MMMount *mnt)
         return true;                /* RAM-backed, or nothing recorded */
     if (mnt->hostGone)
         return false;               /* latched -- see the header       */
-    if (drvr_host_stamp(mnt->hostDriveNum) != mnt->hostVolStamp) {
+    if (drvr_host_stamp(mnt->hostDriveNum, mnt->afpFork)
+        != mnt->hostVolStamp) {
         mnt->hostGone = 1;
         return false;
     }
@@ -1383,7 +1406,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostDriveNum   = spec->hostDriveNum;
     /* Taken here, in application context, while the disk the capture was
        made from is by definition the one in the drive. */
-    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum);
+    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum, spec->afpFork);
     mnt->hostGone       = 0;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
