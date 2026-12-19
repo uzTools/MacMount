@@ -370,6 +370,19 @@ typedef char mm_afp_fits[
 #define MM_AFP_TCP_CALL    240    /* .AFPTranslator csCode: a command   */
 #define MM_AFP_TCP_VOLINFO 124    /* .AFPTranslator _Status: a volume's
                                      session (MACOS-NOTES.md)           */
+/*
+ * Where AppleShare keeps a volume's session, for the host stamp: the word
+ * at MM_AFP_*_SESS in the record whose pointer is at MM_VCB_AFP_* in the
+ * VCB.  Over AppleTalk the record at 0xBE (decision 53); over TCP that
+ * pointer is 0 and the record at 0xC2 holds the session csCode 124
+ * names, new at every connection (MACOS-NOTES.md § `.AFPTranslator
+ * carries an AFP command for a TCP session`).  Not documented: the panel
+ * believes the TCP one only when it equals csCode 124's answer (39).
+ */
+#define MM_VCB_AFP_SERVER      0xBE
+#define MM_AFP_SERVER_SESS     4
+#define MM_VCB_AFP_TCP_SERVER  0xC2
+#define MM_AFP_TCP_SERVER_SESS 0x0E
 #define MM_AFP_CALL        250    /* .XPP csCode: AFPCommand            */
 #define MM_AFP_CLOSE_FORK  4      /* the AFP commands, Inside AppleTalk */
 #define MM_AFP_GET_SPARMS  16

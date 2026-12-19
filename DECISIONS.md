@@ -1490,9 +1490,12 @@ points to an `AF_INET` address (`MACOS-NOTES.md` § `.AFPTranslator
 carries an AFP command for a TCP session`); the translator's session for
 it must then answer `FPGetSrvrParms` and the fork's first bytes must be
 the File Manager's (39), or the volume keeps the no-driver refusal.
-Floor (34): driver 7810 to 7938 bytes, mount slot 86 unchanged (the
+A TCP mount's host stamp mixes in the session from AppleShare's record
+at `VCB+0xC2` (+0x0E), which the panel believes only where it equals
+csCode 124's: a reconnect builds a new VCB with the old date and drive.
+Floor (34): driver 7810 to 7972 bytes, mount slot 86 unchanged (the
 transport is a byte in padding), System 4.1 at 512 KB grants **8**
-(`open -32 8`, 1788 free / 1220 largest after the run).
+(`open -32 8`, 1754 free / 1186 largest after the run).
 
 Read-only, as every mount (35). Resident growth got its floor run (34):
 the AFP path cost one mount there, **5 to 4 at System 4.1, 512 KB**

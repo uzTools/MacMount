@@ -418,7 +418,7 @@ static void *ctl_pointer(const short *csParam)
  * is in it has not been mounted.  A caller that recorded a non-zero
  * stamp treats 0 as "gone", because it is.
  */
-static uint32_t drvr_host_stamp(short drive, short afp)
+static uint32_t drvr_host_stamp(short drive, short afp, uint8_t tcp)
 {
     /*
      * The queue head read through a VOLATILE pointer to its low-memory
@@ -451,22 +451,28 @@ static uint32_t drvr_host_stamp(short drive, short afp)
              * A FILE SERVER'S VOLUME keeps its date across a lost
              * connection and a new one, and the mount's fork is the old
              * session's: read through it, the new session may answer for
-             * another file.  AppleShare's session number (decision 53:
-             * the word at 4 in the record VCB+0xBE points to) is new at
-             * every connection and fixed within one, measured on
-             * emulated 7.5.3 (76, 332, 588, ...), so it goes into the
-             * stamp.  Byte-wise, and a pointer that is odd is no record.
+             * another file.  AppleShare's session number is new at every
+             * connection and fixed within one, so it goes into the stamp:
+             * over AppleTalk the word at 4 of the record VCB+0xBE points
+             * to, measured on emulated 7.5.3 (76, 332, 588, ...); over
+             * TCP the word at 0x0E of the record at VCB+0xC2, measured on
+             * emulated 8.1 (1, then 2), where the volume comes back as a
+             * new VCB with the same date and drive (mm_drvr.h).
+             * Byte-wise, and a pointer that is odd is no record.
              */
             uint32_t stamp = (uint32_t)v->vcbCrDate;
 
             if (afp) {
                 const uint8_t *rec = *(const uint8_t *const *)
-                    (const void *)((const uint8_t *)v + 0xBE);
+                    (const void *)((const uint8_t *)v
+                    + (tcp ? MM_VCB_AFP_TCP_SERVER : MM_VCB_AFP_SERVER));
 
                 if (rec != (const uint8_t *)0
-                    && ((uint32_t)(uintptr_t)rec & 1u) == 0)
-                    stamp ^= ((uint32_t)rec[4] << 24)
-                           | ((uint32_t)rec[5] << 16);
+                    && ((uint32_t)(uintptr_t)rec & 1u) == 0) {
+                    rec += tcp ? MM_AFP_TCP_SERVER_SESS : MM_AFP_SERVER_SESS;
+                    stamp ^= ((uint32_t)rec[0] << 24)
+                           | ((uint32_t)rec[1] << 16);
+                }
             }
             return stamp;
         }
@@ -492,7 +498,7 @@ static Boolean drvr_host_present(MMMount *mnt)
         return true;                /* RAM-backed, or nothing recorded */
     if (mnt->hostGone)
         return false;               /* latched -- see the header       */
-    if (drvr_host_stamp(mnt->hostDriveNum, mnt->afpFork)
+    if (drvr_host_stamp(mnt->hostDriveNum, mnt->afpFork, mnt->afpTcp)
         != mnt->hostVolStamp) {
         mnt->hostGone = 1;
         return false;
@@ -1425,7 +1431,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostDriveNum   = spec->hostDriveNum;
     /* Taken here, in application context, while the disk the capture was
        made from is by definition the one in the drive. */
-    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum, spec->afpFork);
+    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum, spec->afpFork,
+                                          spec->afpTcp);
     mnt->hostGone       = 0;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;

@@ -429,10 +429,9 @@ MMHostRefusal mm_mac_host_refusal(short vRefNum)
  * documented; measured on Mac OS 8.1, an SE/30 and a Plus under 6.0.8
  * (`OPEN_ITEMS.md` § `2.37 An image on a volume with no disk driver
  * cannot be mounted`), and believed only once the session answers
- * (decision 39).
+ * (decision 39).  MM_VCB_AFP_SERVER and the rest are in mm_drvr.h: the
+ * driver's host stamp reads the same words.
  */
-#define MM_VCB_AFP_SERVER   0xBE
-#define MM_AFP_SERVER_SESS  4
 /* FPOpenFork's AccessMode: Read, DenyWrite. */
 #define MM_AFP_READ_DENYWRITE  0x0021
 /* FPOpenVol's bitmap: the Volume ID alone. */
@@ -578,6 +577,15 @@ static MMStatus afp_session(const VCB *vcb, MMMacWork *work, short *refOut,
         if (PBStatusSync((ParmBlkPtr)&spb) != noErr)
             return kMMErrUnsupported;
         sess = (short)mm_be16(rep + 2);
+        /* The driver reads the session out of AppleShare's record to see
+           a new connection (drvr_host_stamp): believed only where that
+           record names this very session (39). */
+        rec = *(const uint8_t *const *)(const void *)
+               ((const uint8_t *)vcb + MM_VCB_AFP_TCP_SERVER);
+        if (rec == (const uint8_t *)0 || ((uint32_t)rec & 1u) != 0
+            || (uint32_t)rec >= (uint32_t)LMGetMemTop()
+            || (short)mm_be16(rec + MM_AFP_TCP_SERVER_SESS) != sess)
+            return kMMErrUnsupported;
     } else {
         if (mm_mac_open_named((ConstStr255Param)"\p.XPP", &ref) != noErr)
             return kMMErrUnsupported;

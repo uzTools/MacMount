@@ -4364,6 +4364,27 @@ panel, noted because it hides case 2 until cleared.
 Not run: the floor (the builder's), System 7.x over TCP, a Finder copy
 out of a TCP image beyond the single `Data` file, a real machine.
 
+**The TCP reconnect caught (2026-12-19, the fix to 5b).** *Measured*, same
+rig. Dumps through `TcpAfp` (`dump`), a mounted image, panel closed: the
+server volume's VCB `0x33FCA0`, `VCB+0xC2` → record `0x391810`, its word
+at +0x0E `00 01`, csCode 124 session 1. Server stopped, alert OK'd: that
+VCB gone from the queue (the queue held Macintosh HD, Unix and the image's
+own volume). Server started, logged in again: a new VCB `0x379330`, same
+creation date (`E74C3FC5`) and drive (5), `VCB+0xC2` → a new record
+`0x3851B0`, +0x0E `00 02`, csCode 124 session 2. `drvr_host_stamp` now
+mixes that word into a TCP mount's stamp; the panel believes it only
+where it equals csCode 124's session (39). `.MacMount` 7972 bytes.
+
+| case | result |
+|---|---|
+| 5b, run 1 (cold boot, no probe) | box at the panel's opening, "“TCP One.img” cannot be read: its connection to the file server was lost."; OK: the volume unmounted, the row back to Mount (the server is up again); Mount, then the Read Me read right |
+| 5b, run 2 (cold boot) | the same box at the panel's opening; OK: unmounted, row Mount; MMLog `hostgone 6 5`, `eject`, `unmount` |
+| 5a (cold boot) | AppleShare's alert; at the first click on the panel the same box; OK: unmounted, row "Its file server is not connected.", Mount grey |
+| 5a, run 2's machine, right after 5b's remount on session 2 | no box at the clicks; row "Its file server is not connected." with the volume still up, Unmount live; MMLog one `readasy 2 1` and no `hostgone` (the read went out before AppleShare removed the VCB, hypothesis). The box came at the panel's next opening; OK unmounted it |
+| floor, `panel.py --system 4 --mem 512K` | 24 steps, `open -32 8`; MMLog 1754 free / 1186 largest (1788 / 1220 at 7938 bytes) |
+
+`./ci.sh` green on the rebased branch.
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the

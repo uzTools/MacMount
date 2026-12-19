@@ -163,15 +163,14 @@ the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.
 
-*Over TCP (decision 53, branch `afp-tcp`), open:* a TCP server's
-reconnect while the panel is closed goes unnoticed. The mount keeps a dead
-fork, reads fail with -36, the Finder says "a disk error occurred", and
-the panel shows "Mounted." with no box until Unmount (emulated 8.1,
+*Over TCP (decision 53, branch `afp-tcp`):* a reconnect with the panel
+closed is caught (the box at the panel's opening, emulated 8.1,
 `VERIFIED.md` § `AFP over TCP through .AFPTranslator, emulated 8.1
-(2026-12-19)`, case 5b). Hypothesis: the host stamp has no session for
-TCP (`VCB+0xBE` is 0). Also open there: a box seen once at the panel's
-opening, not reproduced; 7.x and a real machine over TCP; a Finder copy
-of more than one file out of a TCP image.
+(2026-12-19)`). Open: with the panel open, a loss right after a remount
+on a second session gave no box at the clicks, only at the next opening
+(once, same section); a box seen once at the panel's opening after the
+probe ran; 7.x and a real machine over TCP; a Finder copy of more than one
+file out of a TCP image.
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in

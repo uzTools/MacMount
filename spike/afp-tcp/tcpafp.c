@@ -7,6 +7,10 @@
  * OUT.  Commands:
  *   vol NAME              the volume's VCB, VolParms, server record, and
  *                         .AFPTranslator's _Status csCode 124 for it
+ *   dump NAME             the VCB (0..0xE0), the records at VCB+0xBE and
+ *                         VCB+0xC2 (0x200 bytes each), and every pointer
+ *                         in the csCode 124 reply (64 bytes each): what
+ *                         is reachable from the VCB without a call
  *   open VOL:PATH         File Manager open (kept), for the compare
  *   gen S HEX             a command through the translator (csCode 240)
  *   xgen S HEX            the same through .XPP (csCode 250)
@@ -137,6 +141,41 @@ static void doVol(const char *name)
     }
 }
 
+static void dumpAt(const char *tag, unsigned long a, long n)
+{
+    if (a == 0 || (a & 1) || a >= *(unsigned long *)0x108) { out(" %s: %08lX not followed\n", tag, a); return; }
+    out(" %s @%08lX\n", tag, a);
+    hexline(tag, (unsigned char *)a, n, a);
+}
+
+static void doDump(const char *name)
+{
+    unsigned char *v = 0; short vref = volByName(name, &v), i;
+    out("== dump '%s' vRef %d vcb %08lX\n", name, vref, (unsigned long)v);
+    if (!vref || !v) return;
+    openDrivers();
+    hexline(" vcb", v, 0xE0, 0);
+    dumpAt("recBE", *(unsigned long *)(v + 0xBE), 0x200);
+    dumpAt("recC2", *(unsigned long *)(v + 0xC2), 0x200);
+    if (trRef) {
+        CntrlParam pb; unsigned char rep[64]; OSErr e;
+        memset(&pb, 0, sizeof pb); memset(rep, 0xEE, sizeof rep);
+        pb.ioCRefNum = trRef; pb.csCode = 124;
+        *(Ptr *)&pb.csParam[0] = (Ptr)v;
+        *(Ptr *)&pb.csParam[2] = (Ptr)rep;
+        *(long *)&pb.csParam[4] = 24;
+        e = PBStatusSync((ParmBlkPtr)&pb);
+        out(" s124 -> %d session %d volID %d\n", e, *(short *)(rep + 2), *(short *)(rep + 4));
+        hexline(" s124", rep, 24, 0);
+        for (i = 6; i + 4 <= 24; i += 2) {
+            unsigned long a = *(unsigned long *)(rep + i);
+            if (a > 0x1000 && !(a & 1) && a < *(unsigned long *)0x108) {
+                char t[16]; sprintf(t, "s124+%d", i); dumpAt(t, a, 64);
+            }
+        }
+    }
+}
+
 static void doOpen(const char *path)
 {
     Str255 p; OSErr e; short vref = 0; const char *c = strchr(path, ':');
@@ -230,6 +269,7 @@ static void runLine(char *l)
     n = sscanf(l, "%299s %299s %299s %299s %299s %299s", a[0], a[1], a[2], a[3], a[4], a[5]);
     if (n < 1) return;
     if (!strcmp(a[0], "vol")) { char *p = l + 4; while (*p == ' ') p++; doVol(p); }
+    else if (!strcmp(a[0], "dump")) { char *p = l + 5; while (*p == ' ') p++; doDump(p); }
     else if (!strcmp(a[0], "open")) { char *p = l + 5; while (*p == ' ') p++; doOpen(p); }
     else if (!strcmp(a[0], "mem")) { unsigned long ad = strtoul(a[1], 0, 16); out("== mem\n"); hexline(" m", (unsigned char *)ad, atol(a[2]), ad); }
     else if (!strcmp(a[0], "gen")) doGen(atoi(a[1]), a[2], 0);

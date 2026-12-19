@@ -113,7 +113,15 @@ does, and takes the same AFP command blocks:
 - `_Status` csCode 124, csParam = {VCB pointer, reply pointer, 24}:
   reply word at +2 the **session** (1 here), +4 the AFP **volume ID**
   (1), +6 a pointer to the server address. The VCB's `0xBE` pointer,
-  `.XPP`'s server record on AppleTalk, is 0 on this volume.
+  `.XPP`'s server record on AppleTalk, is 0 on this volume; the pointer
+  at `0xC2` leads to AppleShare's record for the server ("`MMTCP
+  (10.0.2.2:548) via TCP/IP`" at +0x112), whose word at +0x0E is the
+  same session.
+- **A lost connection takes the volume's VCB away even under a mounted
+  image; a new log-in builds a new one** with the same creation date and
+  drive number (5). Only the session changes: csCode 124 and the `0xC2`
+  record's +0x0E both went 1 to 2 (a new record, at a new address). A
+  host check that looks only at the date and drive sees nothing.
 - `_Control` csCode 240, 68 bytes cleared: word 2 at +28, session at
   +38, command size and pointer at +42 and +44, reply size (a long) and
   pointer at +48 and +52. The server's result is the long at +18
@@ -131,7 +139,8 @@ does, and takes the same AFP command blocks:
   with no disk driver cannot be mounted`).
 
 *Where:* `mac/mm_mac.c`, `afp_volume_tcp`, `afp_session`, `afp_command`;
-`driver/mm_drvr.c`, `drvr_issue`; `MMAfpCall` in `driver/mm_drvr.h`.
+`driver/mm_drvr.c`, `drvr_issue`, `drvr_host_stamp`; `MMAfpCall` in
+`driver/mm_drvr.h`.
 
 ### PBReadAsync may return 1, and 1 is not an error
 
