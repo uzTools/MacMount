@@ -876,7 +876,11 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
  * only two places that need to know.
  */
 #define MM_LOADED_WE_LOCKED   0x80
-#define MM_LOADED_NAME_LENGTH 0x7F
+/* And whether the file was on a file server, which is what the row says
+   while that server's volume is not mounted (the name never reaches 64,
+   so this bit is free too). */
+#define MM_LOADED_ON_SERVER   0x40
+#define MM_LOADED_NAME_LENGTH 0x3F
 
 /*
  * The image file a mount is serving, by drive number, or 0.
@@ -894,6 +898,15 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
  * not close it — closing it is the orphan path's job, once.
  */
 short mm_mac_mount_file_ref(short drvrRef, short driveNum);
+
+/*
+ * Whether the driver has found a mount's host volume gone under it (its
+ * latch: every read since has been refused).  What tells a server mount
+ * made before a lost connection from a healthy one once the user has
+ * reconnected: the host volume is back, with its date, and the mount's
+ * session and fork are still the dead ones (emulated 7.5.3, 2026-12-18).
+ */
+Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum);
 
 /*
  * WHICH FILE a mount is serving, by identity rather than by reference
@@ -1034,6 +1047,27 @@ MMHostRefusal mm_mac_host_refusal(short vRefNum);
  * gets the volume's name when the answer is yes.
  */
 Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name);
+
+/*
+ * A volume's creation date, out of its VCB, or 0 when no volume has that
+ * reference number.  What survives a file server's volume being
+ * unmounted and mounted again, where its reference number may not
+ * (`VERIFIED.md` § `The file server on System 7.5.3, and a moved file,
+ * emulated (2026-12-18)`), so it is how a loaded row knows its volume
+ * again.  A walk of the VCB queue, not a File Manager call.
+ */
+uint32_t mm_mac_volume_date(short vRefNum);
+
+/*
+ * The reference number of a mounted volume created at `date`, or 0.  A
+ * volume that is ejected, whose VCB stays with no drive, is not one:
+ * naming it to the File Manager asks for the disk.  Nor is a volume
+ * `notDrvr` serves: an image's volume can carry its host's date (two
+ * made in the same second, emulated 7.5.3, 2026-12-18), and an image
+ * file is never on one of ours.  The first in the queue when two still
+ * share a date; the capture that follows checks the file's identity.
+ */
+short mm_mac_volume_dated(uint32_t date, short notDrvr);
 
 /*
  * Installing things is not here, or anywhere near here, or anywhere in

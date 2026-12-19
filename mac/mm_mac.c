@@ -624,6 +624,29 @@ Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name)
     return true;
 }
 
+uint32_t mm_mac_volume_date(short vRefNum)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+
+    return vcb == 0 ? 0 : (uint32_t)vcb->vcbCrDate;
+}
+
+short mm_mac_volume_dated(uint32_t date, short notDrvr)
+{
+    QHdrPtr q = &LMGetVCBQHdr();
+    VCB    *v;
+
+    if (date == 0)
+        return 0;
+    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
+        if ((uint32_t)v->vcbCrDate == date
+            && !(v->vcbDrvNum == 0 && v->vcbDRefNum > 0)
+            && (notDrvr == 0 || v->vcbDRefNum != notDrvr))
+            return v->vcbVRefNum;
+    }
+    return 0;
+}
+
 static DrvQEl *drive_entry(short driveNum)
 {
     QHdrPtr q = &LMGetDrvQHdr();
@@ -3489,9 +3512,10 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
     /*
      * The open image file goes with the mount, so that whatever tears
      * the mount down can hand it back to something allowed to close it.
-     * The driver only carries it; see MMMountSpec.
+     * The driver only carries it; see MMMountSpec.  Not a file server's:
+     * the panel closes that one once the volume is up (decision 53).
      */
-    spec->imageRefNum    = cap->file.refNum;
+    spec->imageRefNum    = cap->disk.afpFork != 0 ? 0 : cap->file.refNum;
     /*
      * NO DECODER, said rather than left.  The spec lives in the panel's
      * storage for the whole visit, and the compressed mount below fills
@@ -3952,6 +3976,13 @@ short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
     *xpp  = m->hostDrvrRefNum;
     *sess = m->afpSession;
     return m->afpFork;
+}
+
+Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum)
+{
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
+
+    return (Boolean)(m != (const MMMount *)0 && m->hostGone != 0);
 }
 
 short mm_mac_mount_file_ref(short drvrRef, short driveNum)

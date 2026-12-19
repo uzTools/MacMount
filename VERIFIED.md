@@ -4203,6 +4203,79 @@ So the condition is 7.5.3's Finder and a MacMount volume whose reads
 complete late. Which code spins is not known. Not run: System 6 and a
 real machine (bench Session 13 asks).
 
+### A row kept while its file server is gone (2026-12-18)
+
+*Measured*, panel `be892ed` (`.MacMount` 7748 bytes), the rig above,
+7.5.3 client.
+
+| step | result |
+|---|---|
+| a server image loaded, panel closed, the volume put away, panel reopened | row kept: "Its file server is not connected.", Mount grey, Unload enabled |
+| logged in again with the server's other volume first (Images at -4), panel reopened | row described again; Mount mounted it and its Read Me read right; Unmount |
+| the same with the panel open throughout | the row changed to "not connected" and back on its own; Mount then worked |
+| Unload on a "not connected" row | row gone |
+| a server image MOUNTED, the server cold-restarted | "connection has unexpectedly closed down"; the server volumes went but the image's volume stayed, its window from cache, opening a file refused cleanly; the row said "Images is not in a drive." (the host VCB left offline, not removed); the panel's Unmount worked; Locked stayed ticked; the Chooser then refused every reconnect ("Already connected", then "unexpectedly broken"), so the rebind after this loss is not measured |
+
+`vcbCrDate` equals `PBHGetVInfo`'s `ioVCrDate` on the AppleShare volume,
+at -3 and at -4. Mini vMac: 6.0.8 `panel.py --system 6` passes; the floor
+(`--system 4 --mem 512K`) passes its 24 steps and grants **8** mounts,
+1978 bytes free against 2074 before: the 96 bytes of 24 creation dates.
+
+Then `546b158`, same rig: a server row says "Its file server is not
+connected." whether its volume is gone or left offline (as soon as the
+client's own alert is dismissed), with the unknown icon and no lines
+under the list. A MOUNTED image whose server was cold-restarted: at the
+next click, or at the panel's opening when it was closed, the box
+"“One.img” cannot be read: its file server is not connected.", then the
+volume unmounted and the row kept, Mount grey; no second box on a later
+click. AppleShare 3.5 still refused to reconnect ("Already connected",
+then "unexpectedly broken") with the volume already unmounted; only a
+restart of the client cleared it, after which the image's Locked box was
+clear. Not run: an unmount the Finder refuses. Seen, not separated: once
+after such a restart, Standard File froze the client on the Desktop
+level with the server volume selected; and one mount showed Locked
+clear.
+
+**What blocks the reconnect** (*measured*, same rig, panel `546b158`,
+a scratch probe dumping the VCB queue, every FCB and every working
+directory). With no MacMount on the session, AppleShare removes the
+server volume's VCB itself after the drop and the Chooser reconnects at
+once (twice, a document open in SimpleText or not). After a MacMount
+mount on it, the VCB stays, offline (drive 0, `vcbDRefNum` 5), with no
+FCB and no working directory on it; `PBUnmountVol` on it returns `-47`,
+before and after `PBEject` (0); the Chooser says "Already connected".
+Split, each case from a cold boot of both machines (`6d360ae`): the
+server dropped after Load alone, or after Mount and the panel's Unmount
+with the server up, leaves no VCB and the Chooser reconnects; dropped
+while the image is MOUNTED, the VCB stays offline and the reconnect is
+refused, before the panel is opened again. What AppleShare counts in
+that state is **the panel's File Manager open of the image file**: a
+direct walk of the FCB buffer (`$34E`; indexed `PBGetFCBInfo` lists only
+the calling process's files, and this one is the Finder's) finds it on
+the server VCB after the drop. `PBClose` on it returns `-1070` but frees
+it, then `PBUnmountVol` returns 0 and the Chooser reconnects (twice, from
+cold boots); closed with the server up and the driver's fork, slot and
+drive left, the drop leaves nothing and the reconnect works. Closing
+MacMount's own fork, `closeSess` (`-1070`) and `PBKillIO` on `.XPP`
+change nothing.
+
+With the panel closing that file after a server mount (`0f1d4d7`, same
+rig, cold boots): no FCB of ours on the server volume; the image reads;
+a reopened panel matches the mount by identity ("Mounted.", Locked
+ticked), Unmount clears it. Server cold-restarted with the panel open:
+AppleShare removes its VCB itself; at the click the box, the volume
+unmounted, the row "not connected"; the Chooser **reconnects**, the row
+rebinds on its own, Mount reads the Read Me. Reconnected while the panel
+was closed: the row said "Mounted." and opening the volume gave the
+Finder's error -65 (the driver's latched host check), no hang, no wrong
+data; the panel's Unmount worked (a second -65 alert), and Mount then
+read right. 6.0.8 `panel.py --system 6` passes, `open -32 8`. Since then
+(`ci.sh` green, not run): a mount the driver has latched counts as lost,
+so that case gets the box and the unmount too. Also seen: the
+mounted image's own volume carried its host's creation date (both made
+in the same second); and twice a warm restart of the client after a
+loss froze it.
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the

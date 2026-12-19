@@ -1475,6 +1475,13 @@ maintainer on 2026-12-13. The shrink he then asked for (2026-12-14) won
 it back and more: one request's state moved out of the slots, driver
 7748 bytes, slot 86, the floor **8** (`VERIFIED.md` § `An image read
 through .XPP, mounted (branch afp-read, 2026-12-13)`).
+*No File Manager file is kept open under a server mount.* The panel
+closes its own open of the image once the volume is up; the driver's
+fork keeps writers out and the row is matched by identity (41). Kept
+open, that file outlives a lost connection and AppleShare 3.5 cannot
+put its volume away, so it refuses every reconnect until the client
+restarts; closed, it reconnects (emulated 7.5.3, `VERIFIED.md` § `The
+file server on System 7.5.3, and a moved file, emulated (2026-12-18)`).
 *User-facing caveat* (measured on a 1 MB Plus, 6.0.8, Finder alone): a
 System 6 machine that loads AppleShare may need a larger system heap than
 the boot blocks' 128 KB for `.MacMount` to open ("The driver would not

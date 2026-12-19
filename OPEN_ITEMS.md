@@ -146,14 +146,14 @@ image freezes emulated 7.5.3, as any MacMount volume whose reads
 complete late does (`VERIFIED.md` § `A Finder copy out of a
 late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`); System 7 on
 a real machine; and whether a dropped row should say so, as a local
-file that cannot be found does. *Proposed, not decided:* keep a row
-whose server is gone, its Mount disabled with the reason (decision 3),
-so a lost connection costs nothing; it needs the loaded list to keep
-the volume's creation date beside its name, 4 bytes a row (96 for 24,
-decision 34's floor run first), since a reconnect may give the volume
-another vRefNum and keeps its date, folder and file numbers (measured,
+file that cannot be found does. *Built since 0.9.0:* a row whose server is gone is kept, Mount grey, and taken back
+when the volume returns under any reference number (measured,
+`VERIFIED.md` § `A row kept while its file server is gone (2026-12-18)`). A server mount no longer keeps the image open through the File
+Manager, which is what kept AppleShare 3.5 from reconnecting (measured,
 `VERIFIED.md` § `The file server on System 7.5.3, and a moved file,
-emulated (2026-12-18)`). The panel closing its own fork after
+emulated (2026-12-18)`). Open there: a real machine; 8.1 and 6.0.8
+clients; the mount the driver latched, said and unmounted at the next
+click, not yet run. The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.

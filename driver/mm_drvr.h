@@ -204,8 +204,9 @@ typedef char mm_drvr_pool_holds_one_image[
  * smaller.  Three times MM_DRVR_MAX_MOUNTS, which is a ratio and not a
  * measurement; what was measured is that it costs nothing, since the
  * floor still grants all eight slots with the list at this size
- * (`VERIFIED.md`) — 24 entries are 1824 bytes against twelve's 912.
- * A loaded row is a location and an identity, 76 bytes; a mount slot
+ * (`VERIFIED.md`) — 24 entries were 1824 bytes then, and are 1920 since
+ * the creation date joined an entry (not yet run at the floor).
+ * A loaded row is a location and an identity, 80 bytes; a mount slot
  * was a whole MMExtentMap at 1530, 274 with the pool above, and is 86
  * since the request in flight moved out of it, so the ratio that made
  * this easy is not what it was and the conclusion is unchanged: the
@@ -252,6 +253,16 @@ typedef struct {
      */
     uint32_t fileID;
     /*
+     * And the host volume's creation date, which is how that volume is
+     * known again once hostVRefNum no longer names it: a file server's
+     * volume unmounted by a lost connection and mounted again keeps its
+     * date, its folders' and files' numbers, and not always its
+     * reference number (`VERIFIED.md` § `The file server on System
+     * 7.5.3, and a moved file, emulated (2026-12-18)`).  0 for a volume
+     * that has none, which is never matched.
+     */
+    uint32_t hostCrDate;
+    /*
      * The location, exactly as the panel used it: the pair resolves and
      * neither half does on its own.
      */
@@ -265,7 +276,7 @@ typedef struct {
      * quotes, and a truncated name is a location that finds nothing.
      */
     uint8_t  name[64];
-} MMLoadedImage;                  /* 76 bytes, on both ABIs */
+} MMLoadedImage;                  /* 80 bytes, on both ABIs */
 
 /*
  * ONE AFPCommand, for an image on an AppleTalk file server (decision
@@ -622,8 +633,8 @@ typedef struct MMDriver {
      * here — see MMLoadedImage above for why the driver is what holds
      * it, and decision 41 for why anything does.
      *
-     * The cost is 76 bytes an entry — 914 at twelve, where it was 458 at
-     * six — and it is paid at Open, which is the one moment this block is
+     * The cost is 80 bytes an entry (76 until the host volume's creation
+     * date joined it, 2026-12-18) — and it is paid at Open, which is the one moment this block is
      * sized: a machine that cannot afford it takes a mount slot fewer,
      * through the reserve check that is already there.  The floor was run
      * at twelve and still answers four slots (`VERIFIED.md`), which is
