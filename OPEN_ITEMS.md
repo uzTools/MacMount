@@ -141,7 +141,10 @@ same section). System 7.5.3 mounts, reads, unmounts, takes the Trash
 and holds three at once, emulated; a row whose file was moved or
 renamed on the server while the panel was closed is dropped without a
 word, on 7.5.3 and 8.1 (`VERIFIED.md` § `The file server on System
-7.5.3, and a moved file, emulated (2026-12-18)`). **Open:** System 7 on
+7.5.3, and a moved file, emulated (2026-12-18)`). **Open:** a Finder copy out of a server
+image freezes emulated 7.5.3, as any MacMount volume whose reads
+complete late does (`VERIFIED.md` § `A Finder copy out of a
+late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`); System 7 on
 a real machine; and whether a dropped row should say so, as a local
 file that cannot be found does. *Proposed, not decided:* keep a row
 whose server is gone, its Mount disabled with the reason (decision 3),

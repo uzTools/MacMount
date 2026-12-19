@@ -4181,6 +4181,28 @@ the server's address must not be part of the identity. Neither client
 kept the volume through the outage: both said the server had closed down
 and unmounted it. Hypothesis: the creation date is the shared volume's
 own, so it lasts as long as the server's disk.
+### A Finder copy out of a late-completing volume freezes 7.5.3 (emulated, 2026-12-19)
+
+*Measured*, panel 0.9.0's driver (7748 bytes) and later builds, the rig
+above. On the 7.5.3 client (AppleShare 3.5) a **Finder copy** of any file
+out of an image mounted from the server freezes the machine, clock and
+pointer stopped, from a 46-byte file up. At the freeze `.MacMount` has
+completed its last read in full and neither its queue nor `.XPP`'s holds
+anything.
+
+| case | result |
+|---|---|
+| a program reading every file of that volume, `FSRead` or `PBReadAsync`, any size; chaining `PBWriteAsync` to the boot disk from the read's completion | works, copies identical |
+| `FPRead` through `.XPP` at 512 to 32767 bytes (quantum 4624) | all complete |
+| a Finder copy straight from the AppleShare volume; from a local image mounted through MacMount | works |
+| a local image mounted through `.MMDefer`, which answers late like `.XPP` | freezes the Finder at once |
+| finishing the server read from a Time Manager task instead of `.XPP`'s completion | still freezes |
+| the same Finder copy on the 8.1 client (AppleShare 3.7.4) | works, 300000 bytes identical |
+
+So the condition is 7.5.3's Finder and a MacMount volume whose reads
+complete late. Which code spins is not known. Not run: System 6 and a
+real machine (bench Session 13 asks).
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
