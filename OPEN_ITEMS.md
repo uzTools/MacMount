@@ -112,10 +112,11 @@ mounted and a file read there.
 Four programs of ours stay unnamed until public: an installer
 (decision 43); a CD external file system (decision 49); an MFS external
 file system for Mac OS 8 and 9; an HFS+ external file system for
-Systems 6 and 7 (an idea, not started). The last needs nothing of
-MacMount: decision 38 asks the machine whether its File Manager reads
-HFS+, so with it installed an HFS+ image would mount below 8.1 as it
-does on 8.1.
+Systems 6 and 7 (an idea, not started). The last would need nothing of
+MacMount if it sets `gestaltFSSupportsHFSPlusVols`, the bit decision 38
+asks (hypothesis: an HFS+ image would then mount below 8.1 as it does on
+8.1; Foreign File Access shows an external file system mounting what
+the File Manager hands it, decision 49).
 
 *To close, per program once released:* name it in `README.md` and in the
 release notes in `tools/make_dist.sh`; for the installer, restore the
