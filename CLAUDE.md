@@ -144,8 +144,10 @@ an old MacsBug).
 
 ## Coding rules
 
-- `./ci.sh` green before every commit; a Markdown-only commit needs
-  `python3 tools/check_docs.py` alone (a source comment is not docs).
+- `./ci.sh` green before every commit; a documentation update (Markdown,
+  and the scripts that only read it: `tools/check_docs.py`,
+  `tools/doc_index.py`) needs `python3 tools/check_docs.py` alone. A
+  comment in a source file is not documentation.
 - C99, no dynamic allocation in the core, `string.h`-level primitives
   only in driver-bound code; no `printf` there (the log is a system-heap
   ring read by MMLog).
