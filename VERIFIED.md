@@ -6,6 +6,8 @@ says how each result was reached.
 
 Nothing may be marked run here that has not been run.
 
+**Never read this file whole** (about 6000 lines): `python3 tools/doc_index.py VERIFIED.md` (add words to filter, `-2` for the top level) gives each section's line and length; read only that section.
+
 ---
 
 ## Tiers

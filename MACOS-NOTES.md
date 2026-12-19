@@ -1,8 +1,9 @@
 # What the Macintosh does not tell you
 
 Platform facts whose failure mode is a machine that stops, or a wrong
-answer that looks right. **The headings are the facts**: `grep -n '^#'
-MACOS-NOTES.md` and read the one entry you need. The code is the source of
+answer that looks right. **The headings are the facts**: `python3
+tools/doc_index.py MACOS-NOTES.md` lists them with each one's line and
+length; read the one entry you need, never the whole file. The code is the source of
 truth; each entry names where it lives. Runs are in `VERIFIED.md`.
 
 Measured on System 6.0.8 on an emulated Macintosh Plus unless the entry

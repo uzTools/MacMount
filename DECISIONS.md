@@ -5,7 +5,9 @@ what forced it and the measurements and values that would otherwise read
 as a violation. **Do not relitigate them.** The Contents below is the
 one-line index; read an entry before changing what it governs. A
 decision changes only when the maintainer rules, and then this file
-changes in the same commit (decision 29). There is no
+changes in the same commit (decision 29). Never read this file whole:
+the Contents, or `python3 tools/doc_index.py DECISIONS.md <words>`,
+gives an entry's line and length. There is no
 decision 26.
 
 ## Contents

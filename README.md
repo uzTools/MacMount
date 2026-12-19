@@ -251,6 +251,7 @@ errors. Regenerating fixtures needs `hfsutils`. Neither is needed for
 | `tools/get_real_samples.py` | fetches files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `tools/ditl.py` | the panel's item rectangles, read out of `mac/mm_cdev.r` for every harness |
+| `tools/doc_index.py` | the sections of a long document, with line and length, so one is read without the rest |
 | `tools/vmac/` | Mini vMac: the probe, the panel harness, and the test volumes |
 | `tools/bii/` | Basilisk II: the same two on Mac OS 8.1 |
 | `tools/qemu/` | QEMU `mac99`: the same two on Mac OS 9.2.2, plus `mkdisk.py` |

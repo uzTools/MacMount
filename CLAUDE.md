@@ -87,11 +87,15 @@ done; do not re-plan or re-run completed milestones. It mounts on 4.1
 (512 KB), 6.0.8, 7.0.1, 7.5.3, 8.1 and 9.2.2 with no code selected by
 version; every mount read-only.
 
+**Never read a long document whole.** `python3 tools/doc_index.py FILE
+[words] [-2]` prints each section's start line and length; read only that
+range. Every file below over 300 lines is read this way.
+
 | file | holds | read it |
 |---|---|---|
 | `DECISIONS.md` | why anything is the way it is | the entry, before changing what it governs |
 | `VERIFIED.md` | what has run, by tier; `VERIFIED.md` § `Tiers`, § `Never run anywhere` | before claiming anything runs |
-| `MACOS-NOTES.md` | platform facts whose failure stops the machine; the headings are the facts | `grep -n '^#'` it before touching the driver or `mac/`; `MACOS-NOTES.md` § `Debugging a driver that has stopped` |
+| `MACOS-NOTES.md` | platform facts whose failure stops the machine; the headings are the facts | its index before touching the driver or `mac/`; `MACOS-NOTES.md` § `Debugging a driver that has stopped` |
 | `OPEN_ITEMS.md` | what is out of scope, then `OPEN_ITEMS.md` § `2. Missing` | before proposing a format or feature |
 | `PARKED.md` | built, measured, taken out: `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` | before writing to an image, or deleting `src/mm_shadow.c` / `src/mm_merge.c` |
 | `PROGRESS.md` | what each milestone delivered | when a milestone number comes up |
