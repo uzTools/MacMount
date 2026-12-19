@@ -905,8 +905,14 @@ short mm_mac_mount_file_ref(short drvrRef, short driveNum);
  * made before a lost connection from a healthy one once the user has
  * reconnected: the host volume is back, with its date, and the mount's
  * session and fork are still the dead ones (emulated 7.5.3, 2026-12-18).
+ *
+ * The driver looks only when it is read, and nothing need have read the
+ * volume since the reconnect (emulated 8.1: the row said "Mounted." until
+ * the Finder failed a read).  So for a server mount not yet latched, one
+ * block is read through the driver first, into `block` (MM_AFP_SCRATCH
+ * bytes; null skips the read), and its host check answers now.
  */
-Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum);
+Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum, void *block);
 
 /*
  * WHICH FILE a mount is serving, by identity rather than by reference

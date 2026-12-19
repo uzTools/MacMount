@@ -3883,7 +3883,8 @@ static Boolean report_missing(MMPanel *pan)
          */
         if (!r->missing && r->onServer && !r->lostSaid && row_mounted(r)
             && (row_unreachable(r)
-                || mm_mac_mount_host_lost(pan->drvrRef, r->driveNum))) {
+                || mm_mac_mount_host_lost(pan->drvrRef, r->driveNum,
+                                          afp_scratch(pan)))) {
             any         = true;
             r->lostSaid = true;
             pset(s, "\xD2");
