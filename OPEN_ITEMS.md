@@ -151,9 +151,12 @@ when the volume returns under any reference number (measured,
 `VERIFIED.md` § `A row kept while its file server is gone (2026-12-18)`). A server mount no longer keeps the image open through the File
 Manager, which is what kept AppleShare 3.5 from reconnecting (measured,
 `VERIFIED.md` § `The file server on System 7.5.3, and a moved file,
-emulated (2026-12-18)`). Open there: a real machine; 8.1 and 6.0.8
-clients; the mount the driver latched, said and unmounted at the next
-click, not yet run. The panel closing its own fork after
+emulated (2026-12-18)`). Open there: a real machine; a 6.0.8
+client (not runnable emulated: Basilisk II stops 6.0.8 on its addressing
+dialog and no click reaches it, Mini vMac has no network); on 8.1 a
+latched mount gets its box only after a read of the volume fails, not
+at the panel's opening as on 7.5.3 (`VERIFIED.md` § `A row kept while
+its file server is gone (2026-12-18)`). The panel closing its own fork after
 the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.

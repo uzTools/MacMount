@@ -4270,11 +4270,32 @@ was closed: the row said "Mounted." and opening the volume gave the
 Finder's error -65 (the driver's latched host check), no hang, no wrong
 data; the panel's Unmount worked (a second -65 alert), and Mount then
 read right. 6.0.8 `panel.py --system 6` passes, `open -32 8`. Since then
-(`ci.sh` green, not run): a mount the driver has latched counts as lost,
-so that case gets the box and the unmount too. Also seen: the
+a mount the driver has latched counts as lost, so that case gets the
+box and the unmount too (measured below). Also seen: the
 mounted image's own volume carried its host's creation date (both made
 in the same second); and twice a warm restart of the client after a
 loss froze it.
+
+**Other clients (2026-12-19, `8d40253`'s panel, `.MacMount` 7748 bytes,
+the same rig; each case from a cold boot of client and server).**
+*Measured*, 8.1 (AppleShare 3.7.4) and 7.5.3 (3.5) clients:
+
+| case | client | result |
+|---|---|---|
+| A1: loaded with the panel closed, server cold-restarted, panel reopened | 8.1 | row kept: "Its file server is not connected.", Mount grey, Unload enabled; the Chooser reconnected; the row rebound by itself with Mount enabled; Mount: volume window, Read Me read right |
+| A2: mounted, server cold-restarted, panel open | 8.1 | the client's two alerts (connection closed down; "Images" cannot be used); the row said "not connected" with Unmount still shown; at the next click the box "“One.img” cannot be read: its connection to the file server was lost."; the volume unmounted, row kept, Mount grey, Locked clear; the Chooser reconnected at once; the row rebound; Mount read the Read Me |
+| A3: mounted, server cold-restarted, reconnected with the panel closed, panel opened | 7.5.3 | at the panel's opening the box, the volume unmounted, row "…on a file server", Locked clear; Mount: volume window, Read Me read right |
+| A3, the same, twice | 8.1 | **no box** at the opening: the row said "Mounted." with Locked clear (both runs). One click on the row (both runs), 15 s of waiting: still no box, the volume still on the desktop. Opening the volume: the Finder's error -65. The next click on the panel: the box, the volume unmounted, the row rebound, Mount read the Read Me (first run). The panel's Unmount on the latched row (second run): worked, no box |
+| B: the same three on a 6.0.8 client | none | not run (below) |
+
+- A3 on 8.1 differs from 7.5.3: the box waits for a read of the
+  volume to fail, which the opening does not do there. Not separated:
+  why the panel's check does not fire at the opening on 8.1.
+- 6.0.8 over a file server was not run: Basilisk II boots 6.0.8 only
+  as a Mac IIci and stops on the 32-bit addressing dialog, which no
+  click reaches (`tools/bii/swapfloppy.py`); Mini vMac has no network
+  device; and no System 6 AppleShare client is set up for the rig.
+  Hypothesis: more than a half hour's work.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
