@@ -39,7 +39,7 @@ one else's bytes are built in.
 | Interface | A `cdev` everywhere: a list of loaded images, a row each, Unload and Mount (40). Rect from x=87, designed for System 6. Setting up the machine is a separate program (43). |
 | File system | HFS and MFS in ROM; ISO 9660 and High Sierra through Apple's Foreign File Access (49). We write no external file system. MFS refused on 8+. |
 | Virtual volume | **Fixed**: `DRVR` + drive queue entry + `PBMountVol`; 68K everywhere, no native PPC driver. |
-| Image access | Extents captured at mount, read through the host disk's driver at absolute addresses; FCBs, or the host catalog when they are unreadable (37); host HFS or HFS+ (38). On an AppleTalk server, AFP through `.XPP` (53, experimental). |
+| Image access | Extents captured at mount, read through the host disk's driver at absolute addresses; FCBs, or the host catalog when they are unreadable (37); host HFS or HFS+ (38). A file server's image is read with AFP: through `.XPP` on an AppleTalk session, through `.AFPTranslator` on a TCP one (53, experimental; TCP ruled, not built). |
 | Container parser | **Fixed**: pure C, no Toolbox, tested on Linux; a hot loop may also be 68000 asm, checked against its C (12). |
 
 **The central contract** (`include/macmount.h`): every format compiles to

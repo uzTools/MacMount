@@ -1468,8 +1468,24 @@ is fetched from: the host disk's driver at an absolute address, or
 mount, a branch. `CLAUDE.md`'s "no second image-access engine" names an
 engine *for modern systems*; this one exists for the oldest.
 
-*Bounds.* AppleTalk only: over TCP (AppleShare 3.7 and later on IP)
-`.XPP` holds no session, so those volumes keep the no-driver refusal.
+*Bounds.* Over TCP (AppleShare 3.7 and later on IP) `.XPP` holds no
+session, so those volumes keep the no-driver refusal until the next
+paragraph is built.
+
+*Over TCP: `.AFPTranslator`, ruled by the maintainer on 2026-12-19, not
+built.* "Local, afp, and tcp are three different types of volumes,
+needing three different ways." A volume whose AFP session is TCP is read
+with the same `afpRead` command sent to `.AFPTranslator` (`_Control`
+csCode 240, asynchronous), its session found with that driver's `_Status`
+csCode 124 at mount, its fork opened the same way. The choice is the
+VOLUME's, made once at mount: an AppleTalk session stays on `.XPP` on
+every system, translator or not, so this is not a newer call with an
+older fallback (the rule against those holds); a TCP session has no
+other way. Disk Copy 6.1.2 and 6.3.3 do the same, read from their code
+(they also send AppleTalk sessions to the translator wherever Gestalt
+`'afps'` bit 29 is set — the per-system choice this rule refuses). The
+fetch step stays one function with one question of its mount, as above.
+
 Read-only, as every mount (35). Resident growth got its floor run (34):
 the AFP path cost one mount there, **5 to 4 at System 4.1, 512 KB**
 (driver 7838 to 7994 bytes, mount slot 270 to 274), accepted by the
