@@ -109,9 +109,13 @@ mounted and a file read there.
 
 ### 2.40 The companion programs are not integrated, because they are not published
 
-Three unpublished programs of ours stay unnamed until public: an
-installer (decision 43); a CD external file system (decision 49); an MFS
-external file system for Mac OS 8 and 9.
+Four programs of ours stay unnamed until public: an installer
+(decision 43); a CD external file system (decision 49); an MFS external
+file system for Mac OS 8 and 9; an HFS+ external file system for
+Systems 6 and 7 (an idea, not started). The last needs nothing of
+MacMount: decision 38 asks the machine whether its File Manager reads
+HFS+, so with it installed an HFS+ image would mount below 8.1 as it
+does on 8.1.
 
 *To close, per program once released:* name it in `README.md` and in the
 release notes in `tools/make_dist.sh`; for the installer, restore the
