@@ -4287,12 +4287,17 @@ the same rig; each case from a cold boot of client and server).**
 | A1: loaded with the panel closed, server cold-restarted, panel reopened | 8.1 | row kept: "Its file server is not connected.", Mount grey, Unload enabled; the Chooser reconnected; the row rebound by itself with Mount enabled; Mount: volume window, Read Me read right |
 | A2: mounted, server cold-restarted, panel open | 8.1 | the client's two alerts (connection closed down; "Images" cannot be used); the row said "not connected" with Unmount still shown; at the next click the box "“One.img” cannot be read: its connection to the file server was lost."; the volume unmounted, row kept, Mount grey, Locked clear; the Chooser reconnected at once; the row rebound; Mount read the Read Me |
 | A3: mounted, server cold-restarted, reconnected with the panel closed, panel opened | 7.5.3 | at the panel's opening the box, the volume unmounted, row "…on a file server", Locked clear; Mount: volume window, Read Me read right |
-| A3, the same, twice | 8.1 | **no box** at the opening: the row said "Mounted." with Locked clear (both runs). One click on the row (both runs), 15 s of waiting: still no box, the volume still on the desktop. Opening the volume: the Finder's error -65. The next click on the panel: the box, the volume unmounted, the row rebound, Mount read the Read Me (first run). The panel's Unmount on the latched row (second run): worked, no box |
+| A3, the same, twice, before the fix (`8d40253`) | 8.1 | **no box** at the opening: the row said "Mounted." with Locked clear (both runs). One click on the row (both runs), 15 s of waiting: still no box, the volume still on the desktop. Opening the volume: the Finder's error -65. The next click on the panel: the box, the volume unmounted, the row rebound, Mount read the Read Me (first run). The panel's Unmount on the latched row (second run): worked, no box |
+| A3, the same, twice, with `cb33136` (the panel reads one block of a server mount before asking the driver) | 8.1 | the box at the panel's opening both times; the volume unmounted, row kept, Mount enabled, Locked clear; Mount: Read Me read right |
+| A3 with `cb33136` | 7.5.3 | the box at the opening, as before; Mount: Read Me read right |
+| A2 with `cb33136` | 8.1 | as before: "not connected", the box at the next click, the volume unmounted, the Chooser reconnected, the row rebound, Mount read right |
+| a healthy server mount, panel closed and reopened three times, rows clicked six times | 8.1 | no box, no unmount: the row said "Mounted.", Locked ticked, the volume and its Read Me read right |
 | B: the same three on a 6.0.8 client | none | not run (below) |
 
-- A3 on 8.1 differs from 7.5.3: the box waits for a read of the
-  volume to fail, which the opening does not do there. Not separated:
-  why the panel's check does not fire at the opening on 8.1.
+- Before the fix, A3 on 8.1 differed from 7.5.3: the box waited for a
+  read of the volume to fail, which the opening did not do there. The
+  driver looks only when it is read; the panel now reads one block of
+  a server mount first.
 - 6.0.8 over a file server was not run: Basilisk II boots 6.0.8 only
   as a Mac IIci and stops on the 32-bit addressing dialog, which no
   click reaches (`tools/bii/swapfloppy.py`); Mini vMac has no network
