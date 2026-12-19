@@ -1472,8 +1472,8 @@ engine *for modern systems*; this one exists for the oldest.
 session, so those volumes keep the no-driver refusal until the next
 paragraph is built.
 
-*Over TCP: `.AFPTranslator`, ruled by the maintainer on 2026-12-19, not
-built.* "Local, afp, and tcp are three different types of volumes,
+*Over TCP: `.AFPTranslator`, ruled by the maintainer on 2026-12-19,
+built the same day (branch `afp-tcp`).* "Local, afp, and tcp are three different types of volumes,
 needing three different ways." A volume whose AFP session is TCP is read
 with the same `afpRead` command sent to `.AFPTranslator` (`_Control`
 csCode 240, asynchronous), its session found with that driver's `_Status`
@@ -1485,6 +1485,14 @@ other way. Disk Copy 6.1.2 and 6.3.3 do the same, read from their code
 (they also send AppleTalk sessions to the translator wherever Gestalt
 `'afps'` bit 29 is set — the per-system choice this rule refuses). The
 fetch step stays one function with one question of its mount, as above.
+The volume says which it is before anything is sent: `vMServerAdr`
+points to an `AF_INET` address (`MACOS-NOTES.md` § `.AFPTranslator
+carries an AFP command for a TCP session`); the translator's session for
+it must then answer `FPGetSrvrParms` and the fork's first bytes must be
+the File Manager's (39), or the volume keeps the no-driver refusal.
+Floor (34): driver 7810 to 7938 bytes, mount slot 86 unchanged (the
+transport is a byte in padding), System 4.1 at 512 KB grants **8**
+(`open -32 8`, 1788 free / 1220 largest after the run).
 
 Read-only, as every mount (35). Resident growth got its floor run (34):
 the AFP path cost one mount there, **5 to 4 at System 4.1, 512 KB**
