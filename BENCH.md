@@ -93,6 +93,11 @@ December); rewrite them on the LC475.
       (experimental)". Mount, open a file, Unmount with the button, Mount
       again, drag the volume to the Trash. Then two or three images from
       the share mounted at once.
+- [ ] **A Finder copy out of a server image**: mount an image from the
+      share that holds a file of 100 KB or more; drag that file from the
+      mounted volume to the internal disk. Does it copy, or does the
+      machine freeze (clock and pointer stopped)? Emulated 7.5.3 freezes
+      from the first 4 KB; a program reading the same file does not.
 
 **Plus, 1 MB, 6.0.8 — the first local mount on the primary target**
 
@@ -120,7 +125,7 @@ swap. Read each floppy back on the Plus before trusting it.
       CD.
 - [ ] **The file-server floppy**, `MacMount AFP Plus 6.0.8`: Chooser,
       AppleShare, the LC, log in; then the same steps as the SE/30's file
-      server.
+      server, the Finder copy included.
 
 ## Session 4 — the iMac G3, no drive
 
