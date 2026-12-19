@@ -279,13 +279,25 @@ typedef struct {
 } MMLoadedImage;                  /* 80 bytes, on both ABIs */
 
 /*
- * ONE AFPCommand, for an image on an AppleTalk file server (decision
- * 53, experimental): Inside Macintosh: Networking's XPPParamBlock as far
- * as wdPtr, then the command control block .XPP builds its request in
- * (the 296 bytes Networking gives AFPCommand), then FPRead's command block,
- * which .XPP rewrites as it goes, then the way back to the mount.  The
- * driver's reads use all of it; the panel's own calls stop at the CCB
- * and point cbPtr at a command of their own.
+ * ONE AFP command for an image on a file server (decision 53,
+ * experimental), sent to whichever driver holds the volume's session.
+ * The Device Manager header is common; from offset 28 the two drivers
+ * want different blocks:
+ *
+ * - `.XPP` (an AppleTalk session): Inside Macintosh: Networking's
+ *   XPPParamBlock as far as wdPtr, then the command control block .XPP
+ *   builds its request in (the 296 bytes Networking gives AFPCommand).
+ * - `.AFPTranslator` (a TCP session), _Control csCode 240: undocumented;
+ *   the layout Disk Copy 6.3.3's driver uses, read from its code
+ *   (MACOS-NOTES.md § `.AFPTranslator carries an AFP command for a TCP
+ *   session`): a word 2 at 28, the session at 38, the command's size and
+ *   address at 42 and 44, the reply's size (a long) and address at 48
+ *   and 52; 68 bytes, cleared before each call.
+ *
+ * Then FPRead's command block, which .XPP rewrites as it goes, the way
+ * back to the mount, and the count asked.  The driver's reads use all of
+ * it; the panel's own calls stop before the command block and point at a
+ * command of their own.
  */
 typedef struct {
     void    *qLink;
@@ -298,16 +310,31 @@ typedef struct {
     int16_t  ioVRefNum;
     int16_t  ioRefNum;
     int16_t  csCode;
-    int16_t  sessRefnum;
-    uint32_t aspTimeoutRetryCbSize; /* ATP timeout (s) and tries, a byte
-                                       each, then cbSize: one store    */
-    Ptr      cbPtr;
-    int16_t  rbSize;
-    Ptr      rbPtr;
-    int16_t  wdSize;
-    uint32_t asked;               /* wdPtr, which a read leaves alone:
-                                     the count, for DrvrAFPComplete    */
-    uint8_t  ccb[296];
+    union {
+        struct {                  /* .XPP, csCode 250                   */
+            int16_t  sessRefnum;
+            uint32_t aspTimeoutRetryCbSize; /* ATP timeout (s) and
+                                       tries, a byte each, then cbSize:
+                                       one store                       */
+            Ptr      cbPtr;
+            int16_t  rbSize;
+            Ptr      rbPtr;
+            int16_t  wdSize;
+            Ptr      wdPtr;
+            uint8_t  ccb[296];
+        } xpp;
+        struct {                  /* .AFPTranslator, csCode 240         */
+            int16_t  kind;        /* 2, as Disk Copy sends it           */
+            uint8_t  pad1[8];
+            int16_t  sessRefnum;
+            int16_t  pad2;
+            int16_t  cmdSize;
+            Ptr      cmdPtr;
+            uint32_t replySize;
+            Ptr      replyPtr;
+            uint8_t  pad3[12];
+        } tcp;
+    } u;
     uint16_t cmd;                 /* FPRead's command block, 14 bytes:
                                      the command, then a pad byte      */
     int16_t  fork;
@@ -315,18 +342,47 @@ typedef struct {
     uint32_t reqCount;            /* asked; on return, bytes read      */
     uint16_t newLine;             /* mask and character: none          */
     ParmBlkPtr mountPB;           /* DrvrAFPComplete's way back        */
+    uint32_t asked;               /* the count, for DrvrAFPComplete    */
 } MMAfpCall;
 
-/* DrvrAFPComplete in mm_drvr_header.S reads these three offsets. */
+#define MM_AFP_TCP_CLEAR   68     /* the translator's block, cleared   */
+
+/* The two layouts, and the offsets DrvrAFPComplete in mm_drvr_header.S
+   reads. */
+typedef char mm_afp_tcp_offsets[
+    offsetof(MMAfpCall, u.tcp.sessRefnum) == 38
+    && offsetof(MMAfpCall, u.tcp.cmdSize) == 42
+    && offsetof(MMAfpCall, u.tcp.replySize) == 48
+    && offsetof(MMAfpCall, u.tcp.replyPtr) == 52
+    && sizeof(((MMAfpCall *)0)->u.tcp) + 28 == MM_AFP_TCP_CLEAR
+    && offsetof(MMAfpCall, u.xpp.wdPtr) == 46 ? 1 : -1];
+typedef char mm_afp_cmd_offset[
+    offsetof(MMAfpCall, cmd) == 346 ? 1 : -1];
 typedef char mm_afp_back_offset[
     offsetof(MMAfpCall, mountPB) == 360 ? 1 : -1];
 typedef char mm_afp_asked_offset[
-    offsetof(MMAfpCall, asked) == 46 ? 1 : -1];
+    offsetof(MMAfpCall, asked) == 364 ? 1 : -1];
 typedef char mm_afp_count_offset[
     offsetof(MMAfpCall, reqCount) == 354 ? 1 : -1];
 typedef char mm_afp_fits[
     sizeof(MMAfpCall) <= MM_DRVR_BOUNCE_BYTES ? 1 : -1];
 
+#define MM_AFP_TCP_CALL    240    /* .AFPTranslator csCode: a command   */
+#define MM_AFP_TCP_VOLINFO 124    /* .AFPTranslator _Status: a volume's
+                                     session (MACOS-NOTES.md)           */
+/*
+ * Where AppleShare keeps a volume's session, for the host stamp: the word
+ * at MM_AFP_*_SESS in the record whose pointer is at MM_VCB_AFP_* in the
+ * VCB.  Over AppleTalk the record at 0xBE (decision 53); over TCP that
+ * pointer is 0 and the record at 0xC2 holds the session csCode 124
+ * names, new at every connection (MACOS-NOTES.md § `.AFPTranslator
+ * carries an AFP command for a TCP session`).  Not documented: the panel
+ * believes the TCP one only when it equals csCode 124's answer (39).
+ */
+#define MM_VCB_AFP_SERVER      0xBE
+#define MM_AFP_SERVER_SESS     4
+#define MM_VCB_AFP_TCP_SERVER  0xC2
+#define MM_AFP_TCP_SERVER_SESS 0x0E
 #define MM_AFP_CALL        250    /* .XPP csCode: AFPCommand            */
 #define MM_AFP_CLOSE_FORK  4      /* the AFP commands, Inside AppleTalk */
 #define MM_AFP_GET_SPARMS  16
@@ -472,9 +528,12 @@ typedef struct {
      * afpRead through .XPP, whose reference number is hostDrvrRefNum.
      * The map's offsets are then offsets in that fork.  afpFork is 0 on
      * every other mount, and that is the question the driver asks.
+     * afpTcp: the session is TCP, and hostDrvrRefNum is .AFPTranslator,
+     * which takes the other parameter block (MMAfpCall).
      */
     int16_t     afpSession;
     int16_t     afpFork;
+    uint8_t     afpTcp;
 } MMMountSpec;
 
 struct MMDriver;
@@ -571,6 +630,7 @@ typedef struct {
     DrvQEl      drive;
 
     uint8_t     asyncReads;       /* what the mount was set up with    */
+    uint8_t     afpTcp;           /* see MMMountSpec; in the padding   */
     /* The decoder, or null — see MMMountSpec.  A mount that has one
        reads through it, and it reads the host disk itself. */
     void       *demand;

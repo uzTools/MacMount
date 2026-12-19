@@ -429,31 +429,53 @@ MMHostRefusal mm_mac_host_refusal(short vRefNum)
  * documented; measured on Mac OS 8.1, an SE/30 and a Plus under 6.0.8
  * (`OPEN_ITEMS.md` § `2.37 An image on a volume with no disk driver
  * cannot be mounted`), and believed only once the session answers
- * (decision 39).
+ * (decision 39).  MM_VCB_AFP_SERVER and the rest are in mm_drvr.h: the
+ * driver's host stamp reads the same words.
  */
-#define MM_VCB_AFP_SERVER   0xBE
-#define MM_AFP_SERVER_SESS  4
 /* FPOpenFork's AccessMode: Read, DenyWrite. */
 #define MM_AFP_READ_DENYWRITE  0x0021
 /* FPOpenVol's bitmap: the Volume ID alone. */
 #define MM_AFP_VOLID_BIT       0x0020
 
-/* One AFPCommand, synchronous, application context: noErr only when
-   both .XPP and the server say so. */
-static OSErr afp_command(MMAfpCall *x, short xpp, short sess,
+/* Is this reference number .XPP's?  The driver that holds a session
+   decides the parameter block a command to it takes (MMAfpCall); a
+   server's mount records which driver it reads through and nothing
+   else, so this is asked of the reference number. */
+static Boolean afp_is_xpp(short ref)
+{
+    short xpp;
+
+    return (Boolean)(mm_mac_open_named((ConstStr255Param)"\p.XPP", &xpp)
+                     == noErr && xpp == ref);
+}
+
+/* One AFP command, synchronous, application context, to .XPP or to
+   .AFPTranslator: noErr only when both the driver and the server say
+   so. */
+static OSErr afp_command(MMAfpCall *x, short ref, short sess,
                          const uint8_t *cmd, short cmdLen,
                          uint8_t *reply, short replyLen)
 {
     OSErr err;
 
     mm_zero(x, (uint32_t)sizeof *x);
-    x->ioRefNum   = xpp;
-    x->csCode     = MM_AFP_CALL;
-    x->sessRefnum = sess;
-    x->aspTimeoutRetryCbSize = 0x03020000uL | (uint16_t)cmdLen;
-    x->cbPtr      = (Ptr)cmd;
-    x->rbSize     = replyLen;
-    x->rbPtr      = (Ptr)reply;
+    x->ioRefNum = ref;
+    if (afp_is_xpp(ref)) {
+        x->csCode           = MM_AFP_CALL;
+        x->u.xpp.sessRefnum = sess;
+        x->u.xpp.aspTimeoutRetryCbSize = 0x03020000uL | (uint16_t)cmdLen;
+        x->u.xpp.cbPtr      = (Ptr)cmd;
+        x->u.xpp.rbSize     = replyLen;
+        x->u.xpp.rbPtr      = (Ptr)reply;
+    } else {
+        x->csCode           = MM_AFP_TCP_CALL;
+        x->u.tcp.kind       = 2;
+        x->u.tcp.sessRefnum = sess;
+        x->u.tcp.cmdSize    = cmdLen;
+        x->u.tcp.cmdPtr     = (Ptr)cmd;
+        x->u.tcp.replySize  = (uint32_t)(uint16_t)replyLen;
+        x->u.tcp.replyPtr   = (Ptr)reply;
+    }
     err = PBControlSync((ParmBlkPtr)x);
     if (err != noErr)
         return err;
@@ -463,7 +485,7 @@ static OSErr afp_command(MMAfpCall *x, short xpp, short sess,
 /* FPCloseFork, for a fork this layer opened.  `scratch` is the caller's
    working memory, MM_AFP_SCRATCH bytes (it was the stack's); none, and
    the fork is left open. */
-void mm_mac_afp_close_fork(short xpp, short sess, short fork,
+void mm_mac_afp_close_fork(short ref, short sess, short fork,
                            uint8_t *scratch)
 {
     uint8_t *cmd;
@@ -475,50 +497,111 @@ void mm_mac_afp_close_fork(short xpp, short sess, short fork,
     cmd[1] = 0;
     cmd[2] = (uint8_t)((uint16_t)fork >> 8);
     cmd[3] = (uint8_t)fork;
-    (void)afp_command((MMAfpCall *)(void *)scratch, xpp, sess, cmd, 4,
+    (void)afp_command((MMAfpCall *)(void *)scratch, ref, sess, cmd, 4,
                       (uint8_t *)0, 0);
 }
 
 /*
- * The capture's host is an AppleShare volume reached over AppleTalk:
- * find AppleShare's session, open the image's data fork on it ourselves
- * (read, deny write), and check that the fork's first bytes are the
- * File Manager's.  The capture then reads through the File Manager as
- * ever; only the mount reads through .XPP, at fork offsets, so the host
- * runs are one: the whole fork at offset 0.
+ * The capture's host is an AppleShare volume: find AppleShare's session
+ * (over AppleTalk or TCP, afp_session), open the image's data fork on it
+ * ourselves (read, deny write), and check that the fork's first bytes
+ * are the File Manager's.  The capture then reads through the File
+ * Manager as ever; only the mount reads through the session's driver,
+ * at fork offsets, so the host runs are one: the whole fork at offset 0.
  *
- * Anything that does not answer leaves the refusal as it was: a volume
- * over TCP has no .XPP session, and is refused by name as before.
+ * Anything that does not answer leaves the refusal as it was: "That
+ * volume has no disk driver."
  */
 typedef char mm_afp_call_fits_node[sizeof(MMAfpCall) <= 384 ? 1 : -1];
 typedef char mm_afp_scratch_fits[MM_AFP_SCRATCH >= 388 ? 1 : -1];
 
+/*
+ * Is the volume's session TCP?  Asked of the volume, once, before any
+ * command is sent (decision 53: AppleTalk stays on .XPP, TCP goes to
+ * .AFPTranslator; never one tried after the other).  Measured on Mac OS
+ * 8.1 (MACOS-NOTES.md § `.AFPTranslator carries an AFP command for a TCP
+ * session`): PBHGetVolParms' vMServerAdr points to an Open Transport
+ * address whose type word is AF_INET (2) for TCP and AF_ATALK_DDP
+ * (0x0100) for AppleTalk.  Where there is no .AFPTranslator (System 6,
+ * whose vMServerAdr is the AppleTalk address itself, not a pointer) it
+ * is never read, and it is read only if it points into RAM.
+ */
+#define MM_AF_INET  2
+
+static Boolean afp_volume_tcp(const VCB *vcb, uint8_t *buf, short *trOut)
+{
+    HParamBlockRec pb;
+    uint32_t       adr;
+
+    if (mm_mac_open_named((ConstStr255Param)"\p.AFPTranslator", trOut)
+        != noErr)
+        return false;
+    mm_zero(&pb, (uint32_t)sizeof pb);
+    pb.ioParam.ioVRefNum  = vcb->vcbVRefNum;
+    pb.ioParam.ioBuffer   = (Ptr)buf;
+    pb.ioParam.ioReqCount = 14;
+    if (PBHGetVolParmsSync(&pb) != noErr || pb.ioParam.ioActCount < 14)
+        return false;
+    adr = mm_be32_inline(buf + 10);              /* vMServerAdr */
+    if (adr == 0 || (adr & 1u) != 0
+        || adr >= (uint32_t)LMGetMemTop())
+        return false;
+    return (Boolean)(mm_be16((const uint8_t *)adr) == MM_AF_INET);
+}
+
 /* AppleShare's session for a volume, believed only once it answers
    FPGetSrvrParms (39): the one recognition a capture and a later look
-   for the file both go through.  Uses work->node. */
-static MMStatus afp_session(const VCB *vcb, MMMacWork *work, short *xppOut,
+   for the file both go through.  `*refOut` is the driver that holds the
+   session: .AFPTranslator for a TCP one, whose _Status csCode 124 names
+   it, .XPP for any other, read from AppleShare's server record.  Uses
+   work->node. */
+static MMStatus afp_session(const VCB *vcb, MMMacWork *work, short *refOut,
                             short *sessOut)
 {
     MMAfpCall     *x   = (MMAfpCall *)(void *)work->node;
     uint8_t       *cmd = work->node + 384;
     uint8_t       *rep = work->node + 512;
     const uint8_t *rec;
-    short          xpp, sess;
+    short          ref, sess;
 
-    if (mm_mac_open_named((ConstStr255Param)"\p.XPP", &xpp) != noErr)
-        return kMMErrUnsupported;
-    rec = *(const uint8_t *const *)(const void *)
-           ((const uint8_t *)vcb + MM_VCB_AFP_SERVER);
-    if (rec == (const uint8_t *)0 || ((uint32_t)rec & 1u) != 0)
-        return kMMErrUnsupported;
-    sess = (short)mm_be16(rec + MM_AFP_SERVER_SESS);
+    if (afp_volume_tcp(vcb, rep, &ref)) {
+        CntrlParam spb;
+
+        mm_zero(&spb, (uint32_t)sizeof spb);
+        spb.ioCRefNum = ref;
+        spb.csCode    = MM_AFP_TCP_VOLINFO;
+        /* { the VCB, the reply, its length }, as Disk Copy asks */
+        mm_put_be32((uint8_t *)spb.csParam, (uint32_t)(uintptr_t)vcb);
+        mm_put_be32((uint8_t *)spb.csParam + 4, (uint32_t)(uintptr_t)rep);
+        mm_put_be32((uint8_t *)spb.csParam + 8, 24);
+        if (PBStatusSync((ParmBlkPtr)&spb) != noErr)
+            return kMMErrUnsupported;
+        sess = (short)mm_be16(rep + 2);
+        /* The driver reads the session out of AppleShare's record to see
+           a new connection (drvr_host_stamp): believed only where that
+           record names this very session (39). */
+        rec = *(const uint8_t *const *)(const void *)
+               ((const uint8_t *)vcb + MM_VCB_AFP_TCP_SERVER);
+        if (rec == (const uint8_t *)0 || ((uint32_t)rec & 1u) != 0
+            || (uint32_t)rec >= (uint32_t)LMGetMemTop()
+            || (short)mm_be16(rec + MM_AFP_TCP_SERVER_SESS) != sess)
+            return kMMErrUnsupported;
+    } else {
+        if (mm_mac_open_named((ConstStr255Param)"\p.XPP", &ref) != noErr)
+            return kMMErrUnsupported;
+        rec = *(const uint8_t *const *)(const void *)
+               ((const uint8_t *)vcb + MM_VCB_AFP_SERVER);
+        if (rec == (const uint8_t *)0 || ((uint32_t)rec & 1u) != 0)
+            return kMMErrUnsupported;
+        sess = (short)mm_be16(rec + MM_AFP_SERVER_SESS);
+    }
 
     /* The session answers FPGetSrvrParms, or it is not one (39). */
     cmd[0] = MM_AFP_GET_SPARMS;
     cmd[1] = 0;
-    if (afp_command(x, xpp, sess, cmd, 2, rep, 256) != noErr)
+    if (afp_command(x, ref, sess, cmd, 2, rep, 256) != noErr)
         return kMMErrUnsupported;
-    *xppOut  = xpp;
+    *refOut  = ref;
     *sessOut = sess;
     return kMMOk;
 }
@@ -530,11 +613,11 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     MMAfpCall     *x    = (MMAfpCall *)(void *)work->node;
     uint8_t       *cmd  = work->node + 384;
     uint8_t       *rep  = work->node + 512;
-    short          xpp, sess, vol, fork;
+    short          ref, sess, vol, fork;
     uint8_t        n;
     uint32_t       len, i;
 
-    if (afp_session(vcb, work, &xpp, &sess) != kMMOk)
+    if (afp_session(vcb, work, &ref, &sess) != kMMOk)
         return kMMErrUnsupported;
 
     /* The volume's ID: FPOpenVol by the volume's name, which AFP allows
@@ -548,7 +631,7 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     cmd[2] = 0;
     cmd[3] = MM_AFP_VOLID_BIT;
     mm_copy(cmd + 4, vcb->vcbVN, (uint32_t)n + 1u);
-    if (afp_command(x, xpp, sess, cmd, (short)(5 + n), rep, 16) != noErr)
+    if (afp_command(x, ref, sess, cmd, (short)(5 + n), rep, 16) != noErr)
         return kMMErrUnsupported;
     vol = (short)mm_be16(rep + 2);
 
@@ -565,7 +648,7 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     cmd[11] = MM_AFP_READ_DENYWRITE;
     cmd[12] = 2;                                 /* long names */
     mm_copy(cmd + 13, cap->name, (uint32_t)n + 1u);
-    if (afp_command(x, xpp, sess, cmd, (short)(14 + n), rep, 16) != noErr)
+    if (afp_command(x, ref, sess, cmd, (short)(14 + n), rep, 16) != noErr)
         return kMMErrUnsupported;
     fork = (short)mm_be16(rep + 2);
     if (fork == 0)
@@ -582,20 +665,20 @@ static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
     mm_put_be32(cmd + 8, len);
     cmd[12] = 0;
     cmd[13] = 0;
-    if (afp_command(x, xpp, sess, cmd, 14, rep, (short)len) != noErr
+    if (afp_command(x, ref, sess, cmd, 14, rep, (short)len) != noErr
         || mm_be32_inline(cmd + 8) != len
         || mac_file_read(&cap->file, 0, work->scratch, len) != kMMOk) {
-        mm_mac_afp_close_fork(xpp, sess, fork, work->node);
+        mm_mac_afp_close_fork(ref, sess, fork, work->node);
         return kMMErrUnsupported;
     }
     for (i = 0; i < len; i++) {
         if (rep[i] != work->scratch[i]) {
-            mm_mac_afp_close_fork(xpp, sess, fork, work->node);
+            mm_mac_afp_close_fork(ref, sess, fork, work->node);
             return kMMErrUnsupported;
         }
     }
 
-    cap->disk.drvrRefNum = xpp;
+    cap->disk.drvrRefNum = ref;
     cap->disk.driveNum   = vcb->vcbDrvNum;  /* the host stamp's (Prime) */
     cap->disk.afpSession = sess;
     cap->disk.afpFork    = fork;
@@ -3502,6 +3585,8 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
     /* A file server's fork, read in 1-byte blocks (decision 53). */
     spec->afpSession     = cap->disk.afpSession;
     spec->afpFork        = cap->disk.afpFork;
+    spec->afpTcp         = (uint8_t)(cap->disk.afpFork != 0
+                                     && !afp_is_xpp(cap->disk.drvrRefNum));
     spec->hostBlockSize  = cap->disk.afpFork != 0 ? 1 : 512;
     /*
      * Asynchronous reads to the host driver.  A setting rather than a
@@ -3590,6 +3675,7 @@ OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
     spec->asyncReads     = 0;      /* the driver forces this too */
     spec->afpSession     = 0;
     spec->afpFork        = 0;
+    spec->afpTcp         = 0;
     spec->hostBlockSize  = 512;
     spec->imageRefNum    = cap->file.refNum;
     spec->toc            = (const MMDiscTOC *)0;

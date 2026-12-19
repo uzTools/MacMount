@@ -332,9 +332,10 @@ typedef struct {
     short driveNum;
     OSErr lastErr;                     /* kept, so a failure can be named */
     /*
-     * Or an image on an AppleTalk file server (decision 53, experimental):
+     * Or an image on a file server (decision 53, experimental):
      * AppleShare's session and the fork the capture opened on it, with
-     * drvrRefNum .XPP.  The fork is the capture's to close until a mount
+     * drvrRefNum the driver holding the session: .XPP over AppleTalk,
+     * .AFPTranslator over TCP.  The fork is the capture's to close until a mount
      * takes it, exactly as the file is (mm_mac_capture_close).  0 on
      * every disk.
      */
@@ -787,9 +788,9 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum, uint8_t *scratch);
    (it was 364 bytes of the panel's stack): MM_AFP_SCRATCH bytes, and
    MMMacWork.node is one.  Null, and the fork stays open on the server. */
 #define MM_AFP_SCRATCH 512
-void mm_mac_afp_close_fork(short xpp, short sess, short fork,
+void mm_mac_afp_close_fork(short ref, short sess, short fork,
                            uint8_t *scratch);
-short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
+short mm_mac_mount_afp(short drvrRef, short driveNum, short *ref,
                        short *sess);
 
 /*

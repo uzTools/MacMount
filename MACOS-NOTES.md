@@ -103,6 +103,45 @@ every one that finished inside `PBControlAsync` (judged by its word)
 passed. `ext.l d0` first. *Where:* `driver/mm_drvr_header.S`,
 `DrvrAFPComplete` (branch `afp-read`).
 
+### .AFPTranslator carries an AFP command for a TCP session
+
+*Measured, Mac OS 8.1, AppleShare 3.7.4 over TCP to netatalk 4.2.3,
+Basilisk II, 2026-12-19 (`spike/afp-tcp/`); the layout was first read
+from Disk Copy 6.3.3's driver, not run.* `.XPP` holds no session for a
+TCP volume; `.AFPTranslator` (here `-42`, the volume's `vcbDRefNum`)
+does, and takes the same AFP command blocks:
+- `_Status` csCode 124, csParam = {VCB pointer, reply pointer, 24}:
+  reply word at +2 the **session** (1 here), +4 the AFP **volume ID**
+  (1), +6 a pointer to the server address. The VCB's `0xBE` pointer,
+  `.XPP`'s server record on AppleTalk, is 0 on this volume; the pointer
+  at `0xC2` leads to AppleShare's record for the server ("`MMTCP
+  (10.0.2.2:548) via TCP/IP`" at +0x112), whose word at +0x0E is the
+  same session.
+- **A lost connection takes the volume's VCB away even under a mounted
+  image; a new log-in builds a new one** with the same creation date and
+  drive number (5). Only the session changes: csCode 124 and the `0xC2`
+  record's +0x0E both went 1 to 2 (a new record, at a new address). A
+  host check that looks only at the date and drive sees nothing.
+- `_Control` csCode 240, 68 bytes cleared: word 2 at +28, session at
+  +38, command size and pointer at +42 and +44, reply size (a long) and
+  pointer at +48 and +52. The server's result is the long at +18
+  (`ioResult` 0 when the server refuses); the translator writes the
+  reply's actual size back at +48.
+- FPRead (27): the command block's count is rewritten to the bytes
+  moved, as `.XPP` does; across the end of the fork 200 of 4000 with
+  `-5009` at +18. Sync and async reads of 512 to 30000 bytes were equal
+  to `FSRead`'s; async completes in 1 to 9 ticks.
+- `PBHGetVolParms`' `vMServerAdr` points to an Open Transport address:
+  `00 02 02 24` + IPv4 is `AF_INET`, port 548. Over AppleTalk on the same
+  System it begins `01 00` (measured 2026-12-13; read as Open Transport's
+  `AF_ATALK_DDP`); on System 6 (a real SE/30) it is the AppleTalk address
+  itself, not a pointer (`OPEN_ITEMS.md` § `2.37 An image on a volume
+  with no disk driver cannot be mounted`).
+
+*Where:* `mac/mm_mac.c`, `afp_volume_tcp`, `afp_session`, `afp_command`;
+`driver/mm_drvr.c`, `drvr_issue`, `drvr_host_stamp`; `MMAfpCall` in
+`driver/mm_drvr.h`.
+
 ### PBReadAsync may return 1, and 1 is not an error
 
 A deferred request returns `ioInProgress` (+1). Treating every non-`noErr`

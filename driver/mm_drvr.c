@@ -418,7 +418,7 @@ static void *ctl_pointer(const short *csParam)
  * is in it has not been mounted.  A caller that recorded a non-zero
  * stamp treats 0 as "gone", because it is.
  */
-static uint32_t drvr_host_stamp(short drive, short afp)
+static uint32_t drvr_host_stamp(short drive, short afp, uint8_t tcp)
 {
     /*
      * The queue head read through a VOLATILE pointer to its low-memory
@@ -451,22 +451,28 @@ static uint32_t drvr_host_stamp(short drive, short afp)
              * A FILE SERVER'S VOLUME keeps its date across a lost
              * connection and a new one, and the mount's fork is the old
              * session's: read through it, the new session may answer for
-             * another file.  AppleShare's session number (decision 53:
-             * the word at 4 in the record VCB+0xBE points to) is new at
-             * every connection and fixed within one, measured on
-             * emulated 7.5.3 (76, 332, 588, ...), so it goes into the
-             * stamp.  Byte-wise, and a pointer that is odd is no record.
+             * another file.  AppleShare's session number is new at every
+             * connection and fixed within one, so it goes into the stamp:
+             * over AppleTalk the word at 4 of the record VCB+0xBE points
+             * to, measured on emulated 7.5.3 (76, 332, 588, ...); over
+             * TCP the word at 0x0E of the record at VCB+0xC2, measured on
+             * emulated 8.1 (1, then 2), where the volume comes back as a
+             * new VCB with the same date and drive (mm_drvr.h).
+             * Byte-wise, and a pointer that is odd is no record.
              */
             uint32_t stamp = (uint32_t)v->vcbCrDate;
 
             if (afp) {
                 const uint8_t *rec = *(const uint8_t *const *)
-                    (const void *)((const uint8_t *)v + 0xBE);
+                    (const void *)((const uint8_t *)v
+                    + (tcp ? MM_VCB_AFP_TCP_SERVER : MM_VCB_AFP_SERVER));
 
                 if (rec != (const uint8_t *)0
-                    && ((uint32_t)(uintptr_t)rec & 1u) == 0)
-                    stamp ^= ((uint32_t)rec[4] << 24)
-                           | ((uint32_t)rec[5] << 16);
+                    && ((uint32_t)(uintptr_t)rec & 1u) == 0) {
+                    rec += tcp ? MM_AFP_TCP_SERVER_SESS : MM_AFP_SERVER_SESS;
+                    stamp ^= ((uint32_t)rec[0] << 24)
+                           | ((uint32_t)rec[1] << 16);
+                }
             }
             return stamp;
         }
@@ -492,7 +498,7 @@ static Boolean drvr_host_present(MMMount *mnt)
         return true;                /* RAM-backed, or nothing recorded */
     if (mnt->hostGone)
         return false;               /* latched -- see the header       */
-    if (drvr_host_stamp(mnt->hostDriveNum, mnt->afpFork)
+    if (drvr_host_stamp(mnt->hostDriveNum, mnt->afpFork, mnt->afpTcp)
         != mnt->hostVolStamp) {
         mnt->hostGone = 1;
         return false;
@@ -821,26 +827,30 @@ static void drvr_setup_device(MMDriver *st, const MMMount *mnt)
 extern char DrvrIOComplete[];
 
 /*
- * AN IMAGE ON AN APPLETALK FILE SERVER (decision 53, experimental): the
- * same step, fetched from the image's own fork on the server instead of
- * from a disk.  One AFPCommand (`.XPP`, csCode 250) carrying FPRead
- * (command 27) on AppleShare's session and the fork the panel opened,
- * asynchronous, into the same buffer the disk read would have filled.
- * The mount's device has 1-byte blocks, so a step is a byte offset and
- * a byte count and never bounces.  .XPP splits an FPRead longer than its
- * quantum itself and says in reqCount how many bytes moved (Inside
- * Macintosh: Networking, "AFPCommand"); DrvrAFPComplete fails a step
- * whose count is short, whatever the server answered.
+ * AN IMAGE ON A FILE SERVER (decision 53, experimental): the same step,
+ * fetched from the image's own fork on the server instead of from a
+ * disk.  One AFP command carrying FPRead (command 27) on AppleShare's
+ * session and the fork the panel opened, asynchronous, into the same
+ * buffer the disk read would have filled: to `.XPP` (csCode 250) for an
+ * AppleTalk session, to `.AFPTranslator` (csCode 240) for a TCP one,
+ * whichever the mount was given.  Only the parameter block differs; the
+ * command, the completion and the judgement are one.  The mount's
+ * device has 1-byte blocks, so a step is a byte offset and a byte count
+ * and never bounces.  .XPP splits an FPRead longer than its quantum
+ * itself and says in reqCount how many bytes moved (Inside Macintosh:
+ * Networking, "AFPCommand"); DrvrAFPComplete fails a step whose count is
+ * short or whose server answered an error.
  *
  * The parameter block is MMAfpCall (mm_drvr.h).  It lives in the
  * bounce buffer, which such a mount never uses: one request is in
  * flight in this driver at a time (decision 33's queue), and every field
- * is written on every step, because a disk mount's bounced read fills
- * the same bytes.
+ * a call reads is written on every step, because a disk mount's bounced
+ * read fills the same bytes.
  *
  * A synchronous read of such a mount (decision 14's A/B, an immediate
- * call) goes to drvr_read_blocks, which asks .XPP for a _Read; .XPP
- * takes none, so the Device Manager refuses it and the read fails.
+ * call) goes to drvr_read_blocks, which asks the server's driver for a
+ * _Read; neither takes one, so the Device Manager refuses it and the
+ * read fails.
  */
 extern char DrvrAFPComplete[];
 
@@ -856,14 +866,29 @@ static OSErr drvr_issue(MMDriver *st, const MMReadRequest *req)
     }
 
     x = (MMAfpCall *)st->bounce;
+    if (mnt->afpTcp) {
+        uint32_t *w = (uint32_t *)(void *)x;
+        short     i;
+
+        for (i = 0; i < MM_AFP_TCP_CLEAR / 4; i++)
+            w[i] = 0;
+        x->csCode             = MM_AFP_TCP_CALL;
+        x->u.tcp.kind         = 2;
+        x->u.tcp.sessRefnum   = mnt->afpSession;
+        x->u.tcp.cmdSize      = 14;
+        x->u.tcp.cmdPtr       = (Ptr)&x->cmd;
+        x->u.tcp.replySize    = req->blockCount;
+        x->u.tcp.replyPtr     = (Ptr)req->buffer;
+    } else {
+        x->csCode             = MM_AFP_CALL;
+        x->u.xpp.sessRefnum   = mnt->afpSession;
+        x->u.xpp.aspTimeoutRetryCbSize = 0x0302000EuL;
+        x->u.xpp.cbPtr        = (Ptr)&x->cmd;
+        x->u.xpp.rbSize       = 0x7FFF;
+        x->u.xpp.rbPtr        = (Ptr)req->buffer;
+    }
     x->ioCompletion = DrvrAFPComplete;
     x->ioRefNum     = mnt->hostDrvrRefNum;
-    x->csCode       = MM_AFP_CALL;
-    x->sessRefnum   = mnt->afpSession;
-    x->aspTimeoutRetryCbSize = 0x0302000EuL;
-    x->cbPtr        = (Ptr)&x->cmd;
-    x->rbSize       = 0x7FFF;
-    x->rbPtr        = (Ptr)req->buffer;
     x->cmd          = MM_AFP_READ << 8;
     x->fork         = mnt->afpFork;
     x->offset       = req->firstBlock;
@@ -1406,12 +1431,14 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostDriveNum   = spec->hostDriveNum;
     /* Taken here, in application context, while the disk the capture was
        made from is by definition the one in the drive. */
-    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum, spec->afpFork);
+    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum, spec->afpFork,
+                                          spec->afpTcp);
     mnt->hostGone       = 0;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
     mnt->afpSession     = spec->afpSession;
     mnt->afpFork        = spec->afpFork;
+    mnt->afpTcp         = spec->afpTcp;
     mnt->demand         = spec->demand;
     /*
      * A compressed image is read SYNCHRONOUSLY whatever the caller asked
