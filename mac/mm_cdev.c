@@ -3776,9 +3776,11 @@ static Boolean describe_rows(MMPanel *pan)
          * Not where the row says, or the location names another file now:
          * looked for by its number, on its volume.  Found, the row follows
          * it; gone, the row says so and the box waits for a safe moment
-         * (report_missing).  A row that could not be asked about, or whose
-         * file is there and still will not describe, is dropped as it
-         * always was — see describe_row.
+         * (report_missing).  A file server's row cannot be asked about
+         * (its volume has no catalog to walk, decision 53), so it is not
+         * where the row says and says so, as gone.  Any other row that
+         * could not be asked about, or whose file is there and still will
+         * not describe, is dropped as it always was — see describe_row.
          */
         {
             long  par;
@@ -3791,7 +3793,7 @@ static Boolean describe_rows(MMPanel *pan)
                     i++;
                     continue;
                 }
-            } else if (got == 0) {
+            } else if (got == 0 || r->onServer) {
                 row_missing(r);
                 i++;
                 continue;
