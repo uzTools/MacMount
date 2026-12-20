@@ -4289,7 +4289,27 @@ anything.
 | the same Finder copy on the 8.1 client (AppleShare 3.7.4) | works, 300000 bytes identical |
 
 So the condition is 7.5.3's Finder and a MacMount volume whose reads
-complete late. Which code spins is not known. Not run: System 6.
+complete late. Not run: System 6.
+
+**What stops it** (*measured*, 2026-12-20, emulated 7.5.3, an 800K HFS
+image through `.MMDefer` completing each read about a tick late from a
+Time Manager task, a scratch `.MacMount` tracing every Prime, completion
+and IODone with SR and the FS queue head; two freezes, identical, RAM
+dumped 3 s apart). The Finder's copy issues an ASYNC `_Read` whose
+parameter block is on its own stack, with no completion routine; before
+it completes, the same stack carries two sync `_Close` calls on that file,
+which overwrite it. When `.MacMount` completes the read (IODone from the
+Time Manager task, SR `$2100`), the File Manager finds its queue head's
+qType no longer 5 and calls `_SysError(27)` (dsFSErr) at interrupt level 1;
+nothing returns (return addresses on the stack, D0 `$1B`, Ticks stopped).
+`.MacMount` completed each request once, as its queue head, in order. The
+same copy with `.MMDefer` answering at once does not freeze; a scratch
+driver that waits inside Prime at IPL 0 until the late read completes
+copied three files without freezing. *Hypothesis:* the Finder takes the
+in-progress result (1) as a failure and leaves. On emulated 7.6.1 the same
+`.MMDefer` setup did NOT freeze: a double-click on PFAFF's `PLAYER.INI`
+(Easy Open, SimpleText), Finder copies of 54 async reads, and a 100 ms
+deferral; so the LC475's freeze over TCP is not explained by this run.
 
 **On a real machine too** (*measured by the maintainer*, LC475, System
 7.6.1, panel 0.9.1, 2026-12-20): `PFAFF.nrg` (ISO 9660) mounted from the
