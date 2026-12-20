@@ -4436,7 +4436,9 @@ folder on the share opened with the cable pulled froze the whole Finder,
 wristwatch showing, for more than three minutes (*measured by the
 maintainer*, 2026-12-20). Ruled by the maintainer: MacMount is not to do
 better than AppleShare here; a volume read through a silent server waits
-as AppleShare's own does.
+as AppleShare's own does. A folder dragged from the share onto the
+panel loads its images with `d19a532` (*measured by the maintainer*,
+LC475, 2026-12-20).
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 

@@ -171,15 +171,14 @@ panel's opening after the probe ran, on the old build; 7.x and a real
 machine over TCP beyond the LC475's first run (it mounts; with the cable
 pulled a click waits until the cable is back, as AppleShare itself
 waits, which the maintainer accepts: `VERIFIED.md` § `AFP over TCP
-through .AFPTranslator, emulated 8.1 (2026-12-19)`); a folder dropped
-from the share (`d19a532`, not yet run there); a Finder copy of more
+through .AFPTranslator, emulated 8.1 (2026-12-19)`); a Finder copy of more
 than one file out of a TCP image.
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in
 the same words and not walked, and so is a disk (`mm_mac_host_refusal`),
 unless the volume is a file server MacMount reads, which is walked
-(`d19a532`, not yet run on the LC475). Possible: the panel reads the whole file into a
+(`d19a532`; measured on the LC475 over TCP, 2026-12-20). Possible: the panel reads the whole file into a
 system-heap block, as decision 51 does — floppies on roomy machines
 only, and it reverses `CLAUDE.md`'s "no small image fits in RAM path",
 so decide there first.
