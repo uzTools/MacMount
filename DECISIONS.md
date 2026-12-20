@@ -174,8 +174,7 @@ commit rather than trusted. Ruled on the first one, the GCR data field
 wholly in 68000 assembly, once the file-server work (53) is settled.*
 The reason is the system heap: `.MacMount` is resident there, and on a
 System 6 machine with AppleShare logged in and Apple's 128 KB boot heap
-it was measured about 3 KB short (`OPEN_ITEMS.md` § `2.37 An image on a
-volume with no disk driver cannot be mounted`). Until then the C driver
+it was measured about 3 KB short (`VERIFIED.md` § `An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)`). Until then the C driver
 stands and bench floppies carry a larger boot heap. The rewrite ends
 with one full test batch across the tiers. Not yet settled, and to be
 ruled with the rewrite: whether the driver's shared core C
@@ -1453,8 +1452,7 @@ session.** The File Manager is still never called in driver context (33);
 *Why experimental.* The session reference is not documented: it is the
 word at offset 4 of the server record that the VCB extension points to at
 `0xBE`. Measured identical on Mac OS 8.1 (AppleShare 3.7.4), System 6.0.8
-on an SE/30 and System 6.0.8 on a Plus (`OPEN_ITEMS.md` § `2.37 An image on
-a volume with no disk driver cannot be mounted`); its number differs per
+on an SE/30 and System 6.0.8 on a Plus (`VERIFIED.md` § `AFP sessions and forks, read by hand (2026-12-13)`); its number differs per
 machine (76, 76, 16), so it is read, never assumed. A client that lays it
 out differently is refused by name, not guessed at (39: the record's
 session must answer `afpGetSParms`). The panel and the documents call it

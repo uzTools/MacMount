@@ -123,167 +123,51 @@ release notes in `tools/make_dist.sh`; for the installer, restore the
 pin duty under "Cutting a release" in `CLAUDE.md` and the `--extfs`
 emulator run. Panel strings need nothing (decision 43).
 
-### 2.37 An image on a volume with no disk driver cannot be mounted
+### 2.54 A Finder copy out of a late-completing volume freezes System 7.5.3
 
-*On main since 0.9.0 (decision 53, experimental):* an image on
-an AppleTalk AppleShare volume mounts through `.XPP` on Mac OS 8.1
-(measured, `VERIFIED.md` § `An image read through .XPP, mounted (branch
-afp-read, 2026-12-13)`). The Plus mounts one on 6.0.8 (measured, `VERIFIED.md` § `An image
-mounted off an AppleShare volume, on a real Plus under System 6.0.8
-(2026-12-13)`; it needs a 192 KB system heap beside AppleShare).
-The SE/30 mounts one on its installed 6.0.8 with its heap as it is (measured,
-same section). System 7.5.3 mounts, reads, unmounts, takes the Trash
-and holds three at once, emulated; a row whose file was moved,
-renamed or deleted on the server while the panel was closed says
-"cannot be found" in a box, then goes, on 7.5.3 and 8.1 (`VERIFIED.md`
-§ `The file server on System 7.5.3, and a moved file, emulated
-(2026-12-18)`). **Open:** a Finder copy out of a server
-image freezes emulated 7.5.3, as any MacMount volume whose reads
-complete late does, and a Finder double-click on a file in one froze the
-real LC475 under 7.6.1, pointer stopped (`VERIFIED.md` § `A Finder copy
-out of a late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`). *Built since 0.9.0:* a row whose server is gone is kept, Mount grey, and taken back
-when the volume returns under any reference number (measured,
-`VERIFIED.md` § `A row kept while its file server is gone (2026-12-18)`). A server mount no longer keeps the image open through the File
-Manager, which is what kept AppleShare 3.5 from reconnecting (measured,
-`VERIFIED.md` § `The file server on System 7.5.3, and a moved file,
-emulated (2026-12-18)`). Open there: a real machine; a 6.0.8
-client (not runnable emulated: Basilisk II stops 6.0.8 on its addressing
-dialog and no click reaches it, Mini vMac has no network). The panel closing its own fork after
-the Trash ran on the Plus. The close's parameter block is the
-panel's working memory, not its stack; segmented,
-spanned and compressed images on a server are refused.
+A bug, with its cause measured (`VERIFIED.md` § `A Finder copy out of a
+late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`): the 7.5.3
+Finder abandons an asynchronous `_Read` whose parameter block is on its
+stack and reuses that stack; when `.MacMount` completes the read late,
+as every file server's read completes, the File Manager finds its queue
+head overwritten and stops the machine with `_SysError(27)`. The fault is
+the Finder's; a local disk never shows it, because its reads complete
+inside the call. Users are warned in the release notes.
 
-*Over TCP (decision 53, on main since `e6bbed0`):* a reconnect with the panel
-closed is caught, and so is a second loss after a remount (`128d92c`; the
-box at the click, emulated 8.1, `VERIFIED.md` § `AFP over TCP through
-.AFPTranslator, emulated 8.1 (2026-12-19)`). Open: a box seen once at the
-panel's opening after the probe ran, on the old build; 7.x and a real
-machine over TCP beyond the LC475 under 7.6.1 (it mounts, 8 at once and
-24 rows; a short loss with the panel closed leaves everything working; with the cable
-pulled a click waits until the cable is back, as AppleShare itself
-waits, which the maintainer accepts: `VERIFIED.md` § `AFP over TCP
-through .AFPTranslator, emulated 8.1 (2026-12-19)`); a Finder copy of more
-than one file out of a TCP image.
+*Candidate workaround*, measured on emulated 7.5.3 through `.MMDefer`
+only: Prime entered at interrupt level 0 waits for its late read before
+returning, as a synchronous disk does; entered at a raised level it
+returns in progress as now. It touches decisions 12, 14 and 23 and the
+maintainer rules on it. *To close:* the workaround run on the real
+server paths (AppleTalk `.XPP` and TCP `.AFPTranslator`, emulated), with
+mount, read, unmount and the lost-connection box unchanged, and a ruling.
 
-Refused: "That volume has no disk driver." The driver cannot use the File
-Manager (decision 33). A folder dropped from such a volume is refused in
-the same words and not walked, and so is a disk (`mm_mac_host_refusal`),
-unless the volume is a file server MacMount reads, which is walked
-(`d19a532`; measured on the LC475 over TCP, 2026-12-20). Possible: the panel reads the whole file into a
-system-heap block, as decision 51 does — floppies on roomy machines
-only, and it reverses `CLAUDE.md`'s "no small image fits in RAM path",
-so decide there first.
+### 2.55 A Finder double-click on a server image froze the LC475 under 7.6.1
 
-*Measured on a real AFP share, Mac OS 8.1 under Basilisk II
-(`VERIFIED.md` § `A real file server (AppleShare over AFP) on Mac OS
-8.1`):* the refusal is as described, for an image, a folder and the
-volume itself. File Manager reads of a file on the share work from
-application context: 800K in 1.5-2.1 s and 1.4 MB in 2.8-3.1 s at 32 KB
-a read (about 6 s and 13 s at 512 bytes), emulated network, so an
-ordering and not an LC475's figure. 8.1's system heap grew to take a
-1.4 MB `NewPtrSys` (299804 free before, 10 MB after an 8 MB one), so the
-RAM option fits there. It cannot where the system heap is fixed: the
-floor, and 6.0.8 with the Finder alone (19244 free, 89588 refused);
-6.0.8 under MultiFinder and 7.x with 800K or 1.4 MB are unmeasured. The
-copy is a snapshot (read-only by construction, a changed or vanished
-server file is not seen). *Not reached by emulation:* System 6 over a
-file server (AppleShare Client 3.8 and the share's `DHX UAM` mounted it
-on 8.1; nothing was tried for 6.0.8: hypothesis, from what is known of them, that
-its client is AppleTalk-only and that Mini vMac has no network device). The SE/30 reached a server only over
-LocalTalk to an LC475 (`finderdrop/NOTES.md`); the LC475 reaches the
-share by AppleShare over TCP with the `DHX UAM` (`BENCH.md` § `The
-kit`).
+A bug, not explained (`VERIFIED.md` § `A Finder copy out of a
+late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`, its last
+paragraphs). Measured by the maintainer, panel 0.9.1: `PFAFF.nrg` (ISO
+9660) mounted from the NAS over TCP, a double-click on its `PLAYER.INI`
+froze the machine, pointer stopped; a text file on an HFS floppy image
+from the same share opened just before. Emulated 7.6.1 with every read
+completing late did not freeze on the same double-click, nor on Finder
+copies. Left: something of the real TCP path (Open Transport's
+completion context) or of that machine. *To close:* a reproduction
+(emulated over AFP, or the LC475 with a tracing build), its cause, and a
+fix or a ruling.
 
-*Measured, 2026-12-13, same machine (`spike/xpp-afp/`): AFP reads issued
-by hand through `.XPP` cannot reach this session.* AppleShare Client 3.8
-reached the share over TCP/IP, not AppleTalk, and `.XPP` holds no session
-for it.
-- **Transport** (measured): the volume's `PBHGetVolParms` `vMServerAdr`
-  points to a record `00 02 02 24` plus the server's IPv4 address
-  (port 548), and the server record AppleShare keeps (VCB extension offset
-  `0xC2`, a pointer) carries the string "`name (address) via TCP/IP`". The
-  volume's `vcbDRefNum` is `-42`, the driver `.AFPTranslator`.
-- **`.XPP`** (measured): `OpenDriver(".XPP")` gives `-41`, `.MPP` `-10`,
-  `.ATP` `-11`; `ASPGetParms` (csCode 249) answers `maxCmd 578`, `quantum
-  4624`, so the driver works. `AFPCommand` (csCode 250, afpGetSParms) on
-  every `sessRefnum` 0 to 255 returned `-1070` (`aspParamErr`) 256 times
-  out of 256. `afpRead` (command 27) on sessions 0, 1 and 2, with the
-  fork reference taken from the FCB below, returned `-1070` synchronously
-  and asynchronously (the asynchronous call set `ioResult` to `-1070` at
-  once, never 1); no byte arrived, so no comparison with `FSRead` exists.
-- **Where the server's fork reference probably is** (hypothesis from four
-  files): in each open AFP file's FCB the word at offset 28 (the
-  `fcbFlPos` position) is `02 00`, `04 00` and `05 00` for three files
-  opened one after another, and `00 01` in the volume's own
-  never-named FCB (`flNum 9`). Not confirmed against a server, because no
-  session can carry a read. The VCB's own extension (offset `0xB2` on:
-  `00 0A`, the server-record pointer at `0xBA`, the local-handle pointer
-  at `0xCC`) holds no session number.
-- **Over AppleTalk the same calls work** (measured, 2026-12-13, Mac OS 8.1
-  with AppleShare Client 3.7.4 and its Two-way Scrambled login, to a File
-  Sharing server on a second Basilisk II instance; a `.tmp` run, not in
-  `VERIFIED.md`). `afpGetSParms` scanned over `sessRefnum` 0 to 255
-  answered on exactly one, **76** (0 on it, `-1070` on 255 others), the
-  same number on two boots.
-  - **Session reference** (measured): the VCB extension's pointer at VCB
-    offset `0xBE` leads to a server record whose word at offset 4 is
-    `00 4C` (76); `vMServerAdr` (VCB offset `0xBA`) leads to the server's
-    ASP address block `01 00 net net node socket`.
-  - **Fork reference** (measured): the FCB word at offset 28 of the open
-    file, `00 1E` (30). `afpRead` (27) on forks 29 and 31 answered `-5019`;
-    on session 75, `-1070`.
-  - **Reads** (measured): through `.XPP` `AFPCommand` with no File Manager
-    call in the read path, synchronous and asynchronous (`ioResult` 1 at
-    issue, 0 after 1 to 2 ticks), at offsets 0, 1000, 1024 and 400000 and
-    lengths 32 to 30000 of an 800K image: every byte equal to `FSRead`'s
-    (the MDB `42 44 AB 0B` at 1024 included). A read across the end gave
-    `afpEOFErr` (-5009) with the 200 bytes that exist, equal to `FSRead`'s.
-    The image is mostly zero bytes, so the large reads prove length and
-    place and the 1024 read proves content.
-  - **Rig** (measured): `udptunnel` between two instances on one host
-    needed a shim, `spike/xpp-afp/reuse.c` (`LD_PRELOAD`): the instances
-    send the same source MAC (`42:32:7f:00:01:01`) and bind the same port,
-    and unicast goes to `127.0.1.<last MAC byte>`. The shim gives each its
-    own MAC byte and its own `127.0.1.N` address and fans a broadcast out
-    to the peers. Without it the Chooser listed no server.
-- **Emulated Plus over AppleTalk, to time the wait (2026-12-13): not reached.**
-  Mini vMac's `-lt` (LocalTalk) is implemented for OS X only: its build tool
-  refuses it elsewhere and the backend is BPF carrying LocalTalk-over-Ethernet
-  (measured, read from the source). `spike/lt-bridge/` holds a UDP backend for
-  the X11 build (`LTUDP.h`, `OSGLUXWN.diff`; the patched build compiles) and
-  `ltbridge.py`, an LLAP-over-UDP to EtherTalk-over-udptunnel bridge (AARP
-  answered, DDP long/short converted); neither has run. Blocked: another
-  session ran emulators back to back for over 25 minutes (a `compute.lock`
-  queue), and the 8.1 server's File Sharing set-up is not kept anywhere
-  (`bii/MacOS81.dsk` is pristine). So no timing, read counts or sizes exist
-  for the wait. Known (measured, real hardware): one AFP read costs the same
-  on Plus and SE/30 (512 B 1-2 ticks, 4000 B 8-10), so the per-read network
-  cost does not explain the difference; hypothesis: the rest is the Plus's CPU
-  in MacMount's and the File Manager's own work, unseparated.
-- **On a real SE/30 the same holds** (measured, 2026-12-13, bench:
-  `spike/afpprobe/`, report in `spike/afpprobe/reports/se30-2026-12-13.txt`).
-  System 6.0.8 (About the Finder; `SysEnvirons` answers `$0607` on it),
-  AppleShare's System 6 client, over LocalTalk to an LC475's File Sharing. `afpGetSParms`
-  answered on session **76** only (`-1070` on 255 others), equal to the
-  word at offset 4 of the server record at VCB offset `0xBE`. The FCB
-  word at offset 28 was **90**; forks 89 and 91 answered `-5019`. Seven
-  reads synchronous and seven asynchronous (offsets 0, 1024, 409600,
-  819000; lengths 0 to 4000) equal to `FSRead`'s, the MDB at 1024
-  included; across the end `-5009` with the 200 bytes that exist. A
-  4000-byte read took 8 to 10 ticks. Here `vMServerAdr` (VCB `0xBA`) is
-  not a pointer but the server's AppleTalk address itself (`55FB 21 0E`).
-- **On a real Plus the same holds** (measured, 2026-12-13, 1 MB, the
-  bench floppy, report `spike/afpprobe/reports/plus-2026-12-13.txt`):
-  session **16** (equal to the server record's word), fork **139** (138
-  and 140 `-5019`), 7 of 7 sync and 7 of 7 async reads equal to
-  `FSRead`'s. The session number differs per machine, so it is read from
-  the record, not assumed.
-- **Not measured**: 7.x; any AppleShare client but the 8.1 and
-  System 6 ones. **Consequence**: on System 6 and 8.1 a program can read a
-  file on an AppleTalk share through `.XPP` with AppleShare's session (the
-  server record at VCB `0xBE`, word 4) and the FCB's server fork reference
-  (offset 28), without the File Manager. Over TCP there is no `.XPP`
-  session, so the approach does not reach the AppleShare 3.8 TCP mounts.
+### 2.56 An image on a volume that is neither a disk nor a file server is refused
+
+"That volume has no disk driver.": an image on a volume an external
+file system owns (an ISO 9660 CD read through Foreign File Access, say)
+is refused, and so is a folder or a disk dropped from one
+(`mm_mac_host_refusal`); a file server MacMount reads is not refused
+(decision 53). The driver cannot use the File Manager (decision 33).
+*Possible:* the panel reads the whole file into a system-heap block, as
+decision 51 does — floppies on roomy machines only, and it reverses
+`CLAUDE.md`'s "no small image in RAM" rule, so decide there first. What
+is known of its cost is in `VERIFIED.md` § `AFP sessions and forks, read
+by hand (2026-12-13)`.
 
 ### 2.49 An image inside a mounted image cannot be mounted
 
@@ -368,7 +252,7 @@ load and at Mount, measured on the LC475 as a bare `-58` before that).
 *Proposed* (the maintainer, 2026-12-20: later, not next): an
 asynchronous decoder, for every compressed mount, local and server. It
 would bring server support and one read path. *Before it:* the 7.5.3
-Finder-copy freeze (§2.37) hits any volume whose reads complete late,
+Finder-copy freeze (§2.54) hits any volume whose reads complete late,
 which an asynchronous decoder would make every compressed mount
 (*hypothesis*); and decoding moves into the completion routine, at
 interrupt level, where the Plus has no Deferred Task Manager. The time a

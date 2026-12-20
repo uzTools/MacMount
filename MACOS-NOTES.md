@@ -135,8 +135,7 @@ does, and takes the same AFP command blocks:
   `00 02 02 24` + IPv4 is `AF_INET`, port 548. Over AppleTalk on the same
   System it begins `01 00` (measured 2026-12-13; read as Open Transport's
   `AF_ATALK_DDP`); on System 6 (a real SE/30) it is the AppleTalk address
-  itself, not a pointer (`OPEN_ITEMS.md` § `2.37 An image on a volume
-  with no disk driver cannot be mounted`).
+  itself, not a pointer (`VERIFIED.md` § `AFP sessions and forks, read by hand (2026-12-13)`).
 
 *Where:* `mac/mm_mac.c`, `afp_volume_tcp`, `afp_session`, `afp_command`;
 `driver/mm_drvr.c`, `drvr_issue`, `drvr_host_stamp`; `MMAfpCall` in

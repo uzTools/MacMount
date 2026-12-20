@@ -94,6 +94,12 @@ December); rewrite them on the LC475.
       (experimental)". Mount, open a file, Unmount with the button, Mount
       again, drag the volume to the Trash. Then two or three images from
       the share mounted at once.
+- [ ] **A lost server** (SE/30, over LocalTalk): mount an image from the
+      share, then turn File Sharing off on the LC. At the next click in
+      the panel: the box "…its connection to the file server was lost.",
+      the volume unmounted, the row "Its file server is not connected.".
+      Turn File Sharing on, log in again: the row comes back by itself;
+      Mount reads. The same on the Plus's file-server floppy.
 - [ ] **A Finder copy out of a server image**: mount an image from the
       share that holds a file of 100 KB or more; drag that file from the
       mounted volume to the internal disk. Does it copy, or does the

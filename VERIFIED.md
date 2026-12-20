@@ -4270,6 +4270,121 @@ the server's address must not be part of the identity. Neither client
 kept the volume through the outage: both said the server had closed down
 and unmounted it. Hypothesis: the creation date is the shared volume's
 own, so it lasts as long as the server's disk.
+### AFP sessions and forks, read by hand (2026-12-13)
+
+What decision 53 was built on.
+
+*Measured on a real AFP share, Mac OS 8.1 under Basilisk II
+(`VERIFIED.md` § `A real file server (AppleShare over AFP) on Mac OS
+8.1`):* the refusal is as described, for an image, a folder and the
+volume itself. File Manager reads of a file on the share work from
+application context: 800K in 1.5-2.1 s and 1.4 MB in 2.8-3.1 s at 32 KB
+a read (about 6 s and 13 s at 512 bytes), emulated network, so an
+ordering and not an LC475's figure. 8.1's system heap grew to take a
+1.4 MB `NewPtrSys` (299804 free before, 10 MB after an 8 MB one), so the
+RAM option fits there. It cannot where the system heap is fixed: the
+floor, and 6.0.8 with the Finder alone (19244 free, 89588 refused);
+6.0.8 under MultiFinder and 7.x with 800K or 1.4 MB are unmeasured. The
+copy is a snapshot (read-only by construction, a changed or vanished
+server file is not seen). *Not reached by emulation:* System 6 over a
+file server (AppleShare Client 3.8 and the share's `DHX UAM` mounted it
+on 8.1; nothing was tried for 6.0.8: hypothesis, from what is known of them, that
+its client is AppleTalk-only and that Mini vMac has no network device). The SE/30 reached a server only over
+LocalTalk to an LC475 (`finderdrop/NOTES.md`); the LC475 reaches the
+share by AppleShare over TCP with the `DHX UAM` (`BENCH.md` § `The
+kit`).
+
+*Measured, 2026-12-13, same machine (`spike/xpp-afp/`): AFP reads issued
+by hand through `.XPP` cannot reach this session.* AppleShare Client 3.8
+reached the share over TCP/IP, not AppleTalk, and `.XPP` holds no session
+for it.
+- **Transport** (measured): the volume's `PBHGetVolParms` `vMServerAdr`
+  points to a record `00 02 02 24` plus the server's IPv4 address
+  (port 548), and the server record AppleShare keeps (VCB extension offset
+  `0xC2`, a pointer) carries the string "`name (address) via TCP/IP`". The
+  volume's `vcbDRefNum` is `-42`, the driver `.AFPTranslator`.
+- **`.XPP`** (measured): `OpenDriver(".XPP")` gives `-41`, `.MPP` `-10`,
+  `.ATP` `-11`; `ASPGetParms` (csCode 249) answers `maxCmd 578`, `quantum
+  4624`, so the driver works. `AFPCommand` (csCode 250, afpGetSParms) on
+  every `sessRefnum` 0 to 255 returned `-1070` (`aspParamErr`) 256 times
+  out of 256. `afpRead` (command 27) on sessions 0, 1 and 2, with the
+  fork reference taken from the FCB below, returned `-1070` synchronously
+  and asynchronously (the asynchronous call set `ioResult` to `-1070` at
+  once, never 1); no byte arrived, so no comparison with `FSRead` exists.
+- **Where the server's fork reference probably is** (hypothesis from four
+  files): in each open AFP file's FCB the word at offset 28 (the
+  `fcbFlPos` position) is `02 00`, `04 00` and `05 00` for three files
+  opened one after another, and `00 01` in the volume's own
+  never-named FCB (`flNum 9`). Not confirmed against a server, because no
+  session can carry a read. The VCB's own extension (offset `0xB2` on:
+  `00 0A`, the server-record pointer at `0xBA`, the local-handle pointer
+  at `0xCC`) holds no session number.
+- **Over AppleTalk the same calls work** (measured, 2026-12-13, Mac OS 8.1
+  with AppleShare Client 3.7.4 and its Two-way Scrambled login, to a File
+  Sharing server on a second Basilisk II instance; a `.tmp` run, not in
+  `VERIFIED.md`). `afpGetSParms` scanned over `sessRefnum` 0 to 255
+  answered on exactly one, **76** (0 on it, `-1070` on 255 others), the
+  same number on two boots.
+  - **Session reference** (measured): the VCB extension's pointer at VCB
+    offset `0xBE` leads to a server record whose word at offset 4 is
+    `00 4C` (76); `vMServerAdr` (VCB offset `0xBA`) leads to the server's
+    ASP address block `01 00 net net node socket`.
+  - **Fork reference** (measured): the FCB word at offset 28 of the open
+    file, `00 1E` (30). `afpRead` (27) on forks 29 and 31 answered `-5019`;
+    on session 75, `-1070`.
+  - **Reads** (measured): through `.XPP` `AFPCommand` with no File Manager
+    call in the read path, synchronous and asynchronous (`ioResult` 1 at
+    issue, 0 after 1 to 2 ticks), at offsets 0, 1000, 1024 and 400000 and
+    lengths 32 to 30000 of an 800K image: every byte equal to `FSRead`'s
+    (the MDB `42 44 AB 0B` at 1024 included). A read across the end gave
+    `afpEOFErr` (-5009) with the 200 bytes that exist, equal to `FSRead`'s.
+    The image is mostly zero bytes, so the large reads prove length and
+    place and the 1024 read proves content.
+  - **Rig** (measured): `udptunnel` between two instances on one host
+    needed a shim, `spike/xpp-afp/reuse.c` (`LD_PRELOAD`): the instances
+    send the same source MAC (`42:32:7f:00:01:01`) and bind the same port,
+    and unicast goes to `127.0.1.<last MAC byte>`. The shim gives each its
+    own MAC byte and its own `127.0.1.N` address and fans a broadcast out
+    to the peers. Without it the Chooser listed no server.
+- **Emulated Plus over AppleTalk, to time the wait (2026-12-13): not reached.**
+  Mini vMac's `-lt` (LocalTalk) is implemented for OS X only: its build tool
+  refuses it elsewhere and the backend is BPF carrying LocalTalk-over-Ethernet
+  (measured, read from the source). `spike/lt-bridge/` holds a UDP backend for
+  the X11 build (`LTUDP.h`, `OSGLUXWN.diff`; the patched build compiles) and
+  `ltbridge.py`, an LLAP-over-UDP to EtherTalk-over-udptunnel bridge (AARP
+  answered, DDP long/short converted); neither has run. Blocked: another
+  session ran emulators back to back for over 25 minutes (a `compute.lock`
+  queue), and the 8.1 server's File Sharing set-up is not kept anywhere
+  (`bii/MacOS81.dsk` is pristine). So no timing, read counts or sizes exist
+  for the wait. Known (measured, real hardware): one AFP read costs the same
+  on Plus and SE/30 (512 B 1-2 ticks, 4000 B 8-10), so the per-read network
+  cost does not explain the difference; hypothesis: the rest is the Plus's CPU
+  in MacMount's and the File Manager's own work, unseparated.
+- **On a real SE/30 the same holds** (measured, 2026-12-13, bench:
+  `spike/afpprobe/`, report in `spike/afpprobe/reports/se30-2026-12-13.txt`).
+  System 6.0.8 (About the Finder; `SysEnvirons` answers `$0607` on it),
+  AppleShare's System 6 client, over LocalTalk to an LC475's File Sharing. `afpGetSParms`
+  answered on session **76** only (`-1070` on 255 others), equal to the
+  word at offset 4 of the server record at VCB offset `0xBE`. The FCB
+  word at offset 28 was **90**; forks 89 and 91 answered `-5019`. Seven
+  reads synchronous and seven asynchronous (offsets 0, 1024, 409600,
+  819000; lengths 0 to 4000) equal to `FSRead`'s, the MDB at 1024
+  included; across the end `-5009` with the 200 bytes that exist. A
+  4000-byte read took 8 to 10 ticks. Here `vMServerAdr` (VCB `0xBA`) is
+  not a pointer but the server's AppleTalk address itself (`55FB 21 0E`).
+- **On a real Plus the same holds** (measured, 2026-12-13, 1 MB, the
+  bench floppy, report `spike/afpprobe/reports/plus-2026-12-13.txt`):
+  session **16** (equal to the server record's word), fork **139** (138
+  and 140 `-5019`), 7 of 7 sync and 7 of 7 async reads equal to
+  `FSRead`'s. The session number differs per machine, so it is read from
+  the record, not assumed.
+- **Not measured**: 7.x; any AppleShare client but the 8.1 and
+  System 6 ones. **Consequence**: on System 6 and 8.1 a program can read a
+  file on an AppleTalk share through `.XPP` with AppleShare's session (the
+  server record at VCB `0xBE`, word 4) and the FCB's server fork reference
+  (offset 28), without the File Manager. Over TCP there is no `.XPP`
+  session, so the approach does not reach the AppleShare 3.8 TCP mounts.
+
 ### A Finder copy out of a late-completing volume freezes 7.5.3 (emulated, 2026-12-19)
 
 *Measured*, panel 0.9.0's driver (7748 bytes) and later builds, the rig
