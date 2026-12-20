@@ -168,12 +168,15 @@ closed is caught, and so is a second loss after a remount (`128d92c`; the
 box at the click, emulated 8.1, `VERIFIED.md` § `AFP over TCP through
 .AFPTranslator, emulated 8.1 (2026-12-19)`). Open: a box seen once at the
 panel's opening after the probe ran, on the old build; 7.x and a real
-machine over TCP; a Finder copy of more than one file out of a TCP image.
+machine over TCP (the LC475 mounts over TCP; a click with the cable
+pulled hung it until the cable was back, `d19a532` to be run there); a
+Finder copy of more than one file out of a TCP image.
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in
-the same words and not walked, and so is a disk (`mm_mac_host_refusal`);
-closing this item means walking them again. Possible: the panel reads the whole file into a
+the same words and not walked, and so is a disk (`mm_mac_host_refusal`),
+unless the volume is a file server MacMount reads, which is walked
+(`d19a532`, not yet run on the LC475). Possible: the panel reads the whole file into a
 system-heap block, as decision 51 does — floppies on roomy machines
 only, and it reverses `CLAUDE.md`'s "no small image fits in RAM path",
 so decide there first.

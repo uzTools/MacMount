@@ -4414,6 +4414,23 @@ AppleShare's alert OK'd, one click on the row):
 
 `./ci.sh` green on the rebased branch (FinderDrop 825b39d).
 
+**On the LC475, over TCP to the share** (*measured by the maintainer*,
+2026-12-20, panel `e6bbed0`): a file dragged from the share loaded and
+mounted. A mounted image with the network cable pulled: a click on the
+panel hung the machine, the pointer moving and nothing answering, until
+the cable went back in; then it answered. A folder dragged from the
+share was refused "no disk driver".
+
+Cause of the hang (*hypothesis*, consistent with the cable bringing it
+back): the panel read one block of each server mount at every click
+(`cb33136`), synchronously, and a read on a TCP session whose network has
+gone quiet waits for the transport. The emulated runs stopped the server,
+which refuses at once, so they never waited. `d19a532`: the panel asks
+the driver by a Status call (1003) that compares the stamp and reads
+nothing; a folder from a file server MacMount reads is walked. `./ci.sh`
+green; the floor (`panel.py --system 4 --mem 512K`) passes, `open -32 8`,
+driver 7972 to 8032 bytes. Not yet run on the LC475.
+
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
 **Measured, branch `afp-read` (bench Session 10, maintainer at the
