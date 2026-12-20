@@ -214,7 +214,8 @@ read, and any host driver that defers, completes late. One path still:
 the same issue, pump and completion serve both, and the interrupt level
 only decides whether Prime stays for the answer (decision 23). Measured
 cost: `.MacMount` 8414 → 8518 bytes, and the log ring 1920 → 1792 bytes
-to keep eight mounts at the floor. Risks: a caller of a read at IPL 0
+to keep eight mounts at the floor (that trim ruled by the maintainer,
+2026-12-20, over six mounts there). Risks: a caller of a read at IPL 0
 now waits for a server that has gone until the transport gives up
 (AppleTalk about two minutes, measured; TCP when the connection closes);
 a read started at IPL 0 from inside another driver's deferred task would

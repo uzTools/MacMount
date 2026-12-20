@@ -39,12 +39,23 @@ jobs:
           done
           ls -l dist/
 
+      # A tag pushed again (a history rewrite moves it) finds its release
+      # already there: the release is brought up to date rather than the
+      # run failing on "already exists".
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            dist/MacMount.bin \
-            dist/MacMount.dsk \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file dist/README.txt
+          set -eu
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              dist/MacMount.bin dist/MacMount.dsk --clobber
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" --notes-file dist/README.txt
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              dist/MacMount.bin \
+              dist/MacMount.dsk \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file dist/README.txt
+          fi

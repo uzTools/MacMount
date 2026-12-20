@@ -304,11 +304,12 @@ each tool's documentation and the community's record.
 ## Known limits
 
 - **Read-only.** Every mount is read-only (decisions 1 and 35).
-- **Server images under System 7.** Dragging a file out of an image on a
-  file server in the Finder has frozen an emulated 7.5.3 and a real LC475
-  under 7.6.1 (`OPEN_ITEMS.md` 2.54 and 2.55). Programs opening the same
-  files did not. Until it is understood, copy the image to a local disk
-  instead of copying files out of it in the Finder.
+- **Server images under System 7.** Before 0.9.2, copying a file out of
+  an image on a file server in the Finder could freeze System 7.5.3; 0.9.2
+  waits for the server's reads and the copy goes through (measured in
+  emulation, `OPEN_ITEMS.md` 2.54). A double-click that froze a real
+  LC475 under 7.6.1 is not yet explained (2.55). While a server does not
+  answer, the Macintosh waits, as AppleShare itself does.
 - **One-drive machines.** Keep the System Folder, the panel and the image
   on one disk (see Getting started).
 - **No auto-mount and no double-click-to-mount.** You load and mount from

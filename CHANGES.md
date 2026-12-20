@@ -3,6 +3,11 @@
 Status: the current version is the one in `include/macmount.h`; its notes are `dist/README.txt`.
 What each released version changed, newest first, from that version's release notes.
 
+## 0.9.2 (not yet released)
+
+- A Finder copy out of an image on a file server no longer freezes System 7.5.3: the driver waits for a file server's late reads, so the Finder sees a finished read (measured in emulation over AppleTalk and TCP).
+- The driver's log is a little shorter, to keep eight mounts on a 512 KB Macintosh.
+
 ## 0.9.1 (2026-12-20)
 
 - A mounted image shows its own icon: a floppy, CD or hard disk with a page on it, in colour on Mac OS 8.5 and later (seen on 9.2.2). A volume with a custom icon keeps it.

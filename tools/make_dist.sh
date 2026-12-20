@@ -69,6 +69,11 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One control panel, the same on every machine from
 a Macintosh Plus running System 4.1 or 6 to a G4 running Mac OS 9.2.2.
 
+New in 0.9.2: copying a file out of an image on a file server in the
+Finder no longer freezes System 7.5.3. The panel's driver now waits for
+a file server's reads to arrive before answering, as a local disk
+would, which a 7.5.3 Finder needs; local images are unaffected.
+
 New in 0.9.1: a mounted image shows its own icon, a floppy, CD or hard
 disk with a page on it, in colour on Mac OS 8.5 and later (seen on
 9.2.2), while a volume with a custom icon keeps it; images on a file
@@ -168,10 +173,9 @@ reconnect. While the server does not answer -- a cable pulled -- the
 Macintosh waits, as AppleShare itself does. A compressed image on a
 server cannot be mounted where it is: the panel offers to expand it.
 
-Under System 7.5.3, dragging a file out of such a volume in the Finder
-has frozen an emulated Macintosh; programs opening the same files did
-not. Until this is understood, on System 7 copy the image to a local
-disk instead of copying files out of it in the Finder.
+While the driver waits for a server's read, the Macintosh waits with
+it; if the server has gone, that lasts until AppleShare gives up, about
+two minutes over AppleTalk.
 
 On a Macintosh Plus booted from a stock System 6 floppy, AppleShare
 leaves too little system memory for the driver to open ("The driver
