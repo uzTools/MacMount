@@ -4442,7 +4442,9 @@ LC475, 2026-12-20); the share's whole folder of real images filled the
 list to its 24 rows, and 8 of them mounted at once, as local images do.
 The LC475 runs System 7.6.1. A short loss (cable out, then back, panel
 closed) leaves everything working as it was; a long one ends with the
-Finder's error message and the share put away.
+Finder's error message and the share put away, and then the panel says
+each mounted image's connection was lost, unmounts it and keeps its row
+as not connected.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
