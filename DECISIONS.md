@@ -272,11 +272,18 @@ hot path is exactly where bugs live. Addressing the volume in bytes
 cost a rename and made `mm_map_locate` *shorter*. Prefer that shape of
 fix.
 
+*Where the seams fall.* Disk Copy 4.2's 84-byte header puts every run
+boundary of a fragmented image inside a 512-byte block, and a run
+boundary meets a 2352-byte CD sector only once every 147 allocation
+blocks, which is what `sectorSkew` is for.
+
 ## 21. When the OS will not answer, read the disk through the driver's path
 
 **When the OS will not answer a question, read the on-disk structure
 through the path the driver already uses.** Nothing returns a file's
-fourth extent; the rest are in the extents overflow B-tree, and the
+fourth extent (a file control block holds three; a stock System 6
+volume copies an 800K image into four runs); the rest are in the extents
+overflow B-tree, and the
 File Manager will not open that file. It is read through the host
 disk's own driver at composed device offsets — the mechanism every
 other read here goes through — rather than by inventing a File Manager

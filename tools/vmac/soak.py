@@ -26,7 +26,7 @@ Exit status: 0 PASS, 1 FAIL (the Macintosh or MacMount misbehaved),
 verdict and everything a report needs is in <work>/soak-summary.txt.
 
 The screenshots are taken from the emulated screen memory, not from X,
-so no `import` can hang the run.  README.md, "Running the soak", is the
+so no `import` can hang the run.  TESTING.md, "Running the soak", is the
 runbook.
 """
 import argparse

@@ -5992,7 +5992,7 @@ panel's file. The panel at 6.0.8, 1 MB, Finder alone: `open -32 8`.
 
 **Measured: `tools/vmac/soak.py` passes a clean build on all three setups
 and fails a build that leaks 1 KB of system heap per mount.** Runbook:
-README.md, "Running the soak". Mini vMac Plus; the images, setups and
+TESTING.md, "Running the soak". Mini vMac Plus; the images, setups and
 cycle are listed there. Every check is read from the emulated RAM:
 drive queue, VCB queue, the system heap walked block by block, the
 driver's ring through its `MMLog` header, `DSErrCode`, `Ticks`, and the
@@ -6044,7 +6044,7 @@ number closed under the driver is no longer closed again on the file that
 was given it next, and a refused compressed mount says the system's
 refusal instead of offering an expansion.** Each failed before its fix and
 passes after, on the same harness and images.
-`tools/vmac/leaks.py` (README.md, "The paths a soak does not take") and
+`tools/vmac/leaks.py` (TESTING.md, "The paths a soak does not take") and
 MMProbe, Mini vMac Plus, read from the emulated RAM: the file control
 blocks (`FCBSPtr`, 0x34E) for which files are open, the driver's ring for
 what it parked.

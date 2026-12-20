@@ -659,7 +659,8 @@ before closing it (`row_relocate`, `mac/mm_cdev.c`).
 
 It alerts "Please unlock the disk … and try again" and puts the volume
 away — reads as a failed mount. Same for a real locked floppy; images made
-from real disks already have a Desktop file. The harness primes each image
+from real disks already have a Desktop file; for a hand-made one, let a
+Finder write it once while the image is writable. The harness primes each image
 as a writable floppy for one boot, then Trashes it (a volume still mounted
 at emulator stop has "unmounted cleanly" clear). *Where:*
 `tools/vmac/panel.py`, `prime_desktop_file`.
@@ -851,7 +852,8 @@ file; System 3.0's has none and zero occurrences:
 6.0.8 draws items at `DITL` coordinates inside the Control Panel window
 (content 321 × 253, icon list the left 87 px). 7.0.1 gives the panel its
 own window sized by `nrct` and offsets items by its top left. One `nrct`
-of `{0, 87, 253, 321}` with items from x=87 serves both. *Where:*
+of `{0, 87, 253, 321}` with items from x=87 serves both; the origins were
+measured on 6, 7, 7.5 and 8.1, and 9.2.2 draws correctly. *Where:*
 `mac/mm_cdev.r`.
 
 ### System 6's Control Panel draws the Finder's icon, not ICN# −4064

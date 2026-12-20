@@ -100,7 +100,9 @@ range. Every file below over 300 lines is read this way.
 | `PARKED.md` | built, measured, taken out: `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` | before writing to an image, or deleting `src/mm_shadow.c` / `src/mm_merge.c` |
 | `PROGRESS.md` | what each milestone delivered | when a milestone number comes up |
 | `ARCHAEOLOGY.md` | abandoned approaches and the runs behind a number | before retrying something that sounds obvious |
-| `README.md` | building and running; `README.md` § `On a real Macintosh` | before running or changing `tools/` |
+| `README.md` | what MacMount is, for users; building in short | before changing what users are told |
+| `TESTING.md` | building in full, the layout, the harnesses; `TESTING.md` § `On a real Macintosh` | before running or changing `tools/` |
+| `CHANGES.md` | what each released version changed, in user-facing words | when cutting a release |
 | `BENCH.md` | hardware sessions still to run; `BENCH.md` § `The machines` | before proposing a hardware run |
 | `finderdrop/README.md` | the drag library (change it in its own repo); `finderdrop/PARKED.md` § `A sender for System 7.0, 7.0.1 and 7.1` | before touching dragging |
 
