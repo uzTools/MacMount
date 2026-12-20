@@ -606,6 +606,14 @@ static MMStatus afp_session(const VCB *vcb, MMMacWork *work, short *refOut,
     return kMMOk;
 }
 
+Boolean mm_mac_afp_volume(short vRefNum, MMMacWork *work)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+    short      ref, sess;
+
+    return (Boolean)(vcb != 0 && afp_session(vcb, work, &ref, &sess) == kMMOk);
+}
+
 static MMStatus afp_host(MMCapture *cap, const VCB *vcb, MMMacWork *work,
                          long parID)
 {
@@ -4064,24 +4072,16 @@ short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
     return m->afpFork;
 }
 
-Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum, void *block)
+Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum)
 {
     const MMMount *m = mount_on_drive(drvrRef, driveNum);
-    ParamBlockRec  pb;
+    CntrlParam     spb;
 
     if (m == (const MMMount *)0)
         return false;
-    if (m->hostGone == 0 && m->afpFork != 0 && block != (void *)0) {
-        /* Block 2, the volume's master directory block: on every volume,
-           and what the File Manager itself reads first. */
-        pb.ioParam.ioCompletion = 0;
-        pb.ioParam.ioRefNum     = drvrRef;
-        pb.ioParam.ioVRefNum    = driveNum;
-        pb.ioParam.ioBuffer     = (Ptr)block;
-        pb.ioParam.ioReqCount   = 512L;
-        pb.ioParam.ioPosMode    = fsFromStart;
-        pb.ioParam.ioPosOffset  = 1024L;
-        (void)PBReadSync(&pb);
+    if (m->hostGone == 0 && m->afpFork != 0) {
+        ctl_pb(&spb, drvrRef, driveNum, 1003);  /* kMMHostCheckCode */
+        (void)PBStatusSync((ParmBlkPtr)&spb);
     }
     return (Boolean)(m->hostGone != 0);
 }

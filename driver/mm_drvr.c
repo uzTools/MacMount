@@ -91,6 +91,7 @@
 #define kMMLogReadCode  1000
 #define kMMPathsCode    1001    /* which read paths have executed      */
 #define kMMOrphanRefCode 1002   /* the image file of a mount that went */
+#define kMMHostCheckCode 1003   /* is a mount's host still there: no read */
 
 /*
  * The volume is presented in 512-byte blocks: what the File Manager
@@ -2175,12 +2176,22 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
      * synchronous read and an asynchronous one that finished before Prime
      * returned look identical from outside.
      */
-    if (csCode == kMMPathsCode) {
+    if (csCode == kMMPathsCode || csCode == kMMHostCheckCode) {
         uint8_t *p;
 
         mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
         if (mnt == (MMMount *)0)
             return (short)nsvErr;
+        /*
+         * THE PANEL'S QUESTION about a mount's host, answered from the
+         * stamp alone and latched as a read would latch it.  Not by a
+         * read: on a file server whose network has gone quiet a read
+         * waits for the transport's timeout, and the panel asked at a
+         * click hung the machine for it (LC475, TCP, 2026-12-19).
+         */
+        if (csCode == kMMHostCheckCode)
+            return drvr_host_present(mnt) ? (short)noErr
+                                          : (short)offLinErr;
 
         p = (uint8_t *)&pb->cntrlParam.csParam[0];
         mm_put_be32(p +  0, mnt->nSync);

@@ -3885,8 +3885,7 @@ static Boolean report_missing(MMPanel *pan)
          */
         if (!r->missing && r->onServer && !r->lostSaid && row_mounted(r)
             && (row_unreachable(r)
-                || mm_mac_mount_host_lost(pan->drvrRef, r->driveNum,
-                                          afp_scratch(pan)))) {
+                || mm_mac_mount_host_lost(pan->drvrRef, r->driveNum))) {
             any         = true;
             r->lostSaid = true;
             pset(s, "\xD2");
@@ -6409,8 +6408,8 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
              * nothing else about it is different.  One that gave nothing
              * says so, once, in the same words for both (the maintainer,
              * 2026-12-12), since none of its files did.  One on a volume no capture could read -- no disk
-             * driver serves it, or it is an image's own volume -- is not
-             * walked: every file in it would be opened to be refused for
+             * driver serves it and it is not a file server read through
+             * AFP, or it is an image's own volume -- is not walked: every file in it would be opened to be refused for
              * the volume, so it is refused for it, in the words one of
              * its files would get.
              */
@@ -6424,6 +6423,12 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                     short         found = 0;
                     short         why;
                     Str255        msg;
+
+                    /* A file server MacMount reads is walked: its files
+                       mount (decision 53). */
+                    if (host == kMMHostNoDriver && need_work(pan)
+                        && mm_mac_afp_volume(dropVol, pan->work))
+                        host = kMMHostOk;
 
                     if (host != kMMHostOk) {
                         why = host_words(host);
