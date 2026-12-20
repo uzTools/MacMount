@@ -1,4 +1,4 @@
-MacMount 0.9.0
+MacMount 0.9.1
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
@@ -6,7 +6,11 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One control panel, the same on every machine from
 a Macintosh Plus running System 4.1 or 6 to a G4 running Mac OS 9.2.2.
 
-This is the first public version.
+New in 0.9.1: a mounted image shows its own icon, a floppy, CD or hard
+disk with a page on it, in colour on Mac OS 8.5 and later (seen on
+9.2.2), while a volume with a custom icon keeps it; images on a file
+server reached over TCP/IP; a lost connection to a file server is said
+and its images unmounted; a folder dragged from a file server is loaded.
 
 WHAT TO DOWNLOAD
 
@@ -86,14 +90,20 @@ image".
 
 AN IMAGE ON A FILE SERVER -- EXPERIMENTAL
 
-An image on an AppleShare volume reached over AppleTalk (LocalTalk,
-PhoneNet, EtherTalk) mounts, read through AppleShare's own connection;
-its row says "on a file server (experimental)". It has run on a
-Macintosh Plus and an SE/30 under System 6.0.8, reading from a System 7
-File Sharing server, and on an emulated Mac OS 8.1. It relies on an
-undocumented detail of AppleShare, so treat it as a trial. A server
-reached over TCP/IP cannot be read this way: copy the image to a local
-disk first.
+An image on an AppleShare volume mounts, read through AppleShare's own
+connection; its row says "on a file server (experimental)". Over
+AppleTalk (LocalTalk, PhoneNet, EtherTalk) it has run on a Macintosh
+Plus and an SE/30 under System 6.0.8; over TCP/IP, new in 0.9.1, on an
+LC475 under System 7.6.1: eight images at once, and a folder dragged
+from the share loads the images in it. It relies on undocumented details
+of AppleShare, so treat it as a trial.
+
+If the connection to the server is lost, a mounted image cannot be
+read: the panel says so ("its connection to the file server was lost"),
+unmounts it and keeps its row, which comes back by itself when you
+reconnect. While the server does not answer -- a cable pulled -- the
+Macintosh waits, as AppleShare itself does. A compressed image on a
+server cannot be mounted where it is: the panel offers to expand it.
 
 Under System 7.5.3, dragging a file out of such a volume in the Finder
 has frozen an emulated Macintosh; programs opening the same files did
@@ -119,7 +129,7 @@ WHERE IT HAS RUN
 
 On real machines: a Macintosh LC475 under System 7.6.1 (mounting,
 unmounting, eight volumes at once, compressed images mounted and
-expanded, dragging), an SE/30 under
+expanded, dragging, a file server over TCP/IP), an SE/30 under
 System 6.0.8 (mounting, the Trash, a file server), and a Macintosh Plus
 under System 6.0.8 (the panel, and mounting from a file server).
 

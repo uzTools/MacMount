@@ -69,7 +69,11 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One control panel, the same on every machine from
 a Macintosh Plus running System 4.1 or 6 to a G4 running Mac OS 9.2.2.
 
-This is the first public version.
+New in 0.9.1: a mounted image shows its own icon, a floppy, CD or hard
+disk with a page on it, in colour on Mac OS 8.5 and later (seen on
+9.2.2), while a volume with a custom icon keeps it; images on a file
+server reached over TCP/IP; a lost connection to a file server is said
+and its images unmounted; a folder dragged from a file server is loaded.
 
 WHAT TO DOWNLOAD
 
@@ -161,7 +165,8 @@ If the connection to the server is lost, a mounted image cannot be
 read: the panel says so ("its connection to the file server was lost"),
 unmounts it and keeps its row, which comes back by itself when you
 reconnect. While the server does not answer -- a cable pulled -- the
-Macintosh waits, as AppleShare itself does.
+Macintosh waits, as AppleShare itself does. A compressed image on a
+server cannot be mounted where it is: the panel offers to expand it.
 
 Under System 7.5.3, dragging a file out of such a volume in the Finder
 has frozen an emulated Macintosh; programs opening the same files did

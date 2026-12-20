@@ -114,10 +114,12 @@ permission.
 
 1. Bump `MM_VERSION` in `include/macmount.h` (the source of truth;
    `tools/check_docs.py` checks `dist/README.txt` and `vers` against it).
-2. `./ci.sh`, commit the FinderDrop pin it stages.
-3. `sh tools/make_dist.sh`. `dist/` is published as committed, and
-   `dist/README.txt` is the release notes verbatim: check its claims
-   against `VERIFIED.md`.
+2. `sh tools/make_dist.sh` (before the CI: its docs check fails while
+   `dist/README.txt` names the old version). `dist/` is published as
+   committed, and `dist/README.txt` is the release notes verbatim: check
+   its claims against `VERIFIED.md`.
+3. `./ci.sh`; if it stages a FinderDrop pin, commit it and run
+   `make_dist.sh` again.
 4. Commit, `MM_FINDERDROP=pinned ./ci.sh` green, **push `main` first**,
    then `git tag -a vX.Y.Z` and push the tag.
 5. Confirm with `git ls-remote --tags origin`; report a tag pushed, never
