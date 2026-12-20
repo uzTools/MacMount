@@ -60,11 +60,12 @@ December); rewrite them on the LC475.
 - [ ] **Eight at once**: mount eight; the ninth's Mount is grey with
       its reason.
 
-- [ ] **Desktop icons in colour** (`OPEN_ITEMS.md` §2.38). A real
-      floppy in the drive, and mounted beside it: a floppy image
-      (`NDIF 800K`), a CD image and a hard-disk-sized HFS image.
-      Photograph the four icons together: which are in colour, and does
-      the floppy image look like the real floppy?
+- [ ] **Desktop icons** (decision 54). A real floppy in the drive, and
+      mounted beside it: a floppy image (`NDIF 800K`), an ISO 9660 CD
+      image and a hard-disk-sized HFS image. Photograph the four icons
+      together: each image should show its medium with a page in the
+      corner, in black and white on 7.6.1, the ISO 9660 one no longer a
+      blank document; Get Info on each says "MacMount image".
 
 **SE/30, 6.0.8, Finder alone, from its hard disk**
 

@@ -123,16 +123,6 @@ release notes in `tools/make_dist.sh`; for the installer, restore the
 pin duty under "Cutting a release" in `CLAUDE.md` and the `--extfs`
 emulator run. Panel strings need nothing (decision 43).
 
-### 2.38 Get Info says "unknown drive" for a floppy image
-
-Measured: Get Info prints the Pascal string after Control 21/22's icon
-and mask ("Test Volume, MacMount image" on 7.x and 8.1), so a floppy
-image, which refuses 21/22 by design, still reads "unknown drive" (8.1)
-or "AppleTalk" (4.1, 6.0.8); a 7.6.1 asks `DriveInfo` (Control 23) and is
-refused for every kind (`VERIFIED.md`). *To close:* decide whether a
-floppy image answers 21/22 — that is carrying a floppy picture, which
-the refusal exists to avoid — and whether a 7.6.1 should be answered 23.
-
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 
 *On main since 0.9.0 (decision 53, experimental):* an image on

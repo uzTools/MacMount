@@ -156,7 +156,7 @@ $(M68K_BUILD)/drvr_defs.stamp: force | $(M68K_BUILD)
 	@echo '$(DRVR_DEFS)' | cmp -s - $@ 2>/dev/null \
 	    || echo '$(DRVR_DEFS)' > $@
 
-$(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h $(CORE_HDR) \
+$(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h driver/mm_drive_icons.h $(CORE_HDR) \
                          $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(LOWMEM_WARN) $(M68K_FLAGS) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
 
@@ -619,7 +619,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(DCMOD_BINS) \
                             $(M68K_BUILD)/MacMount.icons \
                             $(M68K_BUILD)/mm_strings.r \
-                            mac/mm_cdev_icons.r
+                            mac/mm_cdev_icons.r mac/mm_drive_icons.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) -I$(CURDIR)/mac \
 	    $(CURDIR)/mac/mm_cdev.r -o MacMount.bin -t cdev -c MMnt

@@ -2056,6 +2056,12 @@ driver's bitmap above floppy size, and 9.2.2 draws a 1-bit picture
 literally only when it does not recognise the bytes. A stock 6.0.8 disk
 has 27 icons, none a disc or hard disk.
 
+*With Apple's `lgri` bytes (before decision 54):* 6.0.8, 7.0.1 and 7.5.3
+drew `cddr` and `hdsk` and the Finder's own floppy for a refused floppy
+image; 9.2.2 substituted its own colour disc and hard disk for those exact
+bytes; 8.1 drew 800K volumes as its floppy. 7.5.3 asked csCode 23
+(`iconask 23`) where System 6 never does; refusing it cost nothing.
+
 ### What a driver lends is a table in the System file, and carrying the same bytes is recognised
 
 The pictures drivers answer with come from one table: **`lgri`** in the
@@ -2075,21 +2081,64 @@ its own family. The driver carries `cddr` and `hdsk`. At the 1 MB floor,
 `apm_hfs.img`: `icon 22 2` nine times, the flat box, `open -32 8`, 8060
 bytes of driver.
 
-### The icon on the desktop, every tier, on the shipping build
+### Our icons on the desktop, every tier (2026-12-20)
 
-| | a CD image | a hard disk image | a floppy image |
-|---|---|---|---|
-| **System 6.0.8**, Plus, 1 MB | ✓ Apple's `cddr` disc, `icon 22 1` ×10 | ✓ Apple's `hdsk` box, `icon 22 2` ×9 | ✓ the Finder's own, refused by us |
-| **System 7.0.1**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
-| **System 7.5.3**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
-| **Mac OS 8.1**, Quadra | ✗ its own colour floppy (800K) | ✗ its own colour floppy (800K) | ✓ its own colour floppy |
-| **Mac OS 9.2.2**, G4 | ✓ the Finder's **colour disc** | ✓ the Finder's **colour hard disk** | ✓ the Finder's own |
+Branch `icons`, decision 54: every kind answers 21/22 with our own
+`ICN#`, and colour goes through Driver Gestalt where Icon Services is.
+Emulated; every shot looked at.
 
-The 8.1 row is 800K volumes, which that Finder always draws as a floppy;
-the next section replaces it. 7.0.1 hard disk: `apm_hfs.img` at 4 MB,
-`open -32 8`, `icon 22 2` once, then `iconkind 22 0`, `iconkind 21 0`,
-`iconask 20 0` for a floppy. 7.5.3 asks csCode 23 (`iconask 23` three
-times) where System 6 never does; refusing it costs nothing.
+| | a floppy image | a CD image | a hard disk image | a volume with a custom icon |
+|---|---|---|---|---|
+| **System 4.1**, Plus, 512 KB | ✓ ours, `icon 22 0` | ✓ ours, `icon 22 1` | ✓ ours, `icon 22 2` | — (no custom volume icons) |
+| **System 6.0.8**, Plus, 1 MB | ✓ ours | ✓ ours | ✓ ours | — |
+| **System 7.5.3**, Plus, 4 MB | ✓ ours | ✓ ours | ✓ ours | ✓ the diamond; the driver is not asked |
+| **System 7.6.1**, Quadra 650 (Basilisk II) | ✓ ours | ✓ ours, an **ISO 9660** volume | ✓ ours | ✓ the diamond, in colour; not asked |
+| **Mac OS 8.1**, Quadra 650 | its own colour floppy (800K, the size rule) | ✓ ours, 1 bit, an ISO 9660 volume | ✓ ours, 1 bit | ✓ the diamond, in colour |
+| **Mac OS 9.2.2**, mac99 | ✓ ours | ✓ ours, **colour**, 32×32 in Get Info (`#FFCCFF`/`#CCCCFF` glint, `#999999` hub, `#DDDDDD` disc) and 16×16 in the window title; the 800K wrapped CD (the 10 MB ISO did not reach the desktop in that harness) | ✓ ours, **colour**: `ics8` in the window's title (`#CCCCCC` body, `#777777` page lines, the `#00CC00` light) | ✓ the diamond |
+
+- **Get Info** says "MacMount image" (4.1, 6.0.8) and "<volume>, MacMount
+  image" (7.5.3, 7.6.1) for all three kinds; a floppy image no longer
+  reads "AppleTalk". Its icon is ours at 32×32.
+- The images: `fixtures/hfs_800k.img`; a primed 800K HFS wrapped in
+  2352-byte Mode 1 sectors (`CD Image`, kind CD) and `apm_hfs.img`
+  primed (`HD Image`) on the Plus; a 10 MB ISO 9660 and an 8 MB HFS on
+  the Quadras and the G4; the custom-icon volume is 8 MB HFS made with
+  hfsutils, an invisible `Icon\r` (`icon`/`MACS`, `ICN#`/`icl8`/`ics#`/
+  `ics8` −16455) and `kHasCustomIcon` set in the root's `frFlags`.
+- **The 7.6.1 "white sheet" reproduced with Apple's bytes.**
+  Main's panel (`ed1cc06`) on the same 7.6.1 disk: the ISO 9660 volume draws
+  the Finder's generic document icon after `icon 22 1`, `icon 21 1`,
+  `iconask 20 0`; the 8 MB HFS draws `hdsk`'s bar; the floppy image the
+  Finder's floppy. With ours, `icon 22 1` once and our disc. Both runs
+  asked 23 a few times (`iconask 23 0`, refused) and that changed
+  nothing, so 23 stays refused.
+- **An odd address is refused** (System 6.0.8): with the three records
+  at 271 bytes, the disc's at an odd offset, the Finder asked 22, 21, 20
+  for it and drew its own floppy; padded to 272, `icon 22 1` once and
+  ours. `MACOS-NOTES.md` § `The Finder asks a driver for its icon, and
+  it asks by CONTROL`.
+- **Floor** (decision 34), `panel.py --system 4 --mem 512K`, the stock
+  sequence, all steps passed:
+
+| build | `.MacMount` | granted |
+|---|---|---|
+| main before this branch (`ed1cc06`) | 8032 | `open -32 8` |
+| three records, colour arm with logging | 8558 | `open -32 5` |
+| colour arm trimmed, no Close dispose | 8466 | `open -32 6` |
+| Control 2002 trimmed, no query | 8414 | `open -32 7` |
+| the same, log ring 2048 → 1920 | 8414 | **`open -32 8`** |
+
+  About 92 bytes of driver a slot at this floor. The three `ICN#`
+  records are 816 bytes where two were 542; the Driver Gestalt arm is 76
+  bytes of `mm_drvr_status`.
+- The panel: `MacMount.bin` 151296 → 154368 bytes, its code resource
+  33114 → 33330; `'MMci'` is 2.4 KB of PackBits that unpacks to 4932.
+  System 4.1's 800K boot floppy then had no room for MMLog beside it;
+  `tools/vmac/mkboot.py` now empties the stock floppy's `Utilities
+  Folder` and `Update Folder` (114K, never loaded).
+- **Harness note**: stock `tools/qemu/panel.py` clicked OK on a "could
+  not be locked" box that no longer appears, so its Mount click only
+  activated the panel; the runs here used a copy without that click.
 
 ### Mac OS 8.1, measured properly: it does take the bitmap, and 800K beats everything
 
@@ -3480,7 +3529,7 @@ program.*
 | list across a close/reopen with the volume up | `Siblings.image` still listed, row **"Mounted."** with the **unknown icon** (decision 41: no re-read while served) |
 | **Unmount** on that restored row | **the icon comes back** (`row_lost_volume`, `describe_rows`; emulated by `panel.py --system 7 --survive --arrives`) |
 
-Remaining ergonomics gap: `OPEN_ITEMS.md` §2.38.
+The icon and Get Info gap this left is decision 54's.
 
 ## A real 7.6.1 Finder asks csCode 23 in a loop, and it deleted the log
 
@@ -3907,7 +3956,7 @@ opened that boot, and whether the disk fails in another Macintosh.
 | 3 | `.AFPTranslator` | **`e-17`** | **refused**, `controlErr` |
 
 - Rows 1–2 match Basilisk II's `sony.cpp` (`0x0004`) and `cdrom.cpp` (`0x00000b01`): low byte drive type, next byte external/SCSI/fixed/secondary flags.
-- Apple's AppleShare translator refuses `DriveInfo` with the same `controlErr`, so "Where: unknown drive" in Get Info is the expected answer for a volume with no drive (`OPEN_ITEMS.md` §2.38). Check: Get Info on a mounted file server.
+- Apple's AppleShare translator refuses `DriveInfo` with the same `controlErr`, so "Where: unknown drive" in Get Info is the expected answer for a volume with no drive. Check: Get Info on a mounted file server.
 - A real floppy (separate bench probe, 2026-10-01): `drive 1 .Sony` reads **`diskInPlace 2`**, `write-locked 1`, `installed 1` (0 empty, 1 inserted, 2 after first access, as Basilisk II). MacMount says **8** deliberately (decision 27).
 - `DTInstall trap 1`: the Deferred Task Manager exists on this machine (`_Unimplemented` on the Plus's 128K ROM). `FSM version 294`.
 
@@ -4592,7 +4641,7 @@ mounted MFS image; 7.5 mounts a 2352-byte disc via Foreign File Access.
 - Drags (0.8.1): three images → three rows; a folder → its images; mixed with a text file → images loaded, one box at the end. Scrolling a long list is pulled back to the selection by idle refresh (decision 40).
 - **Eight at once**, mixed containers, a file read on the eighth, all unmounted cleanly. The ninth: Mount greyed (`OPEN_ITEMS.md` §2.19 — the reason was not shown).
 - The "Path:" line said `sync` after an earlier in-memory mount (display only; the stale mount spec again).
-- Trash sentence "It will reappear … when the Macintosh is restarted" is false (§2.38). Apple's own SMI volume goes to the Trash without it, with `Eject Disk` live and doing nothing.
+- Trash sentence "It will reappear … when the Macintosh is restarted" is false. Apple's own SMI volume goes to the Trash without it, with `Eject Disk` live and doing nothing.
 - A floppy inserted with a volume up read normally (§2.39).
 
 ### The §2.45 fixes on the LC475 (7.6.1), fix3 to fix9, 2026-10-29/31

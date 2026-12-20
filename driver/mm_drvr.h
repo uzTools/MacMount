@@ -23,11 +23,13 @@
 
 /*
  * The log lives inside the same block as the rest of the state, so the
- * driver makes exactly one allocation, at Open, and never another.  2 KB
- * is about forty events, which is enough to see what a mount did without
- * being noticeable on a 1 MB Plus.
+ * driver makes exactly one allocation, at Open, and never another.  About
+ * forty events, which is enough to see what a mount did without being
+ * noticeable on a 1 MB Plus.  1920 rather than 2048 since the drive icons
+ * (decision 54): the 128 bytes are what keeps eight mounts at the 4.1,
+ * 512 KB floor with three icons resident (decision 34, `VERIFIED.md`).
  */
-#define MM_DRVR_LOG_BYTES  2048
+#define MM_DRVR_LOG_BYTES  1920
 
 /*
  * The bounce buffer for reads whose device offset is not a multiple of a
@@ -409,18 +411,11 @@ typedef char mm_afp_fits[
  * application context by detection, so the kind travels with the mount
  * rather than being guessed from a block count.
  *
- * THE DISC AND THE HARD DISK HAVE AN ICON; the floppy deliberately has
- * not.  A floppy image already gets the right picture by default and
- * costs the floor nothing, which is the rule the other two are here
- * under as well: an icon is carried only where the default is WRONG.
- * The two cost 516 resident bytes of a system heap that is fixed at boot
- * on the floor target — decision 34's cost, run there (`VERIFIED.md`).
- *
- * MM_MEDIA_HARDDISK is answered too, and with Apple's own drawing: there
- * is no hard-disk picture in any System file to take, so the bytes are
- * `lgri`'s `hdsk` -- the table a Macintosh's own disk drivers hand back
- * (`drvr_icon_for`).  The kind travels either way, so the log says what
- * an image was taken for.
+ * EVERY KIND HAS AN ICON, ours (decision 54): a floppy, a disc, a hard
+ * disk, each with a page over its corner, in black and white for Control
+ * 21/22 on every System (kIconRec) and in colour through Driver Gestalt
+ * where Icon Services asks (MMDriver.colour).  MM_MEDIA_DEFAULT is drawn
+ * as the floppy; the values index both tables, so they may not move.
  *
  * These are the panel's own three kinds with the fourth folded into the
  * default: `mm_media_kind` decides which (`include/macmount.h`), so the
@@ -790,6 +785,12 @@ typedef struct MMDriver {
      * orphanRefNum so that nothing before the log moves.
      */
     uint32_t orphanFileID[MM_DRVR_MAX_MOUNTS];
+    /*
+     * The colour icons the panel handed over (kMMCtlColour): three `icns`
+     * families in the system heap, or null on a machine that never asks
+     * for colour.  Never freed: it lives for the boot (kMMCtlColour).
+     */
+    const uint8_t *colour;
 
     /* ---- the one request in flight, whichever mount it is for ---- */
 
