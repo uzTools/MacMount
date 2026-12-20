@@ -2136,9 +2136,30 @@ Emulated; every shot looked at.
   System 4.1's 800K boot floppy then had no room for MMLog beside it;
   `tools/vmac/mkboot.py` now empties the stock floppy's `Utilities
   Folder` and `Update Folder` (114K, never loaded).
-- **Harness note**: stock `tools/qemu/panel.py` clicked OK on a "could
-  not be locked" box that no longer appears, so its Mount click only
-  activated the panel; the runs here used a copy without that click.
+- **Harness note**: `tools/qemu/panel.py` clicked OK on a "could not be
+  locked" box that has not appeared since decision 35 moved the lock to
+  Mount, so its Mount click only activated the panel; fixed in
+  `16c9b5f` (9.2.2: loads, mounts, opens).
+
+**Real images with their own volume icon** (*measured*, 2026-12-20, the
+0.9.1 panel `8221e66`, 7.6.1 under Basilisk II and 9.2.2 under QEMU,
+every shot looked at). A root custom icon (the root's custom-icon flag
+and an `Icon\r` with `ICN#` −16455) was found, on the host, only on
+`PDROM_F95.toast` and MacExtract's 800K and 1440K floppies;
+Cards & Casino, Education Graphics, LineShare 3.2, SimAnt and Studio8
+carry `Icon\r` only in subfolders.
+
+| system | image | drawn | driver asked (MMLog) |
+|---|---|---|---|
+| 7.6.1 | MacExtract 800K | its own icon | 23 only |
+| 7.6.1 | PDROM_F95 | its own colour icon | 23 only |
+| 7.6.1 | Cards & Casino (no root icon) | ours, the hard disk with the page | `icon 22 2` |
+| 7.6.1 | BIGDISK (ISO 9660, `autorun.inf` naming `BigDisk.ico`) | ours, the CD with the page | `icon 22 1` |
+| 9.2.2 | PDROM_F95, MacExtract 800K | their own icons | 23 only |
+| 9.2.2 | BIGDISK | the CD with the page | 23 only (colour by Driver Gestalt, which logs nothing) |
+
+A volume's own icon always wins, and the Finder never asks the driver
+for one; `autorun.inf` is read by nothing.
 
 ### Mac OS 8.1, measured properly: it does take the bitmap, and 800K beats everything
 
