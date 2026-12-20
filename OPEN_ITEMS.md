@@ -365,3 +365,22 @@ detection stays by content, `CLAUDE.md` § `Scope`), what happens to a
 file it cannot mount, and whether it is a separate program (decision 43)
 or shipped beside the panel.
 
+
+### 2.53 A compressed image's decoder reads synchronously — proposed, later
+
+The decoder block (decision 51) reads the compressed file from the host
+disk's driver and waits, so every compressed mount is synchronous, the
+one exception to asynchronous reads. A file server's image has no disk
+driver to wait on: its bytes come back asynchronously (decision 53), so a
+compressed image on a server can only be expanded (refused by name at
+load and at Mount, measured on the LC475 as a bare `-58` before that).
+
+*Proposed* (the maintainer, 2026-12-19: later, not next): an
+asynchronous decoder, for every compressed mount, local and server. It
+would bring server support and one read path. *Before it:* the 7.5.3
+Finder-copy freeze (§2.37) hits any volume whose reads complete late,
+which an asynchronous decoder would make every compressed mount
+(*hypothesis*); and decoding moves into the completion routine, at
+interrupt level, where the Plus has no Deferred Task Manager. The time a
+chunk takes to decode there, per codec, is to be measured on the
+emulated Plus first; if too long, a completion decodes part of a chunk.
