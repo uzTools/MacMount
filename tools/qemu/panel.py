@@ -527,11 +527,8 @@ def survive(mac, args, stem, volume):
         mac.shot(stem + "-s%s-chosen.png" % tag, settle=1.5)
         mac.key("ret")
         mac.shot(stem + "-s%s-loaded.png" % tag, settle=4.0)
-        # Off the boot CD the lock cannot be set — a disc is
-        # write-protected — and the panel says so in a box, which is
-        # modal and has to go before anything else can be clicked.
-        mac.click(*ALERT_OK)
-        mac.shot(stem + "-s%s-box.png" % tag, settle=2.0)
+        # No box to dismiss: a load locks nothing, and a mount does not
+        # try on a CD, which nothing can write (decision 35).
 
     load("a", "1a", True)
     load("b", "1b", False)
@@ -823,10 +820,6 @@ def run(args, work):
                 mac.key(*type_ahead(name))
                 mac.key("ret")
                 mac.shot(stem + "-g%d-loaded.png" % (n + 1), settle=4.0)
-                if not args.host_disk:
-                    # "could not be locked: error -44" — decision 35
-                    # meeting a write-protected disc, once per load.
-                    mac.click(*ALERT_OK)
             mac.shot(stem + "-gallery.png", settle=3.0)
             print("panel: %s and three images loaded, none mounted "
                   "(Mac OS 9.2.2, mac99, %d MB)" % (out, args.ram))
@@ -852,23 +845,17 @@ def run(args, work):
         mac.shot(stem + "-5-chosen.png", settle=1.5)
         mac.key("ret")
         mac.shot(stem + "-6-loaded.png", settle=4.0)
-        # And out of the way.  What the box says here depends on where the
-        # image is: off the boot CD it is "could not be locked: error -44",
-        # which is decision 35 meeting a write-protected disc and not a
-        # failure of the load; off the host disk the lock succeeds and
-        # there is no box at all.  Clicking OK when there is nothing to
-        # dismiss would land on the desktop and bring the Finder forward,
-        # so this happens only where the box is certain.
-        if not args.host_disk:
-            mac.click(*ALERT_OK)
-            mac.shot(stem + "-6b-box-dismissed.png", settle=2.0)
+        # No box after a load: a load locks nothing, and decision 35's
+        # lock at Mount is not tried on a CD, which nothing can write.
+        # (A click on OK with no box would land on the desktop and bring
+        # the Finder forward.)
         # And then Mount, which is where this run used to stop having
         # anything to click: the capture refused on this system until the
         # host volume's catalog started answering the question the file
         # control block array will not answer here.  The image is on the
-        # boot CD, so decision 35's lock cannot be set on it and the panel
-        # says so — a read-only mount of a read-only image, which is every
-        # mount this build makes anyway.
+        # boot CD, so decision 35's lock is not tried on it — a read-only
+        # mount of a read-only image, which is every mount this build makes
+        # anyway.
         mac.click(*MOUNT_BTN)
         mac.shot(stem + "-7-mounted.png", settle=6.0)
 
