@@ -375,7 +375,7 @@ driver to wait on: its bytes come back asynchronously (decision 53), so a
 compressed image on a server can only be expanded (refused by name at
 load and at Mount, measured on the LC475 as a bare `-58` before that).
 
-*Proposed* (the maintainer, 2026-12-19: later, not next): an
+*Proposed* (the maintainer, 2026-12-20: later, not next): an
 asynchronous decoder, for every compressed mount, local and server. It
 would bring server support and one read path. *Before it:* the 7.5.3
 Finder-copy freeze (§2.37) hits any volume whose reads complete late,
