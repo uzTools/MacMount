@@ -21,14 +21,7 @@ Three images loaded, none mounted, on emulated machines:
 |---|---|
 | ![The panel on System 6.0.8](docs/screenshots/panel-system6.png) | ![The panel on Mac OS 9.2.2](docs/screenshots/panel-macos9.png) |
 
-The panel is a list, one row per loaded image. A row's icon is the image's
-medium (diskette, disc, hard disk), from detection, in Apple's own icons:
-one-bit below four bits of depth, eight-bit above.
-
-![The three icons, monochrome above and in colour below](docs/screenshots/icons.png)
-
-`tools/make_icons.py` generates the art; `VERIFIED.md` § "Apple's own
-row icons" has what the screens showed.
+The panel is a list, one row per loaded image.
 
 ## Getting started
 
