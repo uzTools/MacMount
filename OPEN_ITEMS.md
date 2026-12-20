@@ -139,9 +139,9 @@ renamed or deleted on the server while the panel was closed says
 § `The file server on System 7.5.3, and a moved file, emulated
 (2026-12-18)`). **Open:** a Finder copy out of a server
 image freezes emulated 7.5.3, as any MacMount volume whose reads
-complete late does (`VERIFIED.md` § `A Finder copy out of a
-late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`); System 7 on
-a real machine. *Built since 0.9.0:* a row whose server is gone is kept, Mount grey, and taken back
+complete late does, and a Finder double-click on a file in one froze the
+real LC475 under 7.6.1, pointer stopped (`VERIFIED.md` § `A Finder copy
+out of a late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`). *Built since 0.9.0:* a row whose server is gone is kept, Mount grey, and taken back
 when the volume returns under any reference number (measured,
 `VERIFIED.md` § `A row kept while its file server is gone (2026-12-18)`). A server mount no longer keeps the image open through the File
 Manager, which is what kept AppleShare 3.5 from reconnecting (measured,

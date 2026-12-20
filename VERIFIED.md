@@ -4289,8 +4289,14 @@ anything.
 | the same Finder copy on the 8.1 client (AppleShare 3.7.4) | works, 300000 bytes identical |
 
 So the condition is 7.5.3's Finder and a MacMount volume whose reads
-complete late. Which code spins is not known. Not run: System 6 and a
-real machine (bench Session 13 asks).
+complete late. Which code spins is not known. Not run: System 6.
+
+**On a real machine too** (*measured by the maintainer*, LC475, System
+7.6.1, panel 0.9.1, 2026-12-20): `PFAFF.nrg` (ISO 9660) mounted from the
+share over TCP; a double-click in the Finder on its `PLAYER.INI` froze
+the machine, pointer stopped. So it is not 7.5.3's alone, and a Finder
+open, not only a copy, sets it off. The same image mounted locally is
+not yet tried.
 
 ### A row kept while its file server is gone (2026-12-18)
 
