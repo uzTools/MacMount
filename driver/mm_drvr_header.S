@@ -242,6 +242,14 @@ DrvrIOComplete:
 	move.l	8(%a2),%d0		/* result                     */
 	move.l	4(%a2),%a1		/* dce                        */
 	move.l	(%a2),%a0		/* pb                         */
+	/*
+	 * done.inIODone, for as long as IODone runs: whatever the File
+	 * Manager starts from inside it, our own next Prime included, is
+	 * in this completion's context, and that Prime must not wait
+	 * (MMDriver.waiting).  A count, because the call nests.
+	 */
+	addq.b	#1,12(%a2)
 	jsr	(%a3)
+	subq.b	#1,12(%a2)
 	movem.l	(%sp)+,%a2-%a3
 8:	rts

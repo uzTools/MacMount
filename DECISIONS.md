@@ -25,7 +25,7 @@ decision 26.
 - 11. Merging is resumable (parked)
 - 12. Divergence disables features; never two implementations of a function
 - 13. Probe capabilities, never version numbers
-- 14. One path now; the panel no longer displays it (amended 2026-12-01)
+- 14. One path now; the panel no longer displays it (amended 2026-12-01, 2026-12-20)
 - 15. Displayed volume names are not identifiers
 - 16. Present the volume as ejectable
 - 17. Writing matters most for floppies
@@ -188,7 +188,7 @@ patched systems lie about versions. Ask "does an external file
 system attach?", "does the async call return?", and fall back to the
 canonical path.
 
-## 14. One path now; the panel no longer displays it (amended 2026-12-01)
+## 14. One path now; the panel no longer displays it (amended 2026-12-01, 2026-12-20)
 
 **Keep the System 6 path live everywhere**, behind a setting. Forcing
 the slow path on a G3 is a free A/B when a mount fails. Display the
@@ -198,6 +198,29 @@ our bug-report channel.
 line naming it could never read differently, and the panel no longer
 shows it. MMProbe reports the map the driver reads by; the line comes
 back if a second path ever does.*
+
+*Amended, ruled by the maintainer 2026-12-20: reads stay asynchronous
+below Prime, and are waited for at interrupt level 0 so the File Manager
+sees a completed read.* Prime issues the host read asynchronously as
+before; entered at IPL 0, and not from inside our own completion's call
+into IODone, it then waits with interrupts enabled until the whole
+request is done, and the completion only records each step's result.
+Entered at a raised IPL, or from inside that completion, it returns in
+progress as it always did. Why: the System 7.5.3 Finder abandons an
+asynchronous `_Read` whose parameter block is on its stack when the read
+does not complete inside the call, and the File Manager then stops the
+machine at interrupt time (`OPEN_ITEMS.md` § 2.54); every file server's
+read, and any host driver that defers, completes late. One path still:
+the same issue, pump and completion serve both, and the interrupt level
+only decides whether Prime stays for the answer (decision 23). Measured
+cost: `.MacMount` 8414 → 8518 bytes, and the log ring 1920 → 1792 bytes
+to keep eight mounts at the floor. Risks: a caller of a read at IPL 0
+now waits for a server that has gone until the transport gives up
+(AppleTalk about two minutes, measured; TCP when the connection closes);
+a read started at IPL 0 from inside another driver's deferred task would
+wait for a completion that cannot run until that task ends, which the
+`inIODone` test covers only for our own completion. `VERIFIED.md` §
+`Prime waits at interrupt level 0 (decision 14, 2026-12-20)`.
 
 ## 15. Displayed volume names are not identifiers
 

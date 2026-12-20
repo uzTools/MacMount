@@ -4438,8 +4438,9 @@ and Finder copies, no freeze, without the wait. 8.1 over TCP: the same,
 no freeze; with the wait, copies identical, Unmount, Mount and the
 lost-connection box unchanged; `.AFPTranslator` completes at IPL 0 from
 an Open Transport deferred task, and the File Manager's reads arrive
-synchronous (A002) there. Not run: a read in flight when the server
-dies, under the wait; 7.6.1 over TCP (its TCP client needs Open
+synchronous (A002) there. The wait as committed, and a read in flight
+when the server dies: § `Prime waits at interrupt level 0 (decision 14,
+2026-12-20)` below. Not run: 7.6.1 over TCP (its TCP client needs Open
 Transport 1.1.2); real hardware.
 
 **On a real machine too** (*measured by the maintainer*, LC475, System
@@ -4452,6 +4453,36 @@ mounted from the share) opened by double-click. So the freeze needs more
 than a late read: ISO 9660 through Foreign File Access, or a document no
 application claims (`.INI`), or both. The same image mounted locally is
 not yet tried.
+
+### Prime waits at interrupt level 0 (decision 14, 2026-12-20)
+
+*Measured*, emulated, the committed driver (`.MacMount` 8518 bytes, log
+ring 1792; main before it 8414), every run a cold boot, every shot
+looked at. The wait only runs where a read completes late: Mini vMac's
+disk always answers inside the call (`readnow` throughout), so those
+rows check that nothing else moved.
+
+| tier | case | result |
+|---|---|---|
+| Plus 512K, 4.1 (`tools/vmac/panel.py --system 4 --mem 512K`) | the stock sequence | all steps; **`open -32 8`**, system heap 1456 free, 888 largest. With the log ring at 1920 it granted `open -32 6` |
+| Plus, 6.0.8 (`--system 6`) | the stock sequence | all steps, `open -32 8` |
+| Plus, 7.0.1 (`--system 7`) | the stock sequence | all steps, `open -32 8` |
+| Plus, 7.0.1, 4 MB (`--system 7 --mem 4M --compressed`, `udif_udzo_800k.dmg`) | Load Compressed, Mount, window, MMLog | `mount 7 1600`, window opens, `read` lines through the decoder |
+| Quadra, 7.5.3 | a local 800K image through the panel: Finder copies of `Data` and `F64`, `Read Me` opened | copies byte-identical, Read Me reads |
+| Quadra, 7.5.3 | an 800K image through `.MMDefer` completing every read about a tick late (42 held reads), Finder copies of `F4`, `F64`, `Data` | **no freeze**, copies byte-identical (before: froze at the first copy) |
+| Quadra, 8.1 (`tools/bii/panel.py`) | a local HFS mount, window, Put Away | all steps |
+| Quadra, 8.1 (`tools/bii/panel.py --unmount --image fixtures/iso_basic.iso`) | ISO 9660 through Foreign File Access, window, Unmount | all steps, `MACMOUNT TEST` with its two files |
+| G4, 9.2.2 (`tools/qemu/panel.py --read-file "Read Me"`, an 800K image whose Read Me is TEXT) | mount, open, read in SimpleText | Read Me reads |
+| AppleTalk, 7.5.3 client, emulated server | Finder copies out of a server image (`F4` to the boot disk, `Data` to Unix) | landed, `Data` byte-identical |
+| AppleTalk, 7.5.3 | Unmount, Mount again | both work |
+| AppleTalk, 7.5.3 | **the server killed (process killed) during a 14 MB Finder copy** | the machine kept running (Ticks advancing every 10 s), the copy's read outstanding (FS queue head held) for about **two minutes**; then "connection has unexpectedly closed down", "couldn't be read, because a disk error occurred", Stop; the panel then gave the lost-server box for each mount, and both rows "Its file server is not connected." |
+| TCP, 8.1 client, netatalk | a Finder copy of `Data` out of a server image | byte-identical |
+| TCP, 8.1 | **afpd stopped during a 14 MB Finder copy** | within 10 s "connection has unexpectedly closed down", then the disk-error alert, Stop; the lost-connection box for each mount, rows "not connected" |
+
+Not run: a server that goes silent without closing its TCP connection
+(cable pulled), where the wait lasts as long as Open Transport's own
+timeout; a read started at IPL 0 from another driver's deferred task;
+real hardware (`BENCH.md` § `Session 14 — the LC475, Prime waits`).
 
 ### A row kept while its file server is gone (2026-12-18)
 

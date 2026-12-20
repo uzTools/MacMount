@@ -26,10 +26,11 @@
  * driver makes exactly one allocation, at Open, and never another.  About
  * forty events, which is enough to see what a mount did without being
  * noticeable on a 1 MB Plus.  1920 rather than 2048 since the drive icons
- * (decision 54): the 128 bytes are what keeps eight mounts at the 4.1,
- * 512 KB floor with three icons resident (decision 34, `VERIFIED.md`).
+ * (decision 54), and 1792 since Prime waits at interrupt level 0
+ * (decision 14): each 128 bytes is what kept eight mounts at the 4.1,
+ * 512 KB floor (decision 34, `VERIFIED.md`).
  */
-#define MM_DRVR_LOG_BYTES  1920
+#define MM_DRVR_LOG_BYTES  1792
 
 /*
  * The bounce buffer for reads whose device offset is not a multiple of a
@@ -825,9 +826,21 @@ typedef struct MMDriver {
      * stack instead.
      */
     uint8_t     inIssue;          /* inside PBReadAsync right now      */
-    uint8_t     stepDone;         /* it completed before returning     */
+    volatile uint8_t stepDone;    /* it completed before returning,
+                                     or while Prime waited for it      */
     int16_t     stepErr;          /* its RESULT; the count is judged
                                      after PBReadAsync returns          */
+
+    /*
+     * PRIME IS WAITING for the step in flight (decision 14, amended
+     * 2026-12-20): Prime was entered at interrupt level 0 and not from
+     * inside our own completion, so it finishes the request before it
+     * returns, and the completion routine only records the step's result
+     * in stepDone and stepErr, as it does for a step that completes
+     * inside PBReadAsync.  Set before the first read is issued, so that a
+     * completion arriving between two steps can never find it clear.
+     */
+    volatile uint8_t waiting;
 
     /*
      * Where the completion routine went, rather than what it achieved.
@@ -872,11 +885,19 @@ typedef struct MMDriver {
      * What has to be finished when the last read lands.  Read by the
      * assembly in mm_drvr_header.S, which loads A0, A1 and D0 from these
      * three fields in this order, so they may not be reordered.
+     *
+     * `inIODone` counts the completion routine's calls into IODone still
+     * running.  The assembly raises it around the call; whatever the
+     * File Manager starts from inside that call, including the next read
+     * of this driver, runs in the completion's context, which may be a
+     * deferred task that the read it would wait for needs, so a Prime
+     * that finds it non-zero never waits.
      */
     struct {
         ParmBlkPtr pb;            /* +0: the request to complete       */
         DCtlPtr    dce;           /* +4: our device control entry      */
         int32_t    result;        /* +8: what to complete it with      */
+        volatile uint8_t inIODone;/* +12: raised by the assembly       */
     } done;
     /*
      * Last, and a flexible array member, because the count is decided at
@@ -886,6 +907,11 @@ typedef struct MMDriver {
      */
     MMMount  mount[];
 } MMDriver;
+
+/* DrvrIOComplete in mm_drvr_header.S raises and lowers the byte at +12. */
+typedef char mm_drvr_done_inIODone_at_12[
+    offsetof(MMDriver, done.inIODone) - offsetof(MMDriver, done) == 12
+    ? 1 : -1];
 
 /* What Open asks NewPtrSysClear for, with n slots. */
 #define MM_DRVR_BYTES(n)  ((Size)sizeof(MMDriver) + (Size)(n) * (Size)sizeof(MMMount))

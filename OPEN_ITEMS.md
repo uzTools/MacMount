@@ -134,12 +134,15 @@ head overwritten and stops the machine with `_SysError(27)`. The fault is
 the Finder's; a local disk never shows it, because its reads complete
 inside the call. Users are warned in the release notes.
 
-*Candidate workaround*, measured on emulated 7.5.3 through `.MMDefer`
-and on emulated AppleTalk and TCP servers: Prime entered at interrupt level 0 waits for its late read before
-returning, as a synchronous disk does; entered at a raised level it
-returns in progress as now. It touches decisions 12, 14 and 23 and the
-maintainer rules on it. *To close:* the ruling, then the workaround
-committed with a floor run, and a read in flight when the server dies.
+*Worked around, not yet on hardware* (decision 14, amended 2026-12-20):
+Prime entered at interrupt level 0 waits for its late read before
+returning, as a synchronous disk does; emulated, the 7.5.3 copies land,
+the floor keeps eight mounts, and a server dying under a read gives the
+Finder an error after the transport's timeout (`VERIFIED.md` § `Prime
+waits at interrupt level 0 (decision 14, 2026-12-20)`). *To close:* real
+hardware with this build: the LC475 under 7.6.1 (`BENCH.md` § `Session
+14 — the LC475, Prime waits`), and a 7.5.3 machine if one exists; the
+release notes' warning goes when it passes.
 
 ### 2.55 A Finder double-click on a server image froze the LC475 under 7.6.1
 

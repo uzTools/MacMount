@@ -871,6 +871,62 @@ static long drvr_pump_loop(MMDriver *st)
 }
 
 /*
+ * A step that completed after PBReadAsync returned: judge it, move the
+ * cursor on, and issue the next.  Returns what drvr_pump returns.  Called
+ * by the completion routine, and by Prime's wait (drvr_wait), for the
+ * same step at the same point of the transfer.
+ */
+static long drvr_next_step(MMDriver *st, long result)
+{
+    if (drvr_host_result(st, result) != noErr) {
+        TRACE_SITE(5, result);
+        return drvr_settle(st, ioErr, 0);
+    }
+    if (mm_transfer_finish(&st->xfer) != kMMOk) {
+        TRACE_SITE(6, 0);
+        return drvr_settle(st, ioErr, 0);
+    }
+    return drvr_pump(st);
+}
+
+/*
+ * Prime's side of decision 14 (amended 2026-12-20): stay until the
+ * request is finished.  Each step that did not complete inside
+ * PBReadAsync is waited for here, with interrupts enabled, and its
+ * completion only records the result (MMDriver.waiting).  Returns the
+ * settled block, as drvr_pump does once nothing is in flight.
+ *
+ * There is no time limit, and none is ours to set: the host driver
+ * decides when a read has failed.  A disk answers within a revolution;
+ * .XPP and .AFPTranslator give up on a server that has gone after their
+ * own timeouts (`VERIFIED.md` has what was measured), and until then the
+ * caller waits, as it would on a synchronous disk.
+ */
+static long drvr_wait(MMDriver *st, long settled)
+{
+    while (settled == 0) {
+        while (!st->stepDone)
+            ;
+        settled = drvr_next_step(st, st->stepErr);
+    }
+    return settled;
+}
+
+/*
+ * The 68000's status register, for the interrupt level a call came in
+ * at.  `move from SR` is privileged from the 68010 up, and Prime runs in
+ * supervisor mode on every one of them: the Device Manager raises the
+ * mask itself in the same path, before it calls us.
+ */
+static uint16_t drvr_sr(void)
+{
+    uint16_t sr;
+
+    __asm__ __volatile__("move.w %%sr,%0" : "=d"(sr));
+    return sr;
+}
+
+/*
  * Entered from the assembly stub at interrupt time, with the parameter
  * block our own read used and its result.
  *
@@ -921,7 +977,7 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
         return 0;              /* nothing outstanding; not ours to finish */
     }
 
-    if (st->inIssue) {
+    if (st->inIssue || st->waiting) {
         st->nCompInIssue++;
 #if MM_DRVR_TRACE
         /* what a completion inside PBReadAsync carries, when it is not a
@@ -932,8 +988,10 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
                      (int32_t)hostPB->ioParam.ioActCount);
 #endif
         /*
-         * Called from inside PBReadAsync.  Record it and unwind; the
-         * loop in drvr_pump will account for it and issue the next.
+         * Called from inside PBReadAsync, or while Prime waits for this
+         * step (MMDriver.waiting).  Record it and unwind; the loop in
+         * drvr_pump, or the one in drvr_wait, will account for it and
+         * issue the next.
          *
          * The RESULT is recorded and the byte count is NOT judged here:
          * a real SCSI driver can call this before it has written
@@ -954,16 +1012,7 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
        which is the path this whole exercise is about. */
     st->cur->nDeferred++;
 
-    if (drvr_host_result(st, result) != noErr) {
-        TRACE_SITE(5, result);
-        return drvr_settle(st, ioErr, 0);
-    }
-    if (mm_transfer_finish(&st->xfer) != kMMOk) {
-        TRACE_SITE(6, 0);
-        return drvr_settle(st, ioErr, 0);
-    }
-
-    return drvr_pump(st);
+    return drvr_next_step(st, result);
 }
 
 /*
@@ -1099,7 +1148,34 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         st->traceDepth    = 0;
 #endif
 
+        /*
+         * WAIT, AT INTERRUPT LEVEL 0 (decision 14, amended 2026-12-20).
+         *
+         * A request whose read is still in flight when Prime returns is
+         * one the File Manager's caller sees pending, and the System
+         * 7.5.3 Finder abandons such an asynchronous _Read with its
+         * parameter block on its stack: the File Manager then finds its
+         * queue head overwritten when we complete, and stops the machine
+         * at interrupt time (`OPEN_ITEMS.md` § 2.54).  A local disk never
+         * shows it, because its reads complete inside the call.  So when
+         * it is safe to wait, Prime waits, and the caller sees what a
+         * disk gives it: a finished read.
+         *
+         * Safe means two things.  Interrupt level 0, or the completion
+         * we would wait for could never be delivered.  And not inside
+         * our own completion's call into IODone (done.inIODone): a read
+         * the File Manager starts from there runs in that completion's
+         * context, which for .AFPTranslator is a deferred task, and the
+         * next one cannot run until it ends.  Anywhere else the request
+         * goes on asynchronously as it always has.
+         */
+        st->waiting = (uint8_t)((drvr_sr() & 0x0700) == 0
+                                && st->done.inIODone == 0);
         settled = drvr_pump(st);
+        if (st->waiting) {
+            settled = drvr_wait(st, settled);
+            st->waiting = 0;
+        }
         if (settled == 0) {
             /* Genuinely outstanding: a completion routine will finish it
                from an interrupt, and only then does nDeferred move. */
@@ -1112,9 +1188,10 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 
         /*
          * The whole transfer finished before Prime returned, because the
-         * host driver completes inside PBReadAsync.  Nothing is pending,
-         * so the request must be finished the ordinary way — the stub
-         * calls IODone with what is returned here, exactly once.
+         * host driver completes inside PBReadAsync or because Prime
+         * waited for it.  Nothing is pending, so the request must be
+         * finished the ordinary way — the stub calls IODone with what is
+         * returned here, exactly once.
          */
         drvr_log(st, "readnow", (int32_t)vblock,
                  (int32_t)st->done.result);
