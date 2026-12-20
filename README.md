@@ -93,8 +93,6 @@ one floppy costs none.
 
 ## What it can mount
 
-In plain words:
-
 - **CD images**: `.iso`, `.cdr`, `.toast`, `.bin`/`.cue` (including mixed-mode
   discs), Nero `.nrg`, in every common sector layout.
 - **Floppy images**: raw (400K, 800K, 1.4M), Disk Copy 4.2, DART, Disk Copy 6
@@ -312,9 +310,8 @@ each tool's documentation and the community's record.
 
 ## For developers
 
-Everything below is for people building or testing MacMount. The reasons
-behind the design are in `CLAUDE.md` and `DECISIONS.md`; `CLAUDE.md` lists
-every document and when to read it.
+The reasons behind the design are in `CLAUDE.md` and `DECISIONS.md`;
+`CLAUDE.md` lists every document and when to read it.
 
 ### Building
 
