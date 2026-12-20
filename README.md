@@ -97,8 +97,10 @@ one floppy costs none.
   discs), Nero `.nrg`, in every common sector layout.
 - **Floppy images**: raw (400K, 800K, 1.4M), Disk Copy 4.2, DART, Disk Copy 6
   (NDIF) and self-mounting `.smi`, MOOF, and 524-byte-sector dumps.
-- **Disk images**: `.dmg` (UDIF), raw HFS images, images with an Apple
-  Partition Map, and any of the above inside a MacBinary wrapper.
+- **Disk images**: `.dmg` (UDIF), raw HFS images, and whole hard-disk
+  images with an Apple Partition Map, such as BlueSCSI's and SCSI2SD's
+  `.hda` files or an emulator's `.hdv`; and any of the above inside a
+  MacBinary wrapper.
 - **Inside the image**: HFS, MFS, ISO 9660 or High Sierra. HFS+ (Mac OS
   Extended) inside an image mounts on Mac OS 8.1 and later, which read it
   themselves, and is refused earlier.
@@ -108,7 +110,8 @@ one floppy costs none.
 MacMount reads what is in the file, not what it is called, so a `.toast`
 holding an HFS partition mounts as one, and an image with an Apple
 Partition Map gives you its first HFS partition rather than the whole
-file. Images over 2 GB are refused. Anything refused is refused *by
+file (on a hard-disk image with several, only the first). Images over
+2 GB are refused, which rules out the larger hard-disk images. Anything refused is refused *by
 name*: "Nero image: multisession, cannot be mounted", never "not a
 recognised disk image". A MOOF holding flux, and an A2R, are refused by
 name; Mode 2 Form 2 is refused.
