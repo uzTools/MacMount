@@ -84,6 +84,7 @@ def set_boot_shell(path, name):
 
 
 KEEP = {"System", "Finder"}       # everything else in the System Folder goes
+SPARE_ROOT_FOLDERS = ("Utilities Folder", "Update Folder")
 
 
 def set_boot_hello(path, name):
@@ -170,6 +171,15 @@ def strip_system_folder(keep=KEEP):
             subprocess.run(["hrmdir", child], capture_output=True)
         else:
             subprocess.run(["hdel", child], capture_output=True)
+
+    # And the files in the stock floppy's two root folders of installers
+    # and notes, never loaded by anything here: System 4.1's 800K boot
+    # disk ran out of room for MMLog once the panel carried its colour
+    # icons (2026-12-20), and these are 114K of it.  The folders stay,
+    # so the desktop the harness clicks on does not move.
+    for spare in SPARE_ROOT_FOLDERS:
+        if spare in {n for n, is_folder in hdir_entries(":") if is_folder}:
+            remove_tree(":" + spare)
 
     left = {n for n, _ in hdir_entries(":" + SYS_FOLDER)}
     if not set(keep).issubset(left):

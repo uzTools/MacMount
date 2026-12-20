@@ -65,6 +65,7 @@ decision 26.
 - 51. A compressed image mounts through the panel's decoder block, not the driver
 - 52. A MOOF decodes per track; a missing sector stays missing; it behaves as the real floppy
 - 53. An image on an AppleTalk file server is read through `.XPP` — experimental
+- 54. A mounted image draws our icon: one bit everywhere, colour where Icon Services asks
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -1516,6 +1517,68 @@ System 6 machine that loads AppleShare may need a larger system heap than
 the boot blocks' 128 KB for `.MacMount` to open ("The driver would not
 open: error -108"); 192 KB worked (`VERIFIED.md` § `An image mounted off
 an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)`).
+
+## 54. A mounted image draws our icon: one bit everywhere, colour where Icon Services asks
+
+**Every mount answers the Finder's Control 21/22 with our own 32×32
+`ICN#` — a floppy, a disc or a hard disk drawn full size with a
+dog-eared page over its corner — the floppy image included. Where Icon
+Services exists (Mac OS 8.5 and later) the same three drawings answer
+in colour, through Driver Gestalt.** Ruled by the maintainer on
+2026-12-20, with the drawings (`tools/make_drive_icons.py`).
+
+*The floppy used to refuse, and that was a choice of cost, not of
+correctness.* An icon was carried only where the Finder's default was
+wrong, and a floppy image's default — the Finder's own floppy — was
+right and free. The price was Get Info: it prints the string after a
+21/22 answer as "Where:", so a refusing drive read "AppleTalk" on 4.1
+and 6.0.8 and "unknown drive" on 8.1. The ruling is that a mounted image
+says what it is, like the others: an image of a floppy, not a floppy.
+
+*Apple's `lgri` bytes are gone, and with them two colour pictures.*
+The disc and the hard disk used to be the exact `cddr` and `hdsk`
+records of Mac OS 9.2.2's `lgri` table; 8.1 matched `hdsk` and 9.2.2
+matched both, and drew their own colour families instead. Our bytes
+match nothing, so **8.1 draws our icon in one bit** (it has no Icon
+Services to ask), and 9.2.2 draws ours in colour through the route
+below. Nothing of Apple's is carried any more.
+
+*How colour is delivered* (TN1189, "Color Icons"; how Disk Copy 6.3.3
+and ShrinkWrap 3.5.1 do it): Icon Services sends Status 43 (Driver
+Gestalt) with `mics` or `dics` to a driver whose `dCtlFlags` has bit 2
+set, and takes a pointer to an `icns` family. The families — `ICN#`,
+`icl8`, `ics#`, `ics8` each, about 4.9 KB for the three — are the
+panel's resource `'MMci'`, and the panel copies them into the system
+heap **only where Gestalt `'icon'` bit 4 (`HasIconServices`) is set**
+(13: asked, not inferred from a version), once a boot: it asks the
+driver first. Handing the block over is what sets the Driver Gestalt
+flag, so a machine that never asks for colour is never asked about it,
+and holds neither the block nor the flag.
+
+*Who owns the block: nobody frees it; it lasts the boot.* Icon Services
+holds what a driver answered for as long as it likes, so a block freed
+while anything might still draw from it is a crash deferred; never
+freeing it cannot be. The driver keeps no code to free it (34), and
+knows nothing of the block but a pointer: the panel unpacks it (PackBits,
+`'MMci'`), and the driver's Driver Gestalt flag, set by the handover, is
+how the panel sees from the DCE that it is already there. A driver
+closed and opened again would be handed a second one; that has never
+been seen to happen, and it costs one block, only where Icon Services
+is.
+
+*A volume's own custom icon still wins.* An `Icon\r` file with the
+volume's custom-icon bit is the volume's, and the Finder (7.x) and Icon
+Services (8.5+) prefer it to any driver's; this is checked, not assumed
+(`VERIFIED.md` § `Our icons on the desktop, every tier (2026-12-20)`).
+
+*The cost is a floor fact* (34): `.MacMount` 8032 → 8414 bytes — three
+records of 272 (an odd one is refused, `MACOS-NOTES.md`) where two were
+542, and 76 bytes of Driver Gestalt — which cost one mount slot in
+three at System 4.1, 512 KB (`open -32 8` → 7). **The log ring paid for
+it, 2048 → 1920 bytes** (`MM_DRVR_LOG_BYTES`), and the floor grants 8
+again; that trade is offered, not ruled, and the maintainer decides it
+(the alternative is seven slots at the floor). Measured in `VERIFIED.md`
+under the same section.
 
 ## Scope: the reasoning behind each format line
 

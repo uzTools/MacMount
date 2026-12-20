@@ -37,6 +37,11 @@ python3 tools/check_docs.py || fail "documentation checks"
 echo "=== the control panel's icons are what the script draws ==="
 python3 tools/make_cdev_icons.py --check || fail "mac/mm_cdev_icons.r is stale"
 
+# And the icons of a mounted image, black and white for the driver and
+# colour for the panel, the same way (decision 54).
+echo "=== the drive icons are what the script draws ==="
+python3 tools/make_drive_icons.py --check || fail "the drive icons are stale"
+
 # The row icons are Apple's, generated out of a Mac OS 9.2.2 System
 # Resources file by tools/make_icons.py.  That file is Apple's and is not
 # in this repository, so the check runs only where the emulator's disk

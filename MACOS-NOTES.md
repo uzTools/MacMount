@@ -742,8 +742,10 @@ the catalog's; `hvol` reads the MDB's. Patch all four, same length.
 
 *Measured* with the third ejectable build, since merged (2026-12-12): "MacMount image" on 4.1 and
 6.0.8, "Test Volume, MacMount image" on 7.0.1, 7.5.3 and 8.1. A drive
-refusing 21/22 (a floppy image) reads "AppleTalk" on 4.1 and 6.0.8 and
-"unknown drive" on 8.1. *Where:* `MM_DRVR_WHERE` in `driver/mm_drvr.c`.
+refusing 21/22 reads "AppleTalk" on 4.1 and 6.0.8 and "unknown drive" on
+8.1; since every kind answers (decision 54) a floppy image reads "MacMount
+image" on 4.1 and 6.0.8 and "<volume>, MacMount image" on 7.5.3 and 7.6.1
+(measured 2026-12-20). *Where:* `MM_DRVR_WHERE` in `driver/mm_drvr.c`.
 
 ### Mac OS 9 asks before putting a non-ejectable volume away, and says why
 
@@ -771,16 +773,43 @@ How a volume gets its icon, every tier, each step measured (`VERIFIED.md`):
    8.1 and 9.2.2, colour desktop or not.
 3. Except: 8.1 and 9.2.2 match Apple's exact `lgri` bytes and substitute
    their own colour family — 9.2.2 for `cddr` and `hdsk`, 8.1 for `hdsk`
-   only. One pixel off and 8.1 draws the bitmap.
+   only. One pixel off and 8.1 draws the bitmap. **7.6.1** takes `cddr`
+   and asks 21 and 20 as well, then draws the Finder's generic DOCUMENT
+   icon — the "white sheet" an ISO 9660 image showed on the LC475, and
+   reproduced emulated with Apple's bytes
+   (`VERIFIED.md` § `Our icons on the desktop, every tier (2026-12-20)`);
+   its `hdsk` is drawn as the bar
+   it is. That 7.6.1 matches the bytes is a *hypothesis*; that our own
+   bytes are taken at the first ask and drawn is measured. The external
+   file system is not involved: the Finder asks the driver for an ISO
+   9660 volume as for any other.
+3a. Since decision 54 no answer is Apple's: every tier draws ours, in one
+   bit up to 8.1 and 7.6.1, in colour on 9.2.2 through Driver Gestalt
+   (`mics`/`dics`, below).
+3b. A volume with a custom icon (an `Icon\r` file and the root's
+   `kHasCustomIcon`) is drawn with it and the driver is not asked at all:
+   measured on 7.5.3 and 7.6.1, no `icon 22` line for that drive.
 4. No answer: System 6/7 draw a floppy; 8.1 a floppy below ~2.88 MB (line
    between 2 and 8 MB, unmeasured) and its colour hard disk above, ISO
    9660 included.
 5. On 8.1 a floppy-sized volume is a floppy whatever the driver says
    (why three 800K runs looked like 8.1 ignoring drivers). csCode 23
-   changes nothing (`$0601`, `$00000B01` tried).
+   changes nothing (`$0601`, `$00000B01` tried). 7.5.3 and 7.6.1 ask 23
+   a few times around each mount, interleaved with reads; refused, they
+   still take 22 and draw it (measured 2026-12-20).
+6. **An icon at an ODD address is refused**, silently: System 6.0.8 took
+   a floppy record at an even address and a hard disk one, and for the
+   disc, 271 bytes into the same array, asked 21 and 20 as well and drew
+   its own floppy. So each 21/22 record is padded to an even length.
 
-Still wrong: a CD image on 8.1 draws our 1-bit disc; whether colour needs
-a real CD drive is unmeasured.
+**Colour, Mac OS 8.5 and later** (TN1189, "Color Icons"): Icon Services
+sends Status csCode 43 (Driver Gestalt), selector `mics` (medium) or
+`dics` (drive) in `csParam[0..1]`, to a driver whose `dCtlFlags` has bit
+2 set, and takes a pointer to an `icns` family in `csParam[2..3]`.
+Gestalt `'icon'` bit 4 is `HasIconServices` (Universal Interfaces 3.4;
+measured only in effect: 9.2.2 drew our `icl8`/`ics8`, 8.1 our 1-bit
+`ICN#`). Nothing earlier asks. *Where:* `colour_icons` in `mac/mm_mac.c`, Status
+43 in `driver/mm_drvr.c`.
 
 Where the pictures are:
 

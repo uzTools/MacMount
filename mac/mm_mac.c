@@ -15,6 +15,7 @@
 #include <Files.h>
 #include <LowMem.h>
 #include <MacMemory.h>
+#include <Quickdraw.h>          /* UnpackBits: the colour icons */
 #include <Resources.h>
 
 #include "mm_mac.h"
@@ -3482,6 +3483,8 @@ short mm_mac_installed_driver(void)
     return 0;
 }
 
+static void colour_icons(short ref);
+
 OSErr mm_mac_open_driver(short *drvrRefOut)
 {
     short  ref = 0;
@@ -3543,6 +3546,7 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
         HLock(h);
         HNoPurge(h);
     }
+    colour_icons(ref);
     return noErr;
 }
 
@@ -3568,6 +3572,58 @@ static void put_ctl_pointer(short *csParam, const void *p)
     b[1] = (uint8_t)(v >> 16);
     b[2] = (uint8_t)(v >> 8);
     b[3] = (uint8_t)v;
+}
+
+/*
+ * THE COLOUR ICONS, put where Icon Services can be handed them (decision
+ * 54).  Mac OS 8.5's Icon Services asks a driver for an `icns` family by
+ * Driver Gestalt; nothing earlier asks for colour at all, so the block
+ * exists only on a machine that has Icon Services -- asked of Gestalt,
+ * `gestaltIconUtilitiesHasIconServices`, bit 4 of 'icon' (Universal
+ * Interfaces 3.4's Gestalt.h; Retro68 names the selector, not the bit),
+ * never of a version (decision 13).
+ *
+ * ONCE A BOOT: the driver holds a block exactly when its DCE has Driver
+ * Gestalt on, which taking one is what turns on; only otherwise is 'MMci'
+ * (0) unpacked into the system heap and handed over.  From then on the
+ * block is the boot's: nothing frees it (decision 54).  Any failure is
+ * silent: the black-and-white icon is still answered.
+ */
+#define kGestaltIconAttr          0x69636F6EL    /* 'icon' */
+#define kGestaltHasIconServices   4
+#define kMMCtlColour              2002
+#define kDriverGestaltEnable      0x0004         /* dCtlFlags bit 2 */
+
+static void colour_icons(short ref)
+{
+    CntrlParam cpb;
+    DCtlPtr    dce = mm_mac_dce_for(ref);
+    long       attr;
+    Handle     h;
+    Ptr        blk;
+    Size       n;
+
+    if (dce == 0 || (dce->dCtlFlags & kDriverGestaltEnable) != 0
+        || !ask_gestalt((OSType)kGestaltIconAttr, &attr)
+        || (attr & (1L << kGestaltHasIconServices)) == 0)
+        return;                         /* held already, or not wanted */
+    h = GetResource('MMci', 0);
+    if (h == 0)
+        return;
+    /* A long, the unpacked size, then three offsets and the families, all
+       in PackBits form (tools/make_drive_icons.py). */
+    n   = (Size)mm_be32_inline((const uint8_t *)*h);
+    blk = NewPtrSys(n);
+    if (blk != 0) {
+        Ptr src = *h + 4, dst = blk;
+
+        UnpackBits(&src, &dst, (short)n);
+        ctl_pb(&cpb, ref, 0, kMMCtlColour);
+        put_ctl_pointer(cpb.csParam, blk);
+        if (PBControlSync((ParmBlkPtr)&cpb) != noErr)
+            DisposePtr(blk);
+    }
+    ReleaseResource(h);
 }
 
 static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
