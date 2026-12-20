@@ -1576,8 +1576,8 @@ records of 272 (an odd one is refused, `MACOS-NOTES.md`) where two were
 542, and 76 bytes of Driver Gestalt — which cost one mount slot in
 three at System 4.1, 512 KB (`open -32 8` → 7). **The log ring paid for
 it, 2048 → 1920 bytes** (`MM_DRVR_LOG_BYTES`), and the floor grants 8
-again; that trade is offered, not ruled, and the maintainer decides it
-(the alternative is seven slots at the floor). Measured in `VERIFIED.md`
+again; the maintainer ruled the trade on 2026-12-20 ("smaller log"),
+over seven slots at the floor. Measured in `VERIFIED.md`
 under the same section.
 
 ## Scope: the reasoning behind each format line
