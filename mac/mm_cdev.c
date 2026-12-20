@@ -4434,7 +4434,14 @@ static Boolean demand_fits(MMPanel *pan)
 /* What the user said about a compressed image. */
 enum { kAskCancel = 0, kAskExpand = 1, kAskCompressed = 2 };
 
-static short ask_compressed(MMPanel *pan, Boolean canDemand)
+/* A compressed image on a file server is never mounted compressed: its
+   decoder reads a disk (decision 53), so only Expand is offered, and why. */
+static Boolean on_server(short vRefNum)
+{
+    return (Boolean)(mm_mac_host_refusal(vRefNum) == kMMHostNoDriver);
+}
+
+static short ask_compressed(MMPanel *pan, Boolean canDemand, Boolean server)
 {
     Str255  msg;
     GrafPtr save;
@@ -4453,9 +4460,13 @@ static short ask_compressed(MMPanel *pan, Boolean canDemand)
         pstr(msg, canDemand ? kSTracksAsk : kSTracksNoRoom);
     else
         pstr(msg, canDemand ? kSCompressedAsk : kSCompressedNoRoom);
+    if (server && !canDemand)
+        pstr(msg, kSCompressedOnServer);
     /* The way out the box names: MultiFinder only where it is not
        already running, since only then would it find the room. */
-    if (!canDemand)
+    if (server && !canDemand)
+        pcat_str(msg, kSNoRoomExpandFirst);
+    else if (!canDemand)
         pcat_str(msg, mm_mac_multifinder_running() ? kSNoRoomExpandFirst
                                             : kSNoRoomUseMultiFinder);
 #if MM_HEAP_PROBE
@@ -4804,7 +4815,8 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * out with two volumes nobody had asked for.
          */
         if (expandable(pan->cap.info.refused)) {
-            short how = ask_compressed(pan, demand_fits(pan));
+            Boolean srv = on_server(vRefNum);
+            short   how = ask_compressed(pan, !srv && demand_fits(pan), srv);
 
             if (how == kAskCompressed) {
                 r = compressed_row(pan, 0, vRefNum, dirID, nm, 0);
@@ -5355,8 +5367,9 @@ static void do_mount_held(MMPanel *pan, short index)
      * and is mounted like any other.
      */
     if (status != kMMOk && expandable(pan->cap.info.refused)) {
-        OSErr refusal;
-        short how = mount_compressed(pan, r, &refusal);
+        OSErr refusal = noErr;
+        short how = on_server(r->vRefNum) ? kDemandExpand
+                                          : mount_compressed(pan, r, &refusal);
 
         if (how == kDemandMounted)
             return;                     /* mounted where it is */
@@ -5373,7 +5386,7 @@ static void do_mount_held(MMPanel *pan, short index)
         }
         /* The heap would not give the block up now: the one thing left
            is to expand it, and that is asked. */
-        if (ask_compressed(pan, false) != kAskExpand
+        if (ask_compressed(pan, false, on_server(r->vRefNum)) != kAskExpand
             || !offer_expand(pan, r)) {
             mm_mac_capture_close(&pan->cap);
             if (pan->expandWhy[0] != 0)

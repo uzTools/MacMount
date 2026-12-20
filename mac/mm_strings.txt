@@ -23,6 +23,7 @@ kSCouldNotBeLocked        "The image is mounted, but its file could not be locke
 kSMountedCompressed        "Mounted compressed, "
 kSCompressedAsk            "This image file is compressed. Do you want to expand it to the hard drive, or load it compressed? Mounting it compressed may cause delays and slowdowns when you use the files on it."
 kSCompressedNoRoom         "This image file is compressed, and there is not enough system memory to mount it compressed; "
+kSCompressedOnServer       "This image file is compressed and on a file server, where it can be mounted only once expanded; "
 kSCompressedRow            "Compressed: mounts without expanding"
 kSTracksAsk                "This image is a floppy's tracks as its drive read them, and has to be decoded to be read. Do you want to expand it to the hard drive, or load it compressed, decoded as it is read? That may cause delays when you use the files on it."
 kSTracksNoRoom             "This image is a floppy's tracks as its drive read them, and there is not enough system memory to mount it as it is; "
