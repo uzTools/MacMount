@@ -168,9 +168,12 @@ closed is caught, and so is a second loss after a remount (`128d92c`; the
 box at the click, emulated 8.1, `VERIFIED.md` § `AFP over TCP through
 .AFPTranslator, emulated 8.1 (2026-12-19)`). Open: a box seen once at the
 panel's opening after the probe ran, on the old build; 7.x and a real
-machine over TCP (the LC475 mounts over TCP; a click with the cable
-pulled hung it until the cable was back, `d19a532` to be run there); a
-Finder copy of more than one file out of a TCP image.
+machine over TCP beyond the LC475's first run (it mounts; with the cable
+pulled a click waits until the cable is back, as AppleShare itself
+waits, which the maintainer accepts: `VERIFIED.md` § `AFP over TCP
+through .AFPTranslator, emulated 8.1 (2026-12-19)`); a folder dropped
+from the share (`d19a532`, not yet run there); a Finder copy of more
+than one file out of a TCP image.
 
 Refused: "That volume has no disk driver." The driver cannot use the File
 Manager (decision 33). A folder dropped from such a volume is refused in

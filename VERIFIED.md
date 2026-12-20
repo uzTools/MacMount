@@ -4429,7 +4429,14 @@ which refuses at once, so they never waited. `d19a532`: the panel asks
 the driver by a Status call (1003) that compares the stamp and reads
 nothing; a folder from a file server MacMount reads is walked. `./ci.sh`
 green; the floor (`panel.py --system 4 --mem 512K`) passes, `open -32 8`,
-driver 7972 to 8032 bytes. Not yet run on the LC475.
+driver 7972 to 8032 bytes. On the LC475 with `d19a532` a click with
+the cable pulled still hangs, pointer an arrow, until the cable is back.
+Plain AppleShare does the same with nothing of MacMount's mounted: a
+folder on the share opened with the cable pulled froze the whole Finder,
+wristwatch showing, for more than three minutes (*measured by the
+maintainer*, 2026-12-20). Ruled by the maintainer: MacMount is not to do
+better than AppleShare here; a volume read through a silent server waits
+as AppleShare's own does.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
