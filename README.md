@@ -34,12 +34,21 @@ row icons" has what the screens showed.
 
 ### 1. Download
 
-Take `MacMount.bin` from the latest release. It is an uncompressed
-MacBinary file: transfer it with any MacBinary-aware method and it unpacks
-to the real control panel on arrival; no unarchiver is needed. The release
-also has `MacMount.dsk`, an 800K HFS floppy image holding the same panel,
-to write to a real floppy or mount in Mini vMac, Basilisk II or
-SheepShaver.
+Take `MacMount.bin` from the latest release. A Mac file has two parts
+(its data and its resources) and a modern computer keeps only one, so the
+panel travels wrapped as MacBinary, a `.bin` file. It is not compressed;
+it only has to be unwrapped on the Mac:
+
+- **Copied to the Mac by a file share, a floppy or a USB adapter:** open
+  the `.bin` with StuffIt Expander (or any MacBinary decoder) on the Mac,
+  and it becomes the control panel "MacMount".
+- **Downloaded on the Mac itself** with a browser or FTP program set to
+  MacBinary: it arrives already unwrapped.
+
+If what you have shows a blank document icon and the Finder cannot open
+it, it is still wrapped. The release also has `MacMount.dsk`, an 800K
+floppy image holding the same panel, ready to write to a real floppy or
+to use in Mini vMac, Basilisk II or SheepShaver.
 
 ### 2. Install
 
