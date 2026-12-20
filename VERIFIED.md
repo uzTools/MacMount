@@ -4438,7 +4438,8 @@ maintainer*, 2026-12-20). Ruled by the maintainer: MacMount is not to do
 better than AppleShare here; a volume read through a silent server waits
 as AppleShare's own does. A folder dragged from the share onto the
 panel loads its images with `d19a532` (*measured by the maintainer*,
-LC475, 2026-12-20).
+LC475, 2026-12-20); the share's whole folder of real images filled the
+list to its 24 rows, and several of them mounted at once.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
