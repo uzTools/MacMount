@@ -428,8 +428,8 @@ MMHostRefusal mm_mac_host_refusal(short vRefNum)
  * Where AppleShare keeps its server record: a pointer in its VCB
  * extension, the session reference the word at offset 4 of it.  Not
  * documented; measured on Mac OS 8.1, an SE/30 and a Plus under 6.0.8
- * (`OPEN_ITEMS.md` § `2.37 An image on a volume with no disk driver
- * cannot be mounted`), and believed only once the session answers
+ * (`VERIFIED.md` § `AFP sessions and forks, read by hand
+ * (2026-12-13)`), and believed only once the session answers
  * (decision 39).  MM_VCB_AFP_SERVER and the rest are in mm_drvr.h: the
  * driver's host stamp reads the same words.
  */
