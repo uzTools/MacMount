@@ -149,14 +149,19 @@ image".
 
 AN IMAGE ON A FILE SERVER -- EXPERIMENTAL
 
-An image on an AppleShare volume reached over AppleTalk (LocalTalk,
-PhoneNet, EtherTalk) mounts, read through AppleShare's own connection;
-its row says "on a file server (experimental)". It has run on a
-Macintosh Plus and an SE/30 under System 6.0.8, reading from a System 7
-File Sharing server, and on an emulated Mac OS 8.1. It relies on an
-undocumented detail of AppleShare, so treat it as a trial. A server
-reached over TCP/IP cannot be read this way: copy the image to a local
-disk first.
+An image on an AppleShare volume mounts, read through AppleShare's own
+connection; its row says "on a file server (experimental)". Over
+AppleTalk (LocalTalk, PhoneNet, EtherTalk) it has run on a Macintosh
+Plus and an SE/30 under System 6.0.8; over TCP/IP, new in 0.9.1, on an
+LC475 under System 7.6.1: eight images at once, and a folder dragged
+from the share loads the images in it. It relies on undocumented details
+of AppleShare, so treat it as a trial.
+
+If the connection to the server is lost, a mounted image cannot be
+read: the panel says so ("its connection to the file server was lost"),
+unmounts it and keeps its row, which comes back by itself when you
+reconnect. While the server does not answer -- a cable pulled -- the
+Macintosh waits, as AppleShare itself does.
 
 Under System 7.5.3, dragging a file out of such a volume in the Finder
 has frozen an emulated Macintosh; programs opening the same files did
@@ -182,7 +187,7 @@ WHERE IT HAS RUN
 
 On real machines: a Macintosh LC475 under System 7.6.1 (mounting,
 unmounting, eight volumes at once, compressed images mounted and
-expanded, dragging), an SE/30 under
+expanded, dragging, a file server over TCP/IP), an SE/30 under
 System 6.0.8 (mounting, the Trash, a file server), and a Macintosh Plus
 under System 6.0.8 (the panel, and mounting from a file server).
 
