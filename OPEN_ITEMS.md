@@ -163,7 +163,7 @@ the Trash ran on the Plus. The close's parameter block is the
 panel's working memory, not its stack; segmented,
 spanned and compressed images on a server are refused.
 
-*Over TCP (decision 53, branch `afp-tcp`):* a reconnect with the panel
+*Over TCP (decision 53, on main since `e6bbed0`):* a reconnect with the panel
 closed is caught, and so is a second loss after a remount (`128d92c`; the
 box at the click, emulated 8.1, `VERIFIED.md` § `AFP over TCP through
 .AFPTranslator, emulated 8.1 (2026-12-19)`). Open: a box seen once at the
