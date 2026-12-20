@@ -278,7 +278,7 @@ def build_boot(work, cdev, extension=None):
         # ...and somebody else's file system, if the run wants one.
         if extension:
             run("hcopy", "-m", os.path.abspath(extension),
-                ":System Folder:Extensions:MFS File Access")
+                ":System Folder:Extensions:MFS Extension")
     finally:
         subprocess.run(["humount", boot], capture_output=True)
     return boot
@@ -821,7 +821,7 @@ def main():
     ap.add_argument("--extension", default=None,
                     help="a MacBinary system extension to put in the boot "
                          "volume's Extensions folder.  There is one thing "
-                         "this is for: MFS File Access, so that an MFS "
+                         "this is for: an MFS extension, so that an MFS "
                          "image has something on the machine able to read "
                          "one.  This driver presents the drive; what "
                          "mounts a volume on it is the File Manager and "

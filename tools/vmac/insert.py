@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """insert.py — put a disk image into a running Mini vMac.
 
-Taken from the PhotoCD Viewer sibling, which wrote it, and copied here
-rather than imported across repositories: a harness that reaches into
+Copied here from another harness of ours rather than imported across
+repositories: a harness that reaches into
 another checkout by path breaks the moment either moves, and this file
 has no dependencies of its own to keep in step.
 

@@ -135,12 +135,11 @@ the Finder's; a local disk never shows it, because its reads complete
 inside the call. Users are warned in the release notes.
 
 *Candidate workaround*, measured on emulated 7.5.3 through `.MMDefer`
-only: Prime entered at interrupt level 0 waits for its late read before
+and on emulated AppleTalk and TCP servers: Prime entered at interrupt level 0 waits for its late read before
 returning, as a synchronous disk does; entered at a raised level it
 returns in progress as now. It touches decisions 12, 14 and 23 and the
-maintainer rules on it. *To close:* the workaround run on the real
-server paths (AppleTalk `.XPP` and TCP `.AFPTranslator`, emulated), with
-mount, read, unmount and the lost-connection box unchanged, and a ruling.
+maintainer rules on it. *To close:* the ruling, then the workaround
+committed with a floor run, and a read in flight when the server dies.
 
 ### 2.55 A Finder double-click on a server image froze the LC475 under 7.6.1
 

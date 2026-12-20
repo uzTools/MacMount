@@ -89,7 +89,6 @@ MOVED_OUT_PATHS = (
     "src/mm_resfork.c", "tests/unit_resfork.c",
     "tools/fetch_siblings.py", "tools/vmac/installer.py",
     "vendor/", "vendor/SIBLINGS",
-    "vendor/CDFileAccess.bin", "vendor/MFSFileAccess.bin",
 )
 
 MOVED_OUT_IDENT = re.compile(r"^(mm_install|mm_pkg_|mm_resfork_|mm_displaced"

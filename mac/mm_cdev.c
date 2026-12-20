@@ -127,7 +127,7 @@
 /*
  * THERE IS NO INSTALL BUTTON, and item 3 is where it was.
  *
- * Installing Apple's File Access modules, MFS File Access and Apple's
+ * Installing Apple's File Access modules, an MFS extension and Apple's
  * drag extension is the installer application's job now, along with
  * putting this control panel in place to begin with.  A panel is opened
  * to mount an image; setting a machine up is a different act, done once,

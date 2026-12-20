@@ -4426,6 +4426,22 @@ in-progress result (1) as a failure and leaves. On emulated 7.6.1 the same
 (Easy Open, SimpleText), Finder copies of 54 async reads, and a 100 ms
 deferral; so the LC475's freeze over TCP is not explained by this run.
 
+**On real servers** (*measured*, 2026-12-20, emulated, the same trace
+driver, and a scratch build that waits inside Prime at IPL 0 for a late
+read). AppleTalk, 7.5.3 client: a Finder copy froze with the same
+signature (the queue head overwritten by a sync `_Close` of the same
+file, `_SysError(27)`; `.XPP`'s completion arrived at IPL 3). With the
+wait: every copy landed, byte-identical; mount, read, unmount, Mount
+again and the lost-server box unchanged. 7.6.1 client over AppleTalk
+(AppleShare 3.6.3), PFAFF from the share: the `PLAYER.INI` double-click
+and Finder copies, no freeze, without the wait. 8.1 over TCP: the same,
+no freeze; with the wait, copies identical, Unmount, Mount and the
+lost-connection box unchanged; `.AFPTranslator` completes at IPL 0 from
+an Open Transport deferred task, and the File Manager's reads arrive
+synchronous (A002) there. Not run: a read in flight when the server
+dies, under the wait; 7.6.1 over TCP (its TCP client needs Open
+Transport 1.1.2); real hardware.
+
 **On a real machine too** (*measured by the maintainer*, LC475, System
 7.6.1, panel 0.9.1, 2026-12-20): `PFAFF.nrg` (ISO 9660) mounted from the
 share over TCP; a double-click in the Finder on its `PLAYER.INI` froze

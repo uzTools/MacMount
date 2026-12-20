@@ -658,7 +658,7 @@ def main():
     ap.add_argument("--extension", default=None,
                     help="a MacBinary system extension to put in the boot "
                          "CD's Extensions folder.  There is one thing this "
-                         "is for: MFS File Access, so that an MFS image "
+                         "is for: an MFS extension, so that an MFS image "
                          "has something on the machine able to read one. "
                          "MacMount presents the drive; what mounts a "
                          "volume on it is the File Manager and whatever "
@@ -714,7 +714,7 @@ def run(args, work):
         folder = (FILL_FOLDER, filler_files(work))
     # Into the System Folder of the disc, by bootcd.build: the disc is a
     # qcow2 overlay, which hfsutils cannot open once it is built.
-    extensions = ([(args.extension, "MFS File Access")]
+    extensions = ([(args.extension, "MFS Extension")]
                   if args.extension else [])
     if args.survive:
         # Two images at the root, and a SECOND copy of the cdev where the

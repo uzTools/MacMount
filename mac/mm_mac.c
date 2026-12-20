@@ -4246,7 +4246,7 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
 /* ------------------------------------------------------------------ */
 
 /*
- * The copy engine used to be here.  It is the **UzTools Installer**'s
+ * The copy engine used to be here.  It belongs to a separate installer
  * now, in a repository of its own, and nothing in this tree links it.
  *
  * It left because the panel did not need it: installing is a thing done

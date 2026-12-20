@@ -29,7 +29,7 @@ says so rather than stamping a plausible wrong number on it.
 
 Nothing downstream needs teaching.  `hcopy -m` carries the Finder flags
 over, so `tools/make_dist.sh`'s floppy and every boot image the harness
-builds inherit the bit; the UzTools Installer names the panel out of a
+builds inherit the bit; the separate installer names the panel out of a
 table of its own and never reads the wrapper's name, so the rename
 cannot move a file it installs.
 """

@@ -17,7 +17,7 @@
    that nothing depends on include order.
 
    It used to include a one-line `mm_mfs.h` shim, so that this file could
-   be byte for byte the one MFS File Access carries, where that name is a
+   be byte for byte the one a separate MFS extension carries, where that name is a
    header of its own.  The two programs share no source now -- see
    src/mm_mfs.c -- so this says what it means. */
 #include "macmount.h"
@@ -133,7 +133,7 @@ static inline void mm_copy(void *dst, const void *src, uint32_t n)
  * it would copy 200 bytes of B-tree into a 28-byte field.
  *
  * Here, static inline, rather than exported from either parser: the
- * MFS reader is carried whole by MFS File Access and the HFS parser is
+ * MFS reader is carried whole by a separate MFS extension and the HFS parser is
  * MacMount's alone, and a symbol shared across two repositories is a
  * coupling.  Measured on the cdev: inlined into each caller it costs
  * what one out-of-line copy called from two places cost, and an

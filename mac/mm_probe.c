@@ -95,7 +95,7 @@
  *
  * Every other run here tears its own mount down, which is the thing
  * being measured.  This one exists for a harness that is not measuring
- * MacMount at all: CD File Access is an external file system, its hook
+ * MacMount at all: an external file system for CDs, whose hook
  * is only ever called when something offers it a foreign volume, and on
  * a machine with no CD drive this program is the only thing that can.
  * So the run has to hand the volume over — leave it mounted, and go
@@ -1059,7 +1059,7 @@ typedef struct MMFSDRec {
  * It answered the question it was built for -- whether the File System
  * Manager would dispatch a mount to a file system of ours on Mac OS 8.1
  * and 9.2.2 -- and then it was scaffolding.  The file system is a product
- * beside this one now (MFS File Access), it installs itself from an
+ * beside this one now (an MFS extension), it installs itself from an
  * extension at boot, and it has met a Finder on both systems, which this
  * never could.
  *
@@ -1073,7 +1073,7 @@ typedef struct MMFSDRec {
  * one never learned either.
  *
  * What stays is asking FSM what it has, below, which is not about MFS and
- * is how a run says whether Foreign File Access -- or MFS File Access --
+ * is how a run says whether Foreign File Access -- or an MFS extension --
  * is installed on the machine.
  */
 
@@ -2365,7 +2365,7 @@ static void probe_say_fsm(void)
      * Not a stub of ours any more -- see the note where one used to
      * be installed.  What this answers now is which foreign file
      * systems are on the machine at all, which is Foreign File
-     * Access on 8.1 and 9, and MFS File Access when the user has
+     * Access on 8.1 and 9, and an MFS extension when the user has
      * installed it.  It draws nothing where there is no FSM, which
      * is every System the floor target runs, so the Plus's screen
      * budget is untouched.
@@ -2601,7 +2601,7 @@ static Boolean probe_read_markers(short vRefNum, MMCaptureRoute *route)
          * `gExtFSInstalled` says only that something is in `ToExtFS`.
          * This line named Apple's product for it, written when Apple's
          * was the only candidate — and it now reads as a detection that
-         * it is not: a run with CD File Access installed and ALONE
+         * it is not: a run with another CD file system installed and ALONE
          * printed "Foreign File Access installed", and nearly convinced
          * a session that the run had not done what it asked for.
          */

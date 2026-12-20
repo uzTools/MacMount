@@ -164,7 +164,7 @@ def main():
 
     # The inserted disk is a COPY: the machine writes to whatever is in
     # a drive -- the ROM clears the MDB's "unmounted" bit at mount -- and
-    # MFS File Access's harness dirtied its fixture that way once.
+    # another harness of ours dirtied its fixture that way once.
     extra = []
     if args.extra_disk:
         extra = [os.path.join(work, "inserted.img")]
@@ -173,7 +173,7 @@ def main():
     if args.install_extension:
         for cmd in (["hmount", boot],
                     ["hcopy", "-m", args.install_extension,
-                     ":System Folder:Extensions:MFS File Access"],
+                     ":System Folder:Extensions:MFS Extension"],
                     ["humount"]):
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0:

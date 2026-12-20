@@ -1085,7 +1085,7 @@ short mm_mac_volume_dated(uint32_t date, short notDrvr);
 
 /*
  * Installing things is not here, or anywhere near here, or anywhere in
- * this repository.  It is the **UzTools Installer**'s, because
+ * this repository.  It is a separate installer's job, because
  * installing is a once-per-machine act and because an installer can put
  * the control panel itself in place, which the control panel cannot.
  */

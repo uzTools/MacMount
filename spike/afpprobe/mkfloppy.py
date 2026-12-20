@@ -8,10 +8,11 @@ bench-tools/plusfloppies.py does) + the AppleShare Chooser extension and the
 
 With MacMount.bin the panel goes into the System Folder too (the bench
 floppy for a mount over AppleShare, OPEN_ITEMS 2.37); the volume is then
-named VOLNAME, default "MacMount AFP Plus".
+named VOLNAME, default "MacMount AFP Plus".  STRIPRES names the resource
+stripper (default: stripres.py on the PATH).
 """
 import os, subprocess, sys
-sys.path.insert(0, "/home/claude/macmount/tools")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import make_fixtures as mf
 
 probe, outbase, work = sys.argv[1:4]
@@ -61,7 +62,7 @@ try:
         hfs("hdel", gone)
     sysbin = os.path.join(work, "System.bin")
     hfs("hcopy", "-m", ":System Folder:System", sysbin)
-    subprocess.run([sys.executable, "/home/claude/bench-tools/stripres.py", sysbin,
+    subprocess.run([sys.executable, os.environ.get("STRIPRES", "stripres.py"), sysbin,
                     "snd :2", "snd :3", "snd :4",
                     "+DRVR:40@" + os.path.join(work, "U1System.bin"),
                     "+DRVR:41@" + os.path.join(work, "U1System.bin"),

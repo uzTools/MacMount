@@ -422,8 +422,8 @@ const char *mm_cue_state_text(MMCueState state)
  *
  * **THAT SENTENCE SAID "AND NEVER WILL", AND IT WAS WRONG BY THE TIME IT
  * WAS TRUE OF NOTHING ELSE.** The slot such a module goes in is Apple's
- * File System Manager, and one now exists to go in it: MFS File Access,
- * a sibling to this program, which mounts an MFS disk on Mac OS 8.1 and
+ * File System Manager, and one now exists to go in it: an MFS extension,
+ * a separate program, which mounts an MFS disk on Mac OS 8.1 and
  * 9.2.2 and has been driven through a Finder on both.  So the two answers
  * are the same shape again, and this says which.
  *

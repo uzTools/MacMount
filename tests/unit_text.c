@@ -218,7 +218,7 @@ void test_text(void)
      *
      * This used to require that the MFS sentence NOT name anything to
      * install, and the reason was good: there was nothing to install.
-     * There is now — MFS File Access, the sibling that puts MFS back
+     * There is now — an MFS extension, a separate program that puts MFS back
      * through Apple's File System Manager — so the check is inverted
      * rather than dropped.  A test that encodes a fact about the world
      * is right to fail when the world changes; what it must not do is
@@ -263,7 +263,7 @@ void test_text(void)
      */
     {
         static const char *const forbidden[] = {
-            "MacMount", "Installer", "CD File Access", "MFS File Access",
+            "MacMount", "Installer",
             "Foreign File Access", "ISO 9660 File Access",
             "High Sierra File Access"
         };

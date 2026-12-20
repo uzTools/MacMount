@@ -55,7 +55,9 @@ restart it holds fewer.
 1. Open MacMount from the Control Panel.
 2. Add an image: press Load Image... (a standard file dialog), or drag
    image files onto the panel's window. Dragging works on every System,
-   and accepts several files, a folder, or a whole disk.
+   from 4.1 to 9.2.2, including those that predate the Drag Manager,
+   thanks to [FinderDrop](https://github.com/uzTools/FinderDrop), our
+   drag library; it accepts several files, a folder, or a whole disk.
 3. Select its row and press Mount. The volume appears on the desktop.
 
 ### 4. Put it away

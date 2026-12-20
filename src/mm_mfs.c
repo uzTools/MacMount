@@ -9,7 +9,7 @@
  *
  * **There is no directory reader here, and that is a boundary rather
  * than a gap.** Mac OS 8 and 9 have no MFS in the File Manager, and what
- * puts it back is **MFS File Access** — a separate product the user
+ * puts it back is an MFS extension — a separate product the user
  * installs, which carries its own reader. The two programs meet at a
  * drive queue entry and nowhere else: neither is built, shipped or
  * versioned with the other, and neither has a file the other has to be
