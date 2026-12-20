@@ -168,7 +168,8 @@ closed is caught, and so is a second loss after a remount (`128d92c`; the
 box at the click, emulated 8.1, `VERIFIED.md` § `AFP over TCP through
 .AFPTranslator, emulated 8.1 (2026-12-19)`). Open: a box seen once at the
 panel's opening after the probe ran, on the old build; 7.x and a real
-machine over TCP beyond the LC475's first run (it mounts; with the cable
+machine over TCP beyond the LC475 under 7.6.1 (it mounts, 8 at once and
+24 rows; a short loss with the panel closed leaves everything working; with the cable
 pulled a click waits until the cable is back, as AppleShare itself
 waits, which the maintainer accepts: `VERIFIED.md` § `AFP over TCP
 through .AFPTranslator, emulated 8.1 (2026-12-19)`); a Finder copy of more

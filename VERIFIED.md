@@ -4439,7 +4439,10 @@ better than AppleShare here; a volume read through a silent server waits
 as AppleShare's own does. A folder dragged from the share onto the
 panel loads its images with `d19a532` (*measured by the maintainer*,
 LC475, 2026-12-20); the share's whole folder of real images filled the
-list to its 24 rows, and several of them mounted at once.
+list to its 24 rows, and 8 of them mounted at once, as local images do.
+The LC475 runs System 7.6.1. A short loss (cable out, then back, panel
+closed) leaves everything working as it was; a long one ends with the
+Finder's error message and the share put away.
 
 ### An image mounted off an AppleShare volume, on a real Plus under System 6.0.8 (2026-12-13)
 
