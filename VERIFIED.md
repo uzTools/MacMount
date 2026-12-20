@@ -4295,7 +4295,11 @@ complete late. Which code spins is not known. Not run: System 6.
 7.6.1, panel 0.9.1, 2026-12-20): `PFAFF.nrg` (ISO 9660) mounted from the
 share over TCP; a double-click in the Finder on its `PLAYER.INI` froze
 the machine, pointer stopped. So it is not 7.5.3's alone, and a Finder
-open, not only a copy, sets it off. The same image mounted locally is
+open, not only a copy, sets it off. Just before, on the same machine and
+session, a text file on `Lineshare 3.2.image.bin` (an HFS floppy, also
+mounted from the share) opened by double-click. So the freeze needs more
+than a late read: ISO 9660 through Foreign File Access, or a document no
+application claims (`.INI`), or both. The same image mounted locally is
 not yet tried.
 
 ### A row kept while its file server is gone (2026-12-18)
