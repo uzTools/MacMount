@@ -1325,6 +1325,27 @@ static OSErr probe_open_defer(short hostRef, short *deferRefOut)
     if (err != noErr)
         return err;
 
+    /*
+     * Detached from this program's resource file, as mm_mac_open_driver
+     * detaches .MacMount.  Otherwise quitting closes that file and frees
+     * the shim's code under a volume still mounted through it: a run
+     * that leaves the volume up then hands the Finder a driver whose
+     * code is gone (MACOS-NOTES.md, "A driver opened from a control
+     * panel must be detached from its resource file").
+     */
+    {
+        DCtlPtr dce = mm_mac_dce_for(ref);
+
+        if (dce != 0 && (dce->dCtlFlags & MM_DCTL_RAM_BASED) != 0
+            && dce->dCtlDriver != 0) {
+            Handle h = (Handle)dce->dCtlDriver;
+
+            DetachResource(h);
+            HLock(h);
+            HNoPurge(h);
+        }
+    }
+
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;
     cpb.ioVRefNum    = 0;
