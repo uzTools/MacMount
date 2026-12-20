@@ -102,8 +102,8 @@ one floppy costs none.
   `.hda` files or an emulator's `.hdv`; and any of the above inside a
   MacBinary wrapper.
 - **Inside the image**: HFS, MFS, ISO 9660 or High Sierra. HFS+ (Mac OS
-  Extended) inside an image mounts on Mac OS 8.1 and later, which read it
-  themselves, and is refused earlier.
+  Extended) mounts only on Mac OS 8.1 and later, the first systems able
+  to read it; on older systems the panel refuses it and says why.
 - **Compressed images**: asked about when loaded (see below).
 - **On a file server**: experimental (see below).
 
