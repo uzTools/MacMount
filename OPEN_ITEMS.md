@@ -94,12 +94,14 @@ with its number. **An item says what is missing.**
   first persistent state.
 - **A second image-access engine "for modern systems".** The System 6
   path is sufficient on 9.2.2.
-- **An image on a volume another external file system owns** (a DOS
-  disk through PC Exchange, ProDOS, and the like): refused by name, "That
-  volume has no disk driver.". Reaching one means reading that file
-  system's layout; the panel reading the whole image into memory instead
-  would reverse `CLAUDE.md`'s "no small image in RAM" rule. ISO 9660 and
-  High Sierra CDs are §2.56; file servers are decision 53.
+- **An image on a volume an external file system owns** (an ISO 9660
+  or High Sierra CD through Foreign File Access, a DOS disk through PC
+  Exchange, ProDOS, and the like): refused by name, "That volume has no
+  disk driver.". The capture knows where a file lies only from an HFS or
+  HFS+ catalog; where a foreign file system puts a file is that file
+  system's to say, not this program's to parse (maintainer, 2026-12-22).
+  Copying the whole image into memory instead would reverse `CLAUDE.md`'s
+  "no small image in RAM" rule. File servers are decision 53.
 
 ## 2. Missing
 
@@ -163,26 +165,6 @@ copies. Left: something of the real TCP path (Open Transport's
 completion context) or of that machine. *To close:* a reproduction
 (emulated over AFP, or the LC475 with a tracing build), its cause, and a
 fix or a ruling.
-
-### 2.56 An image on an ISO 9660 or High Sierra CD is refused
-
-"That volume has no disk driver.": the CD's volume belongs to Foreign
-File Access, an external file system, and the capture finds a file's
-runs only in an HFS or HFS+ catalog (decisions 37, 38), so it cannot say
-where the image lies on the disc; a folder or a disk dropped from such a
-CD is refused the same way (`mm_mac_host_refusal`). The driver cannot
-use the File Manager (decision 33). An image on an HFS CD already mounts
-as any disk's does.
-
-*Proposed* (the maintainer, 2026-12-20: narrowed to this): the panel
-reads the CD's own directory at capture (the core already parses ISO
-9660 and High Sierra) and finds the file's extent: a start block and a
-length, nearly always one run, an interleaved or multi-extent file
-refused by name. The mount is then an ordinary one, through the CD's
-driver at the composed offset (`hostBlockSize` 2048): no new path in
-the driver, no copy in memory. *To close:* built, then an image on an
-ISO 9660 CD (and on a High Sierra one) mounted and read on emulated 7.x
-and 8.1, and the floor's size unchanged.
 
 ### 2.49 An image inside a mounted image cannot be mounted
 

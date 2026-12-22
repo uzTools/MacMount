@@ -1,5 +1,5 @@
 /*
- * mm_iso9660.c — primary volume descriptor and directory records.
+ * mm_iso9660.c — the primary volume descriptor.
  *
  * ECMA-119 layout, read a byte at a time.  Nothing here allocates and
  * nothing here reads past the length it was given, which is what lets the
@@ -35,18 +35,11 @@
 #define HS_OFF_ID          (ISO_OFF_ID + HS_SHIFT)      /* "CDROM"        */
 #define HS_OFF_ROOTREC     180
 
-/* Offsets inside a directory record.  The two forms agree everywhere but
-   the flags: a High Sierra recording date is six bytes and an ISO 9660
-   one is seven, and the flags follow it. */
+/* Offsets inside the root directory record the descriptor carries,
+   the same in both forms. */
 #define DR_OFF_LEN         0
-#define DR_OFF_EXTATTR     1
 #define DR_OFF_EXTENT      2     /* both-endian 32             */
 #define DR_OFF_DATALEN     10    /* both-endian 32             */
-#define DR_OFF_FLAGS       25
-#define HS_DR_OFF_FLAGS    24
-#define DR_OFF_VOLSEQ      28    /* both-endian 16             */
-#define DR_OFF_NAMELEN     32
-#define DR_OFF_NAME        33
 #define DR_MIN_BYTES       33
 
 /*
@@ -132,60 +125,5 @@ MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
     if (out->rootExtentLBA >= out->volumeSpaceBlocks)
         return kMMErrCorrupt;
 
-    return kMMOk;
-}
-
-MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
-                            MMIsoVariant variant, uint16_t logicalBlockSize,
-                            uint32_t *cursor, MMIsoDirEnt *out)
-{
-    uint32_t pos;
-    uint8_t  recLen;
-    uint8_t  nameLen;
-
-    if (!buf || !cursor || !out || logicalBlockSize == 0)
-        return kMMErrParam;
-
-    pos = *cursor;
-
-    /*
-     * A record length of zero is not the end of the directory; it means
-     * the rest of this logical block is padding, because a record may not
-     * straddle a block boundary.  Skipping forward is the only correct
-     * reading, and getting it wrong truncates every directory that spans
-     * more than one block.
-     */
-    for (;;) {
-        if (pos >= len)
-            return kMMErrNotFound;
-
-        recLen = buf[pos + DR_OFF_LEN];
-        if (recLen != 0)
-            break;
-
-        pos = (pos / logicalBlockSize + 1) * logicalBlockSize;
-    }
-
-    if (recLen < DR_MIN_BYTES)
-        return kMMErrCorrupt;
-    if (recLen > len - pos)
-        return kMMErrCorrupt;
-
-    nameLen = buf[pos + DR_OFF_NAMELEN];
-    if ((uint32_t)DR_OFF_NAME + nameLen > (uint32_t)recLen)
-        return kMMErrCorrupt;
-    if (nameLen > sizeof(out->name) - 1)
-        return kMMErrCorrupt;
-
-    mm_zero(out, (uint32_t)sizeof(*out));
-    out->extentLBA  = mm_both32(buf + pos + DR_OFF_EXTENT, (uint8_t *)0);
-    out->dataLength = mm_both32(buf + pos + DR_OFF_DATALEN, (uint8_t *)0);
-    out->flags      = buf[pos + ((variant == kMMIsoHighSierra)
-                                 ? HS_DR_OFF_FLAGS : DR_OFF_FLAGS)];
-    out->nameLen    = nameLen;
-    mm_copy(out->name, buf + pos + DR_OFF_NAME, nameLen);
-    out->name[nameLen] = '\0';
-
-    *cursor = pos + recLen;
     return kMMOk;
 }

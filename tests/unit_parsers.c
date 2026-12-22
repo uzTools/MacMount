@@ -33,25 +33,6 @@ void test_iso9660(void)
     CHECK(vol.rootExtentLBA > 0);
     CHECK(vol.rootExtentLBA < vol.volumeSpaceBlocks);
 
-    /* Walk the root directory: "." and ".." then the two files. */
-    {
-        uint32_t     cursor = 0;
-        MMIsoDirEnt  ent;
-        int          seenReadme = 0, count = 0;
-        const uint8_t *root = iso + vol.rootExtentLBA * SECTOR;
-
-        while (mm_iso_next_dirent(root, SECTOR, vol.variant,
-                                  vol.logicalBlockSize, &cursor, &ent) == kMMOk) {
-            count++;
-            if (ent.nameLen == 12 && memcmp(ent.name, "README.TXT;1", 12) == 0) {
-                seenReadme = 1;
-                CHECK_EQ(ent.flags & 0x02, 0);      /* not a directory */
-                CHECK_EQ(ent.dataLength, 27);
-            }
-        }
-        CHECK_EQ(count, 4);
-        CHECK(seenReadme);
-    }
 
     free(iso);
 
@@ -90,70 +71,6 @@ void test_iso9660(void)
         CHECK_EQ(mm_iso_parse_pvd(NULL, SECTOR, &vol), kMMErrParam);
     }
 
-    /* A directory record claiming to be longer than the buffer holding
-       it.  Reading it would be the bug this whole design exists to
-       prevent. */
-    {
-        uint8_t     buf[64];
-        uint32_t    cursor = 0;
-        MMIsoDirEnt ent;
-
-        memset(buf, 0, sizeof(buf));
-        buf[0] = 200;                    /* record length past the buffer */
-        buf[32] = 4;
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
-                                    &cursor, &ent),
-                 kMMErrCorrupt);
-
-        /* Name length past the record length. */
-        cursor = 0;
-        buf[0] = 40;
-        buf[32] = 200;
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
-                                    &cursor, &ent),
-                 kMMErrCorrupt);
-
-        /* A record shorter than a record. */
-        cursor = 0;
-        buf[0] = 10;
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
-                                    &cursor, &ent),
-                 kMMErrCorrupt);
-    }
-
-    /*
-     * A zero length byte means "skip to the next logical block", not "end
-     * of directory".  Getting this wrong silently truncates every
-     * directory that spans more than one block, so it is checked with a
-     * record deliberately placed in the second block.
-     */
-    {
-        uint8_t  buf[4096];
-        uint32_t cursor = 0;
-        MMIsoDirEnt ent;
-
-        memset(buf, 0, sizeof(buf));
-        buf[0] = 34;
-        buf[32] = 1;
-        buf[33] = 'A';
-        /* Nothing else in block 0; a real record at the start of block 1. */
-        buf[2048] = 34;
-        buf[2048 + 32] = 1;
-        buf[2048 + 33] = 'B';
-
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
-                                    &cursor, &ent),
-                 kMMOk);
-        CHECK_EQ(ent.name[0], 'A');
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
-                                    &cursor, &ent),
-                 kMMOk);
-        CHECK_EQ(ent.name[0], 'B');
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
-                                    &cursor, &ent),
-                 kMMErrNotFound);
-    }
-
     /*
      * High Sierra: the same volume, said the older way.  One parser and
      * one question about its input — the standard identifier, at its own
@@ -168,50 +85,6 @@ void test_iso9660(void)
         CHECK_EQ(vol.rootExtentLBA, 20);
         CHECK_EQ(vol.rootDataLength, SECTOR);
         CHECK_EQ(vol.bothEndianMismatch, 0);
-
-        {
-            uint32_t       cursor = 0;
-            MMIsoDirEnt    ent;
-            int            seenReadme = 0, count = 0;
-            const uint8_t *root = iso + vol.rootExtentLBA * SECTOR;
-
-            while (mm_iso_next_dirent(root, SECTOR, vol.variant,
-                                      vol.logicalBlockSize,
-                                      &cursor, &ent) == kMMOk) {
-                if (count == 0)
-                    CHECK_EQ(ent.flags & 0x02, 0x02);   /* "." is a dir */
-                count++;
-                if (ent.nameLen == 12
-                    && memcmp(ent.name, "README.TXT;1", 12) == 0) {
-                    seenReadme = 1;
-                    CHECK_EQ(ent.flags & 0x02, 0);
-                    CHECK_EQ(ent.dataLength, 27);
-                }
-            }
-            CHECK_EQ(count, 4);
-            CHECK(seenReadme);
-        }
-
-        /*
-         * And the one byte that is not in the same place.  Read as ISO
-         * 9660, this volume's "." record picks up the byte before its
-         * flags — the last of the date in one form, a reserved zero in
-         * the other — and stops being a directory.  Everything else about
-         * the record still reads correctly, which is exactly why the
-         * offset has to be settled by the descriptor rather than
-         * discovered later.
-         */
-        {
-            uint32_t       cursor = 0;
-            MMIsoDirEnt    ent;
-            const uint8_t *root = iso + vol.rootExtentLBA * SECTOR;
-
-            CHECK_EQ(mm_iso_next_dirent(root, SECTOR, kMMIsoISO9660,
-                                        2048, &cursor, &ent), kMMOk);
-            CHECK_EQ(ent.extentLBA, 20);
-            CHECK_EQ(ent.flags & 0x02, 0);
-        }
-
         free(iso);
     }
 }

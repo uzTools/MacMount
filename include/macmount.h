@@ -2336,30 +2336,6 @@ typedef struct {
 MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
                           MMIsoVolume *out);
 
-typedef struct {
-    uint32_t extentLBA;
-    uint32_t dataLength;
-    uint8_t  flags;                /* bit 1 set: directory                 */
-    uint8_t  nameLen;
-    char     name[224];            /* ISO caps at 222 + NUL                */
-} MMIsoDirEnt;
-
-/*
- * Step through the directory records in one buffer.  *cursor starts at 0
- * and is advanced past the record just returned.  A record length of zero
- * means "skip to the next logical block", which this handles.
- *
- * Returns kMMOk with a filled entry, kMMErrNotFound at the end of the
- * buffer, or kMMErrCorrupt for a record that would run past it.
- *
- * The variant is wanted for one byte: a High Sierra record's date is six
- * bytes where ISO 9660's is seven, so the flags that say "this is a
- * directory" sit one byte earlier.  Everything else about the record —
- * the extent, the length, the name — is at the same place in both.
- */
-MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
-                            MMIsoVariant variant, uint16_t logicalBlockSize,
-                            uint32_t *cursor, MMIsoDirEnt *out);
 
 /* ------------------------------------------------------------------ */
 /* HFS / MFS                                                           */
