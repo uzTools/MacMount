@@ -1156,7 +1156,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
          * 7.5.3 Finder abandons such an asynchronous _Read with its
          * parameter block on its stack: the File Manager then finds its
          * queue head overwritten when we complete, and stops the machine
-         * at interrupt time (`OPEN_ITEMS.md` § 2.54).  A local disk never
+         * at interrupt time (`VERIFIED.md`, the 7.5.3 freeze).  A local disk never
          * shows it, because its reads complete inside the call.  So when
          * it is safe to wait, Prime waits, and the caller sees what a
          * disk gives it: a finished read.
