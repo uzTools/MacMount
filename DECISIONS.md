@@ -209,7 +209,7 @@ Entered at a raised IPL, or from inside that completion, it returns in
 progress as it always did. Why: the System 7.5.3 Finder abandons an
 asynchronous `_Read` whose parameter block is on its stack when the read
 does not complete inside the call, and the File Manager then stops the
-machine at interrupt time (`OPEN_ITEMS.md` § 2.54); every file server's
+machine at interrupt time (`VERIFIED.md` § `A Finder copy out of a late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`); every file server's
 read, and any host driver that defers, completes late. One path still:
 the same issue, pump and completion serve both, and the interrupt level
 only decides whether Prime stays for the answer (decision 23). Measured

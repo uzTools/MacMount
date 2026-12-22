@@ -4452,7 +4452,10 @@ session, a text file on `Lineshare 3.2.image.bin` (an HFS floppy, also
 mounted from the share) opened by double-click. So the freeze needs more
 than a late read: ISO 9660 through Foreign File Access, or a document no
 application claims (`.INI`), or both. The same image mounted locally is
-not yet tried.
+not yet tried. With the wait (panel 0.9.2, same machine, same image,
+2026-12-22) the double-click no longer froze: see § `Prime waits at
+interrupt level 0 (decision 14, 2026-12-20)`. That the wait is what cured
+it is a *hypothesis*: the freeze was never reproduced in emulation.
 
 ### Prime waits at interrupt level 0 (decision 14, 2026-12-20)
 
@@ -4479,10 +4482,21 @@ rows check that nothing else moved.
 | TCP, 8.1 client, netatalk | a Finder copy of `Data` out of a server image | byte-identical |
 | TCP, 8.1 | **afpd stopped during a 14 MB Finder copy** | within 10 s "connection has unexpectedly closed down", then the disk-error alert, Stop; the lost-connection box for each mount, rows "not connected" |
 
+**On a real machine** (*measured by the maintainer*, LC475, System 7.6.1,
+panel 0.9.2 as on the share, 2026-12-22; images from the NAS over TCP):
+
+| case | result |
+|---|---|
+| `PFAFF.nrg` mounted from the share, double-click on `PLAYER.INI` (froze under 0.9.1) | no freeze; the file opened |
+| Finder copies of `PLAYER.INI` and of a file out of an HFS image from the share, to the internal disk | copied |
+| MMLog for the server mount | `readnow` |
+| an image on the internal disk: mount, open a file, Finder copy | works |
+| several mounted at once, then unmounted | works |
+
 Not run: a server that goes silent without closing its TCP connection
 (cable pulled), where the wait lasts as long as Open Transport's own
 timeout; a read started at IPL 0 from another driver's deferred task;
-real hardware (`BENCH.md` § `Session 14 — the LC475, Prime waits`).
+a real 7.5.3 machine; the copy-back of the server copy.
 
 ### A row kept while its file server is gone (2026-12-18)
 

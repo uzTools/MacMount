@@ -134,22 +134,6 @@ swap. Read each floppy back on the Plus before trusting it.
       AppleShare, the LC, log in; then the same steps as the SE/30's file
       server, the Finder copy included.
 
-## Session 14 — the LC475, Prime waits
-
-A main build after 0.9.1, not tagged (decision 14, amended 2026-12-20):
-`.MacMount` waits inside Prime for a file server's read. Install it the
-way Session 13 says (delete every decoded MacMount first). Over TCP,
-from the share, with `PFAFF.nrg` and an HFS image on it. It is also
-`OPEN_ITEMS.md` § 2.55's test.
-
-- [ ] **The double-click that froze**: mount `PFAFF.nrg` from the share,
-      double-click `PLAYER.INI`; expect the "could not find the
-      application" box, then SimpleText shows two lines.
-- [ ] **A Finder copy** of `PLAYER.INI` and of the largest file of an
-      HFS image mounted from the share, onto the internal disk. Expect
-      no freeze; copy-back the HFS file.
-- [ ] **MMLog**: `readnow` lines, not `readasy`, for the server mount.
-
 ## Session 4 — the iMac G3, no drive
 
 Panel 0.9.0, installed off the share. Copy images to the internal disk;

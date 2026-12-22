@@ -131,41 +131,6 @@ release notes in `tools/make_dist.sh`; for the installer, restore the
 pin duty under "Cutting a release" in `CLAUDE.md` and the `--extfs`
 emulator run. Panel strings need nothing (decision 43).
 
-### 2.54 A Finder copy out of a late-completing volume freezes System 7.5.3
-
-A bug, with its cause measured (`VERIFIED.md` § `A Finder copy out of a
-late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`): the 7.5.3
-Finder abandons an asynchronous `_Read` whose parameter block is on its
-stack and reuses that stack; when `.MacMount` completes the read late,
-as every file server's read completes, the File Manager finds its queue
-head overwritten and stops the machine with `_SysError(27)`. The fault is
-the Finder's; a local disk never shows it, because its reads complete
-inside the call. Users are warned in the release notes.
-
-*Worked around, not yet on hardware* (decision 14, amended 2026-12-20):
-Prime entered at interrupt level 0 waits for its late read before
-returning, as a synchronous disk does; emulated, the 7.5.3 copies land,
-the floor keeps eight mounts, and a server dying under a read gives the
-Finder an error after the transport's timeout (`VERIFIED.md` § `Prime
-waits at interrupt level 0 (decision 14, 2026-12-20)`). *To close:* real
-hardware with this build: the LC475 under 7.6.1 (`BENCH.md` § `Session
-14 — the LC475, Prime waits`), and a 7.5.3 machine if one exists; the
-release notes' warning goes when it passes.
-
-### 2.55 A Finder double-click on a server image froze the LC475 under 7.6.1
-
-A bug, not explained (`VERIFIED.md` § `A Finder copy out of a
-late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`, its last
-paragraphs). Measured by the maintainer, panel 0.9.1: `PFAFF.nrg` (ISO
-9660) mounted from the NAS over TCP, a double-click on its `PLAYER.INI`
-froze the machine, pointer stopped; a text file on an HFS floppy image
-from the same share opened just before. Emulated 7.6.1 with every read
-completing late did not freeze on the same double-click, nor on Finder
-copies. Left: something of the real TCP path (Open Transport's
-completion context) or of that machine. *To close:* a reproduction
-(emulated over AFP, or the LC475 with a tracing build), its cause, and a
-fix or a ruling.
-
 ### 2.49 An image inside a mounted image cannot be mounted
 
 Refused: "That volume is a mounted disk image." A disk or folder dropped
@@ -249,7 +214,7 @@ load and at Mount, measured on the LC475 as a bare `-58` before that).
 *Proposed* (the maintainer, 2026-12-20: later, not next): an
 asynchronous decoder, for every compressed mount, local and server. It
 would bring server support and one read path. *Before it:* the 7.5.3
-Finder-copy freeze (§2.54) hits any volume whose reads complete late,
+Finder-copy freeze (`VERIFIED.md` § `A Finder copy out of a late-completing volume freezes 7.5.3 (emulated, 2026-12-19)`) hits any volume whose reads complete late,
 which an asynchronous decoder would make every compressed mount
 (*hypothesis*); and decoding moves into the completion routine, at
 interrupt level, where the Plus has no Deferred Task Manager. The time a
