@@ -346,7 +346,7 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	@echo '$(MAC_DEFS)' | cmp -s - $@ 2>/dev/null \
 	    || echo '$(MAC_DEFS)' > $@
 
-$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
+$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_open.h mac/mm_capmod.h \
                          mac/mm_hsmod.h \
                          mac/mm_exmod.h mac/mm_txmod.h $(DRAG_HDR) \
                          mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \

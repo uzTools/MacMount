@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""openapp.py — MMOpen under a Finder: double-click an image, look.
+
+    tools/vmac/openapp.py [--system 6] [--multifinder] [--mem 1M] STEP...
+
+A volume "MMTest" holds the images, typed BINA/MMnt, and MMOpen.  Every
+step photographs the screen into the run's directory.  Steps:
+
+    open N      double-click the Nth file of the window (0 first)
+    vol         open the MMTest window
+    cp          open the Control Panel from the Apple menu
+    cpclose     close it
+    click X,Y   dbl X,Y   key NAME   wait S   shot NAME
+"""
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+import guard                                                # noqa: E402
+import panel                                                # noqa: E402
+from run import Display, sparse_copy                        # noqa: E402
+from hfsvol import make_volume, add_file, run as hrun       # noqa: E402
+
+REPO = panel.REPO
+NAMES = ["A Test.img", "B Test.img", "C Test.img", "D Test.img",
+         "E Test.img", "F Test.img", "G Test.img", "H Test.img",
+         "I Test.img"]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--system", default="6", choices=["4", "6", "7", "7.5"])
+    ap.add_argument("--multifinder", action="store_true")
+    ap.add_argument("--mem", default=None)
+    ap.add_argument("--image", action="append", default=None)
+    ap.add_argument("--no-prime", dest="prime", action="store_false")
+    ap.add_argument("--creator", default="MMnt")
+    ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
+    ap.add_argument("--no-panel", action="store_true")
+    ap.add_argument("--helper", default=os.path.join(REPO, "build-mac",
+                                                     "MMOpen.bin"))
+    ap.add_argument("--work", default=None)
+    ap.add_argument("steps", nargs="*")
+    a = ap.parse_args()
+
+    s = a.system
+    images = a.image or [os.path.join(REPO, "fixtures", "hfs_800k.img")]
+    mem = a.mem or ("4M" if a.multifinder or s[0] == "7" else "1M")
+    work = guard.work_dir(a.work, "openapp")
+    boot = os.path.join(work, "boot.hfv")
+    vol = os.path.join(work, "images.hfv")
+
+    stock = {"4": "System41.img", "6": "System6.hfv", "7": "System7.hfv",
+             "7.5": "System75.hfv"}[s]
+    cmd = [sys.executable, os.path.join(HERE, "mkboot.py"),
+           os.path.join(panel.VMAC_HOME, stock), boot, "--finder"]
+    if a.multifinder:
+        mf, dah, _ = panel.MF_FILES["6"]
+        cmd += ["--keep", mf, "--keep", dah, "--startup", "MultiFinder"]
+    if not a.no_panel:
+        where = "System Folder:MacMount" if s[0] in "46" \
+            else "System Folder:Control Panels:MacMount"
+        cmd += ["--resource", "%s:%s" % (os.path.abspath(a.panel), where)]
+    panel.run(*cmd)
+
+    copies = []
+    for n, src in enumerate(images):
+        dst = os.path.join(work, "image-%d.img" % n)
+        sparse_copy(src, dst)
+        if a.prime:
+            panel.prime_desktop_file(boot, dst, mem, work, s, "prime%d" % n)
+        copies.append(dst)
+    names = NAMES[:len(copies)]
+    make_volume(vol, 16384, "MMTest", list(zip(copies, names)))
+    hrun("hmount", vol)
+    try:
+        for n in names:
+            hrun("hattrib", "-t", "BINA", "-c", a.creator, ":" + n)
+    finally:
+        subprocess.run(["humount", vol], capture_output=True)
+    add_file(vol, a.helper, "MMOpen", macbinary=True)
+
+    dpy = proc = None
+    try:
+        dpy = Display(limit=930)
+        proc = guard.spawn([panel.emulator(mem), "-r", panel.rom(), boot, vol],
+                           limit=900, env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+        mac = panel.Mac(dpy, work, "open")
+        time.sleep(30)
+        mac.shot("desktop", settle=0)
+        x0, y0 = panel.IMAGE_FILE_ICON[s]
+        x1 = panel.SECOND_FILE_ICON[s][0]
+        it = iter(a.steps)
+        for st in it:
+            if st == "vol":
+                mac.click(*panel.IMAGE_DISK[s], count=2)
+                mac.shot("window", settle=5)
+            elif st == "open":
+                n = int(next(it))
+                mac.click(x0 + (x1 - x0) * n, y0, count=2)
+                mac.shot("open%d-2s" % n, settle=2)
+                mac.shot("open%d-10s" % n, settle=8)
+            elif st == "cp":
+                mac.press(14, 10)
+                mac.move(20, 40)
+                time.sleep(1)
+                mac.release(60, panel.CONTROL_PANEL_Y[s])
+                mac.shot("cp", settle=8)
+            elif st == "cpclose":
+                mac.click(*panel.CLOSE_BOX[s])
+                mac.shot("cpclose", settle=4)
+            elif st in ("click", "dbl"):
+                x, y = next(it).split(",")
+                mac.click(int(x), int(y), count=2 if st == "dbl" else 1)
+                mac.shot(st, settle=4)
+            elif st == "key":
+                mac.key(next(it))
+                mac.shot("key", settle=3)
+            elif st == "wait":
+                time.sleep(float(next(it)))
+            elif st == "shot":
+                mac.shot(next(it), settle=0)
+            else:
+                raise SystemExit("openapp: no step %r" % st)
+    finally:
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
+    print("openapp: %s" % work)
+
+
+if __name__ == "__main__":
+    main()

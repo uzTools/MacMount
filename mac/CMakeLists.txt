@@ -84,3 +84,10 @@ add_application(MMLog mm_logapp.c mm_mac.c mm_logapp.r ${CORE_SRC})
 
 set_target_properties(MMLog PROPERTIES
     COMPILE_OPTIONS "-std=c99;-Os;-Wall;-Wextra;-Wno-array-bounds")
+
+# MMOpen — what a double-clicked image opens: it calls the installed
+# panel's own code (mac/mm_open.h) and carries none of it.
+add_application(MMOpen CREATOR "MMnt" mm_openapp.c mm_openapp.r)
+set_target_properties(MMOpen PROPERTIES
+    COMPILE_OPTIONS "-std=gnu99;-Os;-Wall;-Wextra;-Wno-array-bounds;-Wno-multichar")
+target_link_options(MMOpen PRIVATE -Wl,--mac-single -Wl,--mac-strip-macsbug)

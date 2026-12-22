@@ -53,6 +53,7 @@
 #include "macmount.h"
 #include "mm_drvr.h"
 #include "mm_mac.h"
+#include "mm_open.h"
 #include "mm_expand.h"
 #include "mm_capmod.h"
 #include "mm_hsmod.h"
@@ -694,6 +695,15 @@ typedef struct {
     short       holds[3];
     MMMountSpec spec;
     short       depth;           /* a message is running: see the entry */
+    /* How many entries the driver's list had when this panel last read or
+       wrote it: another number means the double-click helper has added one
+       (take_loaded). */
+    short       listed;
+    /* This is that helper's call and there is no window (open_image). */
+    Boolean     hosted;
+    /* ...and the driver has no slot left, so nothing is asked about a
+       compressed image: it is only put in the list. */
+    Boolean     hostedFull;
     /* FinderDrop's queue, MM_PANEL_MAX_IMAGES entries: a POINTER of its
        own, not part of this handle, because the drag sender writes into
        it from inside the Finder's drag, between messages, when this
@@ -2942,6 +2952,10 @@ static void row_relocate(MMPanel *pan, short ref)
     MMRow  found;
     MMRow *r;
 
+    /* The helper changes no entry's name (save_loaded): the next visit
+       finds a moved file by its number. */
+    if (pan->hosted)
+        return;
     if (!fcb_row(ref, &found) || found.fileName[0] == 0)
         return;
     r = row_for_file(pan, found.hostVRefNum, found.fileID, 0);
@@ -3921,6 +3935,73 @@ static Boolean report_missing(MMPanel *pan)
     return any;
 }
 
+static void entry_from_row(MMLoadedImage *e, const MMRow *r)
+{
+    short j;
+
+    e->fileID      = r->fileID;
+    e->hostCrDate  = r->hostCrDate;
+    e->dirID       = r->dirID;
+    e->vRefNum     = r->vRefNum;
+    e->hostVRefNum = r->hostVRefNum;
+    for (j = 0; j < (short)sizeof e->name; j++)
+        e->name[j] = 0;
+    for (j = 0; j <= (short)r->fileName[0]
+                && j < (short)sizeof e->name; j++)
+        e->name[j] = r->fileName[j];
+    if (r->weLocked)
+        e->name[0] |= MM_LOADED_WE_LOCKED;
+    if (r->onServer)
+        e->name[0] |= MM_LOADED_ON_SERVER;
+}
+
+static void entry_name(const MMLoadedImage *e, unsigned char *out)
+{
+    short j, n = (short)(e->name[0] & MM_LOADED_NAME_LENGTH);
+
+    out[0] = (unsigned char)n;
+    for (j = 1; j <= n; j++)
+        out[j] = e->name[j];
+}
+
+/*
+ * The helper's save: each of its rows over the entry it is, or after the
+ * last one, and nothing taken out.  A panel open in another layer owns the
+ * rest of the list and may have changed it while one of the helper's boxes
+ * was up.
+ */
+static void merge_loaded(MMPanel *pan)
+{
+    short i, j, n = mm_mac_loaded_count(pan->drvrRef);
+
+    for (i = 0; i < pan->nRows; i++) {
+        const MMRow   *r = &pan->row[i];
+        MMLoadedImage *e = 0;
+        Str63          name;
+
+        if (r->adopted)
+            continue;
+        for (j = 0; j < n; j++) {
+            e = mm_mac_loaded_slot(pan->drvrRef, j);
+            if (e == 0)
+                return;
+            entry_name(e, name);
+            if (e->fileID == r->fileID && e->hostVRefNum == r->hostVRefNum
+                && pequal(name, r->fileName))
+                break;
+        }
+        if (j == n) {
+            e = mm_mac_loaded_slot(pan->drvrRef, n);
+            if (e == 0)
+                return;                 /* the driver's room, not ours */
+            n++;
+        }
+        entry_from_row(e, r);
+    }
+    mm_mac_loaded_set_count(pan->drvrRef, n);
+    mm_mac_log_note(pan->drvrRef, "opened", (long)n);
+}
+
 static void save_loaded(MMPanel *pan)
 {
     short i, n = 0;
@@ -3929,34 +4010,25 @@ static void save_loaded(MMPanel *pan)
         (void)mm_mac_open_driver(&pan->drvrRef);
     if (pan->drvrRef == 0)
         return;
+    if (pan->hosted) {
+        merge_loaded(pan);
+        return;
+    }
 
     for (i = 0; i < pan->nRows; i++) {
         const MMRow   *r = &pan->row[i];
         MMLoadedImage *e;
-        short          j;
 
         if (r->adopted)
             continue;
         e = mm_mac_loaded_slot(pan->drvrRef, n);
         if (e == 0)
             break;                      /* the driver's room, not ours */
-        e->fileID      = r->fileID;
-        e->hostCrDate  = r->hostCrDate;
-        e->dirID       = r->dirID;
-        e->vRefNum     = r->vRefNum;
-        e->hostVRefNum = r->hostVRefNum;
-        for (j = 0; j < (short)sizeof e->name; j++)
-            e->name[j] = 0;
-        for (j = 0; j <= (short)r->fileName[0]
-                    && j < (short)sizeof e->name; j++)
-            e->name[j] = r->fileName[j];
-        if (r->weLocked)
-            e->name[0] |= MM_LOADED_WE_LOCKED;
-        if (r->onServer)
-            e->name[0] |= MM_LOADED_ON_SERVER;
+        entry_from_row(e, r);
         n++;
     }
     mm_mac_loaded_set_count(pan->drvrRef, n);
+    pan->listed = n;
     /*
      * And into the driver's log, which is the only record of what the
      * panel did that outlives the panel.  It used to come from the
@@ -3966,6 +4038,51 @@ static void save_loaded(MMPanel *pan)
      * was holding.
      */
     mm_mac_log_note(pan->drvrRef, "loaded", (long)n);
+}
+
+static MMRow *row_from_entry(MMPanel *pan, const MMLoadedImage *e)
+{
+    MMRow *r = row_add(pan);
+
+    if (r == 0)
+        return 0;
+    r->fileID      = e->fileID;
+    r->hostCrDate  = e->hostCrDate;
+    r->dirID       = e->dirID;
+    r->vRefNum     = e->vRefNum;
+    r->hostVRefNum = e->hostVRefNum;
+    entry_name(e, r->fileName);
+    r->weLocked    = (Boolean)((e->name[0] & MM_LOADED_WE_LOCKED) != 0);
+    r->onServer    = (Boolean)((e->name[0] & MM_LOADED_ON_SERVER) != 0);
+    return r;
+}
+
+/*
+ * What the double-click helper put in the list while this panel was open:
+ * a row for each entry that has none, not described yet, and for the rest
+ * the one thing it changes, whose lock the file has (decision 35).
+ * Without it the next save_loaded wrote the list without the helper's
+ * image, and an unmount left that file locked.
+ */
+static void take_loaded(MMPanel *pan)
+{
+    short i, n = mm_mac_loaded_count(pan->drvrRef);
+
+    for (i = 0; i < n; i++) {
+        const MMLoadedImage *e = mm_mac_loaded_slot(pan->drvrRef, i);
+        MMRow               *r;
+        Str63                name;
+
+        if (e == 0)
+            break;
+        entry_name(e, name);
+        r = row_for_file(pan, e->hostVRefNum, e->fileID, name);
+        if (r != 0)
+            r->weLocked = (Boolean)((e->name[0] & MM_LOADED_WE_LOCKED) != 0);
+        else if (row_from_entry(pan, e) == 0)
+            break;
+    }
+    pan->listed = n;
 }
 
 /*
@@ -3997,25 +4114,11 @@ static void restore_loaded(MMPanel *pan)
 
     for (i = 0; i < n; i++) {
         const MMLoadedImage *e = mm_mac_loaded_slot(pan->drvrRef, i);
-        MMRow               *r;
-        short                j;
 
         if (e == 0)
             break;
-        r = row_add(pan);
-        if (r == 0)
+        if (row_from_entry(pan, e) == 0)
             break;
-        r->fileID      = e->fileID;
-        r->hostCrDate  = e->hostCrDate;
-        r->dirID       = e->dirID;
-        r->vRefNum     = e->vRefNum;
-        r->hostVRefNum = e->hostVRefNum;
-        for (j = 0; j <= (short)(e->name[0] & MM_LOADED_NAME_LENGTH)
-                    && j < (short)sizeof r->fileName; j++)
-            r->fileName[j] = e->name[j];
-        r->fileName[0] = (unsigned char)(e->name[0] & MM_LOADED_NAME_LENGTH);
-        r->weLocked    = (Boolean)((e->name[0] & MM_LOADED_WE_LOCKED) != 0);
-        r->onServer    = (Boolean)((e->name[0] & MM_LOADED_ON_SERVER) != 0);
 
         /* One mark per image, and only for the first three: past that
            the column would run into the marks above it and a diagnostic
@@ -4028,6 +4131,7 @@ static void restore_loaded(MMPanel *pan)
          * what is mounted — see describe_rows, which runs after it.
          */
     }
+    pan->listed = n;
     mm_cdev_mark(8);
 }
 
@@ -4796,7 +4900,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
     if (r != 0) {
         mm_mac_capture_close(&pan->cap);
         pan->sel = (short)(r - pan->row);
-        if (!quiet && !pan->gather)
+        if (!quiet && !pan->gather && !pan->hosted)
             say_kind(pan, kSThatImageIsAlready, kSayNote);
         return true;
     }
@@ -4812,7 +4916,8 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          */
         if (expandable(pan->cap.info.refused)) {
             Boolean srv = on_server(vRefNum);
-            short   how = ask_compressed(pan, !srv && demand_fits(pan), srv);
+            short   how = pan->hostedFull ? kAskCompressed
+                        : ask_compressed(pan, !srv && demand_fits(pan), srv);
 
             if (how == kAskCompressed) {
                 r = compressed_row(pan, 0, vRefNum, dirID, nm, 0);
@@ -5823,6 +5928,9 @@ static Boolean reconcile(MMPanel *pan)
 
         if (row_for_drive(pan, drives[d]) != 0)
             continue;
+        /* Perhaps the helper's, whose entry says whose it is. */
+        if (!pan->hosted)
+            take_loaded(pan);
 
         vol = mm_mac_volume_on_drive(drives[d]);
         if (vol == 0) {
@@ -6549,6 +6657,8 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
          * event, which is why the order was safe until it was not.
          */
         use_panel_font(dlg);
+        if (pan->drvrRef == 0)
+            pan->drvrRef = mm_mac_installed_driver();
         /*
          * The first null event of a visit is where the panel finds out
          * what it is looking at: the session's list of loaded images
@@ -6571,6 +6681,15 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
             check_mounted_files(pan);
             if (describe_rows(pan))
                 save_loaded(pan);   /* the pruned list, said once */
+            refresh(pan, dlg, numItems);
+        }
+        /* The helper loaded an image since: its row, and its volume if it
+           mounted one. */
+        else if (mm_mac_loaded_count(pan->drvrRef) != pan->listed) {
+            take_loaded(pan);
+            (void)reconcile(pan);
+            if (describe_rows(pan))
+                save_loaded(pan);
             refresh(pan, dlg, numItems);
         }
         else if (reconcile(pan)) {
@@ -6633,6 +6752,77 @@ static void cdev_reread_locks(MMPanel *pan, DialogPtr dlg, short numItems)
         }
 }
 
+/* Everything a visit holds, let go of. */
+static void panel_free(MMPanelHandle h)
+{
+    MMPanel *pan = *h;
+
+    drop_work(pan);
+    if (pan->segs != 0) {
+        /* The last segment read is still open (part_read keeps it). */
+        mm_mac_segments_close(pan->segs);
+        DisposePtr((Ptr)pan->segs);
+        pan->segs = 0;
+    }
+    if (pan->dropQueue != 0) {          /* fdrop_remove has let it go */
+        DisposePtr(pan->dropQueue);
+        pan->dropQueue = 0;
+    }
+    HUnlock((Handle)h);
+    DisposeHandle((Handle)h);
+}
+
+/*
+ * A DOUBLE-CLICKED IMAGE: the whole of a visit in one call and with no
+ * window, for the helper application (mac/mm_open.h).  What the panel does
+ * at Load and then at Mount, with its boxes, because it is the same code;
+ * what is here is the order, and the cases where the panel would have
+ * greyed a button instead of saying something.
+ *
+ * NO SLOT LEFT is said before the image is looked at any further, so that
+ * nobody waits for an expansion that could not then be mounted.  The image
+ * is in the list by then, and Mount in the panel is the way on.
+ */
+#define kHostedRowWidth  176            /* the DITL's items, mm_cdev.r */
+#define kHostedInfoWidth 229
+
+static long open_image(const MMOpenRequest *q)
+{
+    MMPanelHandle h = (MMPanelHandle)NewHandleClear((Size)sizeof(MMPanel));
+    MMPanel      *pan;
+    MMRow        *r;
+
+    if (h == 0)
+        return kMMOpenNoRoom;
+    HLock((Handle)h);
+    pan = *h;
+    pan->hosted          = true;
+    pan->depth           = 1;
+    pan->spec.asyncReads = 1;
+    pan->sel             = -1;
+    pan->rowWidth        = kHostedRowWidth;
+    pan->infoWidth       = kHostedInfoWidth;
+
+    restore_loaded(pan);
+    (void)reconcile(pan);
+    pan->hostedFull = mm_mac_mounts_full(pan->drvrRef);
+
+    if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
+        say_s(pan, kSTheListIsFullUnload);
+    } else if (load_file(pan, q->vRefNum, q->dirID, q->name, false)
+               && pan->sel >= 0) {
+        r = &pan->row[pan->sel];
+        if (row_mounted(r))
+            say_kind(pan, kSThatImageIsMounted, kSayNote);
+        else if (pan->hostedFull)
+            say_s(pan, kSCannotMountAnyMore);
+        else
+            do_mount(pan, pan->sel);
+    }
+    panel_free(h);
+    return kMMOpenDone;
+}
+
 pascal long mm_cdev_main(short message, short item, short numItems,
                          short privateValue, EventRecord *event,
                          long cdevValue, DialogPtr dlg)
@@ -6652,6 +6842,9 @@ pascal long mm_cdev_main(short message, short item, short numItems,
      */
     if (message == macDev)
         return 1;
+
+    if (message == kMMOpenMessage)
+        return open_image((const MMOpenRequest *)(const void *)event);
 
     if (message == initDev) {
         long made;
@@ -6715,6 +6908,13 @@ pascal long mm_cdev_main(short message, short item, short numItems,
             return cdevValue;
         pan->depth = 1;
     }
+
+    /* A click or a key before the null event that would have noticed the
+       helper's image: the list is brought up to date first, so the save
+       that follows does not lose it. */
+    if ((message == hitDev || message == keyEvtDev) && !pan->restorePending
+        && mm_mac_loaded_count(pan->drvrRef) != pan->listed)
+        cdev_sync_rows(pan, dlg, numItems);
 
     /*
      * A file found missing since the last box (report_missing) is said
@@ -6821,19 +7021,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * this costs the driver's room nothing either way, and a visit
          * that met no such image never allocated it.
          */
-        drop_work(pan);
-        if (pan->segs != 0) {
-            /* The last segment read is still open (part_read keeps it). */
-            mm_mac_segments_close(pan->segs);
-            DisposePtr((Ptr)pan->segs);
-            pan->segs = 0;
-        }
-        if (pan->dropQueue != 0) {      /* fdrop_remove has let it go */
-            DisposePtr(pan->dropQueue);
-            pan->dropQueue = 0;
-        }
-        HUnlock((Handle)h);
-        DisposeHandle((Handle)h);
+        panel_free(h);
         return cdevUnset;
 
     default:
