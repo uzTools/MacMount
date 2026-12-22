@@ -10,7 +10,7 @@ step photographs the screen into the run's directory.  Steps:
     vol         open the MMTest window
     cp          open the Control Panel from the Apple menu
     cpclose     close it
-    click X,Y   dbl X,Y   key NAME   wait S   shot NAME
+    click X,Y   dbl X,Y   drag X,Y,X,Y   key NAME   wait S   shot NAME
 """
 import argparse
 import os
@@ -44,6 +44,8 @@ def main():
     ap.add_argument("--no-panel", action="store_true")
     ap.add_argument("--helper", default=os.path.join(REPO, "build-mac",
                                                      "MMOpen.bin"))
+    ap.add_argument("--cols", type=int, default=6)
+    ap.add_argument("--dy", type=int, default=70)
     ap.add_argument("--work", default=None)
     ap.add_argument("steps", nargs="*")
     a = ap.parse_args()
@@ -104,7 +106,8 @@ def main():
                 mac.shot("window", settle=5)
             elif st == "open":
                 n = int(next(it))
-                mac.click(x0 + (x1 - x0) * n, y0, count=2)
+                mac.click(x0 + (x1 - x0) * (n % a.cols),
+                          y0 + a.dy * (n // a.cols), count=2)
                 mac.shot("open%d-2s" % n, settle=2)
                 mac.shot("open%d-10s" % n, settle=8)
             elif st == "cp":
@@ -112,6 +115,9 @@ def main():
                 mac.move(20, 40)
                 time.sleep(1)
                 mac.release(60, panel.CONTROL_PANEL_Y[s])
+                if s[0] == "7":
+                    mac.shot("cp-folder", settle=4)
+                    mac.click(*panel.CDEV_ICON[s], count=2)
                 mac.shot("cp", settle=8)
             elif st == "cpclose":
                 mac.click(*panel.CLOSE_BOX[s])
@@ -120,6 +126,10 @@ def main():
                 x, y = next(it).split(",")
                 mac.click(int(x), int(y), count=2 if st == "dbl" else 1)
                 mac.shot(st, settle=4)
+            elif st == "drag":
+                x, y, u, v = [int(t) for t in next(it).split(",")]
+                mac.drag(x, y, u, v)
+                mac.shot("drag", settle=3)
             elif st == "key":
                 mac.key(next(it))
                 mac.shot("key", settle=3)
