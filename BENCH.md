@@ -41,15 +41,14 @@ tools/bench/copyback.py "<share>/3-TestImages/Real/X.cue" "<share>/5-Reports/…
 PASS: every file matches, both forks. A file the Finder will not copy is
 a result — photograph the alert.
 
-## Session 13 — 0.9.0, before the tag
+## Session 13 — 0.9.2, the release
 
-The release candidate. **`MacMount.bin` in `2-Programs` is 148352 bytes,
-dated 17 December**, and decodes to **MacMount** (no more "with
-dragging"); Get Info on the decoded panel says **0.9.0**. On every
-machine, **delete every decoded MacMount first** ("MacMount", "MacMount
-with dragging", "MacMount AFP test"), install this one, restart. The
-five Plus floppies in `1-Plus Floppies` carry the same panel (17
-December); rewrite them on the LC475.
+**`MacMount.bin` in `2-Programs` is 154624 bytes, built 20 December at
+20:30**, the 0.9.2 download; Get Info on the decoded panel says
+**0.9.2**. On every machine, **delete every decoded MacMount first**
+("MacMount", "MacMount with dragging", "MacMount AFP test"), install
+this one, restart. The five Plus floppies in `1-Plus Floppies` carry the
+same panel; rewrite them on the LC475.
 
 **LC475, 7.6.1**
 
@@ -102,9 +101,9 @@ December); rewrite them on the LC475.
       Mount reads. The same on the Plus's file-server floppy.
 - [ ] **A Finder copy out of a server image**: mount an image from the
       share that holds a file of 100 KB or more; drag that file from the
-      mounted volume to the internal disk. Does it copy, or does the
-      machine freeze (clock and pointer stopped)? Emulated 7.5.3 freezes
-      from the first 4 KB; a program reading the same file does not.
+      mounted volume to the internal disk. Expect it to copy (the LC475
+      does under 0.9.2); a freeze, clock and pointer stopped, is the
+      result to photograph.
 
 **Plus, 1 MB, 6.0.8 — the first local mount on the primary target**
 
