@@ -38,6 +38,10 @@ def main():
     ap.add_argument("--multifinder", action="store_true")
     ap.add_argument("--mem", default=None)
     ap.add_argument("--image", action="append", default=None)
+    ap.add_argument("--adc", action="store_true",
+                    help="after priming, make each image an ADC NDIF "
+                         "(a compressed image whose volume has a Desktop "
+                         "file, so the Finder does not unmount it)")
     ap.add_argument("--no-prime", dest="prime", action="store_false")
     ap.add_argument("--creator", default="MMnt")
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
@@ -78,7 +82,19 @@ def main():
             panel.prime_desktop_file(boot, dst, mem, work, s, "prime%d" % n)
         copies.append(dst)
     names = NAMES[:len(copies)]
-    make_volume(vol, 16384, "MMTest", list(zip(copies, names)))
+    files = [(c, n) for c, n in zip(copies, names)]
+    if a.adc:
+        import make_fixtures
+        files = []
+        for c, n in zip(copies, names):
+            with open(c, "rb") as f:
+                raw = f.read()
+            with open(c + ".adc", "wb") as f:
+                f.write(make_fixtures.build_ndif_adc(
+                    "Disk Copy 6 Image",
+                    make_fixtures.dense_patch(raw, at=len(raw) // 2)))
+            files.append((c + ".adc", n, True))
+    make_volume(vol, 16384, "MMTest", files)
     hrun("hmount", vol)
     try:
         for n in names:
