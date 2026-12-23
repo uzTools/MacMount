@@ -30,8 +30,9 @@ one else's bytes are built in.
   32-bit offsets).
 - A misaligned word/long access is an address error. Parse byte-wise and
   big-endian; never overlay a struct on file data.
-- The File Manager is not reentrant: never call it in driver context.
-  Nothing is allocated in driver context. A `DRVR` has no A5: its state
+- The File Manager is not reentrant: never call it in driver context,
+  except from `accRun`, and there only about the host's volume, never one
+  of ours, and never one whose disk is out (56). Nothing is allocated in driver context. A `DRVR` has no A5: its state
   hangs off `dCtlStorage`.
 
 ## Architecture
@@ -77,7 +78,7 @@ is known to be an image loads whatever file system is on it (55).
 
 ## Decisions — do not relitigate
 
-All 55, each with its reason and the values that look like violations,
+All 56, each with its reason and the values that look like violations,
 are in `DECISIONS.md`; its Contents is the one-line index. **Read the
 entry before changing anything it governs.** A decision changes only when
 the maintainer rules, and `CLAUDE.md` and `DECISIONS.md` change with the

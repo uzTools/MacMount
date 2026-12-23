@@ -67,6 +67,7 @@ decision 26.
 - 53. An image on an AppleTalk file server is read through `.XPP` — experimental
 - 54. A mounted image draws our icon: one bit everywhere, colour where Icon Services asks
 - 55. What is known to be an image loads; whether it mounts is the machine's answer
+- 56. The image file is open for exactly as long as its volume is mounted
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -1188,11 +1189,9 @@ more extents:** the N files' host runs, appended in segment order,
 are one `MMFileExtentList` over one disk.
 
 *Only the FIRST segment is held open, and the file control block
-table is why.* `cntFCBs` is 10 on a stock System 6 boot disk, the
-System and the Finder take two, and a mount costs one open file — so
-eight is the whole machine, a five-segment set held open would spend
-five of them on one image, and Apple's nineteen-segment set could not
-be opened at all. Nothing was lost by not holding them: the driver
+table is why.* It has forty entries on a stock System 6 boot disk and a
+mounted image already takes four (56): a five-segment set held open would
+take eight, and Apple's nineteen-segment set twenty-two of them. Nothing was lost by not holding them: the driver
 never used the reference number for I/O, since it reads the host disk
 at composed device offsets. **The driver is unchanged, byte for
 byte.** What the other segments have instead is written down rather
@@ -1647,6 +1646,66 @@ exactly a floppy's size: detection is by content, and there is none.
   loads everywhere and is refused at Mount below 8.1.
 - What is not a disk, and what has to be decoded by a codec we lack, is
   refused by name as before.
+
+## 56. The image file is open for exactly as long as its volume is mounted
+
+**Whichever program mounted it, and whether or not the panel is open, the
+image file is open while its volume is up, and is closed, and unlocked if
+the lock was ours (35), once the volume has gone.** Ruled by the
+maintainer, 2026-12-23.
+
+*Why.* The driver reads the blocks the image had at mount, by address
+(33, 37). An open file cannot be deleted, so those blocks cannot be given
+to another file; the lock alone is one click in Get Info. A read of
+blocks that changed hands shows wrong data on the mounted volume. A write
+would destroy another file, so a writable mount, if one is ever offered,
+needs this first (`PARKED.md`).
+
+*What it replaces.* The program that mounted held the file. The system
+closes a program's files with the program: the panel's under 6.0.8's
+MultiFinder and on 9.2.2. And a volume put in the Trash with no panel open
+left its file open and locked until the next visit.
+
+*How: the driver opens it, as the Finder's.* `accRun` finds a mount whose
+file is another program's, and opens the file again while the Finder is
+the current program, which never quits (`mm_file_is_finders`). Without
+MultiFinder nothing closes a file but its owner, and the panel's own open
+file is kept as it is. A parked file is closed at the next `accRun`,
+whatever program is current.
+
+**`accRun` is the one place the driver calls the File Manager.** The rule
+against it is about a call made from inside another: the outer one waits
+for the driver, the driver waits for the outer one, for ever (33).
+`accRun` comes from `SystemTask`, which a program calls between its
+events, and not while a request of the driver's is outstanding. The calls
+name the host's volume, which none of ours can be, so none comes back.
+Never a volume whose disk is out: that call stops the machine to ask for
+the disk.
+
+*Accepted:*
+
+- Between the panel closing and the Finder's next turn, the lock is all
+  that protects the file (6.0.8's MultiFinder gives the Finder no time
+  while the panel is in front).
+- A segmented image's first file is the one held open (47); the others
+  are not.
+- An image moved to another folder while mounted is closed at unmount but
+  stays locked until the next panel visit. Its blocks do not move with
+  its folder, so reads are unaffected.
+
+*A mount is refused when it would leave no open file for the panel.*
+System 6 and earlier have a fixed table, 40 entries on the stock 4.1 and
+6.0.8 disks, and a mounted image takes four: the image, the volume's two
+directory files and the Desktop file the Finder keeps open. An ordinary
+disk takes three. With the table full the Control Panel cannot open a
+panel's file. So Mount is grey with fewer than four entries free
+(`files_full`): seven images with two disks (measured), eight with one
+(counted, not run). System 7
+enlarges its table, and the check never bites there.
+
+*The cost:* `.MacMount` grew by 720 bytes, which System 4.1 at 512 KB did
+not have: the driver did not open (-108). **The log ring paid for it, 1792
+→ 1024 bytes** (the maintainer, 2026-12-23), and the floor grants 8 slots.
 
 ## Scope: the reasoning behind each format line
 

@@ -17,18 +17,11 @@ with its number. **An item says what is missing.**
 
 - **One floppy drive and no hard disk.** Separate floppies cost six
   swaps per load-and-mount (`VERIFIED.md`); `preload` changed nothing.
-- **Holding the image open after the panel closes, on Mac OS 9 and under
-  System 6's MultiFinder.** On 9 the panel is its own process, under
-  MultiFinder it runs in the DA Handler, and closing it closes the file
-  (`MACOS-NOTES.md`); fixing it needs a resident process. The panel says
-  *"Mounted. Only its lock protects it."* on both, decided by asking the
-  Process Manager and, where there is none, whether MultiFinder is
-  running (`mm_mac_file_outlives_panel`).
-
-  **Segments after the first are held by nothing, on every system**
-  (decision 47: ten FCBs on stock System 6). Deleting one under a mounted
-  volume makes the volume read whatever lands there. The fix would be a
-  mount-time check, which a disk optimiser moving blocks would also need.
+- **A segmented image's files after the first are held open by nothing,
+  on every system** (decisions 47, 56: they would fill System 6's table
+  of open files). Deleting one under a mounted volume makes the volume
+  read whatever lands there. The fix would be a mount-time check, which a
+  disk optimiser moving blocks would also need.
 - **Self-booting game disks** (Frogger, Mac Attack, Run for the Money):
   a mounted image is never the startup disk.
 

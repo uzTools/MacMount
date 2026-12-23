@@ -1742,7 +1742,7 @@ asks 112K minimum, 128K preferred.
 | control, a copy patched to 80K, below the measurement, MultiFinder 6.0.8 at 1 MB | bombs |
 
 Before the fixes the panel bombed under MultiFinder on its first null
-event, "coprocessor not installed" (`mm_mac_file_outlives_panel` calling a
+event, "coprocessor not installed" (a function since removed calling a
 Process Manager MultiFinder does not have; `MACOS-NOTES.md`), and the
 sender then saw no drag (patches swapped out with the DA Handler's layer;
 `finderdrop/NOTES.md`).
@@ -2437,7 +2437,7 @@ had already dropped the unused reader). Host suite 405845 checks, from
 
 On Mac OS 9.2.2 the panel is its own process, so closing it closes the
 image file `.MacMount` held (`MACOS-NOTES.md`); only the locked bit then
-protects it. `mm_mac_file_outlives_panel` asks the Process Manager whether
+protects it (until decision 56). The panel asked the Process Manager whether
 the current process is ours (signature `MMnt`); with no Process Manager
 the file outlives the panel unless MultiFinder is running (`_OSDispatch`
 implemented), where the DA Handler closes it. The sentence appears only on a
