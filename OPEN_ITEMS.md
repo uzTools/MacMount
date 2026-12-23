@@ -150,18 +150,16 @@ split one that is not compressed), either is an ordinary image.
 
 - **The file open for as long as the mount, and open for writing.** The
   driver writes by address: if the file were deleted under it, the write
-  would land in whatever file took its blocks. Today the file is open
-  for reading, and not always for the whole mount: the system closes it
-  with the panel under 6.0.8's MultiFinder and on 9.2.2 (branch
-  `file-stays-open` is to change that). Open for reading refuses a
-  deletion but not a second writer; open for reading and writing refuses
-  both (measured, 6.0.8 and 7.0.1,
+  would land in whatever file took its blocks. Decision 56 holds it open
+  for reading, which refuses a deletion but not a second writer; open for
+  reading and writing refuses both (measured, 6.0.8 and 7.0.1,
   `VERIFIED.md` § `What an open image file protects, and who closes it
   (2026-12-07)`).
 - **What takes the lock's place.** The locked bit is the read-only status
   (decision 35), so a writable image is an unlocked one and the open file
-  is its only protection. Whenever that file is not open, a write has to
-  wait or be refused.
+  is its only protection. Under 6.0.8's MultiFinder there is none between
+  the panel closing and the Finder's next turn (decision 56): a write
+  then has to wait or be refused.
 - **A disk optimiser** moves a file's blocks. Whether one passes over an
   open file is not known; a write after such a move destroys another
   file's data. To be run before writing ships.
@@ -181,8 +179,8 @@ Asked by the maintainer, 2026-12-23. A compressed split image gets the box
 at Load and can be expanded into one file; an uncompressed one loads and
 mounts from its parts and is offered nothing. It should be offered the
 same: joined into a single file the user names (decision 50's engine and
-Save box), after which it is an ordinary image, held open whole (only a
-split one's first file is, decision 47) and able to be written to one day
+Save box), after which it is an ordinary image, held open whole (decision
+56 holds only a split one's first file) and able to be written to one day
 (§2.52). **Not a CD**: a disc's track files are never written to, so there
 is nothing to gain. *Known:* no uncompressed split set has been found, all
 five on Apple's mirror are compressed (decision 47); the fixture is

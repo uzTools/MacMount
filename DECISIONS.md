@@ -1680,7 +1680,9 @@ for the driver, the driver waits for the outer one, for ever (33).
 events, and not while a request of the driver's is outstanding. The calls
 name the host's volume, which none of ours can be, so none comes back.
 Never a volume whose disk is out: that call stops the machine to ask for
-the disk.
+the disk. Apple's own does the same: Disk Copy 6.2's `.HDI` leaves an
+offline volume to its `accRun`, which calls `_MountVol` (read from its
+code, `VERIFIED.md`).
 
 *Accepted:*
 
