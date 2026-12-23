@@ -950,18 +950,20 @@ def sequence(mac, args, work, boot):
         attempts, last = 0, 0.0
         while active() and time.time() - t0 < 1700:
             new_log()
-            if attempts < 3 and time.time() - last > 4:
+            if attempts < (1 if os.environ.get("MM_CLOSE_PANEL") else 3) \
+                    and time.time() - last > 4:
                 new_log()
                 attempts += 1
                 last = time.time()
                 stamp("attempt %d: %s on B (copy active %s)"
                       % (attempts, "Unmount" if os.environ.get("MM_PRE_B")
                          and attempts == 1 else "Mount", active()))
-                mac.click(*PANEL_TITLE)
-                mac.click(*row_click(1))
-                if not (os.environ.get("MM_PRE_B") and attempts == 1):
-                    mac.click(*MOUNT_BTN)
-                nap(3.0)
+                if not os.environ.get("MM_CLOSE_PANEL"):
+                    mac.click(*PANEL_TITLE)
+                    mac.click(*row_click(1))
+                    if not (os.environ.get("MM_PRE_B") and attempts == 1):
+                        mac.click(*MOUNT_BTN)
+                    nap(3.0)
                 shot("copy-mount-%d" % attempts, settle=0.0)
                 stamp("  after Mount: copy active %s, volumes in RAM %s"
                       % (active(), ram[0].volume_names()))
