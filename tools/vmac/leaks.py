@@ -56,6 +56,10 @@ what it parked.
             opened, the image mounted again and unmounted there.  PASS:
             the image's file open, once, while its volume is up, and
             closed after both unmounts (decision 56).
+  fill      System 7.0.1, 4 MB, eight HFS images, each mounted from the
+            panel until one is not; then the panel closed and opened.
+            Prints the open files after each.  PASS: no alert on the way,
+            and the panel opens again.
   hold      System 6.0.8 under MultiFinder, 4 MB, one HFS image with its
             locked bit cleared before boot (an ordinary panel sets it
             again at Load).  Mount it, close the Control
@@ -114,6 +118,9 @@ SETUPS["hold"] = dict(system="6", mem="4M", multifinder=True,
 # The image's file while mounted and after, the panel shut for both.
 SETUPS["kept"] = dict(system="6", mem="4M", multifinder=True,
                       extfs=False, images=["hfs"])
+# Eight images, every one mounted that will.
+SETUPS["fill"] = dict(system="7", mem="4M", multifinder=False,
+                      extfs=False, images=["hfs"] * 8)
 # hold's --option-open and --finder-k, set by main().
 OPTION_OPEN = False
 FINDER_K = 0
@@ -452,6 +459,35 @@ class LeakBoot(Boot):
                    "A Test.img still open after the panel closed")
         self.open_panel()
         self.settle(least=2.0)
+        self.shot("reopened")
+
+    def fill(self):
+        s, ram = self.system, self.ram
+        clean = True
+        for n in range(8):
+            v0 = len(ram.volumes())
+            if s not in panel.PRE7:
+                self.mac.click(*PANEL_TITLE.get(s, soak.CP_TITLE[s]))
+                self.settle(least=0.8)
+            self.mac.type_text(soak.LETTERS[n])
+            self.settle(least=0.5)
+            self.mac.click(*MOUNT_BTN[s])
+            up = self.wait_for(lambda: len(ram.volumes()) > v0, 20)
+            self.settle(least=2.0, most=30)
+            self.shot("fill%d" % (n + 1))
+            if self.dismiss_alert("fill%d-alert" % (n + 1)):
+                clean = False
+            base = ram.ptr(0x034E)
+            self.say("fill %d: mounted %s, volumes %d, open files %d of %d "
+                     "at %06x" % (n + 1, up, len(ram.volumes()),
+                                  len(fcb_dump(ram)),
+                                  (ram.u16(base) - 2) // 94, base))
+            if not up:
+                break
+        self.check(clean, "no alert while mounting")
+        self.close_panel()
+        self.open_panel()
+        self.settle(least=3.0)
         self.shot("reopened")
 
     def kept(self):
@@ -869,7 +905,7 @@ def main():
     ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
                                          "refused", "refused7",
                                          "mfreuse", "segfinder", "hold",
-                                         "kept"])
+                                         "kept", "fill"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--system", default=None, choices=["4", "6", "7", "7.5"],
                     help="run the scenario on another System than its own")

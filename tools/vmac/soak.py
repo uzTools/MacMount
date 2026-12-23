@@ -116,7 +116,7 @@ SETUPS = {
               images=["hfs", "iso", "smi", "cue", "dart"]),
 }
 DEFAULT_SETUPS = "6,6mf,7"
-LETTERS = "ABCDE"
+LETTERS = "ABCDEFGH"
 
 MEM_BYTES = {"512K": 1 << 19, "1M": 1 << 20, "4M": 4 << 20}
 
