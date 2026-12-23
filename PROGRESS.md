@@ -195,3 +195,4 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M160 the driver opened at startup | The panel file's INIT opens `.MacMount` at startup, in a free unit, so MountImage and extensions like it no longer stop every mount. | DECISIONS.md 57 |
 | M161 6.0.8's MultiFinder at 512 KB loads again | The driver and the panel's storage stay low in the system heap, and the mount left the capture module for `'MMmt'`. | VERIFIED.md, "6.0.8's MultiFinder at 512 KB" |
 | M162 a moved image file is followed | The driver sees, in the FCB, that an optimiser has moved a mounted image's file, and follows it or refuses to read. | DECISIONS.md 58 |
+| M164 an image written to a floppy | Write Floppy puts the selected image on a disk the System never mounts, checked a track at a time; emulated only. | VERIFIED.md, "An image written onto a floppy disk" |

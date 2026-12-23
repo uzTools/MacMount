@@ -56,6 +56,7 @@ errors. Regenerating fixtures needs `hfsutils`. Neither is needed for
 | `mac/mm_mac.c` | capture and mount on the machine; the panel and the probe both call it |
 | `mac/mm_cdev.c` | the control panel |
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
+| `mac/mm_floppy.c` | writing an image onto a floppy disk, a code resource of its own |
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `finderdrop/` | dropping a file onto the panel — FinderDrop, a git submodule built at its latest `main` (`ci.sh` stages the pin) (`finderdrop/README.md`) |
 | `tests/` | the host test suite |
