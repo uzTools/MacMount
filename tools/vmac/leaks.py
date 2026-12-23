@@ -475,7 +475,10 @@ class LeakBoot(Boot):
             up = self.wait_for(lambda: len(ram.volumes()) > v0, 20)
             self.settle(least=2.0, most=30)
             self.shot("fill%d" % (n + 1))
-            if self.dismiss_alert("fill%d-alert" % (n + 1)):
+            # Not on System 7: the panel's own window is a dialog in the
+            # Finder's layer there, and Return in it is Unmount.
+            if s in panel.PRE7 and self.dismiss_alert(
+                    "fill%d-alert" % (n + 1)):
                 clean = False
             base = ram.ptr(0x034E)
             self.say("fill %d: mounted %s, volumes %d, open files %d of %d "
