@@ -87,6 +87,16 @@ Unmounting clears the lock again, unless you had locked the file first.
 Writing into a shadow file was built and measured, and is parked for
 system heap: `PARKED.md` §2.4.
 
+### Writing an image to a floppy disk
+
+Select an image and click **Write Floppy…**, then insert a disk when the
+panel asks. It shows the disk's name and asks before overwriting it. The
+disk is erased, written, compared with the image and ejected; the Finder
+never sees it, so it is an exact copy. Works for images of 400K and 800K
+disks, and for 720K and 1.4 MB ones on a disk already formatted to that
+size. A copy-protected MOOF is refused. **Run in emulation only so far**:
+try it first on a disk you can spare.
+
 ### On a one-drive machine
 
 Put everything on one disk. A System Folder, this panel and an image on

@@ -86,8 +86,8 @@ with its number. **An item says what is missing.**
   a MOOF already supplies them). Built 2026-11-28 as a second map: cost
   `.MacMount` 640 bytes and took the 512 KB floor from five slots to
   three. Ruled out. Reopen only for a program needing tags, priced as a
-  panel-built system-heap block (as decision 51). Writing to a floppy is
-  §2.48.
+  panel-built system-heap block (as decision 51). A floppy being
+  written gets them (decision 55).
 - **Contiguous copy of a fragmented image** (`kMMErrFragmented`): needs
   the removed write machinery (decision 36); a Finder copy does it.
 - **Auto-mount at startup**: an `INIT` spends a scarce mount and is the
@@ -150,35 +150,37 @@ built and measured is parked with its cost in `PARKED.md` § `2.4 Writing
 ruling on which writing comes back (straight to the image, or through a
 shadow file), then decisions 1, 35 and 36 amended with it.
 
-### 2.48 Writing an image onto a real floppy — proposed, needs a decision
+### 2.48 Writing an image onto a real floppy — built, not run on hardware
 
-Asked 2026-11-30 (Disk Copy's "Make a Floppy"). Not built. **Needs a
-scope decision in `CLAUDE.md`**: the panel is for mounting only.
+Decision 55; `VERIFIED.md` says what has run. What is missing:
 
-*Covers:* any image reducible to 512-byte sectors through `.Sony`, tags
-via csCode 8 where present (from the original; expansion drops tags).
-*Cannot:* a protected MOOF's missing sectors — zeroes, counted, reported.
+- **A real drive, at all.** The emulated `.Sony` formats nothing, drops
+  tags and reads where it is asked to compare. On a Plus: a blank disk, a
+  named one, a locked one, 400K and 800K, the time it takes, the tags read
+  back, a worn disk refused. `BENCH.md` § `Session 15 — Write Floppy`.
+- **A SuperDrive**: that its format list (Status 6) reads as assumed, and
+  whether `DIFormat` can be trusted with a 1.4 MB disk, which today must
+  arrive formatted (`TODO(spike)` in `mac/mm_floppy.c`).
+- **Mac OS 8.1 and 9.2.2.**
+- **A compressed DART's tags**, dropped by the expansion.
 
-*Agreed behaviour:*
+### 2.57 Writing a protected MOOF, its tracks as they are — an idea, after 2.48
 
-1. The disk must be mounted (no formatting). Refuse the image's or
-   System's drive, and an image larger than the disk.
-2. Confirm naming both in full (decision 15), Cancel default: *"Are you
-   sure you want to write "(image)" onto "(disk)"? Everything on
-   "(disk)" will be replaced."*
-3. Unmount the floppy's volume from the panel (decision 33); a busy file
-   stops it before anything is written.
-4. Write every sector, read every sector back through `.Sony`, compare.
-5. **Eject, never remount** (decision 1). On a mismatch, name the sector
-   and say the disk must not be used.
+A MOOF holds each track as the bits the head read, so a copy with its
+missing sectors and odd marks could be made by writing those bits, which
+no `.Sony` call does. A Plus and 400K first. The shape, none of it
+measured: format the disk as 2.48 does; read one sector of the track
+through `.Sony`, which leaves the head there and the motor on for about
+two seconds; in that time write the whole track to the IWM, interrupts
+off; at the end read every sector back and compare its data AND its error
+with what `mm_moof_track` says of the MOOF.
 
-*Estimate (not measured):* `.MacMount` unchanged; 1–2 KB in `'MMex'`;
-a 6–9 KB track buffer, zone chosen on purpose (a System 6 cdev's current
-zone is the system zone). Write a track per call.
-
-*Measure first, on 4.1 and 6:* whether `.Sony` fills the drive queue
-entry's size; that `_Eject` on a drive with no volume reaches `.Sony`;
-whether a Finder remounts between unmount and eject.
+*Unknown:* taking the IWM between two of the driver's requests; the seam
+where the track's end meets its start. *Known limits:* a drive sets its
+own speed, and some tracks are longer than it writes (King's Quest,
+Alternate Reality); a track kept as flux and an A2R cannot be written; a
+Macintosh whose floppy drive belongs to another processor is out.
+Temple of Apshai is the test: its protection reads raw bytes.
 
 ### 2.51 Double-click an image to mount it — proposed, needs a decision
 

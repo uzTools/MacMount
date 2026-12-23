@@ -19,11 +19,10 @@
 #include <ToolUtils.h>
 
 #include "mm_exmod.h"
+#include "mm_bar.h"
 #include "mm_dcmod.h"
 #include "mm_bytes.h"
 #include "mm_strings.h"
-
-#define kMMExpandDialog (-4045)
 
 /* The panel's few Pascal-string helpers, which this module cannot reach:
    it calls out to nothing but the Toolbox and MMOffer. */
@@ -121,132 +120,6 @@ static void suggest_name(unsigned char *dst, const unsigned char *src)
     dst[cut + 1] = '\0';
     pcat(dst, ".image");
 }
-
-/*
- * Can the bar be drawn in colour?  Color QuickDraw, asked through
- * SysEnvirons the way the row icons ask (mac/mm_cdev.c, icon_in_colour),
- * and a colour port, which the dialog is where Color QuickDraw is because
- * of its 'dctb'.  A colour port on a one-bit screen draws the Finder's
- * dark grey black and its lavender white, which is the black and white
- * bar anyway.
- */
-static Boolean bar_in_colour(DialogPtr dlg)
-{
-    SysEnvRec env;
-
-    if (GetOSTrapAddress(0x90u)                    /* _SysEnvirons        */
-        == GetToolTrapAddress(0x9Fu))              /* _Unimplemented      */
-        return false;
-    env.hasColorQD = false;
-    if (SysEnvirons(1, &env) != noErr || !env.hasColorQD)
-        return false;
-    return (Boolean)(((GrafPtr)dlg)->portBits.rowBytes < 0);
-}
-
-/*
- * The bar, drawn straight into the userItem's own rectangle, as the
- * Finder's copy box draws it (measured off the System 7.5.5 Finder, its
- * colours from the Finder's own bar PICTs): a black frame, then what is done in dark
- * grey and what is left in lavender, or black and white without Color
- * QuickDraw.  Both parts are PAINTED, every time, and nothing is erased
- * first: an erase between two paints is a flicker.
- *
- * The rectangle is read off the item rather than repeated here, which is
- * the same rule the row width follows: the number lives in
- * `mac/mm_cdev.r` and moving the box moves the bar.
- */
-static void draw_thermo(DialogPtr dlg, uint16_t done, uint16_t total)
-{
-    Rect     box, fill, rest;
-    uint32_t width;
-    Boolean  colour = bar_in_colour(dlg);
-
-    {
-        short  type;
-        Handle item;
-
-        GetDialogItem(dlg, 3, &type, &item, &box);
-    }
-    FrameRect(&box);
-
-    fill = box;
-    InsetRect(&fill, 1, 1);
-    if (fill.right <= fill.left)
-        return;
-    if (done > total)
-        done = total;
-
-    /*
-     * UNSIGNED, and that is not a style choice: the core provides
-     * __udivsi3 and nothing else (src/mm_runtime.c), because a cdev
-     * links against no library, so a signed division here is a link that
-     * fails on __divsi3.  Every value in it is a count or a width.
-     */
-    width = total == 0 ? 0
-          : (uint32_t)(fill.right - fill.left) * (uint32_t)done
-            / (uint32_t)total;
-    rest = fill;
-    fill.right = (short)(fill.left + (short)width);
-    rest.left  = fill.right;
-
-    if (colour) {
-        RGBColor c;
-
-        c.red = c.green = c.blue = 0x4444;
-        RGBForeColor(&c);
-        PaintRect(&fill);
-        c.red = c.green = 0xCCCC;
-        c.blue = 0xFFFF;
-        RGBForeColor(&c);
-        PaintRect(&rest);
-        ForeColor((long)blackColor);
-    } else {
-        PaintRect(&fill);
-        EraseRect(&rest);
-    }
-}
-
-/*
- * The second line: how much is done, as the Finder's copy box says how
- * much is left.  Set only when the number changes — setting a text item
- * redraws it, and a hundred redraws is all an expansion of any length
- * then costs.
- */
-static void draw_percent(DialogPtr dlg, uint16_t done, uint16_t total,
-                         short *shown)
-{
-    short          pct, type;
-    unsigned char  t[6];
-    Handle         item;
-    Rect           box;
-
-    if (total == 0)
-        return;
-    if (done > total)
-        done = total;
-    pct = (short)((uint32_t)done * 100u / (uint32_t)total);
-    if (pct == *shown)
-        return;
-    *shown = pct;
-    /* Digits by subtraction: no division to link (src/mm_runtime.c). */
-    {
-        short hundreds = 0, tens = 0, n = pct;
-
-        while (n >= 100) { n = (short)(n - 100); hundreds++; }
-        while (n >= 10)  { n = (short)(n - 10);  tens++; }
-        t[0] = 0;
-        if (hundreds != 0)
-            t[++t[0]] = (unsigned char)('0' + hundreds);
-        if (hundreds != 0 || tens != 0)
-            t[++t[0]] = (unsigned char)('0' + tens);
-        t[++t[0]] = (unsigned char)('0' + n);
-        t[++t[0]] = '%';
-    }
-    GetDialogItem(dlg, 4, &type, &item, &box);
-    SetDialogItemText(item, t);
-}
-
-
 
 /*
  * A compressed archive, and the way out TAKEN rather than described.
@@ -402,6 +275,39 @@ MMStatus mm_offer_fill(MMOffer *o)
 }
 
 /*
+ * The codec's window, as big as these chunks need and no bigger
+ * (mm_image_expand_window): each is compressed on its own, so the largest
+ * of them, capped at its codec's reach, is all the history there is.  And
+ * 8 KB of input beside it, in the same block, so a refill is a File
+ * Manager call every 8 KB rather than every 2 — about 9 seconds of
+ * AppleShare 3.8's expansion on a Plus.  Without the room, the codec's
+ * own 2 KB.  Left in o->hist, with the image pointed at its file again; 0
+ * when there is no room even for the window.
+ */
+int mm_offer_window(MMOffer *o)
+{
+    uint32_t need, more = MM_EXPAND_INPUT_BYTES;
+
+    rebind(o);
+    o->hist = 0;
+    need = mm_image_expand_window(o->image);
+    if (need == 0)
+        return 1;
+    o->hist = NewPtr((Size)(need + more));
+    if (o->hist == 0) {
+        more = 0;
+        o->hist = NewPtr((Size)need);
+    }
+    if (o->hist == 0)
+        return 0;
+    mm_image_expand_set_window(o->image, (uint8_t *)o->hist, need);
+    if (more != 0)
+        mm_image_expand_set_input(o->image, (uint8_t *)o->hist + need,
+                                  more);
+    return 1;
+}
+
+/*
  * The offer itself, after the look inside: the box, where to put it, and
  * the expansion.  With checkOnly, only the answer that it could.
  */
@@ -432,47 +338,14 @@ int mm_offer_run(MMOffer *o)
     }
     o->mem = 0;          /* this function owns it from here, as `mem`   */
 
-    /* The reader, pointed again at this module's code (rebind). */
     if (image != 0 && !checkOnly) {
-        rebind(o);
-            /*
-             * The codec's window, as big as these chunks need and no bigger
-             * (mm_image_expand_window): each is compressed on its own, so the
-             * largest of them, capped at its codec's reach, is all the
-             * history there is.  Asked for now, when the scan has said.
-             */
-            {
-                uint32_t need = mm_image_expand_window(image);
-
-                /*
-                 * And 8 KB of input beside it, in the same block, so a
-                 * refill is a File Manager call every 8 KB rather than
-                 * every 2 — about 9 seconds of AppleShare 3.8's expansion
-                 * on a Plus.  Without the room, the codec's own 2 KB.
-                 */
-                if (need != 0) {
-                    uint32_t more = MM_EXPAND_INPUT_BYTES;
-
-                    hist = NewPtr((Size)(need + more));
-                    if (hist == 0) {
-                        more = 0;
-                        hist = NewPtr((Size)need);
-                    }
-                    if (hist == 0) {
-                        drop(mem, hist);
-                        o->mem = 0;
-                        o->say(o->panel, kSNotEnoughMemoryTo);
-                        return 0;
-                    }
-                    mm_image_expand_set_window(image, (uint8_t *)hist, need);
-                    if (more != 0)
-                        mm_image_expand_set_input(image,
-                                                  (uint8_t *)hist + need,
-                                                  more);
-                }
-            }
-
-
+        if (!mm_offer_window(o)) {
+            drop(mem, 0);
+            o->say(o->panel, kSNotEnoughMemoryTo);
+            return 0;
+        }
+        hist    = o->hist;             /* and this one, as `hist`        */
+        o->hist = 0;
     }
 
     if (checkOnly) {
@@ -520,7 +393,7 @@ int mm_offer_run(MMOffer *o)
         return 0;
     }
 
-    dlg = GetNewDialog(kMMExpandDialog, (Ptr)0, (WindowPtr)-1L);
+    dlg = GetNewDialog(kMMProgressDialog, (Ptr)0, (WindowPtr)-1L);
     if (dlg != 0) {
         GetPort(&save);
         SetPort((GrafPtr)dlg);
@@ -544,8 +417,8 @@ int mm_offer_run(MMOffer *o)
         if (st != kMMOk)
             break;
         if (dlg != 0) {
-            draw_thermo(dlg, image->next, total);
-            draw_percent(dlg, image->next, total, &shown);
+            mm_bar_draw(dlg, image->next, total);
+            mm_bar_percent(dlg, image->next, total, &shown);
             if (mm_mac_box_stop(dlg)) {
                 st = kMMErrParam;                 /* the user's answer  */
                 break;

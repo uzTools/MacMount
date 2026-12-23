@@ -197,6 +197,7 @@ void test_ndif_segments(void);
 void test_image_expand(void);
 void test_demand(void);
 void test_moof(void);
+void test_floppy(void);
 void test_image_peek_refuses(void);
 void test_ndif_segments_compressed(void);
 void test_ndif_segments_real(void);

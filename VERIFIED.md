@@ -2926,9 +2926,45 @@ seven product names, ours included.
 
 ---
 
+## An image written onto a floppy disk (2026-12-22)
+
+Decision 55. `tools/vmac/writefloppy.py`, Mini vMac Plus, the disks
+inserted into the running machine and compared on the host afterwards:
+
+| | 6.0.8, 1 MB | 6.0.8 MultiFinder, 4 MB | 4.1, 512 KB | 7.0.1, 4 MB | 7.5.3, 4 MB |
+|---|---|---|---|---|---|
+| 800K (Disk Copy 4.2) onto an HFS disk with files | identical | identical | identical | identical | identical |
+| 400K (raw MFS) onto noise | identical | identical | identical | identical | identical |
+| Cancel at the warning | untouched | untouched | untouched | untouched | untouched |
+| a locked disk, refused | untouched | untouched | untouched | untouched | untouched |
+
+Identical is every byte of 819200 or 409600. **The inserted disk is in no
+run's list of volumes**, read out of the emulated RAM while the warning
+was up and again after the eject (eight or more readings a run). At a
+Plus's own speed on 6.0.8 the progress window was photographed ("25%
+about 8 seconds left") and its Cancel stopped the writing part way (274409
+bytes changed), the disk ejected and the box saying so. A 46K image is
+refused by its size.
+
+**Compressed, on 7.0.1 at 4 MB**, loaded as it is: `ndif_800k_adc.bin`
+(ADC) and Chessmaster 3000 disk 2's MOOF each written identical, the
+second to the Disk Copy image of the same disk; Temple of Apshai's MOOF
+refused for its missing sectors before a disk was asked for. On 6.0.8 at
+1 MB the box at load offers only an expansion (no room for the decoder),
+so there is no compressed row to write: the expanded file is written.
+
+**What this emulator cannot say.** Its `.Sony` formats nothing and
+answers noErr, drops tags, and reads where it is asked to compare, so the
+comparison that ran is the checksum's. A 1.4 MB disk is a hard disk to it
+(`.Sony` −2) and the panel leaves it alone. Its time is not a drive's.
+Tags are host-tested only (`tests/unit_floppy.c`): a Disk Copy 4.2
+image's and a stored DART's against the file, and Chessmaster 3000 disk
+2's MOOF against its Disk Copy image, 1600 sectors of data and tags.
+
 ## Never run anywhere
 
 - **Writing, in this build.** The driver announces write protection and returns `wPrErr`; `MM_WRITE_IMPLEMENTED` is 0, so the panel's checkbox has never been enabled.
+- **Write Floppy on a real drive, on a SuperDrive, with a 720K or 1.4 MB disk, on 8.1 or on 9.2.2** (decision 55).
 - **Anything above Mac OS 9.2.2** — the ceiling.
 - **The "cannot be found" box anywhere but 6.0.8's MultiFinder** (2026-12-12): Mac OS 9.2.2, where closing the panel also closes the image, is the other system it is for; its Finder was not driven to delete a file there. The search by number on an HFS+ host (`mm_hfsplus_catalog_parent`) is host-tested only.
 - **The walk's box on 7.5.3, 8.1 and 9.2.2**: their walks finished before a photograph could catch it, so Cancel and Command-period there are unrun.

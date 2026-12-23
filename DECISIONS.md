@@ -66,6 +66,7 @@ decision 26.
 - 52. A MOOF decodes per track; a missing sector stays missing; it behaves as the real floppy
 - 53. An image on an AppleTalk file server is read through `.XPP` — experimental
 - 54. A mounted image draws our icon: one bit everywhere, colour where Icon Services asks
+- 55. An image is written to a floppy whole, onto a disk the System never sees
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -1608,6 +1609,61 @@ it, 2048 → 1920 bytes** (`MM_DRVR_LOG_BYTES`), and the floor grants 8
 again; the maintainer ruled the trade on 2026-12-20 ("smaller log"),
 over seven slots at the floor. Measured in `VERIFIED.md`
 under the same section.
+
+## 55. An image is written to a floppy whole, onto a disk the System never sees
+
+**Write Floppy puts the selected image on a floppy disk: every sector of
+it, checked, and nothing else.** Ruled by the maintainer, 2026-12-22: the
+button beside Load Image, a box that asks for the disk, a warning that
+names it with OK and Cancel, then a progress window of MacExtract's
+shape. It is the one exception to "no copy engine here" (43): it copies
+no file and sets no machine up, and the image is only read, so 1, 35 and
+36 stand as they are.
+
+*The disk is never mounted* (the maintainer's requirement, from Apple's
+Disk Copy). A mounted disk is written to: its volume's date, a `Desktop`
+file, whatever a Finder closes late. So the insertion is taken off the
+queue with `GetOSEvent` before anything can answer it
+(`MACOS-NOTES.md`), the name in the warning is read out of block 2, all
+I/O goes to `.Sony` at blocks of the drive, and the disk is ejected
+before the last box is shown. A disk that is already mounted is not
+taken over: the box says to eject it and put it in again. One ejected but
+still on the desktop is refused, by its creation date, because its icon
+would go on asking for a disk that no longer exists.
+
+*Always formatted*, as Disk Copy 4.2 does. `.Sony` writes a sector only
+where a format has put its address, so a blank disk needs one, and one
+path for every disk is one path to test. By the System: `DIFormat`,
+never `DIZero` or `DIBadMount`, which mount what they made. `DIFormat`
+has no word for one side, so a 400K disk is `.Sony`'s csCode 6 with 1,
+which is what the System sends behind its own One-Sided button. A 720K or
+1.4 MB disk is taken as it is already formatted, and refused otherwise:
+`TODO(spike)`, no SuperDrive has run it.
+
+*Why not Disk Copy's own route.* It writes the marks and the data in one
+pass, through a private `.Sony` call (csCode `'SC'`) that later ROMs have
+and that it patches into the older ones at addresses it knows per ROM.
+The call takes the whole image in memory, which 1 MB does not have for an
+800K disk, and the patch is a version test (13). What is given up is one
+pass over the disk.
+
+*Every track is compared with the disk as it is written*: `.Sony`'s
+read-verify, which reads past its track cache, with the buffer summed
+before and after for a driver that ignores the mode. One second try, then
+the disk is called bad.
+
+*Tags are the image's*, where it keeps them (Disk Copy 4.2, a stored
+DART, a 524-byte dump, a MOOF), and zeroes where it does not: without a
+tag buffer `.Sony` writes what the last read left in low memory. A
+compressed DART's are lost in its expansion and written as zeroes.
+
+*A MOOF with a sector its disk did not have is refused*, before a disk is
+asked for. The sector is most often what a copy protection looks for; a
+disk written by sectors cannot leave one out, and a copy with zeroes
+there passes for a good one until the game says no.
+
+*The code is `'MMfl'` (0)* (`mac/mm_floppy.h`), held for the command
+only, beside `'MMex'` for a compressed image. The driver is unchanged.
 
 ## Scope: the reasoning behind each format line
 

@@ -73,6 +73,10 @@ int      mm_offer_prepare(MMOffer *o);
 MMStatus mm_offer_fill(MMOffer *o);
 int      mm_offer_run(MMOffer *o);
 
+/* The codec's window for an expansion somebody else drives (the writing
+   of a floppy, mac/mm_floppy.h): left in o->hist, 0 without the room. */
+int      mm_offer_window(MMOffer *o);
+
 /*
  * OR NO EXPANSION AT ALL: after prepare, the system-heap block a
  * compressed image is mounted through (mac/mm_dcmod.h), with the cache's
@@ -131,6 +135,7 @@ typedef struct MMExpandModuleTag {
     int      (*offerPrepare)(MMOffer *o);
     MMStatus (*offerFill)(MMOffer *o);
     int      (*offerRun)(MMOffer *o);
+    int      (*offerWindow)(MMOffer *o);
     Ptr      (*offerDemand)(MMOffer *o, const MMDemandCode *code,
                             MMDemandPlace *at);
     uint32_t (*offerDemandBytes)(MMOffer *o, const MMDemandCode *code);

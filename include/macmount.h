@@ -2888,6 +2888,11 @@ typedef struct {
        a track takes about a second to decode on a Plus.  Cleared by
        mm_image_expand_set_window, the only way the window changes. */
     uint16_t     inWindow;
+    /* Where a MOOF track's tags go as it is decoded, MM_MOOF_TAG_BYTES a
+       sector and MM_MOOF_MAX_SECTORS of them, or null: a file has no use
+       for them and a floppy being written does (decision 55).  Cleared by
+       the scan; the caller sets it after. */
+    uint8_t     *tagOut;
     /* One image is one container, so it needs one of these at most:
        a UDZO's tables or a "best" DART's tree.  ADC needs neither. */
     union {
@@ -3913,6 +3918,46 @@ uint32_t mm_log_read(const MMLog *log, char *out, uint32_t len);
  */
 uint32_t mm_log_tail(const char *buf, uint32_t len, int lostStart,
                      uint32_t maxLines, uint32_t *linesOut);
+
+/* ------------------------------------------------------------------ */
+/* Writing an image onto a floppy disk (src/mm_floppy.c, decision 55)  */
+/* ------------------------------------------------------------------ */
+
+/* The four disks a Macintosh drive writes, told by their size alone. */
+typedef struct {
+    uint32_t bytes;
+    uint16_t tracks;           /* a side of a cylinder each: 80 or 160 */
+    uint8_t  sides;            /* 1 or 2                               */
+    uint8_t  mfm;              /* 720K and 1.4 MB: no tags, a fixed
+                                  number of sectors a track            */
+} MMFloppyShape;
+
+#define MM_FLOPPY_TAG_BYTES     12u
+#define MM_FLOPPY_MAX_SECTORS   18u
+#define MM_FLOPPY_NAME_MAX      27u
+
+/* False for a volume that is no floppy disk's size. */
+int      mm_floppy_shape(uint32_t bytes, MMFloppyShape *out);
+
+/* How many sectors track t holds, t counting sides in volume order. */
+uint16_t mm_floppy_track_sectors(const MMFloppyShape *f, uint16_t t);
+
+/*
+ * The name and creation date in a disk's block 2, HFS or MFS, read
+ * without mounting it.  `name` is a Pascal string, MM_FLOPPY_NAME_MAX + 1
+ * bytes.  False, with an empty name, when the block holds neither.
+ */
+int      mm_floppy_name(const uint8_t *block, uint32_t len,
+                        unsigned char *name, uint32_t *created);
+
+/*
+ * The tags of `count` sectors from `first`, twelve bytes each, for the
+ * uncompressed containers that keep them: Disk Copy 4.2, a stored DART
+ * and a 524-byte dump.  Zeroes for every other image, which is what a
+ * disk with no tags is given.
+ */
+MMStatus mm_floppy_tags(const MMImageInfo *info, const MMReader *r,
+                        uint32_t first, uint32_t count, uint8_t *out);
 
 #ifdef __cplusplus
 }

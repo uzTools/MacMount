@@ -49,6 +49,14 @@ data 'MMex' (0, "MacMount expansion", purgeable) {
 };
 
 /*
+ * The floppy module (mac/mm_floppy.h): the selected image written onto a
+ * floppy disk, loaded for that command and released after.
+ */
+data 'MMfl' (0, "MacMount floppy", purgeable) {
+    $$read("MacMount.flmod")
+};
+
+/*
  * The capture module (mac/mm_capmod.h): detection, the container parsers
  * and the capture and mount, loaded while the panel describes, loads or
  * mounts an image and released after.  Purgeable for the same reason.
@@ -276,15 +284,13 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
                  "Load an image and mount it: its volume appears "
                  "read-only and its file is locked." },
     /*
-     * Load, and it is the only button up here now.  Install went with
-     * the installer application, which is a separate program and is also
-     * what puts this control panel in place.  The item number is not
-     * reused: item 3 is gone and the list starts at 4 as it always did,
-     * because renumbering a DITL renumbers every constant in
-     * mac/mm_cdev.c that counts from it.
+     * The two commands that open a window: Load, which adds a row, and
+     * Write Floppy, which acts on the selected one (decision 55).  Item 3
+     * was the Install button's until installing became a program of its
+     * own (decision 43).
      */
     /*  2 */ { 32,  89,  52, 199}, Button    { enabled,  "Load Image\0xC9" },
-    /*  3 */ { 32, 255,  52, 318}, StaticText{ disabled, "" },
+    /*  3 */ { 32, 207,  52, 318}, Button    { enabled,  "Write Floppy\0xC9" },
 
     /*
      * The list's own item, and the whole of how a row is chosen.
@@ -582,6 +588,54 @@ resource 'DITL' (-4045, "MacMount is expanding", purgeable) {
 /* A colour window, the default table: ctSeed 0, flags 0, no entries. */
 data 'dctb' (-4045, "MacMount is expanding", purgeable) {
     $"0000 0000 0000 FFFF"
+};
+
+/*
+ * WRITING A FLOPPY (mac/mm_floppy.c): the box that asks for a disk, which
+ * goes away by itself when one is put in, and the warning before it is
+ * erased.  The progress window is the expansion's, -4045.
+ *
+ * The question's default is CANCEL: the other answer erases a disk.  OK
+ * keeps the place it has in every other box.
+ */
+resource 'DLOG' (-4041, "MacMount asks for a floppy", purgeable) {
+    {80, 80, 198, 400},
+    dBoxProc,
+    invisible,
+    noGoAway,
+    0,
+    -4041,
+    "",
+    noAutoCenter
+};
+
+resource 'DITL' (-4041, "MacMount asks for a floppy", purgeable) {
+    {
+    /*  1 */ { 88, 248, 108, 310}, Button    { enabled,  "Cancel" },
+    /*  2 */ { 10,  10,  42, 310}, StaticText{ disabled,
+                 "To write ^0 to a floppy disk, insert the disk now." },
+    /*  3 */ { 48,  10,  80, 310}, StaticText{ disabled,
+                 "If it is already in the drive, click Cancel, eject it, "
+                 "and start again." }
+    }
+};
+
+resource 'ALRT' (-4040, "MacMount asks before erasing", purgeable) {
+    {100, 96, 220, 416},
+    -4040,
+    { OK, visible, sound1;
+      OK, visible, sound1;
+      OK, visible, sound1;
+      OK, visible, sound1 },
+    noAutoCenter
+};
+
+resource 'DITL' (-4040, "MacMount asks before erasing", purgeable) {
+    {
+    /*  1 */ { 88, 152, 108, 220}, Button    { enabled,  "Cancel" },
+    /*  2 */ { 88, 232, 108, 300}, Button    { enabled,  "OK" },
+    /*  3 */ { 10,  78,  78, 300}, StaticText{ disabled, "^0" }
+    }
 };
 
 /*

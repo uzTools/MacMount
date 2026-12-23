@@ -305,34 +305,6 @@ void mm_mac_device(MMCapture *cap, MMDevice *d)
 }
 
 /*
- * _PostEvent, declared here rather than taken from the headers.
- *
- * PostEvent is an OS trap: it takes its arguments in A0 and D0, not on
- * the stack, so Retro68 supplies it as library glue rather than as an
- * inline trap — and glue is not built -mpcrel, which a code resource
- * cannot have.  The pragma is the same mechanism the headers use for
- * every other register-based trap; this just applies it to the one they
- * did not.
- *
- * THE EVENT CODE GOES IN A0 AND THE MESSAGE IN D0.  This had them the
- * other way round from the first mount to the sixtieth milestone, and
- * nothing showed it, because the first volume at the floor gets drive 7
- * and `diskEvt` is also 7 — the same number whichever register it is
- * read out of.  A volume on drive 8 posted event code 8, which is an
- * ACTIVATE event carrying a WindowPtr of 7, and the Finder made address
- * seven the current port.  `MACOS-NOTES.md` has the registers and
- * `VERIFIED.md` the runs.
- *
- * The convention is the ROM's own and there are four callers of $A02F in
- * it, all agreeing; ROM+0x18BCC is Apple posting THIS event —
- * `movea.w #7,a0` for the code and `move.l d3,d0` for the drive number.
- */
-#if TARGET_CPU_68K
-#pragma parameter __D0 mm_post_event(__A0, __D0)
-#endif
-pascal OSErr mm_post_event(short evCode, long evMsg) M68K_INLINE(0xA02F);
-
-/*
  * Close a file, and open a driver by name, through the parameter-block
  * traps rather than through FSClose and OpenDriver.
  *

@@ -58,6 +58,7 @@
 #include "mm_hsmod.h"
 #include "mm_txmod.h"
 #include "mm_exmod.h"
+#include "mm_floppy.h"
 #include "mm_dcmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
@@ -124,8 +125,9 @@
  */
 #define kExplText       1
 #define kLoadBtn        2
+#define kWriteBtn       3        /* Write Floppy, on the selected row */
 /*
- * THERE IS NO INSTALL BUTTON, and item 3 is where it was.
+ * THERE IS NO INSTALL BUTTON; item 3 was it before it was Write Floppy.
  *
  * Installing Apple's File Access modules, an MFS extension and Apple's
  * drag extension is the installer application's job now, along with
@@ -1749,6 +1751,14 @@ static Boolean row_unreachable(const MMRow *r)
     return (Boolean)(row_away(r, 0) || row_gone(r));
 }
 
+/* Can the row's image be written to a floppy now?  Its file is to be read
+   whole, so not while its own volume is up and not while it is out. */
+static Boolean row_writable(const MMRow *r)
+{
+    return (Boolean)(!r->adopted && !row_mounted(r) && !row_stranded(r)
+                     && !row_unreachable(r));
+}
+
 static MMRow *row_for_drive(MMPanel *pan, short drive)
 {
     short i;
@@ -2784,6 +2794,8 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      */
     item_set(dlg, base, kLoadBtn, kSetHilite,
              (short)(pan->nRows < MM_PANEL_MAX_IMAGES ? 0 : 255), 0);
+    item_set(dlg, base, kWriteBtn, kSetHilite,
+             (short)(sel != 0 && row_writable(sel) ? 0 : 255), 0);
 
     /*
      * Unload is grey while the selected image's volume is up — the open
@@ -4214,12 +4226,15 @@ static void release_module(MMPanel *pan, short m)
  * probe is the capture module's detection, held for it alone; the
  * format's name is the text module's.
  */
-/* The expansion module's sentences are failures but one: that the copy
-   has zeroes where the MOOF had no sector, which is information. */
+/* The expansion and floppy modules' sentences are failures but three:
+   that the copy has zeroes where the MOOF had no sector, that a disk is
+   ready, and that one was stopped half way. */
 static void offer_say(void *p, short message)
 {
     say_kind((MMPanel *)p, message,
-             message == kSExpandedMissing ? kSayNote : kSayStop);
+             message == kSExpandedMissing || message == kSFloppyDone
+                 ? kSayNote
+             : message == kSFloppyStopped ? kSayCaution : kSayStop);
 }
 
 static void offer_size(void *p, unsigned char *s, uint32_t bytes)
@@ -5233,6 +5248,105 @@ static void do_unload(MMPanel *pan, short index)
     save_loaded(pan);
 }
 
+/*
+ * THE SELECTED IMAGE, WRITTEN ONTO A FLOPPY DISK (decision 55): captured
+ * as a mount captures it, its chunks scanned if it is compressed, and
+ * handed to the floppy module, which has the rest (mac/mm_floppy.h).
+ *
+ * Not while the image's volume is up: an image is not read again while
+ * the driver is serving it (MACOS-NOTES.md), so the button is grey then
+ * as Unload is.
+ */
+static void do_write_floppy(MMPanel *pan, short index)
+{
+    MMFloppyModule fl;
+    MMFloppyJob    job;
+    MMOffer        o;
+    MMRow         *r;
+    MMStatus       status;
+    Handle         hx = 0, hf;
+    Boolean        compressed;
+
+    if (index < 0 || index >= pan->nRows)
+        return;
+    r = &pan->row[index];
+    if (!row_writable(r))
+        return;
+
+    busy();
+    status     = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
+    compressed = (Boolean)(status != kMMOk
+                           && expandable(pan->cap.info.refused));
+    if (status != kMMOk && !compressed) {
+        Str255 s;
+
+        describe_image(pan, status, s);
+        pstop(s);
+        mm_mac_capture_close(&pan->cap);
+        InitCursor();
+        say(pan, s);
+        return;
+    }
+
+    job.image = 0;
+    o.mem = o.hist = 0;
+    o.peek = 0;
+    if (compressed) {
+        Boolean ok = false;
+
+        pan->expandWhy[0] = 0;
+        o.cap       = &pan->cap;
+        o.work      = pan->work;
+        o.checkOnly = 0;
+        o.panel     = pan;
+        o.say       = offer_say;
+        o.catSize   = offer_size;
+        o.why       = pan->expandWhy;
+        hx = load_module(kMMExpandModuleType, &pan->ex);
+        if (hx == 0)
+            pstr(pan->expandWhy, kSNoExpansionModule);
+        else if (pan->ex.offerPrepare(&o) != 0) {
+            /* Nothing is looked for inside, so the look's cache goes. */
+            if (o.peek != 0)
+                DisposePtr((Ptr)o.peek);
+            o.peek = 0;
+            ok = (Boolean)(pan->ex.offerWindow(&o) != 0);
+            if (!ok)
+                pstr(pan->expandWhy, kSFloppyNoMemory);
+            job.image = o.image;
+        }
+        if (!ok) {
+            offer_free(&o);
+            if (hx != 0)
+                HUnlock(hx);
+            mm_mac_capture_close(&pan->cap);
+            InitCursor();
+            if (pan->expandWhy[0] != 0)
+                say(pan, pan->expandWhy);
+            return;
+        }
+    }
+
+    hf = load_module(kMMFloppyModuleType, &fl);
+    InitCursor();
+    if (hf == 0)
+        say_s(pan, kSFloppyNoMemory);
+    else {
+        job.cap   = &pan->cap;
+        job.work  = pan->work;
+        job.ex    = &pan->ex;
+        job.panel = pan;
+        job.say   = offer_say;
+        fl.run(&job);
+        HUnlock(hf);
+    }
+    if (compressed) {
+        offer_free(&o);
+        HUnlock(hx);
+    }
+    mm_mac_capture_close(&pan->cap);
+}
+
 static void do_mount_held(MMPanel *pan, short index);
 
 /*
@@ -6189,6 +6303,8 @@ static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
 
         if (which == kLoadBtn)
             do_load(pan);
+        else if (which == kWriteBtn)
+            do_write_floppy(pan, pan->sel);
         else if (which == kScrollBar)
             scroll_hit(pan, dlg, numItems, event);
         else if (which == kListHit) {

@@ -133,6 +133,30 @@ swap. Read each floppy back on the Plus before trusting it.
       AppleShare, the LC, log in; then the same steps as the SE/30's file
       server, the Finder copy included.
 
+## Session 15 — Write Floppy
+
+Branch `write-floppy`, its own panel build. Disks that may be lost: two
+double-density, one of them never formatted if there is one, and on the
+LC475 one high-density. Images on the hard disk or the BlueSCSI.
+
+**Plus, 6.0.8**
+
+- [ ] **A named disk.** Select an 800K image, Write Floppy…, insert the
+      disk: the warning has ITS name, and it never appears on the desktop.
+      OK. Time it from OK to the eject.
+- [ ] **What was written.** Put it back in: it mounts and a file opens.
+- [ ] **A blank disk**, or one a PC formatted: the warning says so.
+- [ ] **400K**: `MFS 400K` onto a disk; Get Info says 400K.
+- [ ] **A locked disk**: refused, and it comes out.
+- [ ] **Cancel at the warning**: the disk comes out as it was.
+- [ ] **Cancel half way**: it stops within a track and says so.
+
+**LC475, 7.6.1**
+
+- [ ] **800K**, as above.
+- [ ] **An 800K image on a high-density disk**: refused.
+- [ ] **1.4 MB** on a disk formatted 1.4 MB.
+
 ## Session 4 — the iMac G3, no drive
 
 Panel 0.9.0, installed off the share. Copy images to the internal disk;

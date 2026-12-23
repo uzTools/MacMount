@@ -36,7 +36,7 @@ one else's bytes are built in.
 
 | Layer | Notes |
 |---|---|
-| Interface | A `cdev` everywhere: a list of loaded images, a row each, Unload and Mount (40). Rect from x=87, designed for System 6. Setting up the machine is a separate program (43). |
+| Interface | A `cdev` everywhere: a list of loaded images, a row each, Unload and Mount (40); Write Floppy copies the selected one onto a disk (55). Rect from x=87, designed for System 6. Setting up the machine is a separate program (43). |
 | File system | HFS and MFS in ROM; ISO 9660 and High Sierra through Apple's Foreign File Access (49). We write no external file system. MFS refused on 8+. |
 | Virtual volume | **Fixed**: `DRVR` + drive queue entry + `PBMountVol`; 68K everywhere, no native PPC driver. Every mount answers our icon: one bit through Control 21/22, colour through Driver Gestalt where Icon Services asks (54). |
 | Image access | Extents captured at mount, read through the host disk's driver at absolute addresses; FCBs, or the host catalog when they are unreadable (37); host HFS or HFS+ (38). A file server's image is read with AFP: through `.XPP` on an AppleTalk session, through `.AFPTranslator` on a TCP one (53, experimental). |
@@ -74,7 +74,7 @@ extension**, and **a refused format is refused by name**
 
 ## Decisions — do not relitigate
 
-All 54, each with its reason and the values that look like violations,
+All 55, each with its reason and the values that look like violations,
 are in `DECISIONS.md`; its Contents is the one-line index. **Read the
 entry before changing anything it governs.** A decision changes only when
 the maintainer rules, and `CLAUDE.md` and `DECISIONS.md` change with the
@@ -167,8 +167,9 @@ an old MacsBug).
 - No second capture: the cdev (`mac/mm_cdev.c`, `make cdev`) and MMProbe
   (`mac/mm_probe.c`) both call `mac/mm_mac.c`. No second image-access
   engine "for modern systems".
-- No installer, Install button or copy engine here (43); vendor nobody's
-  bytes.
+- No installer, Install button or file-copy engine here (43); vendor
+  nobody's bytes. The one thing written to a disk is a whole image onto a
+  floppy, on request (55).
 - No second log reader, and no `DRVR` in MMLog (`mac/mm_logapp.c`).
 - No double-click-to-mount, drag-onto-icon or type/creator claiming.
   Dragging onto the panel window is FinderDrop's; read

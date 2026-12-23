@@ -551,6 +551,34 @@ The Finder learns of disks only from a disk-inserted event.
 `PostEvent(diskEvt, driveNumber)` after `PBMountVol`. *Where:*
 `mac/mm_mac.c`, `mm_mac_mount`.
 
+### A disk is mounted by whoever takes its event with GetNextEvent, and by nobody if GetOSEvent takes it
+
+*Read, Plus ROM source:* `.Sony`'s vertical-blanking task posts the
+disk-inserted event, message = the drive number, and does nothing else.
+`_GetNextEvent` hands what it took to `_SystemEvent`, and that calls
+`_MountVol` and puts the result in the message's high word. `_GetOSEvent`
+calls neither. *Read, Disk Copy 4.2's code:* with Confirm Before Copying
+unchecked it takes insertions with `GetOSEvent` and a disk-only mask;
+checked, with `GetNextEvent`, and unmounts the volume before it copies.
+*Where:* `wait_for_disk` (`mac/mm_floppy.c`).
+
+### `DIFormat` formats and mounts nothing; `DIZero` and `DIBadMount` mount what they made
+
+*Read, `PACK` 2 of 4.1 and 6.0.8:* `DIFormat` refuses a drive with a
+volume mounted, then sends the driver csCode 6 with 2 (both sides) where
+the drive has two and 1 where it has one; there is no way to ask it for
+one side. `DIBadMount` sends 1 behind its One-Sided button. `DIZero` ends
+in `_MountVol`. 7.5.3's package adds a call taking a size.
+
+### `.Sony`'s tag buffer belongs to the driver, not the drive
+
+*Read, Plus ROM source:* csCode 8 sets one pointer used by every read and
+write on every floppy drive until it is cleared, twelve bytes a sector.
+Without it a write puts out whatever tags the last read left in low
+memory, with a new block number. A read with `ioPosMode` bit 6
+(`rdVerify`) compares with the buffer instead of filling it, and never
+answers from the track cache. *Where:* `mac/mm_floppy.c`.
+
 ### `_PostEvent` takes the event CODE in A0 and the MESSAGE in D0, and having them the wrong way round is invisible until a drive number is 8
 
 From the Plus ROM's own callers of `$A02F`:
