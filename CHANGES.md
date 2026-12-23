@@ -3,6 +3,10 @@
 Status: the current version is the one in `include/macmount.h`; its notes are `dist/README.txt`.
 What each released version changed, newest first, from that version's release notes.
 
+## 0.9.3 (not yet released)
+
+- PC disks, Apple II (ProDOS) disks and any other disk image load, whatever is on them, and mount where an extension reads them: PC Exchange does for both.
+
 ## 0.9.2 (not yet released)
 
 - A Finder copy out of an image on a file server no longer freezes System 7.5.3: the driver waits for a file server's late reads, so the Finder sees a finished read (measured in emulation over AppleTalk and TCP). A Finder double-click that froze an LC475 under 7.6.1 opens the file (that LC475, over TCP).

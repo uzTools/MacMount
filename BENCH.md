@@ -66,6 +66,10 @@ same panel; rewrite them on the LC475.
       corner, in black and white on 7.6.1, the ISO 9660 one no longer a
       blank document; Get Info on each says "MacMount image".
 
+- [ ] **A PC disk and an Apple II disk** (decision 55; a build after
+      0.9.2): an image of a floppy a PC really wrote, and a ProDOS one.
+      Mount, open a file, Unmount. PC Exchange has to be on.
+
 **SE/30, 6.0.8, Finder alone, from its hard disk**
 
 - [ ] **Unmount at once.** Mount an image, then the panel's Unmount

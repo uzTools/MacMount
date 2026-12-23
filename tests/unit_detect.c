@@ -447,17 +447,18 @@ void test_detect(void)
         CHECK_EQ(info.fs, kMMFSISO9660);
     }
     /* A bare one: presented at its header's size where it can be read,
-       and refused by name where it cannot — never "not a disk image". */
+       and loaded all the same where it cannot (decision 55), for the
+       machine to refuse. */
     if (fixture_exists("hfsplus_bare.img")) {
         g_dw.hfsPlus = 1;
         CHECK_EQ(detect_fixture("hfsplus_bare.img", &info, NULL), kMMOk);
         CHECK_EQ(info.fs, kMMFSHFSPlus);
         CHECK_EQ(info.fsBytes, 819200u);
         g_dw.hfsPlus = 0;
-        CHECK(detect_fixture("hfsplus_bare.img", &info, NULL) != kMMOk);
-        CHECK_EQ(info.refused, kMMFormatHFSPlus);
-        CHECK_STR(mm_format_text(info.refused),
-                  "Mac OS Extended needs Mac OS 8.1 or later");
+        CHECK_EQ(detect_fixture("hfsplus_bare.img", &info, NULL), kMMOk);
+        CHECK_EQ(info.fs, kMMFSHFSPlus);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.fsBytes, 819200u);
     }
     if (fixture_exists("hybrid_apm_hfsplus.img")) {
         g_dw.hfsPlus = 1;
@@ -681,9 +682,11 @@ void test_detect(void)
     /* UDF is named from the sector ISO 9660 keeps its descriptor in, so
        this also says the refusal pass reads through the map and not just
        at the head of the file. */
-    CHECK_EQ(detect_fixture("udf_disc.img", &info, NULL), kMMErrUnsupported);
-    CHECK_EQ(info.refused, kMMFormatUDF);
-    CHECK_EQ(info.fs, kMMFSUnknown);
+    CHECK_EQ(detect_fixture("udf_disc.img", &info, NULL), kMMOk);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_EQ(info.fs, kMMFSUDF);
+    CHECK_EQ(info.fsFound, MM_FSBIT_UDF);
+    CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
 
     CHECK_EQ(detect_fixture("stuffit.sit", &info, NULL), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatStuffIt);
@@ -1008,6 +1011,97 @@ void test_detect_hfsplus_named(void)
     CHECK_EQ(info.refused, kMMFormatHFSPlus);
 
     free(work); free(scratch);
+}
+
+/*
+ * WHAT IS KNOWN TO BE AN IMAGE LOADS, whatever is on it (decision 55):
+ * the file systems an extension may read, by name, and a container whose
+ * own header says what it is, with nothing known inside.  And a file of
+ * exactly a floppy's size that nothing accounts for still does not.
+ */
+static void known(const char *name, MMFilesystem fs, MMContainer container,
+                  uint32_t payload, MMMediaKind kind, const char *volName)
+{
+    MMImageInfo info;
+
+    CHECK_EQ(detect_fixture(name, &info, NULL), kMMOk);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_EQ(info.fs, fs);
+    CHECK_EQ(info.container, container);
+    CHECK_EQ(info.payloadBytes, payload);
+    CHECK_EQ(mm_media_kind(&info), kind);
+    CHECK_STR(info.volName, volName);
+    CHECK(info.denial != kMMWriteOk);
+    CHECK(mm_mount_hint_text(info.fs)[0] != '\0');
+}
+
+void test_detect_known_images(void)
+{
+    MMImageInfo info;
+    MMReader    r;
+    MemImage    img;
+    uint32_t    len, at;
+    uint8_t    *b, scratch[MM_SCRATCH_MIN];
+
+    known("pc_720k.img", kMMFSFAT, kMMContainerRaw, 737280,
+          kMMMediaFloppy, "PCDISK720");
+    known("pc_hd.img", kMMFSFAT, kMMContainerRaw, 1015808,
+          kMMMediaHardDisk, "PCHARD");
+    CHECK_EQ(detect_fixture("pc_hd.img", &info, NULL), kMMOk);
+    CHECK_EQ(info.payloadOffset, 63 * 512);
+    CHECK_EQ(info.partIndex, 1);
+    CHECK_EQ(info.partCount, 2);
+    known("prodos_800k.img", kMMFSProDOS, kMMContainerRaw, 819200,
+          kMMMediaFloppy, "PRODISK");
+    known("dc42_prodos.image", kMMFSProDOS, kMMContainerDiskCopy42, 819200,
+          kMMMediaFloppy, "PRODISK");
+    known("dc42_noise.image", kMMFSUnknown, kMMContainerDiskCopy42, 409600,
+          kMMMediaFloppy, "");
+
+    /* The same noise without its header is a file, not an image. */
+    b = fixture_load("dc42_noise.image", &len);
+    if (b) {
+        img.data = b + 84;
+        img.len  = 409600;
+        mem_reader(&img, &r);
+        CHECK_EQ(mm_detect(&r, scratch, sizeof scratch, &g_dw, &info),
+                 kMMErrNotFound);
+        free(b);
+    }
+
+    /* One field wrong and a boot sector is not FAT's; and a track a cue
+       sheet points at still has to hold a volume. */
+    b = fixture_load("pc_720k.img", &len);
+    if (b) {
+        static const uint16_t kAt[6] = { 0, 12, 13, 16, 21, 511 };
+
+        img.data = b;
+        img.len  = len;
+        for (at = 0; at < 6u; at++) {
+            uint8_t was = b[kAt[at]];
+
+            b[kAt[at]] = 7;
+            mem_reader(&img, &r);
+            CHECK(mm_detect(&r, scratch, sizeof scratch, &g_dw, &info)
+                  != kMMOk);
+            b[kAt[at]] = was;
+        }
+        /* Cut short, the volume does not fit what is left. */
+        img.len = len - 512u;
+        mem_reader(&img, &r);
+        CHECK_EQ(mm_detect(&r, scratch, sizeof scratch, &g_dw, &info),
+                 kMMErrRange);
+        free(b);
+    }
+    b = fixture_load("dc42_noise.image", &len);
+    if (b) {
+        img.data = b;
+        img.len  = len;
+        mem_reader(&img, &r);
+        CHECK(mm_detect_window(&r, 0, len, scratch, sizeof scratch, &g_dw,
+                               &info) != kMMOk);
+        free(b);
+    }
 }
 
 void test_detect_geometry(void)
@@ -1501,6 +1595,8 @@ static void sweep_prefixes(const char *name)
            that fits inside the bytes we were given. */
         if (st == kMMOk) {
             CHECK(info.payloadOffset <= cut);
+            CHECK(info.payloadBytes <= cut);
+            CHECK(info.fsBytes <= info.payloadBytes);
             CHECK(info.fs != kMMFSUnknown);
         }
 

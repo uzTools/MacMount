@@ -66,6 +66,7 @@ decision 26.
 - 52. A MOOF decodes per track; a missing sector stays missing; it behaves as the real floppy
 - 53. An image on an AppleTalk file server is read through `.XPP` — experimental
 - 54. A mounted image draws our icon: one bit everywhere, colour where Icon Services asks
+- 55. What is known to be an image loads; whether it mounts is the machine's answer
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -714,7 +715,8 @@ image is presented as HFS+ only on a machine whose File Manager says
 it reads one — `gestaltFSSupportsHFSPlusVols`, asked of the machine
 and never inferred from a version (decision 13), and carried into
 detection as `MMDetectWork.hfsPlus` — and refused by name everywhere
-else, "Mac OS Extended needs Mac OS 8.1 or later". The File Manager
+else, "Mac OS Extended needs Mac OS 8.1 or later" (at Mount rather
+than at load since decision 55). The File Manager
 mounts it; nothing of ours reads its catalog, so the second step cost
 a volume-header check and no file system. *Asked for at the LC475,
 with Apple's Firmware Restoration CD: on Mac OS 8.1 and later its
@@ -1609,6 +1611,43 @@ again; the maintainer ruled the trade on 2026-12-20 ("smaller log"),
 over seven slots at the floor. Measured in `VERIFIED.md`
 under the same section.
 
+## 55. What is known to be an image loads; whether it mounts is the machine's answer
+
+**The list takes a file known to be an image, whatever file system is on
+it, and Mount is offered for every row.** Ruled by the maintainer,
+2026-12-23: file system extensions were made for more formats than this
+program will ever have a list of, so the line is not what is known to
+mount. It was the ISO 9660 rule already (13): nobody asks whether a
+translator is installed, the mount is tried, and a refusal says what kind
+of extension is missing and never a product.
+
+*What found it out:* PC Exchange mounts FAT and ProDOS volumes from
+`.MacMount` on 7.5.3 and 8.1 with nothing changed in the driver
+(`VERIFIED.md`). On those two the volume keeps the icon PC Exchange gives
+it, which says what kind of disk it is; on 9.2.2 it shows ours (54).
+
+*Known to be an image* is one of three things. A container that says what
+it is: a Disk Copy or DART header, an NDIF's or UDIF's block map, a disc's
+sector framing, a Nero chunk chain. A partition map, Apple's or a PC's. Or
+a file system recognised by name with nothing around it: FAT, ProDOS, UDF,
+HFS+. **A raw file nothing in it accounts for is not one**, even at
+exactly a floppy's size: detection is by content, and there is none.
+
+*What did not move:*
+
+- **A file cut short is refused.** A container's length is checked against
+  its header, every partition but free space has to be all there, a disc
+  has to reach the sector its volume is described in, and a file system's
+  own size has to fit.
+- **A cue sheet still has to find a volume** (`mm_detect_window`): that is
+  what says the sheet belongs to the file.
+- **What a Macintosh reads by itself is presented first**, so a hybrid
+  disc shows what it always did (31), and an HFS+ partition is chosen over
+  an ISO only where the File Manager reads it (38). A bare HFS+ volume now
+  loads everywhere and is refused at Mount below 8.1.
+- What is not a disk, and what has to be decoded by a codec we lack, is
+  refused by name as before.
+
 ## Scope: the reasoning behind each format line
 
 Moved here from `CLAUDE.md`, which points here.
@@ -1776,6 +1815,11 @@ system heap will hold the decoder — load it as it is and mount it COMPRESSED, 
 decoder block the panel builds and the driver calls (decision 51). The
 codecs are the ones this program has; bzip2, LZFSE, LZMA and NDIF's older
 kinds are refused by method in the walk, as before.
+
+**What is on the image is not a reason to refuse it** (decision 55): FAT,
+ProDOS, UDF and HFS+ are named, anything else in a container that says
+what it is loads as an unknown file system, and the machine answers at
+Mount.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel

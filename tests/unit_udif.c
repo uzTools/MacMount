@@ -229,16 +229,17 @@ void test_udif_map(void)
      * in no file, and a disk that ends where the trailer says — which is
      * the shape every check below breaks one field of.
      *
-     * It is not a volume, so detection refuses it for having no file
-     * system in it rather than for anything about the map.  That is the
-     * baseline: everything else here has to fail DIFFERENTLY.
+     * It holds no volume, and loads for being a disk image all the same
+     * (decision 55).  That is the baseline: everything else here has to
+     * fail.
      */
     ch[0].type = UDIF_RAW;  ch[0].sector = 0; ch[0].count = 4;
     ch[0].at = 0;           ch[0].len = 4u * 512u;
     ch[1].type = UDIF_ZERO; ch[1].sector = 4; ch[1].count = 4;
     ch[1].at = 0;           ch[1].len = 0;
     (void)ub_simple(&b, 8, ch, 2);
-    CHECK_EQ(ub_detect(&b, &info), kMMErrNotFound);
+    CHECK_EQ(ub_detect(&b, &info), kMMOk);
+    CHECK_EQ(info.fs, kMMFSUnknown);
     CHECK_EQ(info.container, kMMContainerUDIF);
     CHECK_EQ(info.payloadBytes, 8u * 512u);
     CHECK_EQ(info.udifVolumeBytes, 8u * 512u);
@@ -317,7 +318,8 @@ void test_udif_map(void)
     ch[3].type = UDIF_IGNORE; ch[3].sector = 8; ch[3].count = 0;
     ch[3].at = 0; ch[3].len = 0;
     (void)ub_simple(&b, 8, ch, 4);
-    CHECK_EQ(ub_detect(&b, &info), kMMErrNotFound);
+    CHECK_EQ(ub_detect(&b, &info), kMMOk);
+    CHECK_EQ(info.fs, kMMFSUnknown);
     CHECK_EQ(info.container, kMMContainerUDIF);
     CHECK_EQ(info.payloadBytes, 8u * 512u);
 

@@ -2926,6 +2926,32 @@ seven product names, ours included.
 
 ---
 
+## Images whose file system no Macintosh reads by itself (2026-12-23)
+
+Decision 55, `tools/vmac/anyimage.py` (Mini vMac Plus), `tools/bii/panel.py`
+and `tools/qemu/panel.py`. Every image loaded on every system it was tried
+on; what Mount did:
+
+| | 6.0.8, 1 MB | 7.0.1, 4 MB | 7.5.3, 4 MB, PC Exchange 2.0.5 | 8.1, PC Exchange 2.2 | 9.2.2, File Exchange |
+|---|---|---|---|---|---|
+| PC floppy, 720K | −57 | −58 | mounts; `README.TXT` opens in SimpleText | not run | mounts, window lists the file, unmounts |
+| ProDOS 800K in Disk Copy 4.2 | −57 | −58 | mounts | mounts, window lists the file, Trash puts it away | loads; Mount not run |
+| PC hard disk, FAT in partition 2 of 2 | −57 | −58 | mounts | not run | loads; Mount not run |
+| UDF disc | −57 | −58 | −58 | not run | not run |
+| HFS+, a header and no catalog | −57 | −58 | −58 | not run | not run |
+| Disk Copy 4.2 of noise | −57 | −58 | −58 | −58 | not run |
+
+Every refusal named what is missing ("No extension for PC disks is
+installed."), and on the three Plus systems the drive queue held no drive
+of ours after the last of them. PC Exchange was sent nothing it did not
+get from any floppy: its reads and one icon question are all the driver's
+log has. A 1.4 MB PC floppy also mounted on 7.5.3 and 8.1, and unmounted by
+the Trash on 8.1, on a trial build earlier the same day.
+
+The PC and ProDOS volumes are `tools/make_fixtures.py`'s own; no disk a PC
+or an Apple II wrote has been tried. FAT16, FAT32 and anything past 1.4 MB
+are unrun.
+
 ## Never run anywhere
 
 - **Writing, in this build.** The driver announces write protection and returns `wPrErr`; `MM_WRITE_IMPLEMENTED` is 0, so the panel's checkbox has never been enabled.

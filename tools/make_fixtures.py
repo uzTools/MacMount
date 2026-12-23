@@ -1701,6 +1701,74 @@ def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
     return bytes(fork) + xml + bytes(trailer)
 
 
+def build_fat12(sectors, label, text, hidden=0, spc=2, root=112, spf=3,
+                media=0xF9, spt=9, heads=2):
+    """A FAT12 volume holding README.TXT: what a PC formatted."""
+    b = bytearray(sectors * 512)
+    b[0:11] = b"\xEB\x3C\x90MSDOS5.0"
+    struct.pack_into("<HBHBHHBHHHII", b, 11, 512, spc, 1, 2, root, sectors,
+                     media, spf, spt, heads, hidden, 0)
+    b[38] = 0x29
+    b[39:43] = b"\x12\x34\x56\x78"
+    b[43:54] = label.ljust(11)
+    b[54:62] = b"FAT12   "
+    b[510:512] = b"\x55\xAA"
+    for k in range(2):                  # clusters 0 to 2: used, end, end
+        at = (1 + k * spf) * 512
+        b[at:at + 5] = bytes([media, 0xFF, 0xFF, 0xFF, 0x0F])
+    at = (1 + 2 * spf) * 512
+    when = struct.pack("<HH", 0x6000, 0x2521)
+    b[at:at + 32] = label.ljust(11) + b"\x08" + bytes(10) + when + bytes(6)
+    b[at + 32:at + 64] = (b"README  TXT\x20" + bytes(10) + when
+                          + struct.pack("<HI", 2, len(text)))
+    at += root * 32
+    b[at:at + len(text)] = text
+    return bytes(b)
+
+
+def build_pc_hard_disk():
+    """A PC partition table: the first partition is not FAT, the second is."""
+    vol = build_fat12(1984, b"PCHARD", b"A PC hard disk.\r\n", hidden=63,
+                      spc=1, root=224, spf=6, media=0xF8, spt=17, heads=4)
+    b = bytearray(63 * 512) + vol + bytes(64 * 512)
+    end = 63 + 1984
+    for i, (kind, start, count) in enumerate(((0x83, end, 64),
+                                              (0x01, 63, 1984))):
+        struct.pack_into("<B3sB3sII", b, 446 + 16 * i, 0x80 * i, bytes(3),
+                         kind, bytes(3), start, count)
+    b[510:512] = b"\x55\xAA"
+    return bytes(b)
+
+
+def build_prodos(blocks, name, text):
+    """A ProDOS volume holding README: what an Apple II formatted."""
+    b = bytearray(blocks * 512)
+    b[0:4] = b"\x01\x38\xB0\x03"
+    when = struct.pack("<HBB", (98 << 9) | (9 << 5) | 1, 0, 12)
+    for i, blk in enumerate((2, 3, 4, 5)):
+        struct.pack_into("<HH", b, blk * 512, blk - 1 if i else 0,
+                         blk + 1 if i < 3 else 0)
+    h = 2 * 512 + 4
+    b[h] = 0xF0 | len(name)
+    b[h + 1:h + 1 + len(name)] = name
+    b[h + 0x18:h + 0x1C] = when
+    b[h + 0x1E:h + 0x21] = b"\xC3\x27\x0D"
+    struct.pack_into("<HHH", b, h + 0x21, 1, 6, blocks)
+    e = h + 0x27
+    b[e:e + 7] = b"\x16README"
+    b[e + 0x10] = 0x04
+    struct.pack_into("<HH", b, e + 0x11, 7, 1)
+    b[e + 0x15:e + 0x18] = struct.pack("<I", len(text))[:3]
+    b[e + 0x18:e + 0x1C] = when
+    b[e + 0x1E] = 0xC3
+    b[e + 0x21:e + 0x25] = when
+    struct.pack_into("<H", b, e + 0x25, 2)
+    b[7 * 512:7 * 512 + len(text)] = text
+    for k in range(8, blocks):
+        b[6 * 512 + k // 8] |= 0x80 >> (k % 8)
+    return bytes(b)
+
+
 def build_udf(kb=64):
     """A UDF volume recognition sequence, and nothing else that is real.
 
@@ -2848,7 +2916,24 @@ def main():
     # to: what the panel shows is detection's answer.
     write(out_dir, "hfsplus_bare.img", build_hfsplus_header_only())
 
-    # A compressed image whose INSIDE is refused by name: UDZO over that
+    # What loads because it is known to be an image (decision 55): a PC's
+    # floppy and its hard disk, an Apple II's floppy, raw and in a Disk
+    # Copy file, and a Disk Copy file with nothing known inside.
+    write(out_dir, "pc_720k.img",
+          build_fat12(1440, b"PCDISK720",
+                      b"A PC disk read through MacMount.\r\n"))
+    write(out_dir, "pc_hd.img", build_pc_hard_disk())
+    prodos = build_prodos(1600, b"PRODISK",
+                          b"A ProDOS disk read through MacMount.\r")
+    write(out_dir, "prodos_800k.img", prodos)
+    write(out_dir, "dc42_prodos.image", build_dc42("ProDOS", prodos,
+                                                   encoding=0x01, fmt=0x24))
+    write(out_dir, "dc42_noise.image",
+          build_dc42("Noise", bytes((i * 37 + 11 + i // 512) & 0xFF
+                                    for i in range(409600)),
+                     encoding=0x00, fmt=0x02))
+
+    # A compressed image whose INSIDE is a disc nothing here reads: UDZO over that
     # UDF disc.  The panel looks inside before it offers to expand
     # (mac/mm_cdev.c, look_inside), detection over a peek cache taking
     # turns with the codecs, and this is the case the look exists for —

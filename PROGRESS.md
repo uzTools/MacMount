@@ -191,3 +191,4 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M157 a failed MOOF read hands back | A failed MOOF read returns what the Sony driver would have read, tags included; the floor grants five slots. | VERIFIED.md, "A failed MOOF read hands back what the Sony driver read" |
 | M156 a floppy-sized image takes drive 2 | A 400K, 720K, 800K or 1.44M image takes drive 2 when it is free. | DECISIONS.md 52 |
 | M158 a dropped disk is its images | A disk dragged onto the panel loads the images on it, as a folder does; an image's own volume is refused unwalked. | VERIFIED.md, "Folders and disks dragged onto the panel, and FinderDrop's three examples" |
+| M159 what is known to be an image loads | PC, ProDOS, UDF and HFS+ images, and any container that says what it is, load everywhere and mount where an extension reads them. | VERIFIED.md, "Images whose file system no Macintosh reads by itself" |

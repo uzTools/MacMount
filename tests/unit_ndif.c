@@ -1376,19 +1376,13 @@ void test_ndif_partitioned(void)
     ndif_partition_trip("ndif_apm_driver.bin", 64u * 512u);
 
     /*
-     * A disk with nothing on it worth presenting keeps the refusal, and
-     * keeps its name: this says something about the disk rather than
-     * about the format, which is why it survived the format becoming
-     * mountable.
+     * A disk with nothing on it a Macintosh reads by itself loads, whole:
+     * it is an image, and its map says so (decision 55).
      */
-    CHECK_EQ(detect_fixture("ndif_apm_nofs.bin", &info, NULL),
-             kMMErrUnsupported);
-    CHECK_EQ(info.refused, kMMFormatNDIFPartitioned);
+    CHECK_EQ(detect_fixture("ndif_apm_nofs.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_EQ(info.fs, kMMFSUnknown);
     CHECK_EQ(info.hasPartitionMap, 1);
-    CHECK(strlen(mm_format_text(info.refused)) > 0);
-    /* And no second line, because there is nothing for the user to do
-       about a disk with no partition on it worth presenting. */
-    CHECK_STR(mm_format_hint_text(info.refused), "");
 
     /*
      * And the window a mount will not apply.  These are the rows that
@@ -2131,11 +2125,9 @@ void test_image_expand(void)
 }
 
 /*
- * THE LOOK INSIDE REFUSES BY NAME, which is what it exists for: a UDZO
- * whose disc is UDF, expanded nowhere, refused with detection's own
- * verdict about the disc inside — the same verdict, status and format,
- * that detection gives over the bare disc — through the peek cache and
- * in a handful of rounds.
+ * THE LOOK INSIDE ANSWERS AS DETECTION DOES over the bare disc — the
+ * same status, the same refusal or none — through the peek cache and in
+ * a handful of rounds: a UDZO whose disc is UDF, expanded nowhere.
  */
 void test_image_peek_refuses(void)
 {
@@ -2171,8 +2163,8 @@ void test_image_peek_refuses(void)
 
     mm_mem_reader(&ds, disc, dlen, &dr);
     a = mm_detect(&dr, scratch, MM_SCRATCH_MIN, &wa, &bare);
-    CHECK(a != kMMOk);
-    CHECK(bare.refused != kMMFormatUnknown);
+    CHECK_EQ(a, kMMOk);
+    CHECK_EQ(bare.fs, kMMFSUDF);
 
     mm_peek_init(&pk, peekBuf, (uint32_t)sizeof peekBuf, x->volumeBytes);
     mm_peek_reader(&pk, &pr);

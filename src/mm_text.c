@@ -448,6 +448,18 @@ const char *mm_mount_hint_text(MMFilesystem fs)
         return "No File Access extension for CD-ROM is installed.";
     case kMMFSMFS:
         return "No File Access extension for MFS is installed.";
+    /* The rest load because the image is one (decision 55), and the same
+       refusal means the same thing: nothing here reads what is on it. */
+    case kMMFSFAT:
+        return "No extension for PC disks is installed.";
+    case kMMFSProDOS:
+        return "No extension for Apple II disks is installed.";
+    case kMMFSUDF:
+        return "No extension for UDF discs is installed.";
+    case kMMFSHFSPlus:
+        return "Mac OS Extended needs Mac OS 8.1 or later.";
+    case kMMFSUnknown:
+        return "Nothing installed reads what is on this disk.";
     default:
         return "";
     }
@@ -520,6 +532,9 @@ const char *mm_filesystem_text(MMFilesystem fs)
        system needs a different translator for it, and the panel is where
        a user finds out which extension they are missing. */
     case kMMFSHighSierra: return "High Sierra";
+    case kMMFSFAT:        return "PC disk";
+    case kMMFSProDOS:     return "ProDOS";
+    case kMMFSUDF:        return "UDF";
     default:           return "unknown file system";
     }
 }
@@ -790,7 +805,8 @@ MMMediaKind mm_media_kind(const MMImageInfo *info)
         return kMMMediaCD;
 
     /* 2.  What the disc HAS on it, not what we chose to present. */
-    if ((info->fsFound & (MM_FSBIT_ISO9660 | MM_FSBIT_HIGHSIERRA)) != 0)
+    if ((info->fsFound & (MM_FSBIT_ISO9660 | MM_FSBIT_HIGHSIERRA
+                          | MM_FSBIT_UDF)) != 0)
         return kMMMediaCD;
 
     /* 3.  Both formats exist only for floppies. */

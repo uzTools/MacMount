@@ -51,8 +51,8 @@ with its number. **An item says what is missing.**
   say `Sessions=1`. Reopen on a real two-session Mac disc. Decision 31:
   present the last session, volume still starting at sector 0 — taken as
   a window it lists correctly and reads garbage.
-- **UDF** (packet-written CD-RW). No Mac OS below 8.5 reads it. Refused
-  from sector 16: "UDF disc: no Mac OS here can read it".
+- **Reading UDF, FAT or ProDOS ourselves.** Their images load and mount
+  where an extension reads them (decision 55); we write no file system.
 - **A2R, and MOOF tracks stored as flux.** Needs a PLL over more than a
   revolution per track (11 MB for one 400K disk). Refused by name,
   pointing at Applesauce's MOOF. Ruled 2026-11-26. (A naive reader did

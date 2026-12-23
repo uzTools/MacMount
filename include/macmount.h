@@ -678,7 +678,14 @@ typedef enum {
     kMMFSMFS,
     kMMFSISO9660,
     kMMFSHighSierra,
-    kMMFSHFSPlus        /* only where the File Manager reads it: decision 38 */
+    kMMFSHFSPlus,
+    /* And the ones no Macintosh reads by itself: loaded because the image
+       is one, mounted if something on the machine reads them (decision
+       55).  kMMFSUnknown is an answer too, for a container whose own
+       header says what it is. */
+    kMMFSFAT,
+    kMMFSProDOS,
+    kMMFSUDF
 } MMFilesystem;
 
 /*
@@ -723,6 +730,9 @@ const char *mm_mounts_full_text(void);
 #define MM_FSBIT_ISO9660     0x04u
 #define MM_FSBIT_HIGHSIERRA  0x08u
 #define MM_FSBIT_HFSPLUS     0x10u
+#define MM_FSBIT_FAT         0x20u
+#define MM_FSBIT_PRODOS      0x40u
+#define MM_FSBIT_UDF         0x80u
 
 /*
  * Why the write checkbox is disabled.  The core can only determine the
@@ -3227,6 +3237,7 @@ struct MMDetectWork {
     uint8_t        hfsPlus;
     MMExtentMap    map;      /* the container's geometry, while probing  */
     MMPartitionMap parts;    /* the partition map, if the image has one  */
+    uint8_t        partsFit; /* and every partition of it is all there   */
     MMImageInfo    whole;    /* what the WHOLE image is, before choosing
                                 a partition inside it                    */
     MMImageInfo    part;     /* and what the partition it would choose

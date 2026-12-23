@@ -105,7 +105,10 @@ one floppy costs none.
   MacBinary wrapper.
 - **Inside the image**: HFS, MFS, ISO 9660 or High Sierra. HFS+ (Mac OS
   Extended) mounts only on Mac OS 8.1 and later, the first systems able
-  to read it; on older systems the panel refuses it and says why.
+  to read it.
+- **PC and Apple II disks**, and any other image: they load, and mount if
+  something on your Macintosh reads them. Apple's PC Exchange (System 7.5
+  and later) reads both. Without an extension for it, Mount says so.
 - **Compressed images**: asked about when loaded (see below).
 - **On a file server**: experimental (see below).
 
@@ -318,7 +321,7 @@ each tool's documentation and the community's record.
   host disk is refused by name; copy it somewhere with room and mount the
   copy.
 - **Some formats are refused by name**: multisession Nero, Mode 2 Form 2
-  (Video CD), CloneCD `.ccd`, Alcohol `.mds`/`.mdf`, UDF discs, a MOOF
+  (Video CD), CloneCD `.ccd`, Alcohol `.mds`/`.mdf`, a MOOF
   holding flux, and an A2R.
 
 ## Building

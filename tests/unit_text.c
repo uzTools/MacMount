@@ -238,7 +238,11 @@ void test_text(void)
     CHECK(strcmp(mm_mounted_text(0), mm_mounted_text(1)) != 0);
     CHECK(strstr(mm_mounted_text(0), "lock") != NULL);
 
-    CHECK_STR(mm_mount_hint_text(kMMFSUnknown), "");
+    CHECK(strlen(mm_mount_hint_text(kMMFSUnknown)) > 0);
+    CHECK(strlen(mm_mount_hint_text(kMMFSFAT)) > 0);
+    CHECK(strlen(mm_mount_hint_text(kMMFSProDOS)) > 0);
+    CHECK(strlen(mm_mount_hint_text(kMMFSUDF)) > 0);
+    CHECK(strlen(mm_mount_hint_text(kMMFSHFSPlus)) > 0);
     CHECK_STR(mm_mount_hint_text(kMMFSHFS), "");
     CHECK(strlen(mm_mount_hint_text(kMMFSMFS)) > 0);
     CHECK(strlen(mm_mount_hint_text(kMMFSISO9660)) > 0);

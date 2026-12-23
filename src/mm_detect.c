@@ -1298,6 +1298,72 @@ static void set_names(MMImageInfo *info, const char *name, uint8_t len)
     info->nameTruncated = (shown < len) ? 1u : 0u;
 }
 
+/* How big an HFS+ volume says it is.  A product past 32 bits is a header
+   that does not fit any image here, and is said as too big rather than
+   wrapped into something that would pass. */
+static uint32_t hfsplus_bytes(const MMHfsPlusVolume *hp)
+{
+    return hp->allocBlockCount > 0xFFFFFFFFu / hp->allocBlockSize
+         ? 0xFFFFFFFFu : hp->allocBlockCount * hp->allocBlockSize;
+}
+
+/*
+ * A PC disk's boot sector: FAT, by the parameter block every FAT volume
+ * begins with, whose fields have to agree with one another.  `blk` is the
+ * volume's first 512 bytes.  Its size and its label, where it has one.
+ */
+static int is_fat(const uint8_t *blk, uint32_t *bytes, char *label,
+                  uint8_t *labelLen)
+{
+    uint32_t sectors = (uint32_t)blk[19] | ((uint32_t)blk[20] << 8);
+    uint8_t  spc = blk[13], at, n = 0;
+
+    if (blk[510] != 0x55u || blk[511] != 0xAAu
+        || (blk[0] != 0xE9u && !(blk[0] == 0xEBu && blk[2] == 0x90u))
+        || blk[11] != 0 || blk[12] != 2u           /* 512-byte sectors  */
+        || spc == 0 || (spc & (uint8_t)(spc - 1u)) != 0
+        || (blk[14] | blk[15]) == 0                /* reserved sectors  */
+        || blk[16] == 0 || blk[16] > 2u            /* copies of the FAT */
+        || (blk[21] != 0xF0u && blk[21] < 0xF8u))  /* the medium        */
+        return 0;
+    if (sectors == 0)
+        sectors = mm_le32(blk + 32);
+    if (sectors == 0)
+        return 0;
+    *bytes = sectors > MM_MAX_IMAGE_BYTES / MM_VBLOCK_BYTES
+           ? MM_MAX_IMAGE_BYTES : sectors * MM_VBLOCK_BYTES;
+
+    /* FAT32 has 28 more bytes in front of the same fields. */
+    at = (blk[22] | blk[23]) != 0 ? 38u : 66u;
+    if (blk[at] == 0x29u) {
+        mm_copy(label, blk + at + 5u, 11);
+        for (n = 11; n > 0 && label[n - 1] == ' '; n--)
+            ;
+    }
+    *labelLen = n;
+    return 1;
+}
+
+/*
+ * A ProDOS volume directory's first block, which is the volume's block 2:
+ * no block before it, a header entry, and the two sizes ProDOS has never
+ * had another value for.
+ */
+static int is_prodos(const uint8_t *blk, uint32_t *bytes, char *name,
+                     uint8_t *nameLen)
+{
+    uint8_t n = blk[4] & 0x0Fu;
+
+    if (blk[0] != 0 || blk[1] != 0 || (blk[4] & 0xF0u) != 0xF0u || n == 0
+        || blk[35] != 0x27u || blk[36] != 0x0Du)
+        return 0;
+    *bytes = ((uint32_t)blk[41] | ((uint32_t)blk[42] << 8))
+             * MM_VBLOCK_BYTES;
+    mm_copy(name, blk + 5, n);
+    *nameLen = n;
+    return 1;
+}
+
 /*
  * Fills in fs, fsFound and the names from whatever is inside the volume
  * the map describes.  Adds to fsFound rather than replacing it, so a
@@ -1345,13 +1411,7 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
                 == kMMOk) {
                 info->fsFound |= MM_FSBIT_HFSPLUS;
                 info->fs = kMMFSHFSPlus;
-                /* A product past 32 bits is a header that does not fit
-                   any image here, and is said as too big rather than
-                   wrapped into something that would pass. */
-                info->fsBytes = (hp.allocBlockCount
-                                 > 0xFFFFFFFFu / hp.allocBlockSize)
-                              ? 0xFFFFFFFFu
-                              : hp.allocBlockCount * hp.allocBlockSize;
+                info->fsBytes = hfsplus_bytes(&hp);
             } else {
                 info->refused = kMMFormatHFSPlus;
             }
@@ -1368,9 +1428,16 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
              * partition by partition (decision 31) and a later one may
              * hold something presentable, so this is a name for the
              * refusal IF nothing else answers — set here and overwritten
-             * by any volume that does.
+             * by any volume that does.  Its size with it, from the same
+             * header, where there is one behind the two bytes: that is
+             * what loads the image all the same (known_image).
              */
+            MMHfsPlusVolume hp;
+
             info->refused = kMMFormatHFSPlus;
+            if (mm_hfsplus_parse_header(scratch, MM_VBLOCK_BYTES, &hp)
+                == kMMOk)
+                info->fsBytes = hfsplus_bytes(&hp);
         } else if (mm_mfs_parse_mdb(scratch, MM_VBLOCK_BYTES, &mfs) == kMMOk) {
             info->fsFound |= MM_FSBIT_MFS;
             info->fs = kMMFSMFS;
@@ -1425,6 +1492,76 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
             }
         }
     }
+
+    /* And, only where nothing a Macintosh reads by itself was found, the
+       two an extension may (decision 55). */
+    if (info->fs == kMMFSUnknown && volBytes >= VOL_OFF_MDB + MM_VBLOCK_BYTES) {
+        char     name[16];
+        uint8_t  n = 0;
+        uint32_t bytes = 0;
+
+        if (read_logical(r, map, base, scratch, MM_VBLOCK_BYTES) == kMMOk
+            && is_fat(scratch, &bytes, name, &n)) {
+            info->fsFound |= MM_FSBIT_FAT;
+            info->fs = kMMFSFAT;
+        } else if (read_logical(r, map, base + VOL_OFF_MDB, scratch,
+                                MM_VBLOCK_BYTES) == kMMOk
+                   && is_prodos(scratch, &bytes, name, &n)) {
+            info->fsFound |= MM_FSBIT_PRODOS;
+            info->fs = kMMFSProDOS;
+        }
+        if (info->fs != kMMFSUnknown) {
+            info->refused = kMMFormatUnknown;
+            info->fsBytes = bytes;
+            set_names(info, name, n);
+        }
+    }
+}
+
+/*
+ * A PC's hard disk: a table of four partitions in its first sector, and
+ * no Apple map.  The first of them that holds a FAT volume is exposed, as
+ * the first HFS partition of an Apple one is; the types in the table are
+ * not asked, only what is there.
+ */
+static int pc_partition(const MMReader *r, const MMExtentMap *map,
+                        uint8_t *scratch, MMImageInfo *part,
+                        uint16_t *index, uint16_t *count,
+                        uint32_t *startBytes, uint32_t *lenBytes)
+{
+    uint32_t start[4], len[4], volBlocks = map->totalBytes / MM_VBLOCK_BYTES;
+    uint16_t i;
+
+    if (read_logical(r, map, 0, scratch, MM_VBLOCK_BYTES) != kMMOk
+        || scratch[510] != 0x55u || scratch[511] != 0xAAu)
+        return 0;
+    *count = 0;
+    for (i = 0; i < 4u; i++) {
+        const uint8_t *e = scratch + 446u + 16u * i;
+
+        if ((e[0] & 0x7Fu) != 0)       /* bootable or not, nothing else */
+            return 0;
+        start[i] = mm_le32(e + 8);
+        len[i]   = mm_le32(e + 12);
+        if (len[i] != 0)
+            (*count)++;
+    }
+    for (i = 0; i < 4u; i++) {
+        if (len[i] == 0 || start[i] == 0 || start[i] >= volBlocks)
+            continue;
+        mm_zero(part, (uint32_t)sizeof(*part));
+        probe_filesystems(r, map, start[i] * MM_VBLOCK_BYTES, scratch, 0,
+                          part);
+        if (part->fs != kMMFSFAT)
+            continue;
+        *index      = i;
+        *startBytes = start[i] * MM_VBLOCK_BYTES;
+        *lenBytes   = (len[i] > volBlocks - start[i] ? volBlocks - start[i]
+                                                     : len[i])
+                      * MM_VBLOCK_BYTES;
+        return 1;
+    }
+    return 0;
 }
 
 /*
@@ -1535,6 +1672,28 @@ static MMStatus partition_window(const MMPartitionMap *pm, uint16_t index,
     *startBytes = start;
     *lenBytes   = len;
     return kMMOk;
+}
+
+/*
+ * Is every partition all there?  partition_window clamps one that is not,
+ * and a volume found in it is then refused by its size; a disk with no
+ * volume anybody knows has nothing else to say it was cut short.  Free
+ * space at the end is not missed.
+ */
+static int partitions_fit(const MMPartitionMap *pm, uint32_t volBytes)
+{
+    uint32_t blocks = volBytes / pm->deviceBlockSize;
+    uint16_t i;
+
+    for (i = 0; i < pm->count; i++) {
+        const MMPartition *p = &pm->part[i];
+
+        if (!mm_eq((const uint8_t *)p->type, "Apple_Free", 11)
+            && (p->startBlock > blocks
+                || p->blockCount > blocks - p->startBlock))
+            return 0;
+    }
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1657,6 +1816,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
 
         info->hasPartitionMap = 1;
         info->partCount       = pm->count;
+        work->partsFit = (uint8_t)partitions_fit(pm, map->totalBytes);
 
         if (mm_apm_choose(pm, &chosen) == kMMOk) {
             MMImageInfo *part = &work->part;
@@ -1753,6 +1913,26 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
     }
 
     probe_filesystems(r, map, 0, buf, work->hfsPlus, info);
+    if (info->fs == kMMFSUnknown && !info->hasPartitionMap && !isChunked
+        && info->sectorSize == info->dataLength) {
+        uint16_t index, count;
+        uint32_t startBytes, lenBytes;
+
+        if (pc_partition(r, map, buf, &work->part, &index, &count,
+                         &startBytes, &lenBytes)) {
+            info->hasPartitionMap = 1;
+            info->partIndex       = index;
+            info->partCount       = count;
+            info->payloadOffset  += startBytes;
+            info->payloadBytes    = lenBytes;
+            st = geom_map(info->payloadOffset, info->payloadBytes,
+                          info->sectorSize, info->dataOffset,
+                          info->dataLength, 0, map);
+            if (st != kMMOk)
+                return st;
+            probe_filesystems(r, map, 0, buf, work->hfsPlus, info);
+        }
+    }
     info->denial = write_denial(info);
 
     /*
@@ -1821,6 +2001,58 @@ static MMStatus detect_ready(const MMReader *r, const void *scratch,
     if (r->size > MM_MAX_IMAGE_BYTES)
         return kMMErrRange;
     return kMMOk;
+}
+
+/*
+ * IS IT AN IMAGE, whatever is on it?  Detection has just found nothing a
+ * Macintosh reads by itself, and for a file that says what it is that is
+ * no refusal (decision 55): a container with a header, a checksum or a
+ * sector framing of its own, a partition map, a disc's chunk chain, or a
+ * file system known by name.  What is not one is a raw file nothing in it
+ * accounts for, however exactly it is a floppy's size.
+ *
+ * Asked of a file somebody loaded and not of a track a cue sheet points
+ * at (mm_detect_window), where finding a volume is what says the sheet
+ * belongs to the file.
+ */
+static MMStatus known_image(MMStatus st, const MMDetectWork *work,
+                            MMImageInfo *info)
+{
+    if (info->hasPartitionMap && !work->partsFit)
+        return st;
+    switch (info->refused) {
+    case kMMFormatHFSPlus:
+        /* A header read, and not the two bytes in front of one. */
+        if (info->fsBytes == 0)
+            return st;
+        info->fs       = kMMFSHFSPlus;
+        info->fsFound |= MM_FSBIT_HFSPLUS;
+        break;
+    case kMMFormatUDF:
+        info->fs       = kMMFSUDF;
+        info->fsFound |= MM_FSBIT_UDF;
+        break;
+    case kMMFormatNDIFPartitioned:
+    case kMMFormatUDIFPartitioned:
+        break;
+    case kMMFormatUnknown:
+        if (st != kMMErrNotFound)
+            return st;
+        if (info->container == kMMContainerRaw
+            && info->wrapper != kMMWrapperNRG && !info->hasPartitionMap)
+            return st;
+        /* A disc cut off before the place its volume is described is a
+           piece of one. */
+        if (info->sectorSize >= MODE2_2336_BYTES && info->dataLength == 2048u
+            && info->payloadBytes < VOL_OFF_PVD + 2048u)
+            return st;
+        break;
+    default:
+        return st;
+    }
+    info->refused = kMMFormatUnknown;
+    info->denial  = write_denial(info);
+    return info->fsBytes > info->payloadBytes ? kMMErrRange : kMMOk;
 }
 
 MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
@@ -1897,6 +2129,8 @@ MMStatus mm_detect_forks(const MMReader *r, const MMReader *rsrc,
 
     st = detect_body(r, inDataFork ? r : rsrc, base, avail, rsrcAt, rsrcLen,
                      inDataFork, buf, work, info);
+    if (st != kMMOk)
+        st = known_image(st, work, info);
 
     /*
      * The sector form the chain claimed, asked of the bytes after the

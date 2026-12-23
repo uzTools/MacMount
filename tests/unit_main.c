@@ -266,6 +266,7 @@ static const struct TestCase kTests[] = {
     { "falsepos",   test_detect_false_positives },
     { "real",       test_detect_real },
     { "geometry",   test_detect_geometry },
+    { "known",      test_detect_known_images },
     { "hfsplusname", test_detect_hfsplus_named },
     { "truncation", test_truncation },
     { "shadow",     test_shadow     },
