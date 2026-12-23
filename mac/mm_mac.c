@@ -4125,7 +4125,7 @@ static Boolean files_full(void)
     fcb = fcb_at(0);
     if (fcb == (const uint8_t *)0)
         return false;
-    end = (short)mm_be16_inline(fcb);
+    end = *(const short *)fcb;
     for (at = 2; at + MM_FCB_HFS_LENGTH <= end; at += MM_FCB_HFS_LENGTH)
         if (mm_be32_inline(fcb + at) == 0 && ++n == MM_FILES_A_MOUNT)
             return false;
