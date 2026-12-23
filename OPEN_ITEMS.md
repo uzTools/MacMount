@@ -141,14 +141,60 @@ behind that request (hypothesis, from the code; never run). *To close:*
 the capture composes the inner image's extents through the outer mount's
 map, so the driver reads the host disk.
 
-### 2.52 Mounting an image writable — parked, to come back to
+### 2.52 Mounting an image writable
 
-The maintainer, 2026-12-14: not next, but to be done. Every mount is
-read-only today (decisions 1 and 35); the shadow-file writing that was
-built and measured is parked with its cost in `PARKED.md` § `2.4 Writing
-— parked, and what bringing it back costs` (decision 36). *To close:* a
-ruling on which writing comes back (straight to the image, or through a
-shadow file), then decisions 1, 35 and 36 amended with it.
+To be done (the maintainer, 2026-12-14 and 2026-12-23). Every mount is
+read-only today (decisions 1 and 35). The shadow-file writing that was
+built and measured, and what reconnecting it costs, is `PARKED.md` § `2.4
+Writing — parked, and what bringing it back costs` (decision 36).
+
+*Ruled* (the maintainer, 2026-12-23): **never on a compressed image, and
+never on a split one**, whether its parts are a Disk Copy set or a disc's
+track files. Both stay read-only. Expanded into one file (§2.57 for a
+split one that is not compressed), either is an ordinary image.
+
+*What it needs before a block is written:*
+
+- **The file open for as long as the mount, and open for writing.** The
+  driver writes by address: if the file were deleted under it, the write
+  would land in whatever file took its blocks. Today the file is open
+  for reading, and not always for the whole mount: the system closes it
+  with the panel under 6.0.8's MultiFinder and on 9.2.2 (branch
+  `file-stays-open` is to change that). Open for reading refuses a
+  deletion but not a second writer; open for reading and writing refuses
+  both (measured, 6.0.8 and 7.0.1,
+  `VERIFIED.md` § `What an open image file protects, and who closes it
+  (2026-12-07)`).
+- **What takes the lock's place.** The locked bit is the read-only status
+  (decision 35), so a writable image is an unlocked one and the open file
+  is its only protection. Whenever that file is not open, a write has to
+  wait or be refused.
+- **A disk optimiser** moves a file's blocks. Whether one passes over an
+  open file is not known; a write after such a move destroys another
+  file's data. To be run before writing ships.
+
+*To decide:* straight to the image, or through a shadow file; and
+self-mounting images, whose file is also a program and may carry a
+checksum. For comparison, on 8.1 the uncompressed `RadiusWare3.4.1.smi.bin`
+came up with neither its drive nor its volume marked locked, under its
+own driver and under Disk Copy 6.2 (measured, `VERIFIED.md` § `Apple's
+image drivers beside ours: the byte, the eject, the Trash (2026-12-10)`);
+no write was tried. *To close:* those rulings, then decisions 1, 35 and
+36 amended with them.
+
+### 2.57 A split image that is not compressed is not offered as one file
+
+Asked by the maintainer, 2026-12-23. A compressed split image gets the box
+at Load and can be expanded into one file; an uncompressed one loads and
+mounts from its parts and is offered nothing. It should be offered the
+same: joined into a single file the user names (decision 50's engine and
+Save box), after which it is an ordinary image, held open whole (only a
+split one's first file is, decision 47) and able to be written to one day
+(§2.52). **Not a CD**: a disc's track files are never written to, so there
+is nothing to gain. *Known:* no uncompressed split set has been found, all
+five on Apple's mirror are compressed (decision 47); the fixture is
+`fixtures/ndif_seg1of3.bin`. *To close:* the box's wording, built, and the
+joined file compared with the parts' volume.
 
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 
