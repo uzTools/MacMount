@@ -27,10 +27,11 @@
  * forty events, which is enough to see what a mount did without being
  * noticeable on a 1 MB Plus.  1920 rather than 2048 since the drive icons
  * (decision 54), and 1792 since Prime waits at interrupt level 0
- * (decision 14): each 128 bytes is what kept eight mounts at the 4.1,
+ * (decision 14), and 1024 since the driver keeps the image's file open
+ * (decision 56): each 128 bytes is what kept eight mounts at the 4.1,
  * 512 KB floor (decision 34, `VERIFIED.md`).
  */
-#define MM_DRVR_LOG_BYTES  1792
+#define MM_DRVR_LOG_BYTES  1024
 
 /*
  * The bounce buffer for reads whose device offset is not a multiple of a

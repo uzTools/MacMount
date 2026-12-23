@@ -412,11 +412,6 @@ static uint32_t drvr_take_orphan(uint32_t *slot, uint32_t *with,
         if (slot[i] != 0) {
             uint32_t v = slot[i];
 
-            /* A kept file is accRun's to close, unless the caller is as
-               good (drvr_keep_files). */
-            if (with != 0 && (v & MM_ORPHAN_KEPT) != 0
-                && !mm_file_is_finders())
-                continue;
 
             slot[i] = 0;
             if (with != 0) {
@@ -1649,27 +1644,18 @@ static short drvr_eject_watch(MMDriver *st, MMMount *m)
  * which no volume of this driver's can be, so nothing comes back here
  * (decision 33).
  *
- *   - a mount whose file is another program's: opened again, for reading,
- *     as the Finder's, by the name the open file has now.  The other
- *     program closes its own, or its system does;
- *   - a kept file whose mount has gone: unlocked if the lock was
- *     MacMount's (decision 35, MM_LOADED_WE_LOCKED), and closed.
+ *   - a mount whose file is another program's: opened, for reading, when
+ *     the Finder is the program asking (mm_file_is_finders).  By then the
+ *     other program may have gone and its open file with it -- 6.0.8's
+ *     MultiFinder gives the Finder no time while the panel is in front --
+ *     so the file is looked for where the loaded list says it is;
+ *   - a kept file whose mount has gone: closed, and unlocked if the lock
+ *     was MacMount's (decision 35, MM_LOADED_WE_LOCKED).  Whichever
+ *     program is asking: a file is closed by its number.
  *
  * A volume whose disk is out is left for later: any call about it would
  * stop the machine and ask for the disk.
  */
-static Boolean drvr_file_info(FCBPBRec *fcb, Str255 name, short ref,
-                              uint32_t fileID)
-{
-    fcb->ioCompletion = 0;
-    fcb->ioNamePtr    = name;
-    fcb->ioVRefNum    = 0;
-    fcb->ioRefNum     = ref;
-    fcb->ioFCBIndx    = 0;
-    return (Boolean)(PBGetFCBInfoSync(fcb) == noErr
-                     && (uint32_t)fcb->ioFCBFlNm == fileID);
-}
-
 static Boolean drvr_disk_is_out(short vRefNum)
 {
     const VCB *v;
@@ -1680,90 +1666,114 @@ static Boolean drvr_disk_is_out(short vRefNum)
     return true;
 }
 
-static __attribute__((noinline)) void drvr_file_adopt(MMDriver *st, MMMount *m)
-{
+typedef union {
+    CInfoPBRec     ci;
+    HParamBlockRec h;
     FCBPBRec       fcb;
-    HParamBlockRec pb;
-    Str255         name;
-    OSErr          err = fnOpnErr;
+} MMFilePB;
 
-    if (drvr_disk_is_out(m->imageVRefNum))
-        return;
-    m->inUse = MM_SLOT_NOFILE;
-    if (drvr_file_info(&fcb, name, m->imageRefNum, m->imageFileID)) {
-        pb.ioParam.ioCompletion = 0;
-        pb.ioParam.ioNamePtr    = name;
-        pb.ioParam.ioVRefNum    = fcb.ioFCBVRefNum;
-        pb.ioParam.ioVersNum    = 0;
-        pb.ioParam.ioPermssn    = fsRdPerm;
-        pb.ioParam.ioMisc       = 0;
-        pb.fileParam.ioDirID    = fcb.ioFCBParID;
-        err = PBHOpenSync(&pb);
-        if (err == noErr) {
-            m->imageRefNum = pb.ioParam.ioRefNum;
-            m->inUse       = MM_SLOT_KEPT;
-        }
+/*
+ * The image, found in the folder the loaded list gives: by the entry's
+ * name, then by going through the folder, because a cue sheet's entry
+ * carries the sheet's name and the image's number.  On success pb and
+ * name hold the file, its volume and its folder.
+ */
+static MMLoadedImage *drvr_find_file(MMDriver *st, uint32_t id, short vRef,
+                                     MMFilePB *pb, unsigned char *name)
+{
+    MMLoadedImage *e = st->loaded;
+    short          i;
+
+    for (i = st->nLoaded; ; i--, e++) {
+        if (i <= 0)
+            return (MMLoadedImage *)0;
+        if (e->fileID == id && e->hostVRefNum == vRef)
+            break;
     }
-    drvr_log(st, "keep", m->driveNumber, (int32_t)err);
+    for (i = (short)(e->name[0] & MM_LOADED_NAME_LENGTH); i > 0; i--)
+        name[i] = e->name[i];
+    name[0] = (unsigned char)(e->name[0] & MM_LOADED_NAME_LENGTH);
+    pb->ci.hFileInfo.ioCompletion = 0;
+    pb->ci.hFileInfo.ioNamePtr    = name;
+    pb->ci.hFileInfo.ioVRefNum    = e->vRefNum;
+    for (i = 0; ; i++) {
+        OSErr err;
+
+        pb->ci.hFileInfo.ioFDirIndex = i;
+        pb->ci.hFileInfo.ioDirID     = e->dirID;
+        err = PBGetCatInfoSync(&pb->ci);
+        if (err == noErr && (uint32_t)pb->ci.hFileInfo.ioDirID == id) {
+            pb->ci.hFileInfo.ioDirID = e->dirID;
+            return e;
+        }
+        if (err != noErr && i != 0)
+            return (MMLoadedImage *)0;
+    }
 }
 
-static __attribute__((noinline)) void drvr_file_release(MMDriver *st, int k)
+static __attribute__((noinline)) void drvr_keep_files(MMDriver *st)
 {
-    FCBPBRec       fcb;
-    CInfoPBRec     ci;
+    MMFilePB       pb;
     Str255         name;
-    short          ref = (short)st->orphanRefNum[k];
-    uint32_t       id  = st->orphanFileID[k];
-    int16_t        i;
-    OSErr          err = fnOpnErr;
+    MMMount       *m;
+    MMLoadedImage *e;
+    int            k;
 
-    if (drvr_file_info(&fcb, name, ref, id)) {
-        if (drvr_disk_is_out(fcb.ioFCBVRefNum))
-            return;
-        for (i = 0; i < st->nLoaded; i++) {
-            MMLoadedImage *e = &st->loaded[i];
-
-            if (e->fileID != id || e->hostVRefNum != fcb.ioFCBVRefNum
-                || (e->name[0] & MM_LOADED_WE_LOCKED) == 0)
-                continue;
-            e->name[0] &= (uint8_t)~MM_LOADED_WE_LOCKED;
-            ci.hFileInfo.ioCompletion = 0;
-            ci.hFileInfo.ioNamePtr    = name;
-            ci.hFileInfo.ioVRefNum    = fcb.ioFCBVRefNum;
-            ci.hFileInfo.ioDirID      = fcb.ioFCBParID;
-            (void)PBHRstFLockSync((HParmBlkPtr)&ci);
-            /* The folder's date moves, or a System 6 Finder goes on
-               showing the lock (mm_mac_file_lock). */
-            ci.dirInfo.ioNamePtr   = 0;
-            ci.dirInfo.ioFDirIndex = -1;
-            ci.dirInfo.ioDrDirID   = fcb.ioFCBParID;
-            if (PBGetCatInfoSync(&ci) == noErr) {
-                ci.dirInfo.ioDrDirID = fcb.ioFCBParID;
-                ci.dirInfo.ioDrMdDat = LMGetTime();
-                (void)PBSetCatInfoSync(&ci);
+    for (m = st->mount; m < DRVR_END(st); m++) {
+        if (m->inUse != MM_SLOT_USED || m->imageRefNum == 0
+            || !mm_file_is_finders() || drvr_disk_is_out(m->imageVRefNum))
+            continue;
+        m->inUse = MM_SLOT_NOFILE;
+        if (drvr_find_file(st, m->imageFileID, m->imageVRefNum, &pb, name)
+            != 0) {
+            pb.h.ioParam.ioVersNum = 0;
+            pb.h.ioParam.ioPermssn = fsRdPerm;
+            pb.h.ioParam.ioMisc    = 0;
+            if (PBHOpenSync(&pb.h) == noErr) {
+                m->imageRefNum = pb.h.ioParam.ioRefNum;
+                m->inUse       = MM_SLOT_KEPT;
             }
         }
-        fcb.ioRefNum = ref;
-        err = PBCloseSync((ParmBlkPtr)&fcb);
+        drvr_log(st, "keep", m->driveNumber, m->inUse);
     }
-    st->orphanRefNum[k] = 0;
-    st->orphanFileID[k] = 0;
-    drvr_log(st, "close", ref, (int32_t)err);
-}
 
-static void drvr_keep_files(MMDriver *st)
-{
-    MMMount *m;
-    int      k;
+    for (k = 0; k < MM_DRVR_MAX_MOUNTS; k++) {
+        short    ref = (short)st->orphanRefNum[k];
+        uint32_t id  = st->orphanFileID[k];
+        short    vRef;
 
-    if (!mm_file_is_finders())
-        return;
-    for (m = st->mount; m < DRVR_END(st); m++)
-        if (m->inUse == MM_SLOT_USED && m->imageRefNum != 0)
-            drvr_file_adopt(st, m);
-    for (k = 0; k < MM_DRVR_MAX_MOUNTS; k++)
-        if ((st->orphanRefNum[k] & MM_ORPHAN_KEPT) != 0)
-            drvr_file_release(st, k);
+        if ((st->orphanRefNum[k] & MM_ORPHAN_KEPT) == 0)
+            continue;
+        /* Closed only while the number still names the image. */
+        pb.fcb.ioCompletion = 0;
+        pb.fcb.ioNamePtr    = 0;
+        pb.fcb.ioVRefNum    = 0;
+        pb.fcb.ioRefNum     = ref;
+        pb.fcb.ioFCBIndx    = 0;
+        if (PBGetFCBInfoSync(&pb.fcb) == noErr
+            && (uint32_t)pb.fcb.ioFCBFlNm == id) {
+            vRef = pb.fcb.ioFCBVRefNum;
+            if (drvr_disk_is_out(vRef))
+                continue;
+            (void)PBCloseSync((ParmBlkPtr)&pb);
+            e = drvr_find_file(st, id, vRef, &pb, name);
+            if (e != 0 && (e->name[0] & MM_LOADED_WE_LOCKED) != 0) {
+                e->name[0] &= (uint8_t)~MM_LOADED_WE_LOCKED;
+                (void)PBHRstFLockSync(&pb.h);
+                /* The folder's date moves, or a System 6 Finder goes on
+                   showing the lock (mm_mac_file_lock). */
+                pb.ci.dirInfo.ioNamePtr   = 0;
+                pb.ci.dirInfo.ioFDirIndex = -1;
+                if (PBGetCatInfoSync(&pb.ci) == noErr) {
+                    pb.ci.dirInfo.ioDrMdDat = LMGetTime();
+                    (void)PBSetCatInfoSync(&pb.ci);
+                }
+            }
+        }
+        st->orphanRefNum[k] = 0;
+        st->orphanFileID[k] = 0;
+        drvr_log(st, "close", ref, 0);
+    }
 }
 
 /*
