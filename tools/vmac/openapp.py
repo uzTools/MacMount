@@ -65,6 +65,8 @@ def main():
              "7.5": "System75.hfv"}[s]
     cmd = [sys.executable, os.path.join(HERE, "mkboot.py"),
            os.path.join(panel.VMAC_HOME, stock), boot, "--finder"]
+    if s[0] not in "46":
+        cmd.append("--keep-extras")     # the Control Panels folder
     if a.multifinder:
         mf, dah, _ = panel.MF_FILES["6"]
         cmd += ["--keep", mf, "--keep", dah, "--startup", "MultiFinder"]
