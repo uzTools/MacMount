@@ -6364,7 +6364,7 @@ disk after Shut Down.
 |---|---|---|
 | `kept`: mounted, panel closed, Trash; mounted again, panel's Unmount | 4.1 512 KB; 6.0.8 Finder alone 1 MB and MultiFinder 4 MB; 7.0.1; 7.5.3 | ✓ |
 | the same by hand | 8.1, Basilisk II (locked in Get Info while mounted, unlocked after) | ✓ |
-| the same, image on the CD, from the driver's log | 9.2.2, QEMU (`keep 2 2`, `close 522 0`) | ✓; unlocking not reached |
+| the same, image on the CD, from the driver's log | 9.2.2, QEMU (`keep 2 2`, `close 470 0`) | ✓; unlocking not reached |
 | `moved`, `movedvisit`: into a folder while mounted, then the Trash | 6.0.8, both shells | ✓ closed, unlocked |
 | `renamed` | 6.0.8, both shells | ✓ closed (unlocked by hand to rename it) |
 | `floppy`: the image's disk ejected 90 s, put back, Trash | 6.0.8, 1 MB | ✓ no request for the disk |
@@ -6372,8 +6372,9 @@ disk after Shut Down.
 | `mfreuse`, `orphans`, `segments`, `segfinder`, `refused`, a 12-cycle soak | as before | ✓ |
 | `noroom` | 6.0.8 MultiFinder | ✗, and the same on `main` at d834796 |
 
-7.5.3 ran before the driver looked a moved file up through its open file;
-so did 8.1's and 9.2.2's by-hand runs.
+8.1's by-hand run, `renamed`, `floppy`, `zkept`, the leak scenarios and
+the soak ran before the driver looked a moved file up through its open
+file; the rest ran after.
 
 **`accRun`'s calls beside a Finder copy.** 8.1, a 192 MB copy out of one
 image, the panel closed, another image's volume dragged to the Trash two
