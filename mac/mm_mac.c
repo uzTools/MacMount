@@ -4115,7 +4115,9 @@ Boolean mm_mac_mount_kept(short drvrRef, short driveNum)
  * use now, and is the one it needs to open again.  Where the entries
  * cannot be read (Mac OS 9, fcb_at) there is nothing to count.
  */
+#ifndef MM_FILES_A_MOUNT
 #define MM_FILES_A_MOUNT 4
+#endif
 
 static Boolean files_full(void)
 {
