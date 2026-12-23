@@ -15,10 +15,12 @@ Project **MacMount**, repo `macmount`; C prefix `mm_`, types `MM`;
 creator `MMnt`; driver `.MacMount`, never shortened.
 
 **This repository names no other project of ours** — not in documents,
-release notes or panel strings. The one exception is **FinderDrop**, the
+release notes or panel strings. Two exceptions. **FinderDrop**, the
 drag library, a submodule at `finderdrop/`: `ci.sh` takes its latest
 `main` and stages the pin; a release builds at the pin
-(`MM_FINDERDROP=pinned`). Integration of others: `OPEN_ITEMS.md` §2.40.
+(`MM_FINDERDROP=pinned`). And **MacExtract** is named, not linked, last in
+the list, wherever a user is told to expand or decode a file (ruled
+2026-12-23). Integration of others: `OPEN_ITEMS.md` §2.40.
 Build tools keep their URLs; anything else is named, not linked; no
 one else's bytes are built in.
 

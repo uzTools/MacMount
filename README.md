@@ -33,7 +33,7 @@ panel travels wrapped as MacBinary, a `.bin` file. It is not compressed;
 it only has to be unwrapped on the Mac:
 
 - **Copied to the Mac by a file share, a floppy or a USB adapter:** open
-  the `.bin` with StuffIt Expander (or any MacBinary decoder) on the Mac,
+  the `.bin` with StuffIt Expander or MacExtract on the Mac,
   and it becomes the control panel "MacMount".
 - **Downloaded on the Mac itself** with a browser or FTP program set to
   MacBinary: it arrives already unwrapped.
