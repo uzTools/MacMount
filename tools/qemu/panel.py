@@ -576,8 +576,91 @@ def survive(mac, args, stem, volume):
     mac.shot(stem + "-s8-row-0-selected.png", settle=3.0)
 
 
+def mmlog(mac, stem, tag):
+    """Launch MMLog from the boot CD's root, photograph its window (the
+    driver's log, newest lines last) and quit it.
+
+    On this tier the guest's memory cannot be read (tools/qemu/live.py,
+    "RAM not found"), so MMLog is the only way to the driver's log.  The
+    CD's own window is clicked first so that the type-ahead goes to it.
+    """
+    select_on_desktop(mac, BOOT_VOLUME)
+    mac.key("meta_l-o")
+    mac.key(*type_ahead("MMLog"))
+    mac.key("meta_l-o")
+    mac.shot(stem + "-%s.png" % tag, settle=14.0)
+    mac.key("meta_l-q")
+    # Every Finder window closed: the boot CD's opened at the top left and
+    # covers the empty desktop that select_on_desktop clicks, which sent
+    # the next type-ahead to the CD window and selected Test.img.
+    mac.key("meta_l-alt-w")
+    mac.shot(stem + "-%s-quit.png" % tag, settle=4.0)
+
+
+def get_info(mac, stem, tag, host_volume, image_name):
+    """Get Info on the image on its host volume, photographed: the Locked
+    checkbox is the file's locked bit.  Every Finder window is closed first
+    and the volume opened afresh, so the type-ahead has one window to go to
+    and the Info window is not a stale one."""
+    mac.key("meta_l-alt-w")
+    select_on_desktop(mac, host_volume)
+    mac.key("meta_l-o")
+    mac.shot(stem + "-%s-window.png" % tag, settle=4.0)
+    mac.key(*type_ahead(image_name))
+    mac.key("meta_l-i")
+    mac.shot(stem + "-%s.png" % tag, settle=5.0)
+    mac.key("meta_l-alt-w")
+
+
+def kept_flow(mac, args, stem, host_volume):
+    """The image file stays open while its volume is up, panel or no panel
+    (the maintainer's rule), and is closed and unlocked once the volume is
+    gone.  Read from the driver's log through MMLog -- `keep N 2` is kept,
+    `keep N 3` is could not be -- and from Get Info's Locked box.  No file
+    control block can be read on this tier (FSFCBLen is 4)."""
+    mac.shot(stem + "-k0-mounted.png", settle=2.0)
+    if args.host_disk:
+        get_info(mac, stem, "k1-info-mounted", host_volume, "Test")
+    # The panel closed, the Finder current, and time for accRun.
+    mac.click(*PANEL_TITLE)
+    mac.click(*PANEL_CLOSE)
+    mac.shot(stem + "-k2-panel-closed.png", settle=20.0)
+    mmlog(mac, stem, "k3-log-panel-closed")
+    # The volume to the Trash with the panel closed: Put Away is the same
+    # request (see --put-away).
+    select_on_desktop(mac, args.volume_name)
+    mac.shot(stem + "-k4-selected.png", settle=1.5)
+    mac.key("meta_l-y")
+    mac.shot(stem + "-k4b-confirm.png", settle=2.0)
+    mac.key("ret")
+    mac.shot(stem + "-k5-put-away.png", settle=15.0)
+    mmlog(mac, stem, "k6-log-after-put-away")
+    if args.host_disk:
+        get_info(mac, stem, "k7-info-after", host_volume, "Test")
+    # And the panel again, mounted and unmounted from it.
+    select_on_desktop(mac, BOOT_VOLUME)
+    mac.key("meta_l-o")
+    mac.key(*type_ahead("MacMount"))
+    mac.key("meta_l-o")
+    mac.shot(stem + "-k8-reopened.png", settle=10.0)
+    mac.click(*PANEL_TITLE)
+    mac.click(*row_click(0))
+    mac.click(*MOUNT_BTN)
+    mac.shot(stem + "-k9-mounted-again.png", settle=8.0)
+    mac.click(*PANEL_TITLE)
+    mac.click(*UNMOUNT_BTN)
+    mac.shot(stem + "-k10-unmounted.png", settle=8.0)
+    mmlog(mac, stem, "k11-log-end")
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--kept", action="store_true",
+                    help="mount, close the panel, read the driver's log "
+                         "with MMLog, put the volume away with the panel "
+                         "closed, read it again; with --host-disk also "
+                         "Get Info on the image before and after.  Then "
+                         "the panel again, Mount and Unmount")
     ap.add_argument("--cdev", default=os.path.join(REPO, "build", "m68k",
                                                    "MacMount.bin"))
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
@@ -738,6 +821,15 @@ def run(args, work):
                    root=list(zip((args.image, args.image2, args.image3),
                                  GALLERY_NAMES)),
                    folder=folder, extensions=extensions)
+    elif args.kept:
+        cd = build(os.path.join(work, "panel922.qcow2"),
+                   startup=[(args.cdev, "MacMount")],
+                   panels=[(args.cdev, "MacMount")],
+                   root=[(args.image, "Test.img"),
+                         (os.path.join(REPO, "build-mac", "MMLog.bin"),
+                          "MMLog"),
+                         (args.cdev, "MacMount")],
+                   folder=folder, extensions=extensions)
     else:
         cd = build(os.path.join(work, "panel922.qcow2"),
                    startup=[(args.cdev, "MacMount")],
@@ -858,6 +950,11 @@ def run(args, work):
         # anyway.
         mac.click(*MOUNT_BTN)
         mac.shot(stem + "-7-mounted.png", settle=6.0)
+        if args.kept:
+            kept_flow(mac, args, stem, volume)
+            print("panel: %s and the kept sequence after it (Mac OS 9.2.2, "
+                  "mac99, %d MB)" % (out, args.ram))
+            return
 
         # And open it, which is the difference between a volume appearing
         # and a volume READING.  The panel saying "Volume: Test Volume"

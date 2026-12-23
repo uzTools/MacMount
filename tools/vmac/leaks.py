@@ -56,6 +56,30 @@ what it parked.
             opened, the image mounted again and unmounted there.  PASS:
             the image's file open, once, while its volume is up, and
             closed after both unmounts (decision 56).
+  renamed, moved, movedvisit
+            System 6.0.8 under MultiFinder (--no-multifinder: the Finder
+            alone), 4 MB: mounted, the panel closed, the image renamed
+            (moved into a folder) in the Finder; the volume to the Trash,
+            the panel still closed.  Reports whether the file is held, is
+            closed after the Trash, and its locked bit on the host after a
+            Shut Down.  movedvisit opens the panel again before the Shut
+            Down.  Judged: held while mounted, closed after the Trash.
+  floppy    System 6.0.8, 1 MB, the Finder alone: mounted, the panel
+            closed, the disk the image is on ejected, ninety seconds
+            watched for a request for it, the disk put back, the volume to
+            the Trash.  PASS: nothing asked for the disk, the file closed.
+  cuekept   System 6.0.8, MultiFinder, 4 MB: a cue sheet row (the sheet
+            names an HFS image), the same life as renamed without the
+            Finder step.  zkept: a DART mounted compressed.
+  copyduring
+            System 7.5.3 (--system 6: 6.0.8 under MultiFinder), 4 MB: image
+            A is a made 8 MB HFS volume of four files of non-repeating
+            data; it is mounted, its volume dragged onto the test volume
+            (a Finder copy), and WHILE files of A are open the panel is
+            used to mount B, and B's volume is dragged to the Trash, up to
+            three times.  Every driver log line is stamped with its time
+            from the start of the copy.  After Shut Down the copied files
+            are compared with the sources.  --speed 1x for a slow copy.
   fill      System 7.0.1, 4 MB, eight HFS images, each mounted from the
             panel until one is not; then the panel closed and opened.
             Prints the open files after each.  PASS: no alert on the way,
@@ -121,15 +145,35 @@ SETUPS["kept"] = dict(system="6", mem="4M", multifinder=True,
 # Eight images, every one mounted that will.
 SETUPS["fill"] = dict(system="7", mem="4M", multifinder=False,
                       extfs=False, images=["hfs"] * 8)
+for _k in ("renamed", "moved", "movedvisit"):
+    SETUPS[_k] = dict(system="6", mem="4M", multifinder=True,
+                      extfs=False, images=["hfs"])
+SETUPS["floppy"] = dict(system="6", mem="1M", multifinder=False,
+                        extfs=False, images=["hfs"])
+IMAGES["cuehfs"] = (None, "cue sheet naming an HFS image", False, False,
+                    False)
+SETUPS["cuekept"] = dict(system="6", mem="4M", multifinder=True,
+                         extfs=False, images=["cuehfs"])
+SETUPS["zkept"] = dict(system="6", mem="4M", multifinder=True,
+                       extfs=False, images=["dart"])
+# Case 8: a Finder copy of a big mounted volume with the driver's accRun
+# going on beside it.  A is a made HFS volume of non-repeating files.
+IMAGES["bigfs"] = (None, "8 MB HFS, four files of non-repeating data",
+                   False, True, False)
+SETUPS["copyduring"] = dict(system="7.5", mem="4M", multifinder=True,
+                            extfs=False, images=["bigfs", "hfs"])
+# Only so that soak.prime() gives the HFS fixture a Desktop file.
+SETUPS["primehfs"] = dict(system="6", mem="1M", multifinder=False,
+                          extfs=False, images=["hfs"])
 # hold's --option-open and --finder-k, set by main().
 OPTION_OPEN = False
 FINDER_K = 0
 
 # MMDriver (driver/mm_drvr.h), as Retro68's m68k GCC lays it out: the ring
-# header `log` is 4232 bytes in, orphanRefNum[8] at 6 and orphanPtr[8] at
+# header `log` is 4328 bytes in, orphanRefNum[8] at 6 and orphanPtr[8] at
 # 38.  The block is found from the ring and checked by its magic, 'MMnt',
 # so a layout that moved is a HARNESS verdict, not a wrong reading.
-DRVR_LOG_OFF = 4232
+DRVR_LOG_OFF = 4328
 DRVR_ORPHAN_REF = 6
 DRVR_ORPHAN_PTR = 38
 DRVR_MAGIC = 0x4D4D6E74
@@ -141,6 +185,30 @@ SF_PUT_CANCEL = (313, 246)
 PANEL_TITLE = {"7": (215, 52)}
 # ALRT -4043's Cancel, {148, 148, 168, 216} inside an alert at {100, 96}.
 NOROOM_CANCEL = (96 + (148 + 216) // 2, 100 + (148 + 168) // 2)
+
+
+BIG_SOURCES = []
+
+
+def make_big(soak_):
+    """An HFS volume of four 2 MB files of non-repeating data (a SHA-256
+    stream), the sources kept to compare the Finder's copy with."""
+    import hashlib
+    src = os.path.join(soak_.work, "bigsrc")
+    os.makedirs(src, exist_ok=True)
+    files = []
+    mb = int(os.environ.get("MM_BIG_FILE_MB", "2"))
+    for k in range(4):
+        name = "Data%02d" % (k + 1)
+        path = os.path.join(src, name)
+        with open(path, "wb") as f:
+            for i in range(mb * 1024 * 1024 // 32):
+                f.write(hashlib.sha256(b"%d/%d" % (k, i)).digest())
+        files.append((path, name))
+    big = os.path.join(soak_.work, "big.img")
+    make_volume(big, 4 * mb * 1024 + 8192, "BigVol", files)
+    IMAGES["bigfs"] = (big,) + IMAGES["bigfs"][1:]
+    BIG_SOURCES[:] = files
 
 
 def resource(macbinary, rtype, rid):
@@ -238,8 +306,36 @@ class LeakBoot(Boot):
                  os.path.join(soak.FIX, "iso_basic.iso"), out],
                 check=True, stdout=soak.subprocess.DEVNULL)
             IMAGES["isoz"] = (out,) + IMAGES["isoz"][1:]
+        if self.key == "cuekept":
+            # A sheet naming the primed HFS image as one 2048-byte track.
+            img = self.soak.primed["hfs"]
+            sheet = os.path.join(self.soak.work, "sheet.cue")
+            with open(sheet, "w") as f:
+                f.write('FILE "%s" BINARY\n  TRACK 01 MODE1/2048\n'
+                        '    INDEX 01 00:00:00\n' % os.path.basename(img))
+            IMAGES["cuehfs"] = (sheet,) + IMAGES["cuehfs"][1:]
+            soak.COMPANIONS["cuehfs"] = img
+        if self.key == "copyduring":
+            saved = dict(self.cfg)
+            self.cfg = dict(saved, images=[])
+            Boot.prepare(self)
+            self.cfg = saved
+            big = self.soak.primed["bigfs"]
+            small = self.soak.primed["hfs"]
+            kb = 3 * os.path.getsize(big) // 1024 + 2048
+            make_volume(self.imgvol, kb, "MMTest",
+                        [(big, "A Test.img"), (small, "B Test.img")])
+            return
         if self.key not in ("segments", "segfinder"):
             Boot.prepare(self)
+            if self.key in ("moved", "movedvisit"):
+                run = soak.subprocess.run
+                run(["hmount", self.imgvol], check=True,
+                    stdout=soak.subprocess.DEVNULL)
+                try:
+                    run(["hmkdir", ":Moved"], check=True)
+                finally:
+                    run(["humount"], stdout=soak.subprocess.DEVNULL)
             self.strip_extfs()
             if FINDER_K:
                 self.finder_size(FINDER_K)
@@ -617,6 +713,488 @@ class LeakBoot(Boot):
         self.check("A Test.dart" not in f.values(),
                    "A Test.dart closed once its volume went")
 
+
+    # -- the file stays open while the volume is up (decision 56) -------
+    def open_named(self, name):
+        return sorted(r for r, n in open_files(self.ram).items()
+                      if n == name)
+
+    def ring_tags(self, *tags):
+        self.poll_ring()
+        got = [ln for ln in self.ring.lines if ln.split(" ", 1)[0] in tags]
+        self.say("driver log %s: %s" % ("/".join(tags), " | ".join(got)))
+        return got
+
+    def shutdown_flags(self, names, vol=None):
+        """Special > Shut Down, then the locked bit of each name, read off
+        the host's copy of the disk.  (name, parent) pairs."""
+        s, mac = self.system, self.mac
+        vol = vol or self.imgvol
+        mac.press(*panel.SPECIAL_MENU[s])
+        mac.move(panel.SPECIAL_MENU[s][0], panel.SPECIAL_MENU[s][1] + 30)
+        time.sleep(1.0)
+        mac.release(*panel.SHUT_DOWN[s])
+        time.sleep(12.0)
+        self.shot("shut-down")
+        self.poll_ring()
+        # Every file the host finds in the root and one folder deep, by
+        # what the host says it is called now (a rename changes it).
+        listing = panel.folder_listing(vol, "")
+        self.say("host listing: %s" % listing)
+        found = []
+        for line in listing:
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0][0] in "fF":
+                found.append((f[7], None))
+            elif len(f) >= 6 and f[0][0] in "dD":
+                inside = panel.folder_listing(vol, f[-1])
+                self.say("  folder %r holds %s" % (f[-1], inside))
+                for inner in inside:
+                    g = inner.split(None, 7)
+                    if len(g) == 8 and g[0][0] in "fF":
+                        found.append((g[7], None))
+                        self.say("  in folder %r: %r" % (f[-1], g[7]))
+        for name, parent in found:
+            try:
+                fl = panel.file_flags(vol, name, parent)
+                self.say("on the host after Shut Down: %r filFlags 0x%02X, "
+                         "locked %d" % (name, fl, fl & 1))
+            except (Exception, SystemExit) as exc:   # noqa: BLE001
+                self.say("on the host: %r: no flags (%s)" % (name, exc))
+        self.poll_ring = lambda: True
+
+    def lifecycle(self, fname, pre_trash=None, post_trash=None, flags=(),
+                  most=60, info_keys=()):
+        s = self.system
+        v0 = self.ram.volumes()
+        name, drive = self.mount_row(0, "mounted", most=most)
+        self.fcbs("mounted, panel open")
+        held = self.open_named(fname)
+        self.check(len(held) == 1, "%s open once while mounted (%s)"
+                   % (fname, held))
+        self.close_panel()
+        self.check_machine("closed")
+        self.wait_for(lambda: self.poll_ring() and any(
+            ln.startswith("keep ") for ln in self.ring.lines), 30)
+        self.settle(least=4.0)
+        self.fcbs("panel closed")
+        self.ring_tags("keep", "close", "unmount", "eject")
+        held = self.open_named(fname)
+        self.check(len(held) == 1, "%s open once, panel closed, volume up "
+                   "(%s)" % (fname, held))
+        for key in info_keys:
+            # Get Info on a file chosen by type-ahead: its Locked box.
+            self.open_image_window()
+            self.mac.type_text(key)
+            self.settle(least=1.0)
+            s_, mac = self.system, self.mac
+            mac.press(*panel.FILE_MENU[s_])
+            mac.move(panel.FILE_MENU[s_][0], panel.FILE_MENU[s_][1] + 30)
+            time.sleep(1.0)
+            mac.release(*panel.GET_INFO[s_])
+            self.settle(least=2.5)
+            self.shot("info-%s-mounted" % key)
+            mac.click(*panel.GET_INFO_CLOSE[s_])
+            self.settle(least=1.5)
+            self.close_image_window()
+        if pre_trash:
+            pre_trash(fname)
+        self.check_machine("before the Trash")
+        self.trash(name, v0)
+        kept_refs = held
+        shut = self.wait_for(lambda: not [r for r in kept_refs
+                                          if r in open_files(self.ram)], 30)
+        self.fcbs("volume gone, panel closed")
+        self.ring_tags("keep", "close", "unmount", "eject")
+        self.check(shut, "%s (refNum %s) closed after the Trash, no panel "
+                   "open" % (fname, kept_refs))
+        if post_trash:
+            post_trash(fname)
+        self.shutdown_flags(flags)
+
+    def open_image_window(self):
+        s = self.system
+        self.mac.click(*panel.IMAGE_DISK[s], count=2)
+        self.settle(least=2.0)
+        self.shot("image-window")
+
+    def close_image_window(self):
+        self.mac.click(*panel.IMAGE_VOL_CLOSE[self.system])
+        self.settle(least=1.5)
+        self.shot("image-window-closed")
+
+    def alert_up(self, where):
+        if self.ram.front_kind() == 2:
+            self.shot(where)
+            self.mac.key("Return")
+            self.settle(least=1.5)
+            return True
+        return False
+
+    def get_info_unlock(self):
+        s, mac = self.system, self.mac
+        mac.press(*panel.FILE_MENU[s])
+        mac.move(panel.FILE_MENU[s][0], panel.FILE_MENU[s][1] + 30)
+        time.sleep(1.0)
+        mac.release(*panel.GET_INFO[s])
+        self.settle(least=2.5)
+        self.shot("get-info")
+        mac.click(*panel.GET_INFO_LOCKED[s])
+        self.settle(least=1.5)
+        self.shot("get-info-unlocked")
+        mac.click(*panel.GET_INFO_CLOSE[s])
+        self.settle(least=1.5)
+
+    def renamed(self):
+        s, mac = self.system, self.mac
+
+        def rename_it(fname):
+            refs = self.open_named(fname)
+            self.open_image_window()
+            mac.click(*panel.IMAGE_FILE_ICON[s])
+            self.settle(least=1.0)
+            for attempt in (1, 2):
+                x, y = panel.IMAGE_FILE_ICON[s]
+                mac.click(x, y + 22)            # the name, once selected
+                self.settle(least=1.5)
+                self.shot("rename-edit-%d" % attempt)
+                mac.type_text("Z" if attempt == 1 else "Y")
+                mac.key("Return")
+                self.settle(least=2.0)
+                self.shot("renamed-%d" % attempt)
+                refused = self.alert_up("rename-alert-%d" % attempt)
+                self.say("rename attempt %d: Finder %s" % (
+                    attempt, "put up a box" if refused else "said nothing"))
+                if attempt == 1:
+                    # Whatever the first did, the second is with the file
+                    # unlocked in Get Info.
+                    mac.click(x, y)
+                    self.get_info_unlock()
+                    mac.click(x, y)
+                    self.settle(least=1.0)
+            self.fcbs("after the rename attempts, panel closed")
+            now = open_files(self.ram)
+            self.say("the file's reference number(s) %s are now open as %s"
+                     % (refs, [now.get(r) for r in refs]))
+            self.check(bool(refs) and all(r in now for r in refs),
+                       "the image's file (refNum %s) still open after the "
+                       "rename attempts" % refs)
+            self.close_image_window()
+        self.lifecycle("A Test.img", pre_trash=rename_it,
+                       flags=[("A Test.img", None), ("A Test.imgZ", None),
+                              ("A Test.imgZY", None), ("A Test.imgY", None),
+                              ("Z", None), ("Y", None)])
+
+    def moved(self, visit=False):
+        s, mac = self.system, self.mac
+
+        def move_it(fname):
+            self.open_image_window()
+            # With the folder beside it the Finder lays out two icons, the
+            # folder at (45, 105) and the image at (172, 105), read off
+            # moved.png of the run that missed both.
+            x, y = 172, 105
+            mac.click(x, y)
+            self.settle(least=1.0)
+            self.shot("image-selected")
+            mac.drag(x, y, 45, 105)
+            self.settle(least=3.0)
+            self.shot("moved")
+            self.alert_up("move-alert")
+            self.fcbs("after the move, panel closed")
+            self.check(len(self.open_named(fname)) == 1,
+                       "%s still open after the move" % fname)
+            self.close_image_window()
+
+        def visit_it(fname):
+            if not visit:
+                return
+            self.open_panel()
+            self.settle(least=3.0)
+            self.shot("reopened")
+            self.check_machine("reopened")
+            self.fcbs("panel reopened after the Trash")
+            self.ring_tags("keep", "close", "unmount", "eject")
+            self.close_panel()           # Special is the Finder's menu
+
+        self.lifecycle("A Test.img", pre_trash=move_it, post_trash=visit_it,
+                       flags=[("A Test.img", None)])
+
+    def movedvisit(self):
+        self.moved(visit=True)
+
+    def floppy(self):
+        s, mac = self.system, self.mac
+        state = {}
+
+        def eject_and_back(fname):
+            mac.click(*panel.IMAGE_DISK[s])
+            self.settle(least=1.0)
+            self.shot("eject-selected")
+            mac.key("alt+e")
+            self.settle(least=5.0)
+            self.shot("ejected")
+            self.ring_tags("keep", "close", "unmount", "eject", "offline")
+            t0 = time.time()
+            asked = []
+            n = 0
+            while time.time() - t0 < 90:
+                self.alive()
+                if self.ram.front_kind() == 2 or self.ram.dserr() not in (
+                        self.dserr0,):
+                    asked.append((round(time.time() - t0),
+                                  self.ram.front_kind(), self.ram.dserr()))
+                    self.shot("asked-%d" % len(asked))
+                if n % 10 == 0:
+                    self.shot("waiting-%d" % n)
+                n += 1
+                time.sleep(3.0)
+            self.say("90 s with the disk out: alerts/dserr %s" % asked)
+            self.check(not asked, "nothing asked for the disk in 90 s "
+                       "(%s)" % asked)
+            self.fcbs("disk out")
+            self.ring_tags("keep", "close", "unmount", "eject", "offline")
+            copy = os.path.join(self.dir, "reinserted.img")
+            soak.shutil.copyfile(self.imgvol, copy)
+            from insert import drop_file
+            took = drop_file(self.dpy.env(), self.dpy.window(), copy)
+            self.say("disk dropped back in: %s" % ("taken" if took
+                                                  else "NOT taken"))
+            self.settle(least=10.0, most=60)
+            self.shot("reinserted")
+            state["vol"] = copy         # Mini vMac writes to what it got
+            self.check_machine("reinserted")
+            self.fcbs("disk back")
+            self.ring_tags("keep", "close", "unmount", "eject", "offline")
+            self.say("volumes now: %s" % self.ram.volumes())
+
+        # lifecycle's trash compares the whole list: the steps are here.
+        name, drive = self.mount_row(0, "mounted")
+        self.fcbs("mounted, panel open")
+        self.check(len(self.open_named("A Test.img")) == 1,
+                   "A Test.img open once while mounted")
+        self.close_panel()
+        self.wait_for(lambda: self.poll_ring() and any(
+            ln.startswith("keep ") for ln in self.ring.lines), 30)
+        self.settle(least=4.0)
+        self.fcbs("panel closed")
+        self.ring_tags("keep", "close", "unmount", "eject")
+        self.check(len(self.open_named("A Test.img")) == 1,
+                   "A Test.img open once, panel closed, volume up")
+        eject_and_back("A Test.img")
+        self.mac.click(*panel.MOUNTED_DISK[s])
+        time.sleep(1.0)
+        self.mac.drag(*panel.MOUNTED_DISK[s], *panel.TRASH[s])
+        gone = self.wait_for(lambda: name not in
+                             [v[0] for v in self.ram.volumes()], 40)
+        self.settle(least=2.0)
+        self.shot("trashed")
+        self.check(gone, "the volume %r went to the Trash" % name)
+        shut = self.wait_for(lambda: not self.open_named("A Test.img"), 30)
+        self.fcbs("volume gone, panel closed")
+        self.ring_tags("keep", "close", "unmount", "eject")
+        self.check(shut, "A Test.img closed after the Trash, no panel open")
+        self.shutdown_flags([("A Test.img", None)],
+                            vol=state.get("vol") or self.imgvol)
+
+    def kept_row(self, fname, flags, info_keys=()):
+        self.lifecycle(fname, flags=flags, most=120, info_keys=info_keys)
+
+    def cuekept(self):
+        self.kept_row("primed-hfs.img", [], info_keys=("p", "A"))
+
+    def zkept(self):
+        self.kept_row("A Test.dart", [], info_keys=("A",))
+
+
+    # -- case 8: the driver's accRun beside a Finder copy ---------------
+    def copyduring(self):
+        s, ram = self.system, self.ram
+        src = self.big_sources
+
+        big_read = [0.0]
+        pending = []
+
+        def copy_active():
+            # The ring, polled here so that a wait for the copy sees it:
+            # reads of A's far blocks (the files are past block 300) in
+            # the last three seconds are a copy; lines are kept for the
+            # loop below to stamp.
+            for ln in self.ring.poll():
+                pending.append((time.time(), ln))
+                f = ln.split()
+                if (len(f) == 3 and f[0] in ("readnow", "readasy", "read")
+                        and f[1].lstrip("-").isdigit()
+                        and int(f[1]) > 300):
+                    big_read[0] = time.time()
+            if time.time() - big_read[0] < 3.0:
+                return True
+            # An open file of A's volume (BigVol) of megabyte size: the
+            # Finder reading a source file.  The FCBs of a Finder copy
+            # carry no name, so it is the volume that says.
+            for raw in (r for _, r in fcb_dump(ram).values()):
+                vcb = int.from_bytes(raw[20:24], "big") & 0xFFFFFF
+                n = ram.read(vcb + 44, 1)[0] if vcb else 0
+                if (ram.read(vcb + 45, min(n, 27)) == b"BigVol"
+                        and int.from_bytes(raw[8:12], "big") >= 1000000):
+                    return True
+            return False
+
+        def snapshot():
+            out = []
+            for off, (n, raw) in sorted(fcb_dump(ram).items()):
+                vcb = int.from_bytes(raw[20:24], "big") & 0xFFFFFF
+                k = ram.read(vcb + 44, 1)[0] if vcb else 0
+                out.append((n, ram.read(vcb + 45, min(k, 27)).decode(
+                    "mac_roman"), int.from_bytes(raw[8:12], "big")))
+            return [o for o in out if o[1] not in ("System", "Macintosh")
+                    and "System" not in o[1]]
+
+        def vol_names():
+            return [v[0] for v in ram.volumes()]
+        nameA, _ = self.mount_row(0, "a-mounted", most=90)
+        self.say("A mounted as %r" % nameA)
+        # A System 7.5 Finder says it cannot rebuild the desktop file of a
+        # read-only volume primed by System 6's; OK, as a user would.
+        for k in range(3):
+            if not self.dismiss_alert("a-alert-%d" % k):
+                break
+        self.shot("before-copy")
+        # System 7.5 stacks the volumes tighter than 7.0.1 (read off
+        # before-copy.png): BigVol is at y 152.
+        a_icon = (470, 152) if s == "7.5" else panel.MOUNTED_DISK[s]
+        self.mac.drag(*a_icon, *panel.IMAGE_DISK[s])
+        t0 = time.time()
+
+        def stamp(msg):
+            self.say("[%6.1fs] %s" % (time.time() - t0, msg))
+        # "The two disks are different types, so the contents will be
+        # placed in a folder": OK.
+        seen_snap = [None]
+
+        def active_or_alert():
+            sn = snapshot()
+            if sn != seen_snap[0]:
+                seen_snap[0] = sn
+                stamp("FCBs now: %s" % sn)
+            return ram.front_kind() == 2 or copy_active()
+        active_or_alert()
+        if s in panel.PRE7 and self.wait_for(lambda: ram.front_kind() == 2,
+                                             15):
+            self.shot("copy-confirm")
+            # OK, clicked: Return was measured not to start the copy.
+            self.mac.click(108, 167)
+            t0 = time.time()           # the copy starts here
+        started = self.wait_for(copy_active, 90)
+        stamp("copy active: %s" % started)
+        self.shot("copy-started")
+        self.check(started, "the Finder's copy of A's files started")
+        attempts, last_try, last_ticks, stalls = 0, t0, ram.ticks(), 0
+        last_tick_t = time.time()
+        shots = 0
+        last_act = time.time()
+        while time.time() - last_act < 8 and time.time() - t0 < 1700:
+            self.alive()
+            if copy_active():
+                last_act = time.time()
+            while pending:
+                at, ln = pending.pop(0)
+                tag = ln.split(" ", 1)[0]
+                self.tags[tag] = self.tags.get(tag, 0) + 1
+                self.say("[%6.1fs] driver log: %s" % (at - t0, ln))
+            tk = ram.ticks()
+            if tk != last_ticks:
+                last_ticks, last_tick_t = tk, time.time()
+            elif time.time() - last_tick_t > 20:
+                stalls += 1
+                stamp("Ticks frozen for 20 s")
+                last_tick_t = time.time()
+            if time.time() - t0 > 2 and attempts < 3 \
+                    and time.time() - last_try > 5:
+                attempts += 1
+                last_try = time.time()
+                before = vol_names()
+                stamp("attempt %d: Mount on B, copy active %s"
+                      % (attempts, copy_active()))
+                if s not in panel.PRE7:
+                    self.mac.click(*PANEL_TITLE.get(s, soak.CP_TITLE[s]))
+                    time.sleep(1.0)
+                self.mac.click(*row_click(s, 1))
+                time.sleep(0.5)
+                self.mac.click(*MOUNT_BTN[s])
+                up = self.wait_for(lambda: len(vol_names()) > len(before),
+                                   30)
+                stamp("  B mounted: %s, copy active %s, volumes %s"
+                      % (up, copy_active(), vol_names()))
+                self.shot("copy-mount-%d" % attempts)
+                if up and s not in panel.PRE7:
+                    # System 7's Finder does not hold the volume: the
+                    # panel's own Unmount works.
+                    self.mac.click(*PANEL_TITLE.get(s, soak.CP_TITLE[s]))
+                    time.sleep(0.5)
+                    self.mac.click(*row_click(s, 1))
+                    time.sleep(0.5)
+                    self.mac.click(*MOUNT_BTN[s])
+                    gone = self.wait_for(
+                        lambda: len(vol_names()) == len(before), 40)
+                    stamp("  B unmounted in the panel: gone %s, copy "
+                          "active %s" % (gone, copy_active()))
+                    self.shot("copy-unmount-%d" % attempts)
+                elif up:
+                    icon = (panel.SECOND_MOUNTED_DISK.get(s)
+                            or (470, 236))
+                    self.mac.drag(*icon, *panel.TRASH[s])
+                    time.sleep(3.0)
+                    if self.ram.front_kind() == 2:
+                        self.shot("copy-trash-confirm-%d" % attempts)
+                        self.mac.key("Return")
+                    gone = self.wait_for(
+                        lambda: len(vol_names()) == len(before), 40)
+                    stamp("  B put in the Trash: gone %s, copy active %s"
+                          % (gone, copy_active()))
+                    self.shot("copy-trash-%d" % attempts)
+            if time.time() - t0 > 30 * (shots + 1):
+                shots += 1
+                self.shot("copy-%d" % shots)
+            time.sleep(1.0)
+        ended = time.time() - last_act >= 8
+        stamp("copy active no more: %s" % ended)
+        self.settle(least=5.0, most=60)
+        self.shot("copy-ended")
+        copy_active()
+        while pending:
+            at, ln = pending.pop(0)
+            self.say("[%6.1fs] driver log: %s" % (at - t0, ln))
+        self.check(ended, "the copy ended")
+        self.check(stalls == 0, "Ticks never frozen for 20 s (%d stalls)"
+                   % stalls)
+        self.check(attempts > 0, "the panel was tried during the copy "
+                   "(%d attempts)" % attempts)
+        self.check_machine("after the copy")
+        self.close_panel()                 # Special is the Finder's menu
+        self.shutdown_flags([])
+        vol = self.imgvol
+        run = soak.subprocess.run
+        run(["hmount", vol], check=True, stdout=soak.subprocess.DEVNULL)
+        try:
+            same = 0
+            for path, name in src:
+                out = os.path.join(self.dir, "readback-" + name)
+                r = run(["hcopy", "-r", ":%s:%s" % ("BigVol", name), out],
+                        capture_output=True)
+                if r.returncode == 0 and open(out, "rb").read() == \
+                        open(path, "rb").read():
+                    same += 1
+                else:
+                    self.say("%s: read back %s" % (name, "differs" if
+                             r.returncode == 0 else r.stderr))
+                if os.path.exists(out):
+                    os.remove(out)
+        finally:
+            run(["humount"], stdout=soak.subprocess.DEVNULL)
+        self.check(same == len(src), "%d of %d copied files byte-identical "
+                   "on the host after Shut Down" % (same, len(src)))
+
     def driver(self):
         if not self.ring.find():
             raise Incident(HARNESS, "the driver's ring was not found")
@@ -908,13 +1486,17 @@ def main():
     ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
                                          "refused", "refused7",
                                          "mfreuse", "segfinder", "hold",
-                                         "kept", "fill"])
+                                         "kept", "fill", "renamed",
+                                         "moved", "movedvisit", "floppy",
+                                         "cuekept", "zkept", "copyduring"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--system", default=None, choices=["4", "6", "7", "7.5"],
                     help="run the scenario on another System than its own")
     ap.add_argument("--mem", default=None, choices=["512K", "1M", "4M"])
     ap.add_argument("--work", default=None)
     ap.add_argument("--no-multifinder", action="store_true")
+    ap.add_argument("--speed", default="", choices=["", "1x"],
+                    help="the emulator at the Plus's own speed")
     ap.add_argument("--option-open", action="store_true",
                     help="choose the Control Panel with Option held")
     ap.add_argument("--finder-k", type=int, default=0,
@@ -939,16 +1521,23 @@ def main():
     os.environ["HOME"] = home
 
     class A:
-        setups = [args.scenario]
+        setups = [args.scenario] + (["primehfs"]
+                                    if args.scenario == "cuekept" else [])
         work = args.work
+    if args.speed:
+        panel.SPEED = "-" + args.speed
     s = soak.Soak(A)
     s.panel = os.path.abspath(args.panel)
     print("leaks: %s, panel %s, work dir %s"
           % (args.scenario, os.path.relpath(s.panel, panel.REPO), s.work),
           flush=True)
     try:
+        if args.scenario == "copyduring":
+            make_big(s)
         s.prime()
         b = LeakBoot(s, args.scenario, 1)
+        if args.scenario == "copyduring":
+            b.big_sources = BIG_SOURCES
         b.run()
         v = b.verdict()
     except SystemExit as exc:

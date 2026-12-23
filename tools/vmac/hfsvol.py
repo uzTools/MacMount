@@ -259,7 +259,7 @@ def folder_listing(volume, folder):
             if line.strip()]
 
 
-def file_flags(volume, name):
+def file_flags(volume, name, parent=2):
     """The filFlags byte of a file's catalog record, read off the image.
 
     Bit 0 is the Finder's locked bit — the one Get Info shows, and the one
@@ -282,12 +282,12 @@ def file_flags(volume, name):
     a record — which matters here, where the volume is mostly disk images
     and one of them could contain anything.
 
-    The parent is required to be 2, the root directory, because that is
-    where the test volume puts its images.  A file in a folder would need
-    its directory ID passed in.
+    The parent defaults to 2, the root directory, because that is where
+    the test volume puts its images.  A file in a folder takes None (any
+    directory), as `fd_location` does.
     """
     data = open(volume, "rb").read()
-    return data[_catalog_file_record(data, name, volume) + 2]
+    return data[_catalog_file_record(data, name, volume, parent) + 2]
 
 
 def finder_flags(volume, name, parent=2):

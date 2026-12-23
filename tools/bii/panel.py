@@ -198,6 +198,128 @@ MACMOUNT_ITEM = (300, 251)
 ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = row_band()
 
 
+class GuestRAM:
+    """The guest's RAM in /proc/<pid>/mem (tools/bii/live.py's reader, which
+    cannot be imported from here: it imports tools/vmac/panel.py by the name
+    this file has)."""
+
+    def __init__(self, pid, mb):
+        self.pid, self.mb, self.base, self.fd = pid, mb, None, None
+
+    def find(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "vmac_panel", os.path.join(REPO, "tools", "vmac", "panel.py"))
+        vpanel = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vpanel)
+        size = self.mb << 20
+        for lo, buf in vpanel._process_memory(self.pid):
+            if not size <= len(buf) <= size + (32 << 20):
+                continue
+            u32 = lambda o: int.from_bytes(buf[o:o + 4], "big")   # noqa: E731
+            if (int.from_bytes(buf[0x3F6:0x3F8], "big") == 94
+                    and 0 < u32(0x34E) < size):
+                self.base = lo
+                self.fd = os.open("/proc/%d/mem" % self.pid, os.O_RDONLY)
+                return True
+        return False
+
+    def read(self, a, n):
+        return os.pread(self.fd, n, self.base + a)
+
+    def u16(self, a):
+        return int.from_bytes(self.read(a, 2), "big")
+
+    def u32(self, a):
+        return int.from_bytes(self.read(a, 4), "big")
+
+    def vname(self, vcb):
+        n = self.read(vcb + 44, 1)[0]
+        return self.read(vcb + 45, min(n, 27)).decode("mac_roman")
+
+    def volume_names(self):
+        out, q = [], self.u32(0x356 + 2)
+        while q and len(out) < 32:
+            out.append(self.vname(q))
+            q = self.u32(q)
+        return out
+
+    def open_files(self):
+        """[(name, volume name)] for every file control block in use."""
+        base, flen = self.u32(0x34E), self.u16(0x3F6)
+        out = []
+        for off in range(2, self.u16(base) - flen + 1, flen):
+            raw = self.read(base + off, flen)
+            if raw[0:4] != b"\0\0\0\0":
+                out.append((raw[63:63 + min(raw[62], 31)].decode(
+                    "mac_roman"), self.vname(int.from_bytes(raw[20:24],
+                                                            "big"))))
+        return out
+
+    def ring_new(self):
+        """Whole lines the ring has gained since the last call (the first
+        call returns what it holds), however fast it wraps between calls
+        that are not a whole ring apart."""
+        size = None
+        for line in open(os.path.join(REPO, "driver", "mm_drvr.h")):
+            if line.startswith("#define MM_DRVR_LOG_BYTES"):
+                size = int(line.split()[2])
+        if getattr(self, "_ring", None) is None:
+            z = self.u32(0x02A6)
+            mem = self.read(z, self.u32(z) - z)
+            want = size.to_bytes(4, "big")
+            at = mem.find(want)
+            while at >= 4:
+                a = z + at - 4
+                if int.from_bytes(mem[at - 4:at], "big") == a + 36:
+                    self._ring = [a, size, 0, b""]
+                    break
+                at = mem.find(want, at + 1)
+            else:
+                return []
+        a, size, pos, rest = self._ring
+        head = self.u32(a + 8) % size
+        buf = self.read(self.u32(a), size)
+        if pos == 0 and not rest and getattr(self, "_ring_first", True):
+            self._ring_first = False
+            pos = head
+            text = buf[head:] + buf[:head]
+        else:
+            n = (head - pos) % size
+            text = buf[pos:pos + n] if pos + n <= size else \
+                buf[pos:] + buf[:head]
+            pos = head
+        text = rest + text
+        cut = text.rfind(b"\n")
+        self._ring = [a, size, pos, text[cut + 1:] if cut >= 0 else text]
+        if cut < 0:
+            return []
+        return [ln.decode("mac_roman") for ln in text[:cut].split(b"\n")
+                if ln]
+
+    def ring_lines(self):
+        """The driver's log, oldest first (MM_DRVR_LOG_BYTES, found by the
+        header: a pointer to the 36 bytes after it, then the size)."""
+        size = None
+        for line in open(os.path.join(REPO, "driver", "mm_drvr.h")):
+            if line.startswith("#define MM_DRVR_LOG_BYTES"):
+                size = int(line.split()[2])
+        z = self.u32(0x02A6)
+        mem = self.read(z, self.u32(z) - z)
+        want = size.to_bytes(4, "big")
+        at = mem.find(want)
+        while at >= 4:
+            a = z + at - 4
+            if int.from_bytes(mem[at - 4:at], "big") == a + 36:
+                head = self.u32(a + 8) % size
+                buf = self.read(self.u32(a), size)
+                text = buf[head:] + buf[:head]
+                return [ln.decode("mac_roman") for ln in
+                        text.split(b"\n")[1:] if ln]
+            at = mem.find(want, at + 1)
+        return None
+
+
 def emulator_read(pid):
     """rchar of the emulator under timeout(1): the child of `pid`."""
     total = 0
@@ -247,6 +369,18 @@ STEPS = ["boot", "mono", "panel", "chooser", "desktop", "volume", "chosen",
          # --survive's, which are a different sequence and not extra
          # steps on the end of this one
          "first", "second", "mount", "close", "reopen", "row0"]
+
+
+# --kept: where Shut Down is.  SPECIAL_GUESS is what the menu probe holds
+# open (until it is measured); SPECIAL_MENU and SHUT_DOWN are set from the
+# photographs it leaves, and --shutdown uses them.
+SPECIAL_GUESS = (200, 240, 270, 300)
+# Read off panel81kept1-12-menu-200.png: Special is at x 185 on the 640x480
+# screen, Shut Down the last item, y 103.
+SPECIAL_MENU = tuple(int(v) for v in os.environ.get(
+    "MM_BII_SPECIAL", "185,10").split(","))
+SHUT_DOWN = tuple(int(v) for v in os.environ.get(
+    "MM_BII_SHUTDOWN", "203,103").split(","))
 
 
 def run(*args):
@@ -690,6 +824,178 @@ def sequence(mac, args, work, boot):
     def out_step():
         trashed_step()
 
+    # ---- --kept: the file stays open while the volume is up ----
+
+    ram = []
+
+    def peek(where):
+        if not ram:
+            from run import child_pid
+            r = GuestRAM(child_pid(mac.proc), args.ram)
+            if not r.find():
+                print("panel: kept: guest RAM not found")
+                return
+            ram.append(r)
+        r = ram[0]
+        n = r.read(0x910, 1)[0]
+        files = r.open_files()
+        print("panel: kept [%s] CurApName %r, %d open files, on MMTest or "
+              "named Test: %s" % (
+                  where, r.read(0x911, min(n, 31)).decode("mac_roman"),
+                  len(files), [f for f in files
+                               if "Test" in f[0] or "Test" in f[1]]))
+        lines = r.ring_lines()
+        print("panel: kept [%s] driver log: %s" % (
+            where, " | ".join(lines[-40:]) if lines else lines))
+
+    def special_menu_probe():
+        # Not known where Shut Down is on 8.1: hold the menu open at a few
+        # places on the bar and photograph each.
+        for x in SPECIAL_GUESS:
+            mac.press(x, 10)
+            mac.move(x, 40)
+            shot("menu-%d" % x, settle=1.0, park=False)
+            mac.release(x, 3)
+
+    def info_step(tag):
+        """The image's Get Info (Locked), with MMTest's window opened for
+        it and both put away again."""
+        mac.click(*MMTEST_ICON, count=2)
+        shot("mmtest-window-" + tag, settle=3.0)
+        mac.click(*IMAGE_ICON)
+        mac.key("alt+i")
+        shot("info-" + tag, settle=3.0)
+        mac.key("alt+w")
+        mac.key("alt+w")
+        shot("info-closed-" + tag, settle=2.0)
+
+    def kept_step():
+        peek("mounted, panel open")
+        mac.click(*PANEL_TITLE)
+        mac.click(*PANEL_CLOSE)
+        shot("panel-closed", settle=20.0)
+        peek("panel closed, 20 s")
+        info_step("mounted")
+        mac.drag(args.volume_icon[0], args.volume_icon[1], *TRASH)
+        shot("trash-confirm", settle=3.0)
+        mac.click(*TRASH_CONFIRM)
+        shot("put-away", settle=12.0)
+        peek("volume gone, panel closed")
+        info_step("after")
+        if not args.no_shutdown:
+            mac.press(*SPECIAL_MENU)
+            mac.move(SPECIAL_MENU[0], SHUT_DOWN[1])
+            shot("special-menu", settle=1.0, park=False)
+            mac.release(*SHUT_DOWN)
+            shot("shut-down", settle=15.0)
+        else:
+            special_menu_probe()
+
+    # ---- --copyduring: the driver's accRun beside a Finder copy ----
+
+    def copyduring_step():
+        """A mounted, its volume dragged onto MMTest (a Finder copy of
+        8 MB), and WHILE a file of A is open: Mount on B, Unmount on B in
+        the panel, up to three times.  Every driver log line is stamped
+        with its time from the start of the copy."""
+        t0 = time.time()
+        seen = [0]
+
+        def stamp(msg):
+            print("panel: [%6.1fs] %s" % (time.time() - t0, msg), flush=True)
+
+        def active():
+            return bool(ram) and any(f[0].startswith("Data")
+                                     for f in ram[0].open_files())
+
+        def new_log():
+            for ln in ram[0].ring_new():
+                stamp("driver log: %s" % ln)
+        def nap(sec):
+            end = time.time() + sec
+            while time.time() < end:
+                new_log()
+                time.sleep(0.3)
+        # RAM first (peek finds it).
+        peek("before the copy")
+        mac.click(*row_click(0))
+        mac.click(*MOUNT_BTN)
+        shot("a-mounted", settle=8.0)
+        peek("A mounted")
+        if os.environ.get("MM_PRE_B"):
+            # B mounted too, BEFORE the drag: its unmount then falls in
+            # the copy.
+            mac.click(*row_click(1))
+            mac.click(*MOUNT_BTN)
+            nap(5.0)
+            shot("b-mounted", settle=0.0)
+            mac.click(*row_click(0))
+        ram[0].ring_new()                # what is there already
+        mac.drag(args.volume_icon[0], args.volume_icon[1], *MMTEST_ICON)
+        t0 = time.time()
+        started = False
+        for _ in range(90):
+            if active():
+                started = True
+                break
+            time.sleep(1.0)
+        stamp("copy active: %s" % started)
+        shot("copy-started", settle=0.5)
+        attempts, last = 0, 0.0
+        while active() and time.time() - t0 < 1700:
+            new_log()
+            if attempts < 3 and time.time() - last > 4:
+                new_log()
+                attempts += 1
+                last = time.time()
+                stamp("attempt %d: %s on B (copy active %s)"
+                      % (attempts, "Unmount" if os.environ.get("MM_PRE_B")
+                         and attempts == 1 else "Mount", active()))
+                mac.click(*PANEL_TITLE)
+                mac.click(*row_click(1))
+                if not (os.environ.get("MM_PRE_B") and attempts == 1):
+                    mac.click(*MOUNT_BTN)
+                nap(3.0)
+                shot("copy-mount-%d" % attempts, settle=0.0)
+                stamp("  after Mount: copy active %s, volumes in RAM %s"
+                      % (active(), ram[0].volume_names()))
+                if os.environ.get("MM_TRASH_B"):
+                    # The Finder's own way: B's icon (read off
+                    # copy-mount-1) to the Trash, and OK.
+                    mac.drag(463, 365, *TRASH)
+                    nap(2.0)
+                    mac.click(*TRASH_CONFIRM)
+                else:
+                    mac.click(*PANEL_TITLE)
+                    mac.click(*row_click(1))
+                    mac.click(*UNMOUNT_BTN)
+                nap(3.0)
+                shot("copy-unmount-%d" % attempts, settle=0.0)
+                stamp("  after Unmount: copy active %s, volumes in RAM %s"
+                      % (active(), ram[0].volume_names()))
+            time.sleep(0.3)
+        stamp("copy active no more: %s" % (not active()))
+        time.sleep(5.0)
+        new_log()
+        shot("copy-ended", settle=1.0)
+        mac.press(*SPECIAL_MENU)
+        mac.move(SPECIAL_MENU[0], SHUT_DOWN[1])
+        mac.release(*SHUT_DOWN)
+        shot("shut-down", settle=15.0)
+
+    if args.copyduring:
+        return [("boot", boot_step), ("panel", panel_step),
+                ("first", survive_first_step),
+                ("second", survive_second_step),
+                ("copy", copyduring_step)]
+
+    if args.kept:
+        return [("boot", boot_step), ("panel", panel_step),
+                ("chooser", chooser_step), ("desktop", desktop_step),
+                ("volume", volume_step), ("chosen", chosen_step),
+                ("loaded", loaded_step), ("mounted", mounted_step),
+                ("kept", kept_step)]
+
     if args.drop:
         # An image loaded by being dragged onto the panel, on a system
         # that has its own Drag Manager — the other half of
@@ -808,6 +1114,23 @@ def main():
                          "volume comes back on the row its image was "
                          "loaded from rather than on whichever row came "
                          "first.  One mount cannot tell those apart")
+    ap.add_argument("--kept", action="store_true",
+                    help="mount, close the panel, put the volume in the "
+                         "Trash with the panel closed, reading the open "
+                         "files and the driver's log out of the guest's "
+                         "RAM at each point; then the locked bit off the "
+                         "host's copy of MMTest")
+    ap.add_argument("--copyduring", action="store_true",
+                    help="image A is an 8 MB HFS volume of four files of "
+                         "non-repeating data: mounted, its volume dragged "
+                         "onto MMTest (a Finder copy), and while the copy "
+                         "runs the panel mounts and unmounts B, three "
+                         "times.  The copied files are compared with the "
+                         "sources off the host after Shut Down")
+    ap.add_argument("--no-shutdown", action="store_true",
+                    help="with --kept: do not end with Special > Shut "
+                         "Down (MM_BII_SPECIAL, MM_BII_SHUTDOWN are the "
+                         "points), which is what flushes the host copy")
     ap.add_argument("--unmount", action="store_true",
                     help="leave by the panel's Unmount button rather than "
                          "by dragging the volume to the Trash.  Two "
@@ -861,7 +1184,24 @@ def main():
     work = guard.work_dir(args.work, "bii-panel")
 
     imgvol = os.path.join(work, "mmtest.hfv")
-    if args.survive or args.drop_many:
+    big_sources = []
+    if args.copyduring:
+        import hashlib
+        src = os.path.join(work, "bigsrc")
+        os.makedirs(src, exist_ok=True)
+        mb = int(os.environ.get("MM_BIG_FILE_MB", "12"))
+        for k in range(4):
+            name = "Data%02d" % (k + 1)
+            path = os.path.join(src, name)
+            with open(path, "wb") as f:
+                for i in range(mb * 1024 * 1024 // 32):
+                    f.write(hashlib.sha256(b"%d/%d" % (k, i)).digest())
+            big_sources.append((path, name))
+        big = os.path.join(work, "big.img")
+        make_volume(big, 4 * mb * 1024 + 8192, "BigVol", big_sources)
+        contents = [(big, SURVIVE_NAMES[0]), (args.image, SURVIVE_NAMES[1])]
+        kb = 3 * os.path.getsize(big) // 1024 + 2048
+    elif args.survive or args.drop_many:
         # Two copies of the same image under different names.  The same
         # bytes twice is not a weakness here: what the run is about is
         # which ROW a volume comes back on, and two rows that describe
@@ -922,6 +1262,31 @@ def main():
             step()
             if name == args.until:
                 break
+    if args.copyduring:
+        run("hmount", imgvol)
+        try:
+            same = 0
+            for path, name in big_sources:
+                out = os.path.join(work, "readback-" + name)
+                r = subprocess.run(["hcopy", "-r", ":BigVol:" + name, out],
+                                   capture_output=True)
+                ok = r.returncode == 0 and open(out, "rb").read() == \
+                    open(path, "rb").read()
+                print("panel: copyduring: %s read back %s"
+                      % (name, "identical" if ok else "DIFFERS or missing"))
+                same += ok
+        finally:
+            subprocess.run(["humount", imgvol], capture_output=True)
+        print("panel: copyduring: %d of %d files byte-identical on the host"
+              % (same, len(big_sources)))
+    if args.kept:
+        from hfsvol import file_flags
+        try:
+            fl = file_flags(imgvol, IMAGE_NAME)
+            print("panel: kept: %s filFlags 0x%02X, locked %d, on the host"
+                  % (IMAGE_NAME, fl, fl & 1))
+        except Exception as exc:                    # noqa: BLE001
+            print("panel: kept: no flags: %s" % exc)
     print("panel: stopped after %s" % (args.until or steps[-1][0]))
 
 
