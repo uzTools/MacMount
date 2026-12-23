@@ -4102,6 +4102,36 @@ Boolean mm_mac_mount_kept(short drvrRef, short driveNum)
     return (Boolean)(m != (const MMMount *)0 && m->inUse == MM_SLOT_KEPT);
 }
 
+/*
+ * WHETHER THE SYSTEM HAS THE OPEN FILES A MOUNT TAKES, and one over.  Its
+ * table is fixed at startup, forty entries on a stock System 6 disk, and
+ * a mounted image takes four: the image, the volume's two directory files
+ * and the Desktop file its Finder opens.  Past the last one the Finder
+ * says there is not enough memory for the disk and puts it away; with
+ * none left at all the Control Panel cannot open a panel's file, and says
+ * there are no Control Panel files in the System Folder.
+ *
+ * Four free are enough for both: the panel's own file is one of those in
+ * use now, and is the one it needs to open again.  Where the entries
+ * cannot be read (Mac OS 9, fcb_at) there is nothing to count.
+ */
+#define MM_FILES_A_MOUNT 4
+
+static Boolean files_full(void)
+{
+    const uint8_t *fcb;
+    short          at, end, n = 0;
+
+    fcb = fcb_at(0);
+    if (fcb == (const uint8_t *)0)
+        return false;
+    end = (short)mm_be16_inline(fcb);
+    for (at = 2; at + MM_FCB_HFS_LENGTH <= end; at += MM_FCB_HFS_LENGTH)
+        if (mm_be32_inline(fcb + at) == 0 && ++n == MM_FILES_A_MOUNT)
+            return false;
+    return true;
+}
+
 Boolean mm_mac_mounts_full(short drvrRef)
 {
     const MMDriver *st = drvr_block(drvrRef);
@@ -4112,6 +4142,8 @@ Boolean mm_mac_mounts_full(short drvrRef)
      * shown as a greyed control, which is a claim that a mount WILL be
      * refused, so it may only be true where the driver has said so.
      */
+    if (files_full())
+        return true;
     if (st == (const MMDriver *)0)
         return false;
 

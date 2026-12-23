@@ -403,7 +403,9 @@ class Boot:
     def check_machine(self, where):
         """A bomb, a stopped clock, or the driver's log saying so."""
         self.alive()
-        if self.ram.dserr() != self.dserr0:
+        # 30 is no bomb: "please insert the disk", which System 4.1 sets
+        # and answers by itself as its Finder ejects a new mount.
+        if self.ram.dserr() not in (self.dserr0, 30):
             raise Incident(FAIL, "%s: a system error, DSErrCode %d"
                            % (where, self.ram.dserr()), self.shot(where))
         t = self.ram.ticks()

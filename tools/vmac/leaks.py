@@ -418,11 +418,15 @@ class LeakBoot(Boot):
                    "B Test.img closed once its volume went")
 
     def fcbs(self, where):
-        self.say("FCBs %s (FCBSPtr %06x, FSFCBLen %d, CurApName %r)" % (
-            where, self.ram.ptr(0x034E), self.ram.u16(0x03F6),
+        self.say("FCBs %s, %d of %d (FCBSPtr %06x, FSFCBLen %d, CurApName "
+                 "%r)" % (
+            where, len(fcb_dump(self.ram)),
+            (self.ram.u16(self.ram.ptr(0x034E)) - 2)
+            // max(1, self.ram.u16(0x03F6)), self.ram.ptr(0x034E), self.ram.u16(0x03F6),
             self.ram.read(0x0910, 32)[1:1 + min(self.ram.read(0x0910, 1)[0],
                                                 31)].decode("mac_roman")))
         # OS trap dispatch table, long entries at 0x400 on a 128K ROM.
+        self.say("  DSErrCode %d" % self.ram.dserr())
         self.say("  traps: _Open %06x _Close %06x _OpenRF %06x "
                  "_HFSDispatch %06x; SysZone %06x ApplZone %06x" % (
                      self.ram.ptr(0x400), self.ram.ptr(0x404),
