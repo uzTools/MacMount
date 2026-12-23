@@ -6008,6 +6008,10 @@ static Boolean reconcile(MMPanel *pan)
                 pcopy(r->imageName, found.fileName,
                       (unsigned char)(sizeof r->imageName - 1));
                 r->fileLocked = row_locked(r);
+            } else if (r != 0) {
+                /* No open file to ask, or nothing new to learn from it:
+                   the mount set the bit after the row was last read. */
+                r->fileLocked = row_locked(r);
             }
             if (r == 0 && ref != 0 && fcb_row(ref, &found)) {
                 if (found.fileName[0] != 0) {
