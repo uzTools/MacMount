@@ -1702,7 +1702,7 @@ panel's file. So Mount is grey with fewer than four entries free
 (counted, not run). System 7
 enlarges its table, and the check never bites there.
 
-*The cost:* `.MacMount` grew by 720 bytes, which System 4.1 at 512 KB did
+*The cost:* `.MacMount` grew by 676 bytes, which System 4.1 at 512 KB did
 not have: the driver did not open (-108). **The log ring paid for it, 1792
 → 1024 bytes** (the maintainer, 2026-12-23), and the floor grants 8 slots.
 

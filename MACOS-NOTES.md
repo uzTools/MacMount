@@ -707,15 +707,22 @@ raised it mounted **eight** (drives 7–14, all read). The ninth gets the
 Finder's "There isn't enough Finder memory to work with the disk" — also
 at **4 MB**, so not memory. The limit is the **FCB table**: `cntFCBs`, a
 word at offset 122 of the boot blocks (mirrored in the System's `'boot'`
-resource), **10** on `vmac/System6.hfv`, fixed at boot. System + Finder +
-one open image per mount = 1 + 1 + 8. Patched to 30 (with
+resource), **10** on `vmac/System6.hfv`, which makes a table of **40**
+entries, fixed at boot at 1 MB and 4 MB alike. The System and the Finder
+take one each, an ordinary disk three (two directory files, the Desktop
+file its Finder keeps open) and a mounted image those three and its own
+file; the open panel takes one (measured on 6.0.8 and 4.1, `VERIFIED.md`
+§ `The image file open for exactly as long as its volume (decision 56,
+2026-12-23)`). With all 40 taken the Control Panel says "There are no
+Control Panel files in the System Folder." System 7 enlarges the table as
+it fills: 40 → 62 on 7.0.1, 49 → 71 → 92 on 7.5.3. Patched to 30 (with
 `MM_DRVR_MAX_MOUNTS` 16) the 1 MB Plus mounted **sixteen**; thirty-six
 have been mounted (`VERIFIED.md`). MountImage 1.2ß2 stops at seven with
 the same alert: one more file held open.
 
 - Do not raise `sysz` for more volumes (not what runs out) and do not
-  patch the user's boot blocks; the FCB count is readable via `FCBSPtr` if
-  a gate on it is ever wanted (decision 40).
+  patch the user's boot blocks; Mount counts the free entries through
+  `FCBSPtr` (`files_full`, decision 56).
 - Never state a capacity: "up to eight", and the message has no number.
 - **What decides the floor's slot count is the allocation, not the
   reserve:** a third slot needs 9180 bytes contiguous and the floor's

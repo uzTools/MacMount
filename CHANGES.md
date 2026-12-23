@@ -6,6 +6,9 @@ What each released version changed, newest first, from that version's release no
 ## 0.9.3 (not yet released)
 
 - PC disks, Apple II (ProDOS) disks and any other disk image load, whatever is on them, and mount where an extension reads them: PC Exchange does for both.
+- An image's file stays open for as long as it is mounted, on every System, and is closed and unlocked when its volume goes, with the panel open or not. Before, a volume put in the Trash with the panel closed left its file locked until the panel was next opened.
+- On System 6 and earlier, Mount is grey when the system has no open files left for another disk, instead of the Finder saying there is not enough memory.
+- The driver's log is shorter, to keep eight mounts on a 512 KB Macintosh.
 
 ## 0.9.2 (not yet released)
 

@@ -1343,9 +1343,9 @@ thng, 17699 and 18089 for the modules; data forks empty. Both branches of
 `extfs_destination` (`_FindFolder` present or not) ran.
 
 **`cntFCBs` is the eight-volume ceiling** — word at offset 122 of the boot
-blocks, **10** on the stock System 6 disk. A mount costs one open file
-(the image `.MacMount` holds; the Desktop file is not held open), so
-System + Finder + 8 mounts = 10.
+blocks, **10** on the stock System 6 disk, which is a table of 40 files.
+What a mount takes of it, counted: § `The image file open for exactly as
+long as its volume (decision 56, 2026-12-23)`.
 
 | | System 6.0.8, 1 MB |
 |---|---|
@@ -6351,6 +6351,49 @@ Manager call from the same process); the File Manager table on 9.2.2,
 8.1 or 7.5.3; deny modes with File Sharing on; unmounting after an
 asynchronous hold on 9.2.2; the floor; a driver opening the file in its
 Control call.
+
+### The image file open for exactly as long as its volume (decision 56, 2026-12-23)
+
+**Measured, emulated: the image file is open once while its volume is up
+and closed after it goes, the panel open or shut, on 4.1 to 9.2.2; a
+moved or renamed image is unlocked where it is.** `tools/vmac/leaks.py`
+reads the file control blocks from RAM and the locked bit off the host
+disk after Shut Down.
+
+| scenario | tier | result |
+|---|---|---|
+| `kept`: mounted, panel closed, Trash; mounted again, panel's Unmount | 4.1 512 KB; 6.0.8 Finder alone 1 MB and MultiFinder 4 MB; 7.0.1; 7.5.3 | ✓ |
+| the same by hand | 8.1, Basilisk II (locked in Get Info while mounted, unlocked after) | ✓ |
+| the same, image on the CD, from the driver's log | 9.2.2, QEMU (`keep 2 2`, `close 522 0`) | ✓; unlocking not reached |
+| `moved`, `movedvisit`: into a folder while mounted, then the Trash | 6.0.8, both shells | ✓ closed, unlocked |
+| `renamed` | 6.0.8, both shells | ✓ closed (unlocked by hand to rename it) |
+| `floppy`: the image's disk ejected 90 s, put back, Trash | 6.0.8, 1 MB | ✓ no request for the disk |
+| `cuekept`, `zkept` (a DART mounted compressed) | 6.0.8 MultiFinder | ✓ |
+| `mfreuse`, `orphans`, `segments`, `segfinder`, `refused`, a 12-cycle soak | as before | ✓ |
+| `noroom` | 6.0.8 MultiFinder | ✗, and the same on `main` at d834796 |
+
+7.5.3 ran before the driver looked a moved file up through its open file;
+so did 8.1's and 9.2.2's by-hand runs.
+
+**`accRun`'s calls beside a Finder copy.** 8.1, a 192 MB copy out of one
+image, the panel closed, another image's volume dragged to the Trash two
+seconds in, two runs: `close 3950 0` at 4.3 s with the copy's reads
+directly before and after it, no stop, 4 of 4 files identical on the
+host. An OPEN from `accRun` during a copy has not been run: on 6.0.8's
+MultiFinder the panel could not mount while the Finder copied.
+
+**Open files**, two disks, 1 MB, 6.0.8 and 4.1 alike: 8 of 40 at the
+desktop, 9 with the panel, 4 more a mount, 37 at seven. 0.9.2's eighth
+took all 40, the Finder said "There isn't enough Finder memory to work
+with the disk" (4.1: "There isn't enough memory to work with another
+disk.") and put it away. Now Mount is grey at the eighth, "All mount
+slots in use: unmount one first.", and the panel closes and opens again.
+System 7 enlarges its table, and eight mount on 7.0.1 and 7.5.3
+(`leaks.py fill`), with the check and without it.
+
+**The floor:** `.MacMount` 8518 → 9194 bytes. At 9264 with the 1792-byte
+log the driver would not open on 4.1 at 512 KB (-108); with 1024 bytes of
+log, `open -32 8`.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

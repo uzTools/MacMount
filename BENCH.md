@@ -137,6 +137,20 @@ swap. Read each floppy back on the Plus before trusting it.
       AppleShare, the LC, log in; then the same steps as the SE/30's file
       server, the Finder copy included.
 
+## Session 15 — the image file kept open (decision 56)
+
+With a panel built from `main` once it is there, the panel CLOSED for
+every step after the mount.
+
+- [ ] **Plus, 6.0.8**: mount an image, close the panel, unlock the image
+      in Get Info, drag it to the Trash; expect the Finder to refuse.
+      Drag the volume to the Trash; the image's Get Info is unlocked.
+- [ ] **LC475, 7.6.1**: the same; then a long Finder copy out of one
+      image while another's volume goes to the Trash; expect the copy to
+      end and compare (copy-back).
+- [ ] **iMac G3, OS 9**: the same as the Plus, with the image on the hard
+      disk: the unlocking has not been seen on 9.
+
 ## Session 4 — the iMac G3, no drive
 
 Panel 0.9.0, installed off the share. Copy images to the internal disk;

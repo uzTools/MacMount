@@ -68,9 +68,10 @@ mounted image away: the volume stays mounted.
 
 ### Limits of the list
 
-Up to 24 images can be loaded and 8 mounted at once on every machine; a
-machine too small for eight gets what it can (512 KB under System 4.1
-gives five), asked for rather than assumed.
+Up to 24 images can be loaded and 8 mounted at once. On System 6 and
+earlier the other disks in use count too, because the system can only
+have so many files open: seven images with two disks on 4.1 and 6.0.8.
+When no more fit, Mount is grey and the panel says so.
 
 ![Thirty-six volumes mounted at once on a Macintosh Plus](docs/screenshots/desktop-full-of-volumes.png)
 
