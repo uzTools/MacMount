@@ -412,6 +412,12 @@ static uint32_t drvr_take_orphan(uint32_t *slot, uint32_t *with,
         if (slot[i] != 0) {
             uint32_t v = slot[i];
 
+            /* A kept file is accRun's to close, unless the caller is as
+               good (drvr_keep_files). */
+            if (with != 0 && (v & MM_ORPHAN_KEPT) != 0
+                && !mm_file_is_finders())
+                continue;
+
             slot[i] = 0;
             if (with != 0) {
                 *withOut = with[i];
@@ -1429,7 +1435,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->drive.dQDrvSz  = 0;              /* an empty drive has no size */
     mnt->drive.dQDrvSz2 = 0;
 
-    mnt->inUse = 1;
+    mnt->inUse = spec->fileKept ? MM_SLOT_KEPT : MM_SLOT_USED;
     drvr_mark(7);
 
     /* Step one: the drive is plugged in, with nothing in it. */
@@ -1491,9 +1497,12 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      * anywhere.
      */
     {
-        int k = drvr_park_orphan(st, st->orphanRefNum,
-                                 (uint32_t)(int32_t)mnt->imageRefNum);
+        uint32_t ref = (uint32_t)(int32_t)mnt->imageRefNum;
+        int      k;
 
+        if (ref != 0 && mnt->inUse == MM_SLOT_KEPT)
+            ref |= MM_ORPHAN_KEPT;
+        k = drvr_park_orphan(st, st->orphanRefNum, ref);
         if (k >= 0)
             st->orphanFileID[k] = mnt->imageFileID;
     }
@@ -1624,6 +1633,138 @@ static short drvr_eject_watch(MMDriver *st, MMMount *m)
     return drvr_unmount(st, m);
 }
 #pragma GCC diagnostic pop
+
+/*
+ * THE IMAGE'S FILE IS OPEN FOR AS LONG AS ITS VOLUME IS MOUNTED, and not
+ * longer (decision 56), whichever program mounted it and whichever put it
+ * away.  An open file cannot be deleted, so its blocks cannot be given to
+ * another file while this driver reads them by address.
+ *
+ * FROM accRun AND NOWHERE ELSE.  This is the one place the driver calls
+ * the File Manager, and what makes it legal is where accRun comes from:
+ * SystemTask, called by a program between its events, so no File Manager
+ * call is in progress underneath, and not while a request of this
+ * driver's is outstanding.  Every other entry can be inside a File
+ * Manager call already.  And it calls only about the HOST's volume,
+ * which no volume of this driver's can be, so nothing comes back here
+ * (decision 33).
+ *
+ *   - a mount whose file is another program's: opened again, for reading,
+ *     as the Finder's, by the name the open file has now.  The other
+ *     program closes its own, or its system does;
+ *   - a kept file whose mount has gone: unlocked if the lock was
+ *     MacMount's (decision 35, MM_LOADED_WE_LOCKED), and closed.
+ *
+ * A volume whose disk is out is left for later: any call about it would
+ * stop the machine and ask for the disk.
+ */
+static Boolean drvr_file_info(FCBPBRec *fcb, Str255 name, short ref,
+                              uint32_t fileID)
+{
+    fcb->ioCompletion = 0;
+    fcb->ioNamePtr    = name;
+    fcb->ioVRefNum    = 0;
+    fcb->ioRefNum     = ref;
+    fcb->ioFCBIndx    = 0;
+    return (Boolean)(PBGetFCBInfoSync(fcb) == noErr
+                     && (uint32_t)fcb->ioFCBFlNm == fileID);
+}
+
+static Boolean drvr_disk_is_out(short vRefNum)
+{
+    const VCB *v;
+
+    for (v = (VCB *)LMGetVCBQHdr().qHead; v != 0; v = (VCB *)v->qLink)
+        if (v->vcbVRefNum == vRefNum)
+            return (Boolean)(v->vcbDrvNum == 0);
+    return true;
+}
+
+static __attribute__((noinline)) void drvr_file_adopt(MMDriver *st, MMMount *m)
+{
+    FCBPBRec       fcb;
+    HParamBlockRec pb;
+    Str255         name;
+    OSErr          err = fnOpnErr;
+
+    if (drvr_disk_is_out(m->imageVRefNum))
+        return;
+    m->inUse = MM_SLOT_NOFILE;
+    if (drvr_file_info(&fcb, name, m->imageRefNum, m->imageFileID)) {
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioNamePtr    = name;
+        pb.ioParam.ioVRefNum    = fcb.ioFCBVRefNum;
+        pb.ioParam.ioVersNum    = 0;
+        pb.ioParam.ioPermssn    = fsRdPerm;
+        pb.ioParam.ioMisc       = 0;
+        pb.fileParam.ioDirID    = fcb.ioFCBParID;
+        err = PBHOpenSync(&pb);
+        if (err == noErr) {
+            m->imageRefNum = pb.ioParam.ioRefNum;
+            m->inUse       = MM_SLOT_KEPT;
+        }
+    }
+    drvr_log(st, "keep", m->driveNumber, (int32_t)err);
+}
+
+static __attribute__((noinline)) void drvr_file_release(MMDriver *st, int k)
+{
+    FCBPBRec       fcb;
+    CInfoPBRec     ci;
+    Str255         name;
+    short          ref = (short)st->orphanRefNum[k];
+    uint32_t       id  = st->orphanFileID[k];
+    int16_t        i;
+    OSErr          err = fnOpnErr;
+
+    if (drvr_file_info(&fcb, name, ref, id)) {
+        if (drvr_disk_is_out(fcb.ioFCBVRefNum))
+            return;
+        for (i = 0; i < st->nLoaded; i++) {
+            MMLoadedImage *e = &st->loaded[i];
+
+            if (e->fileID != id || e->hostVRefNum != fcb.ioFCBVRefNum
+                || (e->name[0] & MM_LOADED_WE_LOCKED) == 0)
+                continue;
+            e->name[0] &= (uint8_t)~MM_LOADED_WE_LOCKED;
+            ci.hFileInfo.ioCompletion = 0;
+            ci.hFileInfo.ioNamePtr    = name;
+            ci.hFileInfo.ioVRefNum    = fcb.ioFCBVRefNum;
+            ci.hFileInfo.ioDirID      = fcb.ioFCBParID;
+            (void)PBHRstFLockSync((HParmBlkPtr)&ci);
+            /* The folder's date moves, or a System 6 Finder goes on
+               showing the lock (mm_mac_file_lock). */
+            ci.dirInfo.ioNamePtr   = 0;
+            ci.dirInfo.ioFDirIndex = -1;
+            ci.dirInfo.ioDrDirID   = fcb.ioFCBParID;
+            if (PBGetCatInfoSync(&ci) == noErr) {
+                ci.dirInfo.ioDrDirID = fcb.ioFCBParID;
+                ci.dirInfo.ioDrMdDat = LMGetTime();
+                (void)PBSetCatInfoSync(&ci);
+            }
+        }
+        fcb.ioRefNum = ref;
+        err = PBCloseSync((ParmBlkPtr)&fcb);
+    }
+    st->orphanRefNum[k] = 0;
+    st->orphanFileID[k] = 0;
+    drvr_log(st, "close", ref, (int32_t)err);
+}
+
+static void drvr_keep_files(MMDriver *st)
+{
+    MMMount *m;
+    int      k;
+
+    if (!mm_file_is_finders())
+        return;
+    for (m = st->mount; m < DRVR_END(st); m++)
+        if (m->inUse == MM_SLOT_USED && m->imageRefNum != 0)
+            drvr_file_adopt(st, m);
+    for (k = 0; k < MM_DRVR_MAX_MOUNTS; k++)
+        if ((st->orphanRefNum[k] & MM_ORPHAN_KEPT) != 0)
+            drvr_file_release(st, k);
+}
 
 /*
  * Eject and unmount are not the same thing, and conflating them strands
@@ -1866,6 +2007,7 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
             if (m->ejectSeen)
                 (void)drvr_eject_watch(st, m);
         }
+        drvr_keep_files(st);
         return (short)noErr;
     }
 

@@ -3791,6 +3791,7 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
      */
     spec->imageVRefNum   = cap->hostVRefNum;
     spec->imageFileID    = cap->fileID;
+    spec->fileKept       = (uint8_t)mm_file_is_finders();
     spec->map            = &cap->composed;
     /*
      * WHAT THE MEDIUM IS, which a Finder asks the driver for and the
@@ -4094,6 +4095,13 @@ Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
     return true;
 }
 
+Boolean mm_mac_mount_kept(short drvrRef, short driveNum)
+{
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
+
+    return (Boolean)(m != (const MMMount *)0 && m->inUse == MM_SLOT_KEPT);
+}
+
 Boolean mm_mac_mounts_full(short drvrRef)
 {
     const MMDriver *st = drvr_block(drvrRef);
@@ -4262,88 +4270,11 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  */
 
 /*
- * DOES THE IMAGE FILE OUTLIVE THE PANEL?
- *
- * `.MacMount` holds the image open for the length of a mount, and that
- * open file is what stops the image being deleted out from under a
- * mounted volume.  Whether it survives the panel being closed depends on
- * what the panel IS on this system: a code resource running inside
- * somebody else's application, whose files are that application's and
- * stay open, or a process of its own, which quits and takes them.
- *
- * Measured: on Mac OS 9.2.2 the panel appears in the application menu as
- * MacMount and closing it closes the file; on every system below it does
- * not (MACOS-NOTES.md).
- *
- * ASKED, NOT LOOKED UP.  Decision 13 forbids testing a system version,
- * and this is the good case for it: the question is not "which system is
- * this" but "is the process I am running in MINE", which the Process
- * Manager answers about the machine as it actually is.  A patched system,
- * an emulator, or a future one that changes how control panels are
- * hosted all get the right answer for the right reason.
- *
- * Two ways it can answer no, and both are the same answer:
- *
- *   - no Process Manager at all, which is System 6 -- where a cdev is
- *     inside the Control Panel desk accessory and the file certainly
- *     outlives it;
- *   - a process whose signature is not ours, which is the Finder or
- *     whatever else opened us.
- *
- * WHETHER THERE IS A PROCESS MANAGER is Gestalt's question, and not the
- * trap table's.  This used to be asked of _OSDispatch's address, against
- * _Unimplemented, and that is right only where there is no MultiFinder:
- * System 6's MultiFinder implements _OSDispatch for its temporary-memory
- * calls and knows nothing of GetCurrentProcess, selector $37.  Its
- * dispatcher looks the selector up in a table the selector is past the
- * end of, and the parameter block it then hands on is the return address
- * of its own JSR -- so the File Manager writes eighteen bytes of result
- * over MultiFinder's code, and the machine stops at the next pass through
- * it, "coprocessor not installed".  Measured on System 6.0.8 under
- * MultiFinder at 1 MB and 4 MB: the panel bombed on the first null event
- * of every visit, and MultiFinder's CODE 1 in RAM differed from the file
- * in exactly those eighteen bytes (MACOS-NOTES.md).
- *
- * gestaltLaunchControl, bit 3 of 'os  ', is Apple's own "the Process
- * Manager is available" (Inside Macintosh: Processes, 2-14).  _Gestalt
- * itself arrived in 6.0.4, so it is not called below that: the BCD in
- * SysVersion is consulted for that one thing and decides nothing else,
- * the reason and the measurement being finderdrop/fdrop.c's
- * (fdrop_have_drag_manager: the trap table answered wrongly for _Gestalt
- * on System 4.1).  A system older than 6.0.4 has no Process Manager
- * under any shell, so the answer there is the same either way.
- *
- * MMProbe links this file too and is an ordinary application, so it gets
- * false and is right: its own files do die with it.
- */
-#define kGestaltOSAttr      0x6F732020L /* 'os  '                        */
-#define kLaunchControlBit   3           /* gestaltLaunchControl          */
-
-static Boolean process_manager(void)
-{
-    long attr;
-
-    return (Boolean)(ask_gestalt((OSType)kGestaltOSAttr, &attr)
-                     && (attr & (1L << kLaunchControlBit)) != 0);
-}
-
-/*
- * Whether MultiFinder, or System 7's Process Manager, is running.  On
- * System 6 that decides whether a file outlives the panel: there the
- * Control Panel runs in the DA Handler's layer, and when it closes the DA
- * Handler closes every file the cdev opened (MACOS-NOTES.md, "Under
- * System 6's MultiFinder, closing the Control Panel closes every file the
- * cdev opened").  _OSDispatch, tool trap $A88F, is implemented by
- * MultiFinder for its temporary-memory calls and by nothing below it; $8F
- * is inside a 128K ROM's 512-entry tool trap table, so the question is
- * safe on a Plus.  System 7 implements it too, so where there is a
- * Process Manager this says yes as well; the panel's no-room box asks it
- * for that reason.
- *
- * A Control Panel opened with Option held lands in the Finder's layer
- * instead; whether the file then survives is not measured, and this
- * answers as for the DA Handler -- saying the lock is all that protects
- * an image whose file is in fact open is the safe error.
+ * Whether MultiFinder, or System 7's Process Manager, is running: what
+ * the panel's no-room box names as the way out.  _OSDispatch, tool trap
+ * $A88F, is implemented by both and by nothing below them; $8F is inside
+ * a 128K ROM's 512-entry tool trap table, so the question is safe on a
+ * Plus.  Whose an open file is asks the same trap (mm_file_is_finders).
  */
 #define kTrapOSDispatch     0x8Fu       /* _OSDispatch = $A88F, a tool trap */
 #define kTrapUnimplemented  0x9Fu       /* _Unimplemented                   */
@@ -4354,28 +4285,3 @@ Boolean mm_mac_multifinder_running(void)
                      != GetToolTrapAddress(kTrapUnimplemented));
 }
 
-Boolean mm_mac_file_outlives_panel(void)
-{
-    ProcessSerialNumber psn;
-    ProcessInfoRec      info;
-
-    if (!process_manager())
-        return !mm_mac_multifinder_running();        /* a guest: the Finder's, or the
-                                           DA Handler's, which closes it */
-
-    if (GetCurrentProcess(&psn) != noErr)
-        return true;
-
-    /* The two pointers are optional and are asked for by being non-null;
-       nothing here wants the name or the file, only the signature. */
-    info.processInfoLength = (unsigned long)sizeof(info);
-    info.processName       = 0;
-    info.processAppSpec    = 0;
-    if (GetProcessInformation(&psn, &info) != noErr)
-        return true;
-
-    /* 'MMnt', spelled as a number for the reason driver/mm_drvr.h spells
-       MM_DRVR_MAGIC that way: a multi-character constant is
-       implementation-defined and -pedantic is right to say so. */
-    return info.processSignature != (OSType)0x4D4D6E74UL;
-}

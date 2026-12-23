@@ -428,7 +428,7 @@ typedef char mm_afp_fits[
 #define MM_MEDIA_DISC     1
 #define MM_MEDIA_HARDDISK 2
 
-#define MM_MOUNT_SPEC_VERSION  11
+#define MM_MOUNT_SPEC_VERSION  12
 
 typedef struct {
     uint32_t    version;
@@ -498,6 +498,13 @@ typedef struct {
     int16_t     imageVRefNum;
     uint32_t    imageFileID;
     /*
+     * Whether that open file is already the Finder's (mm_file_is_finders):
+     * it then lasts as long as the mount.  Otherwise it goes when the
+     * program that opened it does, and the driver's accRun opens the
+     * driver's own (`drvr_keep_files`).
+     */
+    uint8_t     fileKept;
+    /*
      * The image's map, by pointer: the caller already
      * holds this map — it is the capture's composed map and has to stay
      * alive for as long as the mount does anyway — and a second copy on
@@ -534,8 +541,60 @@ typedef struct {
 
 struct MMDriver;
 
+/*
+ * WHETHER MACMOUNT LOCKED THE IMAGE FILE, kept in the entry's name
+ * length byte (decision 35).  The name is a Str63, so its length never
+ * reaches 64 and the top bit is free: the flag costs the driver no code
+ * and its block no byte (decision 34 -- the floor has no room for
+ * either).  Written by mm_cdev.c's save_loaded; read by its
+ * restore_loaded and, when a mount goes, by the driver's accRun, which
+ * unlocks the file and clears the bit (drvr_file_release).
+ */
+#define MM_LOADED_WE_LOCKED   0x80
+/* And whether the file was on a file server, which is what the row says
+   while that server's volume is not mounted (the name never reaches 64,
+   so this bit is free too). */
+#define MM_LOADED_ON_SERVER   0x40
+#define MM_LOADED_NAME_LENGTH 0x3F
+
+/*
+ * WHOSE THE IMAGE'S OPEN FILE IS.  It has to stay open for as long as the
+ * volume is mounted, and a system that runs programs side by side closes
+ * a program's files when the program goes: the panel's under System 6's
+ * MultiFinder and on Mac OS 9, an application's everywhere from System 7.
+ * The Finder never goes, so a file opened while the Finder is the current
+ * program is kept.  Without MultiFinder nothing closes a file but whoever
+ * has its number, and any program will do.
+ *
+ * Asked by the panel at Mount and by the driver's accRun: _OSDispatch
+ * ($A88F) says whether programs run side by side, and the current
+ * program's name (CurApName) against the shell's (FinderName) whether
+ * this one is the Finder.  Low memory and one trap table entry; no A5.
+ */
+static inline int mm_file_is_finders(void)
+{
+    const uint8_t *cur    = LMGetCurApName();
+    const uint8_t *finder = LMGetFinderName();
+    short          i;
+
+    if (GetToolTrapAddress(0x8F) == GetToolTrapAddress(0x9F))
+        return 1;
+    for (i = 0; i <= (short)finder[0]; i++)
+        if (cur[i] != finder[i])
+            return 0;
+    return 1;
+}
+
+/* MMMount.inUse: a slot is free at 0 and in use at anything else. */
+#define MM_SLOT_USED     1        /* its file is another program's      */
+#define MM_SLOT_KEPT     2        /* its file is kept, see above        */
+#define MM_SLOT_NOFILE   3        /* it could not be; nothing to retry  */
+
+/* On a parked reference number: a kept file, which accRun closes. */
+#define MM_ORPHAN_KEPT   0x00010000UL
+
 typedef struct {
-    uint8_t     inUse;
+    uint8_t     inUse;            /* MM_SLOT_*                          */
     uint8_t     mediaKind;        /* what a Finder is told is in the drive */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     imageRefNum;      /* carried, never used — see above */

@@ -3743,11 +3743,6 @@ static Boolean describe_rows(MMPanel *pan)
 {
     short   i;
     Boolean dropped = false;
-    /* Asked once per pass rather than per row: it is a property of the
-       machine, and the answer cannot differ between two rows of the same
-       panel.  Not cached across passes either -- a cdev has nowhere to
-       cache it, which decision 28 is content about. */
-    Boolean outlives = mm_mac_file_outlives_panel();
 
     for (i = 0; i < pan->nRows; ) {
         MMRow *r = &pan->row[i];
@@ -3759,7 +3754,8 @@ static Boolean describe_rows(MMPanel *pan)
         if (row_mounted(r) || row_stranded(r)) {
             /* Every one of these fits a Str63 (pset has no bound but
                its own 254, so it is the sentences that are short). */
-            pset(r->typeText, mm_mounted_text(outlives));
+            pset(r->typeText, mm_mounted_text(
+                     mm_mac_mount_kept(pan->drvrRef, r->driveNum)));
             i++;
             continue;
         }
@@ -5931,8 +5927,6 @@ static Boolean reconcile(MMPanel *pan)
                         save_loaded(pan);
                     }
                 }
-                if (r != 0)
-                    r->imageRefNum = ref;
             }
         }
 
@@ -6516,6 +6510,23 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
 }
 
 /*
+ * The driver has opened the image itself (drvr_keep_files): this panel's
+ * own open file, which a system may close with the panel, is closed here,
+ * by the program that opened it.
+ */
+static void drop_own_file(MMPanel *pan, MMRow *r)
+{
+    if (r->imageRefNum == 0
+        || !mm_mac_mount_kept(pan->drvrRef, r->driveNum)
+        || mm_mac_mount_file_ref(pan->drvrRef, r->driveNum)
+           == r->imageRefNum)
+        return;
+    if (mm_mac_file_is(r->imageRefNum, r->fileID))
+        (void)mm_mac_close_file(r->imageRefNum);
+    r->imageRefNum = 0;
+}
+
+/*
  * What the machine says it has, asked again: the session's list of
  * loaded images on the first null event of a visit, and the volumes
  * mounted, every time.  Decision 28 -- the panel remembers nothing.
@@ -6573,6 +6584,7 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
             /* A gone volume that has come back is taken back here; the
                change of mask then describes the row again. */
             for (i = 0; i < pan->nRows && i < 32; i++) {
+                drop_own_file(pan, &pan->row[i]);
                 (void)row_rebind(pan, &pan->row[i]);
                 if (row_unreachable(&pan->row[i]))
                     m |= 1L << i;

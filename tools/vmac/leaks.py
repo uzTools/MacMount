@@ -51,6 +51,11 @@ what it parked.
             nothing parked after the refusal, the decoder block free and
             the archive closed after it, the HFS image's file still open
             after the collection, and the system heap walks cleanly.
+  kept      System 6.0.8 under MultiFinder, 4 MB, one HFS image: mounted,
+            the panel closed, the volume dragged to the Trash; the panel
+            opened, the image mounted again and unmounted there.  PASS:
+            the image's file open, once, while its volume is up, and
+            closed after both unmounts (decision 56).
   hold      System 6.0.8 under MultiFinder, 4 MB, one HFS image with its
             locked bit cleared before boot (an ordinary panel sets it
             again at Load).  Mount it, close the Control
@@ -105,6 +110,9 @@ SETUPS["refused7"] = dict(system="7", mem="4M", multifinder=False,
                           extfs=False, images=["isoz", "hfs"])
 # Who closes the image file when the panel closes, read off whole FCBs.
 SETUPS["hold"] = dict(system="6", mem="4M", multifinder=True,
+                      extfs=False, images=["hfs"])
+# The image's file while mounted and after, the panel shut for both.
+SETUPS["kept"] = dict(system="6", mem="4M", multifinder=True,
                       extfs=False, images=["hfs"])
 # hold's --option-open and --finder-k, set by main().
 OPTION_OPEN = False
@@ -441,6 +449,45 @@ class LeakBoot(Boot):
         self.open_panel()
         self.settle(least=2.0)
         self.shot("reopened")
+
+    def kept(self):
+        """Open while mounted and closed once unmounted, with the panel
+        shut for both (decision 56)."""
+        name = "A Test.img"
+
+        def is_open():
+            return [r for r, (n, _) in fcb_dump(self.ram).items()
+                    if n == name]
+        self.mount_row(0, "mounted")
+        self.fcbs("mounted, panel open")
+        self.close_panel()
+        self.check_machine("closed")
+        self.settle(least=3.0)
+        self.fcbs("panel closed")
+        self.check(len(is_open()) == 1,
+                   "%s open once after the panel closed (%s)"
+                   % (name, is_open()))
+        v0 = len(self.ram.volumes())
+        self.mac.drag(*panel.MOUNTED_DISK[self.system],
+                      *panel.TRASH[self.system])
+        gone = self.wait_for(lambda: len(self.ram.volumes()) < v0, 60)
+        self.shot("trashed")
+        self.check(gone, "the volume went to the Trash")
+        shut = self.wait_for(lambda: not is_open(), 30)
+        self.fcbs("volume gone, panel closed")
+        self.check(shut, "%s closed after the Trash, no panel open" % name)
+        self.open_panel()
+        self.settle(least=3.0)
+        self.shot("reopened")
+        self.mount_row(0, "mounted-again")
+        self.settle(least=3.0)
+        self.fcbs("mounted again, panel open")
+        self.check(len(is_open()) == 1, "%s open once, mounted again (%s)"
+                   % (name, is_open()))
+        self.mac.click(*MOUNT_BTN[self.system])
+        self.check(self.wait_for(lambda: not is_open(), 60),
+                   "%s closed after the panel's Unmount" % name)
+        self.shot("unmounted")
 
     def open_panel(self):
         if not OPTION_OPEN:
@@ -817,7 +864,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
                                          "refused", "refused7",
-                                         "mfreuse", "segfinder", "hold"])
+                                         "mfreuse", "segfinder", "hold",
+                                         "kept"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--system", default=None, choices=["4", "6", "7", "7.5"],
                     help="run the scenario on another System than its own")

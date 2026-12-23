@@ -868,22 +868,6 @@ void           mm_mac_loaded_set_count(short drvrRef, short n);
 MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
 
 /*
- * WHETHER MACMOUNT LOCKED THE IMAGE FILE, kept in the entry's name
- * length byte (decision 35).  The name is a Str63, so its length never
- * reaches 64 and the top bit is free: the flag costs the driver no code
- * and its block no byte (decision 34 -- the floor has no room for
- * either).  The panel is the only reader and writer of an entry
- * (decision 41), so mm_cdev.c's save_loaded and restore_loaded are the
- * only two places that need to know.
- */
-#define MM_LOADED_WE_LOCKED   0x80
-/* And whether the file was on a file server, which is what the row says
-   while that server's volume is not mounted (the name never reaches 64,
-   so this bit is free too). */
-#define MM_LOADED_ON_SERVER   0x40
-#define MM_LOADED_NAME_LENGTH 0x3F
-
-/*
  * The image file a mount is serving, by drive number, or 0.
  *
  * What a panel that has just opened uses to find out what is already
@@ -1090,10 +1074,10 @@ short mm_mac_volume_dated(uint32_t date, short notDrvr);
  * the control panel itself in place, which the control panel cannot.
  */
 
-/* Whether the image file this panel holds open stays open after the
-   panel closes -- false where the panel is a process of its own, which
-   is Mac OS 9.  Asked of the Process Manager, never of a version. */
-Boolean mm_mac_file_outlives_panel(void);
+/* Whether the driver holds the image file of the mount on this drive open
+   for as long as the volume is up (drvr_keep_files), so that the lock is
+   not all that protects it. */
+Boolean mm_mac_mount_kept(short drvrRef, short driveNum);
 
 /* MultiFinder or System 7 running: _OSDispatch implemented. */
 Boolean mm_mac_multifinder_running(void);
