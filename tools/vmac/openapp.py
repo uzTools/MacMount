@@ -10,6 +10,7 @@ step photographs the screen into the run's directory.  Steps:
     vol         open the MMTest window
     cp          open the Control Panel from the Apple menu
     cpclose     close it
+    fcbs        print the open files, out of the emulated RAM
     click X,Y   dbl X,Y   drag X,Y,X,Y   key NAME   wait S   shot NAME
 """
 import argparse
@@ -151,6 +152,19 @@ def main():
             elif st == "key":
                 mac.key(next(it))
                 mac.shot("key", settle=3)
+            elif st == "fcbs":
+                from leaks import fcb_dump
+                from soak import MacRAM, MEM_BYTES
+                ram = MacRAM(panel.child_pid(proc), MEM_BYTES[mem])
+                if not ram.find():
+                    raise SystemExit("openapp: the Mac's RAM was not found")
+                total = (ram.u16(ram.ptr(0x034E)) - 2) // ram.u16(0x03F6)
+                d = fcb_dump(ram)
+                print("openapp: volumes %d, open files %d of %d: %s"
+                      % (len(ram.volumes()), len(d), total,
+                         ", ".join(n or "-" for _, (n, _r)
+                                   in sorted(d.items()))))
+                ram.close()
             elif st == "wait":
                 time.sleep(float(next(it)))
             elif st == "shot":
