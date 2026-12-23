@@ -757,6 +757,9 @@ class LeakBoot(Boot):
         for name, parent in found:
             try:
                 fl = panel.file_flags(vol, name, parent)
+                if self.key in ("moved", "movedvisit") \
+                        and name.endswith(".img"):
+                    self.check(not fl & 1, "%s not left locked" % name)
                 self.say("on the host after Shut Down: %r filFlags 0x%02X, "
                          "locked %d" % (name, fl, fl & 1))
             except (Exception, SystemExit) as exc:   # noqa: BLE001

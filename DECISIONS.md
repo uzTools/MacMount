@@ -1691,9 +1691,6 @@ code, `VERIFIED.md`).
   while the panel is in front).
 - A segmented image's first file is the one held open (47); the others
   are not.
-- An image moved to another folder while mounted is closed at unmount but
-  stays locked until the next panel visit. Its blocks do not move with
-  its folder, so reads are unaffected.
 
 *A mount is refused when it would leave no open file for the panel.*
 System 6 and earlier have a fixed table, 40 entries on the stock 4.1 and

@@ -930,6 +930,12 @@ def sequence(mac, args, work, boot):
             nap(5.0)
             shot("b-mounted", settle=0.0)
             mac.click(*row_click(0))
+            if os.environ.get("MM_CLOSE_PANEL"):
+                # So that closing B's file is the driver's to do, and not
+                # the panel's.
+                mac.click(PANEL_CLOSE[0], PANEL_CLOSE[1])
+                nap(2.0)
+                shot("panel-closed", settle=0.0)
         ram[0].ring_new()                # what is there already
         mac.drag(args.volume_icon[0], args.volume_icon[1], *MMTEST_ICON)
         t0 = time.time()

@@ -1672,24 +1672,32 @@ typedef union {
     FCBPBRec       fcb;
 } MMFilePB;
 
+/* The loaded list's entry for an image, by identity, or null. */
+static MMLoadedImage *drvr_entry(MMDriver *st, uint32_t id, short vRef)
+{
+    MMLoadedImage *e = st->loaded;
+    short          i;
+
+    for (i = st->nLoaded; i > 0; i--, e++)
+        if (e->fileID == id && e->hostVRefNum == vRef)
+            return e;
+    return (MMLoadedImage *)0;
+}
+
 /*
  * The image, found in the folder the loaded list gives: by the entry's
  * name, then by going through the folder, because a cue sheet's entry
  * carries the sheet's name and the image's number.  On success pb and
  * name hold the file, its volume and its folder.
  */
-static MMLoadedImage *drvr_find_file(MMDriver *st, uint32_t id, short vRef,
-                                     MMFilePB *pb, unsigned char *name)
+static Boolean drvr_find_file(MMDriver *st, uint32_t id, short vRef,
+                              MMFilePB *pb, unsigned char *name)
 {
-    MMLoadedImage *e = st->loaded;
-    short          i;
+    const MMLoadedImage *e = drvr_entry(st, id, vRef);
+    short                i;
 
-    for (i = st->nLoaded; ; i--, e++) {
-        if (i <= 0)
-            return (MMLoadedImage *)0;
-        if (e->fileID == id && e->hostVRefNum == vRef)
-            break;
-    }
+    if (e == (const MMLoadedImage *)0)
+        return false;
     for (i = (short)(e->name[0] & MM_LOADED_NAME_LENGTH); i > 0; i--)
         name[i] = e->name[i];
     name[0] = (unsigned char)(e->name[0] & MM_LOADED_NAME_LENGTH);
@@ -1704,10 +1712,10 @@ static MMLoadedImage *drvr_find_file(MMDriver *st, uint32_t id, short vRef,
         err = PBGetCatInfoSync(&pb->ci);
         if (err == noErr && (uint32_t)pb->ci.hFileInfo.ioDirID == id) {
             pb->ci.hFileInfo.ioDirID = e->dirID;
-            return e;
+            return true;
         }
         if (err != noErr && i != 0)
-            return (MMLoadedImage *)0;
+            return false;
     }
 }
 
@@ -1724,8 +1732,7 @@ static __attribute__((noinline)) void drvr_keep_files(MMDriver *st)
             || !mm_file_is_finders() || drvr_disk_is_out(m->imageVRefNum))
             continue;
         m->inUse = MM_SLOT_NOFILE;
-        if (drvr_find_file(st, m->imageFileID, m->imageVRefNum, &pb, name)
-            != 0) {
+        if (drvr_find_file(st, m->imageFileID, m->imageVRefNum, &pb, name)) {
             pb.h.ioParam.ioVersNum = 0;
             pb.h.ioParam.ioPermssn = fsRdPerm;
             pb.h.ioParam.ioMisc    = 0;
@@ -1741,29 +1748,37 @@ static __attribute__((noinline)) void drvr_keep_files(MMDriver *st)
         short    ref = (short)st->orphanRefNum[k];
         uint32_t id  = st->orphanFileID[k];
         short    vRef;
+        long     dir;
 
         if ((st->orphanRefNum[k] & MM_ORPHAN_KEPT) == 0)
             continue;
-        /* Closed only while the number still names the image. */
+        /* Closed only while the number still names the image.  The open
+           file also says where the image is NOW: the Finder may have
+           renamed it or moved it to another folder since the mount. */
         pb.fcb.ioCompletion = 0;
-        pb.fcb.ioNamePtr    = 0;
+        pb.fcb.ioNamePtr    = name;
         pb.fcb.ioVRefNum    = 0;
         pb.fcb.ioRefNum     = ref;
         pb.fcb.ioFCBIndx    = 0;
         if (PBGetFCBInfoSync(&pb.fcb) == noErr
             && (uint32_t)pb.fcb.ioFCBFlNm == id) {
             vRef = pb.fcb.ioFCBVRefNum;
+            dir  = pb.fcb.ioFCBParID;
             if (drvr_disk_is_out(vRef))
                 continue;
             (void)PBCloseSync((ParmBlkPtr)&pb);
-            e = drvr_find_file(st, id, vRef, &pb, name);
+            e = drvr_entry(st, id, vRef);
             if (e != 0 && (e->name[0] & MM_LOADED_WE_LOCKED) != 0) {
                 e->name[0] &= (uint8_t)~MM_LOADED_WE_LOCKED;
+                pb.h.fileParam.ioNamePtr = name;
+                pb.h.fileParam.ioVRefNum = vRef;
+                pb.h.fileParam.ioDirID   = dir;
                 (void)PBHRstFLockSync(&pb.h);
                 /* The folder's date moves, or a System 6 Finder goes on
                    showing the lock (mm_mac_file_lock). */
                 pb.ci.dirInfo.ioNamePtr   = 0;
                 pb.ci.dirInfo.ioFDirIndex = -1;
+                pb.ci.dirInfo.ioDrDirID   = dir;
                 if (PBGetCatInfoSync(&pb.ci) == noErr) {
                     pb.ci.dirInfo.ioDrMdDat = LMGetTime();
                     (void)PBSetCatInfoSync(&pb.ci);
