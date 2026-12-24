@@ -2575,9 +2575,9 @@ The driver open at the desktop, before any panel: read in RAM on 4.1,
 on 9.2.2 start up, load and mount, and whether the driver was open there
 before the panel was not read. No real Macintosh has run it.
 
-`panel.py --multifinder --mem 1M` stops at the second Load, `dist/` and new
-alike (same screens): Standard File comes back on the startup disk and the
-run clicks the wrong file. The run's fault, not fixed.
+`panel.py --multifinder --mem 1M` passes too, `open -32 8`, both images.
+Under MultiFinder, Standard File comes back on the startup disk once the
+panel has been closed and reopened; the run presses Drive there.
 
 ### Who keeps the image file open once the other mounter's window is gone (2026-12-10)
 

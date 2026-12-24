@@ -1978,6 +1978,20 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """
         open_panel("panel-after-trash")
 
+    reopened = []           # visits since a file was last chosen
+
+    def pick_drive_again():
+        """Press Drive when Standard File has forgotten the disk.
+
+        It reopens on the volume it was last used on, except under
+        MultiFinder once the panel has been closed and opened: it comes
+        back on the startup disk (6.0.8, 1 MB, four runs).
+        """
+        if reopened and MULTIFINDER and not OPTION_OPEN:
+            mac.click(*DRIVE_BTN[system])
+            mac.shot("other-drive-again", settle=1.5)
+        reopened.clear()
+
     def open_panel(name):
         """Open the panel from the Apple menu, on either system.
 
@@ -1988,6 +2002,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         after it lands on the Finder and photographs as a panel that was
         asked to do nothing.
         """
+        reopened.append(name)
         mac.press(14, 10)
         mac.move(20, 40)
         mac.release(60, CONTROL_PANEL_Y[system])
@@ -2146,12 +2161,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         entry here is exactly the difference between mounting a second
         image and not, and M12 found one of those.
 
-        Standard File reopens on the volume it was last used on, so there
-        is no Drive click this time.  If that ever stops being true the
-        photograph shows the wrong volume rather than a wrong file.
+        Drive is pressed only where pick_drive_again says.
         """
         mac.click(*LOAD_BTN[system])
         mac.shot("standard-file-2", settle=2.5)
+        pick_drive_again()
         mac.click(*sf_row(system, rows[1]), count=2)
         mac.shot("chosen-2", settle=3.0)
 
@@ -2159,12 +2173,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """Load the image on Standard File row `rows[n]`, and nothing else.
 
         The same two clicks choose_second makes, with the index a
-        parameter — Standard File reopens on the volume it was last used
-        on, so only the first load needs the Drive button.
+        parameter.
         """
         def step():
             mac.click(*LOAD_BTN[system])
             mac.shot("standard-file-%d" % (n + 1), settle=2.5)
+            pick_drive_again()
             if rows[n] < SF_VISIBLE_ROWS:
                 mac.click(*sf_row(system, rows[n]), count=2)
             else:
