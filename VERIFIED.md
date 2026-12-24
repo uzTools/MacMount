@@ -4139,7 +4139,19 @@ and clear on the disk.
   the first's. *A volume of the panel's own, dropped* (6.0.8): "“Hard” was
   not made into an image. That volume is a mounted disk image.", and
   nothing asked.
-- *Not run:* 7.5.3, 8.1, 9.2.2 (the lock on the emulators' host, not a
+- *7.5.3, 4 MB, by hand* (`tools/vmac/volimg.py 7.5 --hand`, a panel
+  built with the diagnostics): an unlocked 800K floppy, a 3 MB volume and
+  the 20.4 MB startup disk dropped through the Drag Manager, each asked
+  about, saved on MMTest, loaded as a row and mounted through
+  `.MacMount`; block 2 unchanged over each copy (write counts 8, 17 and
+  1017 before and after). **The comparison with the disks failed**, 88,
+  6 and 1150 bytes: read when the session had ended, each disk had a
+  write count 3, 8 and 4 above its image's and a date two to three and
+  a half minutes later, the two inserted disks' to the same second. So
+  7.5.3 wrote to them after their images were made, and a disk read at
+  the end of a run is not the disk that was copied. The harness now
+  reads each disk as soon as its copy is over.
+- *Not run:* 8.1, 9.2.2 (the lock on the emulators' host, not a
   failure). 7.0.1 cannot be: nothing takes a drop there. A CD, a file
   server's volume, a volume over 2 GB, an unreadable block: nowhere.
 

@@ -210,8 +210,9 @@ Built (decision 58). What is left out, each on purpose so far:
   machine held none runs. *To rule:* whether the File Manager's own
   record of the volume is compared as well (`changed`,
   `mac/mm_volimg.c`).
-- **Not run**: 7.5.3, 8.1 and 9.2.2; a CD; a file server's volume; an
-  unreadable block.
+- **Not run**: 8.1 and 9.2.2; a CD; a file server's volume; an
+  unreadable block. 7.5.3 saved and mounted three images, and their
+  comparison with the disks has not passed yet (`VERIFIED.md`).
 - **Hardware**: `BENCH.md` § `Session 16 — a volume made into an image (decision 58)`.
 
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
