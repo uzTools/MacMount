@@ -6,6 +6,6 @@
 MMOpen	MMnt	BINA
 DiskCpy6	ddsk	rohd hdro dimg DDim
 DiskCpy4	dCpy	dImg
-DiskDup	DDp+	DDim
+DDupHlp	DDp+	DDim
 ToastHlp	CDr3	GImg hImg HImg iImg
-DART	DART	DMd0 DMd1 DMd2 DMd3 DMd4 DMd5 DMd6 DMd7 DMdf
+DARTHlp	DART	DMd0 DMd1 DMd2 DMd3 DMd4 DMd5 DMd6 DMd7 DMdf
