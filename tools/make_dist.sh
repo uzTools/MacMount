@@ -6,6 +6,8 @@
 #                           System 6 drag sender, as uncompressed MacBinary
 #   MacMount.dsk            an 800K HFS floppy holding it, to write to a
 #                           real floppy or mount in an emulator
+#   the double-click helpers, one .bin each (mac/openers.tsv), so that a
+#                           user takes the ones they want and no other
 #   README.txt              the release notes, published verbatim
 #
 # Builds first rather than picking up whatever is lying around: a script
@@ -23,7 +25,7 @@ cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^#define MM_VERSION  *"\(.*\)"/\1/p' include/macmount.h)
 [ -n "$VERSION" ] || { echo "make_dist: no MM_VERSION in include/macmount.h" >&2; exit 1; }
 
-make cdev
+make cdev openers
 
 [ -s build/m68k/MacMount.bin ] || { echo "make_dist: no build/m68k/MacMount.bin -- a Retro68 toolchain is required" >&2; exit 1; }
 
@@ -32,6 +34,7 @@ mkdir -p dist
 # would be published by nothing, so it goes.
 rm -f dist/MacMount-dragging.bin
 cp build/m68k/MacMount.bin dist/MacMount.bin
+cp build-mac/openers/*.bin dist/
 
 # The floppy, with the panel on it under the name a Macintosh should see them
 # by.  800K because the floor target reads 400K and 800K GCR floppies
@@ -89,6 +92,21 @@ WHAT TO DOWNLOAD
   MacMount.dsk   An 800K HFS floppy holding the same panel. Write it to a
                  real 800K floppy, or mount it in Mini vMac, Basilisk II
                  or SheepShaver.
+
+  Optional, one file each, for opening an image by double-clicking it.
+  Take only the ones you want; MacMount.bin is complete without them:
+
+  DiskCpy4.bin   Disk Copy 4.2 images
+  DiskCpy6.bin   Disk Copy 6 images
+  DDupHlp.bin    DiskDup+ images
+  ToastHlp.bin   Toast images
+  DARTHlp.bin    DART images
+  MMOpen.bin     images MacMount itself expanded
+
+  A helper answers for the files of the program it is named after, and
+  only mounts them. If you use that program to make or copy disks, leave
+  its helper out: with both on a Macintosh, the Finder decides which one
+  a double-click opens. To undo it, throw the helper away.
 
 INSTALLING
 

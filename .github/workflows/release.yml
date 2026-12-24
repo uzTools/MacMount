@@ -33,8 +33,9 @@ jobs:
       - name: Check the artifacts are present
         run: |
           set -eu
-          for f in dist/MacMount.bin \
-                   dist/MacMount.dsk dist/README.txt; do
+          for f in dist/MacMount.bin dist/MacMount.dsk dist/README.txt \
+                   $(grep -v '^#' mac/openers.tsv | cut -f1 \
+                     | sed 's|.*|dist/&.bin|'); do
             test -s "$f" || { echo "release: $f missing or empty"; exit 1; }
           done
           ls -l dist/
@@ -49,12 +50,12 @@ jobs:
           set -eu
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" \
-              dist/MacMount.bin dist/MacMount.dsk --clobber
+              dist/*.bin dist/MacMount.dsk --clobber
             gh release edit "$GITHUB_REF_NAME" \
               --title "$GITHUB_REF_NAME" --notes-file dist/README.txt
           else
             gh release create "$GITHUB_REF_NAME" \
-              dist/MacMount.bin \
+              dist/*.bin \
               dist/MacMount.dsk \
               --title "$GITHUB_REF_NAME" \
               --notes-file dist/README.txt

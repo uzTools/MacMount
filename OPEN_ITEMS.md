@@ -217,27 +217,43 @@ zone is the system zone). Write a track per call.
 entry's size; that `_Eject` on a drive with no volume reaches `.Sony`;
 whether a Finder remounts between unmount and eject.
 
-### 2.51 Double-click an image to mount it — proposed, needs a decision
+### 2.51 Double-click an image to mount it — built, on branch `helper-spike`
 
-Asked 2026-12-14: users would want it. Queued by the maintainer after
-writable mounts (`PARKED.md` § `2.4 Writing — parked, and what bringing
-it back costs`) and §2.48. Not built. **Needs `CLAUDE.md`'s "What not to
-do" lifted** (double-click-to-mount, type/creator claiming).
+A Finder opens a document with the application of its CREATOR, and never
+with a `cdev`. So a small application, one copy per creator
+(`mac/openers.tsv`, `make openers`), takes the document and calls the
+installed panel's own code with one private message (`mac/mm_open.h`): the
+panel does the whole visit with no window, with its own boxes, list and
+lock. The helper carries no mounting code.
 
-*Why a helper application* (hypothesis, from how the Finders open
-documents): the Finder never opens a document with a `cdev`; a System 7
-Finder opens a desk accessory from its document but passes it no file
-(the Note Pad opens its one fixed file); System 6's Finder opens no DA
-from a document. An application gets the file in `AppParmHandle`
-(Systems 4.1 to 9) or an `'odoc'` Apple event (System 7 on), so a small
-application owns the image types and hands the file to the panel's
-capture (decision 41's list, `mac/mm_mac.c`), then quits.
+*Ruled* (the maintainer, 2026-12-23 and 24): the panel does not open; the
+image is in its list afterwards, at once if it is open; the panel's
+warnings are the helper's. **Each helper is a download of its own**, a
+`.bin`, so that a user takes the ones they want: MacMount only mounts and
+does not replace what the original program does. No bundle, no folder,
+and no way for a helper to take a creator back from the program it
+belongs to. It stays a branch for now.
 
-*To decide:* which types it claims (an image's type is not its format:
-detection stays by content, `CLAUDE.md` § `Scope`), what happens to a
-file it cannot mount, and whether it is a separate program (decision 43)
-or shipped beside the panel.
+*Measured, emulated:* mounts from the Finder on 4.1 (512 KB), 6.0.8 (both
+shells), 7.0.1 and 9.2.2; the row, named, in an open panel with no click
+(6.0.8's MultiFinder, 7.0.1, 9.2.2); too many mounts, already mounted, a
+compressed image's question, a split image's second part and a file that
+is no image, each said; the image's file open after the helper quits and
+closed at unmount (6.0.8's MultiFinder, 7.0.1); eight images on 6.0.8 and
+4.1 with two disks, seven mounted and the panel opens
+(`mm_mac_opener_full`). Real files: Disk Copy 6.2's own image, LineShare
+3.2 (DiskDup+). Beside the real program on one disk the helper opened the
+image against Disk Copy 4.2 on 6.0.8 and 7.0.1 and Disk Copy 6.2 on 7.0.1
+and 7.5.3, one run each; on 9.2.2, started from a CD, that CD's Disk Copy
+6.5b13 did.
 
+*Limits:* a creator no program has (`????`) opens nothing; on System 6 a
+second double-click on a mounted image meets the Finder's own "The
+document is locked" first; under the Finder alone an open panel closes,
+as for any application.
+
+*Before it could merge:* a Toast image, 8.1, 9.2.2 from a hard disk, real
+hardware; decision 43 and `CLAUDE.md`'s "What not to do" amended.
 
 ### 2.53 A compressed image's decoder reads synchronously — proposed, later
 
