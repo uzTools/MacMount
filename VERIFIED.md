@@ -4120,25 +4120,25 @@ and clear on the disk.
 | | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB |
 |---|---|---|---|
 | a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ |
-| an unlocked 800K floppy | **differs, 59 bytes** in blocks 2 and 17 (below) | ✓ the one byte | ✓ the one byte |
+| an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte |
 | a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte |
 | the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB |
 | Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | not run |
 | saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left |
 | no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left |
 
-- *The 4.1 unlocked floppy.* The run's own no-room step then chose that
-  floppy to save onto, and wrote to it after its image had been made
-  (hypothesis; on 6.0.8 the same step left the disk as it was). A run of
-  the earlier build, which did not get that far, had the one byte. The
-  harness now uses a floppy of its own for that step; not run again.
+- *The no-room step saves onto a floppy of its own.* When it chose the
+  unlocked floppy an image had just been made of, 4.1 wrote to that
+  floppy on the way to finding no room, and the comparison afterwards
+  found 59 bytes changed in blocks 2 and 17; 6.0.8 left it as it was.
 - Each floppy's image is Disk Copy 4.2: both sizes, both checksums worked
   out again from the file, format `$22`, encoding 1, the volume's name.
   **Every tag is zero**: Mini vMac's floppy driver has none.
 - *Two disks in one drag* (6.0.8): Cancel to the first question, OK to
   the second; the second's image was saved, the one byte, and nothing of
-  the first's. *A volume of the panel's own, dropped*: run, its
-  photograph lost to a later run in the same directory; not counted.
+  the first's. *A volume of the panel's own, dropped* (6.0.8): "“Hard” was
+  not made into an image. That volume is a mounted disk image.", and
+  nothing asked.
 - *Not run:* 7.5.3, 8.1, 9.2.2 (the lock on the emulators' host, not a
   failure). 7.0.1 cannot be: nothing takes a drop there. A CD, a file
   server's volume, a volume over 2 GB, an unreadable block: nowhere.
