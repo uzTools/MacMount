@@ -7,6 +7,7 @@ has not seen photographs the wrong thing.  So this boots the disks given
 and then reads commands appended to OUT/cmd, one per line:
 
   click X Y [N]          drag X1 Y1 X2 Y2       type TEXT
+  shiftclick X Y         — a second item into the selection
   press X Y              release X Y            — a menu held open
   key NAME (xdotool's)   cmd LETTER (Command)   shot NAME
   watch NAME SECONDS [EVERY]   — photographs every EVERY seconds
@@ -54,6 +55,7 @@ def serve(mac, proc, out, mem, log, extra=None):
             log("> " + line)
             c = p[0]
             if c == "click": mac.click(int(p[1]), int(p[2]), int(p[3]) if len(p) > 3 else 1)
+            elif c == "shiftclick": mac.shift_click(int(p[1]), int(p[2]))
             elif c == "drag": mac.drag(int(p[1]), int(p[2]), int(p[3]), int(p[4]))
             elif c == "press": mac.press(int(p[1]), int(p[2]))
             elif c == "release": mac.release(int(p[1]), int(p[2]))

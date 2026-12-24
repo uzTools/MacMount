@@ -5101,6 +5101,9 @@ def main():
                          "LC475's failing evening was in and its "
                          "elimination never was: a volume EJECTED, which "
                          "the ejectable variants leave offline")
+    ap.add_argument("--volume-kb", type=int, default=0, metavar="KB",
+                    help="MMTest at least this big: room for what a run "
+                         "saves onto it (tools/vmac/volimg.py's images)")
     ap.add_argument("--live", action="store_true",
                     help="after the steps (--until), read tools/vmac/"
                     "live.py's commands from WORK/live/cmd, plus `insert "
@@ -5224,6 +5227,14 @@ def main():
     if args.desk_other_volume and not args.drop_many:
         raise SystemExit("panel: --desk-other-volume is one gesture "
                          "carrying two files; give --drop-many")
+    if args.desk_refuse in ("disk", "boot") or args.refuse_also == "disk":
+        # These runs were of the WALK of a dropped disk, and what they
+        # expected -- every image on it loaded, or "It holds no disk
+        # image" -- is what a disk no longer does.
+        raise SystemExit("panel: a disk dropped on the panel is made into "
+                         "an image now, not walked (decision 58): "
+                         "tools/vmac/volimg.py runs that.  A folder is "
+                         "still walked: --desk-refuse folder")
     if args.desk_refuse and args.drop_many:
         raise SystemExit("panel: --desk-refuse selects one image and the "
                          "thing that must refuse it; not --drop-many")
@@ -5473,7 +5484,8 @@ def main():
         want_kb = (sum(sizes_kb) + extra_kb) * (
             4 if (args.in_folder or args.folder_images) else 2) \
             + 4 * (args.disk_files or 0)
-        make_volume(imgvol, max(2048, want_kb), IMAGE_VOLUME, on_volume)
+        make_volume(imgvol, max(2048, want_kb, args.volume_kb),
+                    IMAGE_VOLUME, on_volume)
 
     # And the second window's contents, which are two more images inside
     # a folder.  Copies of the first two under names that sort after
