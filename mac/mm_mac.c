@@ -4119,7 +4119,7 @@ Boolean mm_mac_mount_kept(short drvrRef, short driveNum)
 #define MM_FILES_A_MOUNT 4
 #endif
 
-static Boolean files_full(void)
+static Boolean files_short(short need)
 {
     const uint8_t *fcb;
     short          at, end, n = 0;
@@ -4129,9 +4129,28 @@ static Boolean files_full(void)
         return false;
     end = *(const short *)fcb;
     for (at = 2; at + MM_FCB_HFS_LENGTH <= end; at += MM_FCB_HFS_LENGTH)
-        if (mm_be32_inline(fcb + at) == 0 && ++n == MM_FILES_A_MOUNT)
+        if (mm_be32_inline(fcb + at) == 0 && ++n == need)
             return false;
     return true;
+}
+
+/*
+ * The same question for the double-click helper, under the Finder alone.
+ * It runs with the Finder gone, and the Finder has closed the Desktop file
+ * of every volume; it comes back and opens them all.  So one more for each
+ * volume there is, one for the Finder and one for a panel, less the two
+ * the helper holds and gives back: itself and the panel's file.
+ */
+Boolean mm_mac_opener_full(void)
+{
+    const VCB *v;
+    short      n = MM_FILES_A_MOUNT;
+
+    if (!mm_mac_multifinder_running())
+        for (v = (const VCB *)LMGetVCBQHdr().qHead; v != (const VCB *)0;
+             v = (const VCB *)v->qLink)
+            n++;
+    return files_short(n);
 }
 
 Boolean mm_mac_mounts_full(short drvrRef)
@@ -4144,7 +4163,7 @@ Boolean mm_mac_mounts_full(short drvrRef)
      * shown as a greyed control, which is a claim that a mount WILL be
      * refused, so it may only be true where the driver has said so.
      */
-    if (files_full())
+    if (files_short(MM_FILES_A_MOUNT))
         return true;
     if (st == (const MMDriver *)0)
         return false;

@@ -602,6 +602,12 @@ macapp: m68k
 	      build-mac/MMProbe.bin
 	$(MAKE) -C build-mac
 
+# The double-click helpers, one copy of MMOpen per creator.
+.PHONY: openers
+openers: macapp
+	RETRO68=$(RETRO68) python3 tools/make_openers.py \
+	    build-mac/MMOpen.code.bin build-mac/openers
+
 # What the host tests cannot answer: where the image file physically is.
 # MMProbe reads the same block through the File Manager and through the
 # disk's driver at the composed device offset, and compares.

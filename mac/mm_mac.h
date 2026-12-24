@@ -949,6 +949,10 @@ Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
  */
 Boolean mm_mac_mounts_full(short drvrRef);
 
+/* Whether a mount by the double-click helper would leave the system no
+   open file for the Control Panel, once the Finder is back. */
+Boolean mm_mac_opener_full(void);
+
 /*
  * One line into the driver's log ring, from application context.
  *

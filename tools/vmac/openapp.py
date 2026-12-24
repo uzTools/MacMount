@@ -45,9 +45,13 @@ def main():
                          "file, so the Finder does not unmount it)")
     ap.add_argument("--no-prime", dest="prime", action="store_false")
     ap.add_argument("--creator", default="MMnt")
+    ap.add_argument("--type", default="BINA")
+    ap.add_argument("--also", action="append", default=[],
+                    metavar="FILE:NAME", help="a MacBinary file more on the "
+                    "image volume, such as the creator's own program")
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
     ap.add_argument("--no-panel", action="store_true")
-    ap.add_argument("--helper", default=os.path.join(REPO, "build-mac",
+    ap.add_argument("--helper", default=os.path.join(REPO, "build-mac", "openers",
                                                      "MMOpen.bin"))
     ap.add_argument("--cols", type=int, default=6)
     ap.add_argument("--dy", type=int, default=70)
@@ -101,10 +105,13 @@ def main():
     hrun("hmount", vol)
     try:
         for n in names:
-            hrun("hattrib", "-t", "BINA", "-c", a.creator, ":" + n)
+            hrun("hattrib", "-t", a.type, "-c", a.creator, ":" + n)
     finally:
         subprocess.run(["humount", vol], capture_output=True)
     add_file(vol, a.helper, "MMOpen", macbinary=True)
+    for spec in a.also:
+        path, name = spec.rsplit(":", 1)
+        add_file(vol, path, name, macbinary=True)
 
     dpy = proc = None
     try:

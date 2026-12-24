@@ -1,24 +1,11 @@
 /*
- * mm_openapp.r — MMOpen's own box, its partition, and the bundle that
- * makes it the application of MacMount's documents.
+ * mm_openapp.r — MMOpen's own box and its partition.  Its bundle depends
+ * on whose documents it opens: tools/make_openers.py writes one per
+ * creator of mac/openers.tsv.
  */
 #include "Processes.r"
 #include "Dialogs.r"
 #include "Finder.r"
-#include "mm_cdev_icons.r"
-
-/* The panel's signature and icons: MacMount's documents open here. */
-type 'MMnt' as 'STR ';
-resource 'MMnt' (0, purgeable) { "MacMount" };
-resource 'FREF' (128, purgeable) { 'APPL', 0, "" };
-resource 'FREF' (129, purgeable) { 'BINA', 0, "" };
-resource 'BNDL' (128, purgeable) {
-	'MMnt', 0,
-	{
-		'ICN#', { 0, -4064 },
-		'FREF', { 0, 128, 1, 129 }
-	}
-};
 
 resource 'ALRT' (128, purgeable) {
 	{ 80, 86, 190, 426 }, 128, {

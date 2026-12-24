@@ -6809,7 +6809,8 @@ static long open_image(const MMOpenRequest *q)
 
     restore_loaded(pan);
     (void)reconcile(pan);
-    pan->hostedFull = mm_mac_mounts_full(pan->drvrRef);
+    pan->hostedFull = (Boolean)(mm_mac_mounts_full(pan->drvrRef)
+                                || mm_mac_opener_full());
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
         say_s(pan, kSTheListIsFullUnload);
