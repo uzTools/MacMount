@@ -4029,7 +4029,7 @@ mechanism found in what ships:
 
 | | |
 |---|---|
-| what runs at boot | `INIT` 0 is **2 bytes, `4E75` — one `RTS`**. `sysz` 0 grows the system heap by **4096** after the 16384 toll. `DRVR` 31 is not loaded at boot. |
+| what ran at boot, in the build tested | `INIT` 0 was **2 bytes, `4E75` — one `RTS`**, and `DRVR` 31 was not loaded at boot. Both changed since (decision 57). |
 | whether we can take drive 1 | **No.** `free_drive_number` takes the highest number plus one (6 and up here; the floppy is 1). |
 
 Was `OPEN_ITEMS.md` §2.39, deleted 2026-12-18 by the maintainer; not covered: a MOUNTED volume. If seen

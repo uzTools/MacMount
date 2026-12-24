@@ -636,83 +636,25 @@ resource 'DITL' (-4046, "MacMount is looking", purgeable) {
 /* ------------------------------------------------------------------ */
 
 /*
- * How many volumes .MacMount can hold at once is decided at Open, by
- * asking the system heap for the slots and coming down when it says no
- * (decision 40).  On System 6 that heap is fixed at boot, so the answer
- * is settled before the panel ever runs: a bare System Folder at the
- * 1 MB floor gives ONE mount slot, and this file's own growth takes it
- * to EIGHT, which is all there are.  (Before the extent pool the same
- * two numbers were two and four.)
+ * The room the driver needs, asked for and taken at startup (decision 57).
  *
- * What makes the difference is not the extension.  It is the 'sysz' the
- * extension carries: the Start Manager grows the system heap by it
- * before loading an INIT out of a file that asks.  A file of type 'cdev'
- * is scanned by that same code, wherever the installer put it, so this
- * file can ask on its own behalf -- and the floor's capacity stops
- * depending on whether the user happens to have installed somebody
- * else's extension.
- *
- * MEASURED AGAIN once the mounts stopped each carrying a whole extent
- * map (M83).  The driver's block went from 18206 bytes to 9984 at eight
- * slots, so the growth this has to ask for fell with it, and the whole
- * curve was read off the floor rather than reasoned about -- the slot
- * count comes out of the driver's own ring, `open -32 n`:
- *
- *     growth       0    1024    1536    2048    4096 and up
- *     slots        1       5       7       8       8
- *
- * WHICH EXPLAINS ITSELF: a slot is 262 bytes.  One slot to eight is
- * 7 x 262 = 1834, and the machine hands them back one at a time as the
- * growth rises.  So 2048 is the first value that buys all eight, and it
- * clears what it needs by 214 bytes -- less than one slot.  4096 clears
- * it by 2262, which is about eight slots of slack, and that is what the
- * value below asks for.  It was 32768 while a slot was a whole extent
- * map and the block was 18206.
- *
- * AND THE MACHINE THAT NEEDS IT IS THE BARE ONE, which is the opposite
- * of the intuition and is also measured: the same floor with Apple's
- * three File Access files installed grants all eight with NO growth from
- * us at all.  Those extensions carry their own 'sysz' and grow the heap
- * for everybody, so a System Folder with more in it is better off rather
- * than worse.  This resource is insurance for the emptiest possible
- * machine, which is the only one that ever needed it.
- *
- * MEASURED, on the emulated Plus at 1 MB, reading the system zone back
- * through the driver's own log: the heap grows by the value here MINUS
- * 16384, flat, at every value tried including Apple's.  8192 grows it by
- * NOTHING, 32768 by 16384, 65536 by 49152, and Foreign File Access's
- * 156672 by 140288 (VERIFIED.md).  So the number below is what we want
- * plus a toll, and asking for less than the toll asks for nothing at
- * all.
- *
- * WHAT IT IS FOR is the eighth mount slot, and the value is that and a
- * margin.  MM_DRVR_BYTES(8) is 9984 and has to leave
- * MM_DRVR_HEAP_RESERVE behind it; 20480 is therefore 4096 asked for and
- * 16384 paid in toll.
- *
- * ASKING FOR MORE BUYS NOTHING, and that is measured rather than
- * assumed.  It cannot buy slots: MM_DRVR_MAX_MOUNTS is 8 and Open never
- * asks for more.  And it cannot buy VOLUMES — the ninth mount at the
- * floor is refused by the Finder ("There isn't enough Finder memory to
- * work with the disk"), which is not our heap and does not move with
- * RAM: the same run at 4 MB stops at eight too (MACOS-NOTES.md).  So a
- * bigger number here would spend the application zone for nothing.
- *
- * ASKING FOR LESS FAILS SILENTLY, which is why there is a margin at
- * all: the growth a given machine needs is a property of ITS heap
- * layout — the ROM, the System, whatever else is installed — and a
- * request that falls short is not refused or reported.  It is mount
- * slots fewer, with nothing said, and the table above is what that
- * looks like: one slot per 262 bytes, all the way down to one.
+ * 'sysz' reserves nothing.  The startup loader makes sure that much of the
+ * system heap is free, in one block, when it reaches this file, and
+ * whatever this file does not take the next one may (MACOS-NOTES.md, "How
+ * big the System 6 system heap is").  So the 'INIT' takes it at once: it
+ * opens the driver and leaves it open (mac/mm_init.c).  The two go
+ * together; a 'sysz' in a file with no INIT is never read.
  *
  * 24576 is what the driver takes and what mounting takes after it: 9194
- * bytes of code, 8356 of block at eight slots, the 2048 Open leaves free
- * and some 310 a volume.
+ * bytes of code, 8356 of block at eight slots (MM_DRVR_BYTES), the 2048
+ * Open leaves free (MM_DRVR_HEAP_RESERVE) and some 310 a volume.  Weigh it
+ * again when the driver's size changes.  Too little is not reported: Open
+ * takes fewer slots, and below one the driver does not open (-108).  More
+ * buys nothing: Open never asks for more than eight slots, and the open
+ * files run out next.
  *
- * The 'INIT' takes it at once: it opens the driver (mac/mm_init.c,
- * decision 57), because the loader keeps nothing for a file that asks and
- * does not take.  Locked, and in the zone the loader runs in: it calls
- * the Memory Manager.
+ * The INIT is locked, and not 'sysheap': it calls the Memory Manager, and
+ * a block of its own in that heap would break up the room it is taking.
  */
 data 'sysz' (0) {
     $"0000 6000"
