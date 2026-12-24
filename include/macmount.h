@@ -3996,6 +3996,33 @@ typedef struct {
 void mm_volimg_look(const uint8_t *block2, uint32_t len, MMVolLook *out);
 
 /*
+ * What the File Manager itself holds for a mounted volume, as far as an
+ * HFS master directory block repeats it: the caller copies these out of
+ * its own record of the volume.
+ */
+typedef struct {
+    uint32_t lastModified;     /* drLsMod   */
+    uint32_t writeCount;       /* drWrCnt   */
+    uint32_t nextCNID;         /* drNxtCNID */
+    uint32_t fileCount;        /* drFilCnt  */
+    uint32_t dirCount;         /* drDirCnt  */
+    uint16_t rootFiles;        /* drNmFls   */
+    uint16_t freeBlocks;       /* drFreeBks */
+} MMVolRecord;
+
+/*
+ * Is the disk's block BEHIND that record: an HFS master directory block
+ * in which any of the seven differs from it?  A flush does not always
+ * bring the block up to date (decision 58), and a block that is behind
+ * is not what a clean unmount would have left.  0 for a block that
+ * agrees, and for any block that is not an HFS volume's: an MFS block
+ * has no bit to decide, and an HFS+ header is not compared (see
+ * src/mm_volimg.c).
+ */
+int  mm_volimg_behind(const uint8_t *block2, uint32_t len,
+                      const MMVolRecord *record);
+
+/*
  * Set "unmounted cleanly" in a COPY of an HFS master directory block or
  * an HFS+ volume header: 1 when the block is one of the two and the bit
  * is now set, 0 for any other block, which is left as it was.  The disk

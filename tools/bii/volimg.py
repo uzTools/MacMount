@@ -177,12 +177,12 @@ def main():
                   "left on MMTest or on Hard")
         bad += left
     log = os.path.join(work, "live", "log")
-    up = [line.split("vol ", 1)[1].split("vcbFlags")[0].strip()
-          for line in (open(log).read().splitlines()
-                       if os.path.exists(log) else [])
-          if " vol " in line and " dref -32 " in line]
+    # By the driver's NAME in the drive queue, never by a number: its
+    # unit is whichever was free at startup (decision 57).
+    up = vvol.mounted_volumes(open(log).read()
+                              if os.path.exists(log) else "")
     print("volimg: mounted through .MacMount: %s" % sorted(set(up)))
-    if not args.hand and "'Hard'" not in up:
+    if not args.hand and "Hard" not in up:
         bad += 1
     for vol in (boot, test, hard):
         diag = vvol.fork_of(vol, "MMVolImg Diag")

@@ -12,9 +12,11 @@ and held against what was read: 7.5.3 writes to every disk again later,
 and a disk read at the end is not the one that was copied.
 
 WHAT THE COMPARISON ALLOWS: nothing, for a disk the System could not
-write (locked).  For one it could, the one bit the panel sets in the copy
-("unmounted cleanly", byte 10 of the volume's block 2, bit 0), and
-nothing else.  A Disk Copy 4.2 image has its header checked too: both
+write (locked).  For one it could, either the one bit the panel sets in
+the copy ("unmounted cleanly": byte 10 of an HFS volume's block 2, byte 6
+of an HFS+ header, bit 0) and nothing else; or, where the panel left the
+bit clear because block 2 was behind the File Manager's record, block
+2's modification date and write count and nothing else (decision 58).  A Disk Copy 4.2 image has its header checked too: both
 sizes, both checksums worked out again from what the file holds, the two
 format bytes, the name.
 
@@ -298,6 +300,22 @@ def compare(name, got, src, writable):
     allowed = [i for i in clean
                if writable and i in diff and data[i] == src[i] | 0x01]
     rest = [i for i in diff if i not in allowed]
+    # THE OTHER PASS (decision 58, ruled 2026-12-24).  Where block 2 was
+    # behind the File Manager's own record the panel leaves the bit
+    # clear, and the disk's block 2 moves on afterwards: an HFS volume's
+    # image passes when the bit is clear in it and the only bytes that
+    # differ are block 2's modification date (drLsMod) and write count
+    # (drWrCnt).  Those two fields and no others, not "block 2".
+    lsmod = range(1024 + 6, 1024 + 10)
+    wrcnt = range(1024 + 70, 1024 + 74)
+    left_clear = (writable and rest and src[1024:1026] == b"BD"
+                  and src[1024 + 124:1024 + 126] != b"H+"
+                  and not data[1034] & 0x01
+                  and all(i in lsmod or i in wrcnt for i in rest))
+    if left_clear:
+        out.append("    identical except block 2's date and write count "
+                   "(%d bytes); bit left clear" % len(rest))
+        return out, ok
     out.append("    %d bytes differ from the disk%s"
                % (len(diff), ": the unmounted-cleanly bit" if diff
                   and not rest else ""))
@@ -577,8 +595,13 @@ def main():
             two.append("Second")
         elif case == "ours":
             # A volume MacMount itself mounted, dropped: refused by name
-            # in a box, and nothing asked.  The first mount's icon is in
-            # the second column, under the hard disk's.
+            # in a box, and nothing asked.  With a floppy and a hard disk
+            # in (--cases loose,hard,mount,ours) the two mounts' icons
+            # are the second column's, and the second is dragged; with a
+            # third or fourth disk in, that place is a disk's.
+            if "Locked" in s.at or "Small" in s.at:
+                raise SystemExit("volimg: ours is aimed for loose, hard, "
+                                 "mount and nothing else")
             s.do("click", 406, 108)
             s.do("watch", "ours-selected", 2, 2)
             s.do("drag", 406, 108, *s.target())

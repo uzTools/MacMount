@@ -13,6 +13,13 @@
  * disk holds whatever its last writer left, and its image is that, byte
  * for byte.
  *
+ * AND ONLY WHERE THE BLOCK IS UP TO DATE.  An unmount writes the File
+ * Manager's own record of the volume into that block; a flush does not
+ * always (decision 58).  Where the record is ahead of the block the copy
+ * is given the block as the disk has it, bit clear, and the Macintosh
+ * that mounts the image makes the check the bit would have spared it
+ * (mm_volimg_behind).  Nothing of the record is written into the copy.
+ *
  * It is one byte at a fixed place in a block this program has just read
  * from the volume, behind that block's own signature (decision 39).  No
  * catalog is read and no file found, so an HFS+ volume is still not READ
@@ -97,6 +104,62 @@ void mm_volimg_look(const uint8_t *block2, uint32_t len, MMVolLook *out)
         out->fsBlocks = reach(0u, plus.allocBlockCount, plus.allocBlockSize,
                               0u);
     }
+}
+
+/* The master directory block's seven, by Inside Macintosh's names. */
+#define MDB_LSMOD          6u
+#define MDB_NMFLS          12u
+#define MDB_NXTCNID        30u
+#define MDB_FREEBKS        34u
+#define MDB_WRCNT          70u
+#define MDB_FILCNT         84u
+#define MDB_DIRCNT         88u
+
+/*
+ * AN HFS+ HEADER IS NOT COMPARED.  TODO(spike): the File Manager's
+ * record of an HFS+ volume is made to look like an HFS one's, and which
+ * of its fields repeat the header's, in which units and which clock, has
+ * been measured nowhere; on Mac OS 9.2.2 an HFS+ volume's image differed
+ * from its disk in the one bit and nothing else (VERIFIED.md), so nothing
+ * has yet been seen to be behind there.  kMMVolBehindHFSPlus is the
+ * assumption: never.
+ */
+#define kMMVolBehindHFSPlus  0
+
+/*
+ * THE WRITE COUNT COUNTS.  TODO(spike): measured on 6.0.8, the record's
+ * write count is ahead of the block's on every volume that has just been
+ * flushed and that nothing is using (15 against 7, 17 against 11, 2078
+ * against 2075), the other six agreeing: the count moves with the very
+ * writes that put the block on the disk.  So with the count among the
+ * seven a block is behind on every writable HFS volume, and the bit is
+ * never set there.  Whether the count alone should make a block
+ * "behind" is the maintainer's to rule (OPEN_ITEMS.md 2.59); 1 is the
+ * ruling as it was worded.
+ */
+#define kMMVolBehindByWriteCount  1
+
+int mm_volimg_behind(const uint8_t *block2, uint32_t len,
+                     const MMVolRecord *record)
+{
+    MMHfsVolume hfs;
+
+    if (!block2 || !record || len < MM_VBLOCK_BYTES)
+        return 0;
+    if (mm_be16(block2) == MM_HFSPLUS_SIG)
+        return kMMVolBehindHFSPlus;
+    if (mm_hfs_parse_mdb(block2, len, &hfs) != kMMOk)
+        return 0;
+    if (hfs.embeddedHFSPlus)            /* a wrapper: the volume is HFS+ */
+        return kMMVolBehindHFSPlus;
+    return mm_be32(block2 + MDB_LSMOD) != record->lastModified
+        || (kMMVolBehindByWriteCount
+            && mm_be32(block2 + MDB_WRCNT) != record->writeCount)
+        || mm_be32(block2 + MDB_NXTCNID) != record->nextCNID
+        || mm_be32(block2 + MDB_FILCNT) != record->fileCount
+        || mm_be32(block2 + MDB_DIRCNT) != record->dirCount
+        || mm_be16(block2 + MDB_NMFLS) != record->rootFiles
+        || mm_be16(block2 + MDB_FREEBKS) != record->freeBlocks;
 }
 
 int mm_volimg_mark_clean(uint8_t *block, uint32_t len)

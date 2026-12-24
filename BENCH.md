@@ -160,7 +160,7 @@ the machine starting up. Install, restart twice.
       MMLog before the panel: it shows `open -32 8`. Then load and mount.
 - [ ] **LC475, 7.6.1** and **iMac G3, OS 9**: the same.
 - [ ] **Plus or SE/30, MountImage installed too**: both mount.
-## Session 16 — a volume made into an image (decision 58)
+## Session 17 — a volume made into an image (decision 58)
 
 With a panel built from `main` once it is there. Each image is saved on
 the hard disk or the BlueSCSI and brought back for
@@ -181,6 +181,10 @@ which checks both checksums itself.
 - [ ] **A floppy with a bad sector** (a disk known to have one): expect
       it to stop, name a block, and save nothing. Never run anywhere.
 - [ ] **Time it**: an 800K floppy from OK to the row.
+- [ ] **What the floppy drive's queue entry holds** (`OPEN_ITEMS.md`
+      2.60): with a 400K and then an 800K disk in, the entry's `qType`,
+      `dQDrvSz` and `dQDrvSz2`, and the four bytes in front of it. On the
+      LC475 the same with a 1.4 MB disk. Never read on a real `.Sony`.
 
 **LC475, 7.6.1**
 

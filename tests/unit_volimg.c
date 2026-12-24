@@ -297,6 +297,99 @@ static void test_clean(void)
     CHECK_EQ(blk[6], 0);
 }
 
+/* The record a File Manager would hold for a volume whose block is up
+   to date: the block's own seven, read by this test's offsets. */
+static uint32_t t_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
+         | ((uint32_t)p[2] << 8) | p[3];
+}
+
+static void record_of(const uint8_t *b, MMVolRecord *r)
+{
+    r->lastModified = t_be32(b + 6);
+    r->rootFiles    = (uint16_t)((b[12] << 8) | b[13]);
+    r->nextCNID     = t_be32(b + 30);
+    r->freeBlocks   = (uint16_t)((b[34] << 8) | b[35]);
+    r->writeCount   = t_be32(b + 70);
+    r->fileCount    = t_be32(b + 84);
+    r->dirCount     = t_be32(b + 88);
+}
+
+static void test_behind(void)
+{
+    MMVolRecord rec, r;
+    uint32_t    len;
+    uint8_t    *b = fixture_load("hfs_800k.img", &len);
+    uint8_t     blk[512];
+    int         i;
+
+    if (!b)
+        return;
+    memcpy(blk, b + 1024, 512);
+    record_of(blk, &rec);
+    CHECK_EQ(mm_volimg_behind(blk, 512, &rec), 0);
+
+    /* Each of the seven, one at a time, moved on in the record: the
+       block is behind.  And moved in the block instead: still behind,
+       which is to say the two differ. */
+    for (i = 0; i < 7; i++) {
+        r = rec;
+        switch (i) {
+        case 0: r.lastModified += 10u; break;
+        case 1: r.writeCount += 5u; break;
+        case 2: r.nextCNID += 1u; break;
+        case 3: r.fileCount += 1u; break;
+        case 4: r.dirCount += 1u; break;
+        case 5: r.rootFiles = (uint16_t)(r.rootFiles + 1u); break;
+        default: r.freeBlocks = (uint16_t)(r.freeBlocks - 1u); break;
+        }
+        CHECK_EQ(mm_volimg_behind(blk, 512, &r), 1);
+    }
+    blk[73] ^= 1;                              /* drWrCnt's last byte */
+    CHECK_EQ(mm_volimg_behind(blk, 512, &rec), 1);
+    blk[73] ^= 1;
+
+    /* Nothing that is not the seven is looked at: the bit itself, and
+       the name, may be anything. */
+    blk[T_ATRB] ^= 0x01;
+    blk[40] ^= 0x20;
+    CHECK_EQ(mm_volimg_behind(blk, 512, &rec), 0);
+
+    /* A wrapper's block is not the volume's own: the volume is HFS+,
+       and the record is that volume's. */
+    memset(&r, 0xA5, sizeof r);
+    blk[T_EMBED_SIG] = 'H';  blk[T_EMBED_SIG + 1] = '+';
+    blk[T_EMBED_AT + 1] = 3; blk[T_EMBED_N + 1] = 9;
+    CHECK_EQ(mm_volimg_behind(blk, 512, &r), 0);
+    blk[T_EMBED_SIG] = 0;    blk[T_EMBED_SIG + 1] = 0;
+    CHECK_EQ(mm_volimg_behind(blk, 512, &r), 1);
+
+    /* Cut short, nothing given, and blocks that are not an HFS
+       volume's: never behind. */
+    CHECK_EQ(mm_volimg_behind(blk, 511, &rec), 0);
+    CHECK_EQ(mm_volimg_behind(0, 512, &rec), 0);
+    CHECK_EQ(mm_volimg_behind(blk, 512, 0), 0);
+    free(b);
+    {
+        static const char *const kNot[] = { "mfs_400k.img",
+                                            "hfsplus_bare.img",
+                                            "pc_720k.img", "garbage.bin" };
+        uint32_t k;
+
+        for (k = 0; k < sizeof kNot / sizeof kNot[0]; k++) {
+            b = fixture_load(kNot[k], &len);
+            if (!b || len < 1536) {
+                free(b);
+                continue;
+            }
+            memset(&r, 0xA5, sizeof r);
+            CHECK_EQ(mm_volimg_behind(b + 1024, 512, &r), 0);
+            free(b);
+        }
+    }
+}
+
 /* What a real Disk Copy image's own volume block says: the disk it was
    made from had been put away, so the bit is set and marking it changes
    nothing. */
@@ -331,6 +424,7 @@ void test_volimg(void)
     test_header_refuses();
     test_look();
     test_clean();
+    test_behind();
     real_block("real/Moonmist.dc42", kMMVolMFS, 0);
     real_block("real/BCSUtilities3.image", kMMVolMFS, 0);
     real_block("real/Chessmaster3000-2.dc42", kMMVolHFS, 1);
