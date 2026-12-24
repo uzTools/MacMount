@@ -4126,7 +4126,7 @@ and clear on the disk.
 | the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB | ✓ the one byte, 20.4 MB | refused, 2 GB: "“Macintosh HD” was not made into an image. It is larger than 2 GB, the largest image MacMount makes." |
 | Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | the Plus's own speed: stopped at 12%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: stopped at 38%, no file left |
 | saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left | no file left (the box not looked at) | the box, no file left |
-| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | not run | the box, no file left (150 MB onto the 3 MB volume) |
+| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | the box, no file left | the box, no file left (150 MB onto the 3 MB volume) |
 
 - *The no-room step saves onto a floppy of its own.* When it chose the
   unlocked floppy an image had just been made of, 4.1 wrote to that
@@ -4171,11 +4171,11 @@ read off the photograph.
 |---|---|---|
 | 6.0.8, 1 MB, the Plus's speed | Cancel: the file open under the bar, closed after, not on the volume. Command-period: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded."; Escape: 22 files; Command-period: 22 files |
 | 6.0.8 MultiFinder, 1 MB, the Plus's speed | Cancel: the same three; Escape: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded." |
-| 7.5.3, 4 MB, the emulator's speed | Cancel at about 70% of a 1.4 MB floppy's tracks, three runs: no row afterwards, and MMTest's own window, opened then, lists the two files that were there and no other (below) | Cancel: "Stopped after looking at 415 files: 0 disk images loaded."; Escape: 337 files |
+| 7.5.3, 4 MB, the emulator's speed | Cancel at about 70% of a 1.4 MB floppy's tracks: no row afterwards (photographed in one run), and MMTest's own window, opened after the stop in another, lists the two files that were there and no other (below) | Cancel: "Stopped after looking at 415 files: 0 disk images loaded."; Escape: 337 files |
 
 *The 0-byte file on 7.5.3.* Read on the host once the emulator had been
 stopped, MMTest's catalog still had the expanded file's name in each of
-those runs, 0 bytes long and none of them the expansion's. The machine
+three runs, 0 bytes long in the two that measured it. The machine
 itself did not: its Finder listed "2 items", the archive and the other
 image. So the panel had deleted the file and 7.5.3 had not yet written
 the deletion to the disk when the emulator was stopped, which a harness
