@@ -57,6 +57,7 @@ errors. Regenerating fixtures needs `hfsutils`. Neither is needed for
 | `mac/mm_cdev.c` | the control panel |
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
+| `mac/mm_volimg.c` | a dropped volume made into a disk image, a code resource of its own (`tools/vmac/volimg.py` and `tools/bii/volimg.py` run it and compare each image with its disk) |
 | `finderdrop/` | dropping a file onto the panel — FinderDrop, a git submodule built at its latest `main` (`ci.sh` stages the pin) (`finderdrop/README.md`) |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |

@@ -95,6 +95,10 @@ MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
                               short vRefNum, long dirID,
                               ConstStr255Param name);
 
+/* Give the file made by mm_mac_expand_create another type and creator
+   than a raw image's, where what was written into it is another thing. */
+void mm_mac_expand_stamp(const MMExpandJob *job, OSType type, OSType creator);
+
 /*
  * Close the destination.
  *

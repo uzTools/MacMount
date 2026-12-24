@@ -39,7 +39,7 @@ one else's bytes are built in.
 
 | Layer | Notes |
 |---|---|
-| Interface | A `cdev` everywhere: a list of loaded images, a row each, Unload and Mount (40). Rect from x=87, designed for System 6. Setting up the machine is a separate program (43). |
+| Interface | A `cdev` everywhere: a list of loaded images, a row each, Unload and Mount (40). A volume dropped on it is made into an image (58). Rect from x=87, designed for System 6. Setting up the machine is a separate program (43). |
 | File system | HFS and MFS in ROM; ISO 9660 and High Sierra through Apple's Foreign File Access (49). Anything else through whatever extension the machine has (55). We write no external file system. MFS refused on 8+. |
 | Virtual volume | **Fixed**: `DRVR` + drive queue entry + `PBMountVol`; 68K everywhere, no native PPC driver. Every mount answers our icon: one bit through Control 21/22, colour through Driver Gestalt where Icon Services asks (54). |
 | Image access | Extents captured at mount, read through the host disk's driver at absolute addresses; FCBs, or the host catalog when they are unreadable (37); host HFS or HFS+ (38). A file server's image is read with AFP: through `.XPP` on an AppleTalk session, through `.AFPTranslator` on a TCP one (53, experimental). |
@@ -78,7 +78,7 @@ is known to be an image loads whatever file system is on it (55).
 
 ## Decisions — do not relitigate
 
-All 57, each with its reason and the values that look like violations,
+All 58, each with its reason and the values that look like violations,
 are in `DECISIONS.md`; its Contents is the one-line index. **Read the
 entry before changing anything it governs.** A decision changes only when
 the maintainer rules, and `CLAUDE.md` and `DECISIONS.md` change with the
@@ -171,8 +171,11 @@ an old MacsBug).
 - No second capture: the cdev (`mac/mm_cdev.c`, `make cdev`) and MMProbe
   (`mac/mm_probe.c`) both call `mac/mm_mac.c`. No second image-access
   engine "for modern systems".
-- No installer, Install button or copy engine here (43); vendor nobody's
-  bytes.
+- No installer, Install button or file copier here (43); vendor nobody's
+  bytes. The one copy this program makes is a dropped volume's blocks,
+  into an image file the user names (58): the volume stays mounted, is
+  read through its disk driver and never written, and the image differs
+  from it in one bit.
 - No second log reader, and no `DRVR` in MMLog (`mac/mm_logapp.c`).
 - No double-click-to-mount, drag-onto-icon or type/creator claiming.
   Dragging onto the panel window is FinderDrop's; read
@@ -181,7 +184,8 @@ an old MacsBug).
   a mount would be remembered
   state). No "small image in RAM" path for reading a file.
 - Never READ an HFS+ volume inside an image (`src/mm_hfsplus.c` only
-  walks the host). No codec beyond ADC, deflate, DART's two and MOOF's
+  walks the host; `src/mm_volimg.c` sets one bit of a header it was
+  handed, and reads no catalog). No codec beyond ADC, deflate, DART's two and MOOF's
   GCR/MFM, and none in the driver. Audio tracks are never presented.
 - Harness: no temp files in /tmp, no retry loops, no full-image copy per
   run; every emulator and Xvfb through `tools/guard.py`; QEMU on a qcow2

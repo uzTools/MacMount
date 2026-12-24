@@ -160,6 +160,44 @@ the machine starting up. Install, restart twice.
       MMLog before the panel: it shows `open -32 8`. Then load and mount.
 - [ ] **LC475, 7.6.1** and **iMac G3, OS 9**: the same.
 - [ ] **Plus or SE/30, MountImage installed too**: both mount.
+## Session 16 — a volume made into an image (decision 58)
+
+With a panel built from `main` once it is there. Each image is saved on
+the hard disk or the BlueSCSI and brought back for
+`tools/bench/copyback.py`; a floppy's is also opened in Disk Copy 4.2,
+which checks both checksums itself.
+
+**Plus, 6.0.8**
+
+- [ ] **A locked 800K floppy** that has files with tags (any disk written
+      by System 6): drag it onto the panel, save. Expect Disk Copy 4.2 to
+      open the image with no checksum complaint, and tags that are not
+      all zero. *Hypothesis, read in the ROM's source:* `.Sony` fills the
+      tag buffer from its track cache as it does from the disk.
+- [ ] **A 400K MFS floppy**, locked: the same; format byte `$02`.
+- [ ] **An unlocked 800K floppy**: the box says the System has used it.
+- [ ] **The startup disk**, onto another volume; then mount the image.
+- [ ] **Cancel half way** through the startup disk: no file left.
+- [ ] **A floppy with a bad sector** (a disk known to have one): expect
+      it to stop, name a block, and save nothing. Never run anywhere.
+- [ ] **Time it**: an 800K floppy from OK to the row.
+
+**LC475, 7.6.1**
+
+- [ ] **A 1.4 MB floppy**, and a **720K** one if there is one: Disk Copy
+      4.2 without tags; expect format byte `$22`, encoding 3 and 2.
+      *Hypothesis:* the SuperDrive's driver marks the disk's own format
+      in its list (csCode 6), read in the SE FDHD ROM's source; 720K's
+      format byte has no sample (`src/mm_dc42.c`, TODO(spike)).
+- [ ] **A PC floppy** through PC Exchange: a raw image, the size of the
+      disk, that mounts where PC Exchange is.
+- [ ] **A CD with a partition map** (any Apple system CD): expect an HFS
+      volume image the size of its partition. *Hypothesis, read in Apple
+      CD-ROM 5.4:* the driver adds the partition's base to every read.
+- [ ] **An ISO 9660 CD** through Foreign File Access: expect the whole
+      session, mountable where File Access is.
+- [ ] **A file server's volume** (AppleShare): expect "That volume has no
+      disk driver." in the box, and nothing asked.
 
 ## Session 4 — the iMac G3, no drive
 
