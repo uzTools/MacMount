@@ -4171,7 +4171,16 @@ read off the photograph.
 |---|---|---|
 | 6.0.8, 1 MB, the Plus's speed | Cancel: the file open under the bar, closed after, not on the volume. Command-period: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded."; Escape: 22 files; Command-period: 22 files |
 | 6.0.8 MultiFinder, 1 MB, the Plus's speed | Cancel: the same three; Escape: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded." |
-| 7.5.3, 4 MB, the emulator's speed | **not settled**: Cancel pressed at 71% of a 1.4 MB floppy's tracks; no row afterwards; read when the machine had been stopped, the volume has a file of that name, 0 bytes long | Cancel: "Stopped after looking at 415 files: 0 disk images loaded."; Escape: 337 files |
+| 7.5.3, 4 MB, the emulator's speed | Cancel at about 70% of a 1.4 MB floppy's tracks, three runs: no row afterwards, and MMTest's own window, opened then, lists the two files that were there and no other (below) | Cancel: "Stopped after looking at 415 files: 0 disk images loaded."; Escape: 337 files |
+
+*The 0-byte file on 7.5.3.* Read on the host once the emulator had been
+stopped, MMTest's catalog still had the expanded file's name in each of
+those runs, 0 bytes long and none of them the expansion's. The machine
+itself did not: its Finder listed "2 items", the archive and the other
+image. So the panel had deleted the file and 7.5.3 had not yet written
+the deletion to the disk when the emulator was stopped, which a harness
+that reads the disk afterwards sees and a user does not. On 6.0.8 the
+same read finds nothing.
 
 An expansion left to end, 6.0.8 at the emulator's speed (`panel.py
 --expand --image fixtures/dart_800k_fast.dart`): the row and `mount 7
