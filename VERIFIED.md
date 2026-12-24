@@ -4109,23 +4109,24 @@ this repository.
 
 Decision 58, emulated only (Mini vMac, a Plus). `tools/vmac/volimg.py`
 inserts the disks into the running machine, drags each icon onto the
-panel, saves on MMTest, and when the machine has gone takes each image
-off MMTest and holds it against its disk as that is on the host. **A cell
+panel, saves on MMTest, reads the disk on the host as soon as its copy
+is over, and when the machine has gone takes each image off MMTest and
+holds it against that. **A cell
 is ✓ only where that comparison ran and the image was then mounted
 through `.MacMount`** (the drive queue read out of the machine's memory).
 The comparison allows nothing for a locked disk and, for one the System
 could write, byte 10 of the volume's block 2 with bit 0 set in the image
 and clear on the disk.
 
-| | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB |
-|---|---|---|---|
-| a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ |
-| an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte |
-| a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte |
-| the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB |
-| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | not run |
-| saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left |
-| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left |
+| | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB |
+|---|---|---|---|---|
+| a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ |
+| an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte |
+| a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte |
+| the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB | ✓ the one byte, 20.4 MB |
+| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | not run | not run |
+| saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left | no file left (the box not looked at) |
+| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | not run |
 
 - *The no-room step saves onto a floppy of its own.* When it chose the
   unlocked floppy an image had just been made of, 4.1 wrote to that
@@ -4149,8 +4150,9 @@ and clear on the disk.
   write count 3, 8 and 4 above its image's and a date two to three and
   a half minutes later, the two inserted disks' to the same second. So
   7.5.3 wrote to them after their images were made, and a disk read at
-  the end of a run is not the disk that was copied. The harness now
-  reads each disk as soon as its copy is over.
+  the end of a run is not the disk that was copied. Since then the
+  harness reads each disk as soon as its copy is over, which is the run
+  in the table's last column.
 - *Not run:* 8.1, 9.2.2 (the lock on the emulators' host, not a
   failure). 7.0.1 cannot be: nothing takes a drop there. A CD, a file
   server's volume, a volume over 2 GB, an unreadable block: nowhere.

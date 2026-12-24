@@ -6,9 +6,10 @@ panel.py boots and opens the panel; then the commands below are handed to
 its --live loop (tools/vmac/live.py): disks are inserted into the running
 machine (tools/vmac/insert.py), their icons dragged onto the panel, the
 question answered, the image saved on MMTest, and the rows it leaves
-mounted.  When the machine has gone the images are taken off MMTest with
-hfsutils and held against the disks they were made of, as those disks are
-on the host at that moment.
+mounted.  Each disk is read on the host as soon as its copy is over, and
+when the machine has gone the images are taken off MMTest with hfsutils
+and held against what was read: 7.5.3 writes to every disk again later,
+and a disk read at the end is not the one that was copied.
 
 WHAT THE COMPARISON ALLOWS: nothing, for a disk the System could not
 write (locked).  For one it could, the one bit the panel sets in the copy
@@ -24,7 +25,7 @@ formats, and a 1.4 MB disk is a hard disk to it.
     tools/vmac/volimg.py 6                  # System 6.0.8, every case
     tools/vmac/volimg.py 6 --multifinder
     tools/vmac/volimg.py 4                  # the floor: 4.1 at 512 KB
-    tools/vmac/volimg.py 7.5 --cases locked,hard
+    tools/vmac/volimg.py 7.5 --cases locked,loose,hard,boot,same,mount
     tools/vmac/volimg.py 6 --hand           # boot, then WORK/live/cmd by hand
 
 A panel built `make cdev MAC_DEFS=-DMM_VOLIMG_DIAG=1` leaves what each
@@ -44,7 +45,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import guard                                                # noqa: E402
 import panel                                                # noqa: E402
-from hfsvol import make_volume, read_file, list_files       # noqa: E402
+from hfsvol import make_volume                              # noqa: E402
 from make_fixtures import dc42_checksum                     # noqa: E402
 
 FIX = os.path.join(REPO, "fixtures")
@@ -64,6 +65,15 @@ DISK_SLOT = [(470, 44 + 64 * i) for i in range(4)] + [(406, 44),
                                                         (406, 108)]
 BOOT, TEST = DISK_SLOT[0], DISK_SLOT[1]
 WINDOW_SHIFT = 80
+
+# System 7.5.3 keeps its disks in one column, clear of the panel's window,
+# which opens further left and is not moved; and a drop is let go in the
+# middle of the list, the window being shorter than the older Systems'
+# drop point.  Measured off a session driven by hand, 2026-12-24.
+DISK_SLOT_75 = [(470, 48), (470, 105), (470, 153), (470, 208), (470, 263)]
+TARGET_75 = (215, 190)
+TITLE_75 = (215, 52)
+SF_DESKTOP_75 = (350, 149)
 
 # Standard File's put-file box at (60,80), per System: the Drive button
 # (Desktop from System 7), and the volume to double-click in the list a
@@ -111,8 +121,11 @@ class Session:
         self.sent = 0
         self.disks = {}        # label -> path
         self.at = {}           # label -> where its icon is
-        self.free = list(DISK_SLOT[2:])
+        self.slots = DISK_SLOT_75 if system == "7.5" else DISK_SLOT
+        self.boot, self.test = self.slots[0], self.slots[1]
+        self.free = list(self.slots[2:])
         self.shift = shift     # how far left the panel's window was moved
+        self.first_save = True
         self.changed = False   # every copy ends in the changed box
         open(self.cmdf, "w").close()
         env = dict(os.environ, HARNESS_KEEP_IMAGES="1")
@@ -157,6 +170,8 @@ class Session:
         return self.panel_at(*panel.MOUNT_BTN[self.system])
 
     def target(self):
+        if self.system == "7.5":
+            return TARGET_75
         return self.panel_at(*panel.DROP_TARGET[self.system])
 
     # --- disks ---
@@ -195,12 +210,30 @@ class Session:
             self.do("click", *SF_DRIVE[self.system])
             self.do("shot", "%s-drive%d" % (tag, i + 1))
 
-    def save(self, tag, drive_clicks=0, seconds=6, every=6):
+    def to_test(self, tag):
+        """Standard File, the first time, taken to MMTest: it opens on
+        the startup disk, and where it was left after that.  One press of
+        Drive on the older Systems; on 7.5.3 the Desktop, the list, the
+        volume by its first letters, and Return to open it."""
+        if not self.first_save:
+            return
+        self.first_save = False
+        if self.system == "7.5":
+            self.do("click", *SF_DESKTOP_75)
+            self.do("shot", tag + "-desktop")
+            self.do("key", "Tab")
+            self.do("type", "MM")
+            self.do("key", "Return")
+            self.do("shot", tag + "-mmtest")
+        else:
+            self.drive(1, tag)
+
+    def save(self, tag, seconds=6, every=6):
         """OK to the question, the volume Standard File should save on,
         and Save."""
         self.do("click", *ASK_OK)
         self.do("shot", tag + "-saveas")
-        self.drive(drive_clicks, tag)
+        self.to_test(tag)
         self.do("key", "Return")
         self.do("watch", tag + "-copy", seconds, every)
         if self.changed:
@@ -208,10 +241,11 @@ class Session:
             self.do("shot", tag + "-changed-ok")
 
 
-def compare(name, got, src_path, writable):
-    """One image against its disk.  Returns the lines to print and
-    whether it passed."""
-    src = open(src_path, "rb").read()
+def compare(name, got, src, writable):
+    """One image against its disk: `src` is the disk's bytes, or its
+    path.  Returns the lines to print and whether it passed."""
+    if isinstance(src, str):
+        src = open(src, "rb").read()
     out, ok = [], True
     data = got
     if len(src) in (409600, 819200, 737280, 1474560):
@@ -262,6 +296,25 @@ def compare(name, got, src_path, writable):
     if not writable and diff:
         ok = False
     return out, ok
+
+
+def fork_of(volume, name):
+    """The data fork of a file at a volume's root, or None.  By hcopy
+    alone: hfsvol.read_file lists the root first, and a System 7 volume's
+    root has folders in it that its listing does not parse."""
+    out = os.path.join(guard.PROC_TMP, "fork.bin")
+    subprocess.run(["hmount", volume], capture_output=True, check=True)
+    try:
+        r = subprocess.run(["hcopy", "-r", ":" + name, out],
+                           capture_output=True)
+        if r.returncode != 0:
+            return None
+        with open(out, "rb") as f:
+            return f.read()
+    finally:
+        subprocess.run(["humount", volume], capture_output=True)
+        if os.path.exists(out):
+            os.unlink(out)
 
 
 def mounted_volumes(log):
@@ -358,14 +411,15 @@ def main():
     writer_image = []      # the startup disk, copied with MMTouch running
     two = []               # the name the second of two disks was saved as
     absent = []            # (volume, name) that must not be there
-    first_save = [True]
 
-    def drive():
-        # Standard File opens on the startup disk the first time, and
-        # where it was left after that: one press of Drive is MMTest.
-        n = 1 if first_save[0] else 0
-        first_save[0] = False
-        return n
+    def copied(name, disk, writable):
+        # THE DISK AS IT IS NOW, the copy just over, is what the image is
+        # held against: 7.5.3 writes to every volume again when another
+        # is mounted, and a disk read when the run has ended is then not
+        # the disk the image was made of (VERIFIED.md).
+        if s.wait():
+            with open(disk, "rb") as f:
+                images.append((name, disk, writable, f.read()))
 
     if args.hand:
         print("volimg: by hand: append to %s" % s.cmdf)
@@ -374,7 +428,7 @@ def main():
     # The Control Panel's window out of the way of the second column of
     # disks, by its title bar.
     ox, oy = panel.CP_ORIGIN[args.system]
-    if "writer" in cases:
+    if "writer" in cases or args.system == "7.5":
         s.shift = 0
     else:
         s.do("drag", ox + 160, oy - 10, ox + 160 - WINDOW_SHIFT, oy - 10)
@@ -386,35 +440,34 @@ def main():
             # will not put on the desktop at all ("Please unlock the
             # disk"), so it goes in unlocked once, comes out by the
             # Trash, is locked on the host and goes in again.
-            s.insert("Locked", "prime-Locked")
-            s.eject("Locked")
-            s.wait()
+            if args.system != "7.5":
+                s.insert("Locked", "prime-Locked")
+                s.eject("Locked")
+                s.wait()
             os.chmod(s.disks["Locked"], 0o444)
             s.insert("Locked")
             s.drop(s.at["Locked"], "locked")
-            s.save("locked", drive(), args.copy_seconds)
-            images.append(("Locked", s.disks["Locked"], False))
+            s.save("locked", args.copy_seconds)
+            copied("Locked", s.disks["Locked"], False)
         elif case == "loose":
             s.insert("Loose")
             s.drop(s.at["Loose"], "loose")
-            s.save("loose", drive(), args.copy_seconds)
-            images.append(("Loose", s.disks["Loose"], True))
+            s.save("loose", args.copy_seconds)
+            copied("Loose", s.disks["Loose"], True)
         elif case == "hard":
             s.insert("Hard")
             s.drop(s.at["Hard"], "hard")
-            s.save("hard", drive(), args.copy_seconds)
-            images.append(("Hard", s.disks["Hard"], True))
+            s.save("hard", args.copy_seconds)
+            copied("Hard", s.disks["Hard"], True)
         elif case == "boot":
-            s.drop(BOOT, "boot")
-            s.save("boot", drive(), max(args.copy_seconds, 30), 10)
-            # Named when the machine has gone: the disk is not there to
-            # read until panel.py has made it.
-            images.append((None, boot_disk, True))
+            s.drop(s.boot, "boot")
+            s.save("boot", max(args.copy_seconds, 12), 6)
+            copied(None, boot_disk, True)
         elif case == "cancel":
-            s.drop(BOOT, "cancel")
+            s.drop(s.boot, "cancel")
             s.do("click", *ASK_OK)
             s.do("shot", "cancel-saveas")
-            s.drive(drive(), "cancel")
+            s.to_test("cancel")
             s.do("type", "Stopped")
             s.do("key", "Return")
             s.do("watch", "cancel-copy", args.cancel_after, 1)
@@ -422,10 +475,10 @@ def main():
             s.do("watch", "cancel-after", 6, 3)
             absent.append((test_disk, "Stopped"))
         elif case == "same":
-            s.drop(TEST, "same")
+            s.drop(s.test, "same")
             s.do("click", *ASK_OK)
             s.do("shot", "same-saveas")
-            s.drive(drive(), "same")
+            s.to_test("same")
             s.do("type", "Itself")
             s.do("key", "Return")
             s.do("watch", "same-said", 3, 3)
@@ -440,7 +493,9 @@ def main():
             # box of Standard File's own, which Return puts away.
             if "Hard" not in s.at:
                 raise SystemExit("volimg: noroom needs hard")
-            first_save[0] = False
+            if args.system == "7.5":
+                raise SystemExit("volimg: noroom is not scripted on 7.5.3")
+            s.first_save = False
             between = [d for d in ("Locked", "Loose", "Hard") if d in s.at]
             s.insert("Small")
             s.drop(s.at["Hard"], "noroom")
@@ -473,7 +528,7 @@ def main():
             s.do("watch", "two-ask2", 4, 4)
             s.do("click", *ASK_OK)
             s.do("shot", "two-saveas")
-            s.drive(drive(), "two")
+            s.to_test("two")
             s.do("type", "Second")
             s.do("key", "Return")
             s.do("watch", "two-copy", args.copy_seconds, args.copy_seconds)
@@ -504,7 +559,7 @@ def main():
             s.do("watch", "writer-selected", 2, 2)
             s.do("drag", BOOT[0], BOOT[1], *panel.DROP_TARGET[args.system])
             s.do("watch", "writer-ask", 6, 6)
-            s.save("writer", drive(), args.copy_seconds,
+            s.save("writer", args.copy_seconds,
                    max(10, args.copy_seconds // 6))
             s.do("watch", "writer-after", 10, 5)
             writer_image.append(boot_disk)
@@ -515,8 +570,16 @@ def main():
                 # and presses nothing.
                 s.do("click", ox + 160 - WINDOW_SHIFT, oy - 10)
                 s.do("shot", "front")
-            for i, (name, _, _) in enumerate(images):
+            for i in range(len(images)):
+                if args.system == "7.5":
+                    # The desktop is in front after a drag: the title
+                    # bar first, which presses nothing.  The startup
+                    # disk's image is the last row and is mounted last,
+                    # because its volume opens a window over the panel.
+                    s.do("click", *TITLE_75)
+                    s.do("watch", "mount-%d-front" % i, 2, 2)
                 s.do("click", *s.row(i))
+                s.do("watch", "mount-%d-row" % i, 2, 2)
                 s.do("click", *s.mount_button())
                 s.do("watch", "mount-%d" % i, 8, 8)
             s.do("drvq")
@@ -536,16 +599,15 @@ def main():
 
     # --- on the host, the machine gone ---
     bad = 0
-    images = [(n or panel_boot_name(d), d, w) for n, d, w in images]
-    on_test = list_files(test_disk)
-    for name, disk, writable in images:
-        got = read_file(test_disk, name)
+    images = [(n or panel_boot_name(d), d, w, snap)
+              for n, d, w, snap in images]
+    for name, disk, writable, snap in images:
+        got = fork_of(test_disk, name)
         if got is None:
-            print("volimg: %-10s NOT SAVED (MMTest holds %s)"
-                  % (name, on_test))
+            print("volimg: %-10s NOT SAVED on MMTest" % name)
             bad += 1
             continue
-        out, ok = compare(name, got, disk, writable)
+        out, ok = compare(name, got, snap, writable)
         if args.expect_changed:
             print("volimg: %-10s saved; written to during its copy, so "
                   "not compared" % name)
@@ -558,10 +620,10 @@ def main():
         # Which of MMTouch's writes fell inside the copy: the copy's
         # first tick and its length are in the diagnostic file, every
         # write's tick in MMTouch's log.
-        log_ = read_file(boot_disk, "MMTouch Log") or b""
+        log_ = fork_of(boot_disk, "MMTouch Log") or b""
         ticks = [int(x) for x in log_.decode("ascii", "replace").split("\r")
                  if x.strip().isdigit()]
-        diag_ = (read_file(boot_disk, "MMVolImg Diag") or b"").decode(
+        diag_ = (fork_of(boot_disk, "MMVolImg Diag") or b"").decode(
             "mac_roman")
         t0 = n = None
         for word in diag_.replace("\r", " ").split():
@@ -584,7 +646,7 @@ def main():
                   % (t0, n, n / 60.0, len(before), len(inside), len(after)))
     for name in two:
         # Whichever of the two came second: the image is one of them.
-        got = read_file(test_disk, name)
+        got = fork_of(test_disk, name)
         if got is None:
             print("volimg: %-10s NOT SAVED" % name)
             bad += 1
@@ -597,18 +659,18 @@ def main():
         print("\n".join(out))
         bad += not ok
     for vol, name in absent:
-        there = name in list_files(vol)
+        there = fork_of(vol, name) is not None
         print("volimg: %-10s %s on %s" % (name, "LEFT BEHIND" if there
               else "not left", os.path.basename(vol)))
         bad += there
     if "mount" in cases:
         up = mounted_volumes(log)
-        want = [n for n, _, _ in images]
+        want = [n for n, _, _, _ in images]
         print("volimg: mounted through .MacMount: %s" % up)
         if sorted(up) != sorted(want):
             print("volimg: WANTED %s" % want)
             bad += 1
-    diag = read_file(boot_disk, "MMVolImg Diag")
+    diag = fork_of(boot_disk, "MMVolImg Diag")
     if diag:
         for line in diag.decode("mac_roman").split("\r"):
             if line.strip():
