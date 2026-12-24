@@ -6372,8 +6372,8 @@ disk after Shut Down.
 | `mfreuse`, `orphans`, `segments`, `segfinder`, `refused`, a 12-cycle soak | as before | ✓ |
 | `noroom` | 6.0.8 MultiFinder | ✗, and the same on `main` at d834796 |
 
-8.1's by-hand run, `renamed`, `floppy`, `zkept`, the leak scenarios and
-the soak ran before the driver looked a moved file up through its open
+8.1's by-hand run, `orphans`, `segments`, `segfinder`, `refused` and the
+soak ran before the driver looked a moved file up through its open
 file; the rest ran after.
 
 **`accRun`'s calls beside a Finder copy.** 8.1, a 192 MB copy out of one

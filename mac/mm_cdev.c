@@ -5876,9 +5876,12 @@ static Boolean reconcile(MMPanel *pan)
                 if (mm_mac_mount_identity(pan->drvrRef, drives[d],
                                           &idVol, &idFile))
                     r = row_for_file(pan, idVol, idFile, 0);
+                ref = mm_mac_mount_file_ref(pan->drvrRef, drives[d]);
+                /* Closed with the program that opened it, the number may
+                   be another file's by now (collect_orphans). */
+                if (idFile != 0 && !mm_mac_file_is(ref, idFile))
+                    ref = 0;
             }
-
-            ref = mm_mac_mount_file_ref(pan->drvrRef, drives[d]);
             /*
              * A row matched to its volume, whose image the panel has
              * never captured: restored from the session's list with the
