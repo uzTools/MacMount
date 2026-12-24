@@ -5126,6 +5126,13 @@ def main():
                     help="install Apple's Foreign File Access and its two "
                          "File Access modules, so that an ISO 9660 volume "
                          "has something to claim it")
+    ap.add_argument("--beside", action="append", default=[],
+                    metavar="FILE:NAME",
+                    help="another control panel or INIT (MacBinary) to put "
+                         "in the System Folder beside MacMount, for what "
+                         "two programs do to one machine: MountImage's is "
+                         "the MountImage.bin tools/vmac/mountimage.py "
+                         "unpacks.  Repeatable")
     ap.add_argument("--as-floppy", action="store_true",
                     help="do not run the panel at all: hand the image to the "
                          "Macintosh as an ordinary floppy and open what "
@@ -5295,6 +5302,11 @@ def main():
               "%s:MMLog" % os.path.abspath(args.log_app)]
     if args.system not in ("4", "6") or args.keep_extras:
         mkboot.append("--keep-extras")
+    for beside in args.beside:
+        host, name = beside.rsplit(":", 1)
+        mkboot += ["--resource", "%s:%s:%s" % (os.path.abspath(host),
+                                               where.rsplit(":", 1)[0],
+                                               name)]
     if args.multifinder:
         # The two files MultiFinder needs, and the boot blocks checked to
         # name it -- or, on a stock disk that names the Finder, set the

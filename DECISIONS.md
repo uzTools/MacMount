@@ -68,6 +68,7 @@ decision 26.
 - 54. A mounted image draws our icon: one bit everywhere, colour where Icon Services asks
 - 55. What is known to be an image loads; whether it mounts is the machine's answer
 - 56. The image file is open for exactly as long as its volume is mounted
+- 57. The driver is opened at startup, by the panel file's own INIT
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -840,10 +841,8 @@ second.
 decision turned out to be half of one.* The System 6 system heap is
 fixed at boot, so what the floor affords was settled before the panel
 ran — and the Start Manager grows it for any file carrying a `sysz`,
-including a `cdev`. So `mac/mm_cdev.r` carries one, and the bare
-floor answers four slots instead of two for six bytes of resource
-(the heap grows by the value minus 16384, and a request under that
-grows it by nothing — `MACOS-NOTES.md`). Asking the machine stands;
+including a `cdev`. So `mac/mm_cdev.r` carries one, and since decision 57 an `INIT` that
+takes what it asks for. Asking the machine stands;
 what changed is that we no longer take the machine as we find it.
 
 *What caps the floor is the ALLOCATION rather than the reserve*, which
@@ -921,11 +920,11 @@ to get back to work: "mount, close, use it, come back, unmount, mount
 the next" is the only sequence the machine allows.
 
 *Where it lives: the driver, because the driver is the only thing here
-with a session's lifetime* — in the unit table from the first Open
+with a session's lifetime* — in the unit table from startup (decision 57)
 until the machine restarts, exactly the lifetime this asks for and no
 longer. A `cdev` has nowhere of its own, and a file would outlive the
 session and be the wrong lifetime in the other direction. So loading
-an image now opens `.MacMount` if it is not open; a machine that will
+an image opens `.MacMount` if startup did not; a machine that will
 not give the driver room simply does not remember, and the load itself
 still works. The cost is a **field** in `MMDriver` rather than an
 allocation made when the first image is loaded, so the block is sized
@@ -1291,22 +1290,15 @@ File Manager; none is built, shipped or versioned with this program.
 depends on it:
 **Foreign File Access ALONE** grows a System 6 machine's system heap
 by 140288 bytes at startup, whether or not a disc is ever put in the
-drive — about thirteen per cent of a 1 MB Macintosh, against 4096 for
-MacMount — which is a RESERVATION and not a size. It is a `sysz` of
-156672 and the heap grows by the request minus 16384
-(`MACOS-NOTES.md`). **The format modules ask for nothing**: Audio CD
+drive — about thirteen per cent of a 1 MB Macintosh, against 17614 for
+MacMount — which is a RESERVATION and not a size: a `sysz` of
+156672 (`MACOS-NOTES.md`). **The format modules ask for nothing**: Audio CD
 Access, High Sierra File Access and ISO 9660 File Access carry no
 `sysz` at all, measured in their own resource forks, and they load
 into what Foreign File Access reserved. Their four forks come to
 80142 bytes of code against that 140288, so the reservation is
-working space and not the files. MacMount has no `INIT`: the one in `mac/mm_cdev.r` is an
-`RTS`, present only because the loader will not read a `sysz` off a
-file it is loading no `INIT` from. So a boot that never opens the
-panel pays that 4096 and nothing else, where Apple's are resident
-from startup because a translator has to be in front of the File
-Manager before a disc appears. The driver's own **18418 bytes** of
-system heap arrive when the panel installs it, and the panel's 23986
-are not system heap at all (decision 43).
+working space and not the files. MacMount's 17614 are its driver, open from startup (decision
+57); the panel's code is not system heap at all (decision 43).
 
 *And the step that is not a copy*, for the same reason: there is one
 `ToExtFS` at `$03F2`, it holds one address rather than a chain, and
@@ -1709,6 +1701,37 @@ enlarges its table, and the check never bites there.
 *The cost:* `.MacMount` grew by 676 bytes, which System 4.1 at 512 KB did
 not have: the driver did not open (-108). **The log ring paid for it, 1792
 → 1024 bytes** (the maintainer, 2026-12-23), and the floor grants 8 slots.
+
+## 57. The driver is opened at startup, by the panel file's own INIT
+
+**`'INIT'` (0) in the panel's file opens `.MacMount` at startup and leaves
+it open, on every Macintosh, 512 KB included** (ruled by the maintainer,
+2026-12-24). It mounts nothing, shows nothing and remembers nothing.
+
+*Why.* The driver needs about 19600 bytes of system heap to open, and on
+System 6 that heap is fixed at startup. `sysz` reserves nothing: the loader
+makes sure the room is free when it reaches the file, and whatever loads
+later may use it (`MACOS-NOTES.md`). Opened on first use, the driver met
+-108 beside MountImage, at 1 MB and at 4 MB alike. What is wanted has to be
+taken when it is offered.
+
+*The cost, measured:* 13518 bytes of application memory more than opening
+on first use, on 4.1 at 512 KB and on 6.0.8 (`VERIFIED.md`).
+
+*What was refused:* a larger `sysz` (it asks for other programs' share and
+guarantees nothing); a file name that loads last (every program would want
+it); a block held at startup and given back to the driver later (the heap
+is as large either way and no application can use it); an exception for
+512 KB (3.3% did not earn a second behaviour).
+
+*What looks like a violation and is not:* the `INIT` says nothing when the
+driver does not open. Startup goes on, and the panel opens the driver on
+first use and reports the refusal, which is also what happens before the
+first restart. `sysz` is 24576, what the driver takes and what mounting
+takes after it.
+
+*Its unit is asked for too.* Unit 31, or the next free one below when an
+open driver holds it: `_Open` answers `noErr` with THAT driver's number.
 
 ## Scope: the reasoning behind each format line
 

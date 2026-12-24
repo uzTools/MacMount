@@ -2537,6 +2537,48 @@ system heap is mostly non-relocatable.
 - Bounce-only build run **four times**, identical each time (`open -32 2`, `heap 5254 3586`, `mount 7 1600`, `mount 8 1600`). A 2-slot block at the shipped constants took two slots in one run and one in the next on the same disk — intermittent before reliable.
 - Halved buffer checked with `panel.py --fragment`: a 7-run image through an extents overflow tree, and the Disk Copy 4.2 image (every block straddles two device blocks), both list "1 item, 7K in disk, 778K available"; Trash unmount, remount, clean shutdown.
 
+### Both installed: -17, then -108, then both working (decision 57, 2026-12-24)
+
+**Measured: with MountImage installed the panel as it was mounted nothing;
+with the driver opened at startup both programs mount, at 1 MB and 4 MB.**
+Mini vMac, Plus, 6.0.8, Finder alone, `panel.py --both --beside
+MountImage.bin:MountImage`, one run each unless said.
+
+| build | 1 MB | 4 MB |
+|---|---|---|
+| as before (`dist/`) | "The system refused: error -17" | not run |
+| the driver in a free unit, opened on first use | "The driver would not open: error -108" (two runs) | the same |
+| the same, `sysz` 40960 (test only) | `open -31 8`, two images | not run |
+| the same, MountImage's INIT loading before ours | `open -31 8`, two images | not run |
+| the same, loading after | -108 | not run |
+| **the driver opened at startup** | **`open -32 8`, two images**; `.ImageDisk` in unit 30 | **the same** |
+
+- -17: `.ImageDisk` held unit 31 and `_Open` gave us its number. -108: the
+  room `sysz` made sure of was used by the file after ours
+  (`MACOS-NOTES.md`).
+- A volume from each at once, 1 MB and 4 MB: ours drive 15, MountImage's
+  drive 7, both on the desktop; each dragged to the Trash goes, ours with
+  its drive queue entry, the other staying up meanwhile. MountImage's file
+  list leaves out the image we have open.
+
+Application memory at the desktop, nothing mounted (`BufPtr` less
+`ApplZone`, from the emulated RAM):
+
+| | none | `dist/` | opened at startup |
+|---|---|---|---|
+| 4.1, 512 KB | 413020 | 408924 | 395406 |
+| 6.0.8, 1 MB | 878388 | 874292 | 860774 |
+
+The driver open at the desktop, before any panel: read in RAM on 4.1,
+6.0.8, 7.0.1 and 7.5.3. `panel.py` passes on those four (4.1 at 512 KB),
+`open -32 8` on each; `tools/bii/panel.py` on 8.1 and `tools/qemu/panel.py`
+on 9.2.2 start up, load and mount, and whether the driver was open there
+before the panel was not read. No real Macintosh has run it.
+
+`panel.py --multifinder --mem 1M` stops at the second Load, `dist/` and new
+alike (same screens): Standard File comes back on the startup disk and the
+run clicks the wrong file. The run's fault, not fixed.
+
 ### Who keeps the image file open once the other mounter's window is gone (2026-12-10)
 
 **Measured: MountImage's image stays open after the Control Panel closes,

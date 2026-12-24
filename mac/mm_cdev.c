@@ -5247,8 +5247,12 @@ static void do_mount(MMPanel *pan, short index)
         return;
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
-        s[0] = 0;
-        pcatnum(s, kSTheDriverWouldNot, (long)err, kSNone);
+        if (err == memFullErr) {
+            pstr(s, kSNoSystemMemory);
+        } else {
+            s[0] = 0;
+            pcatnum(s, kSTheDriverWouldNot, (long)err, kSNone);
+        }
         say(pan, s);
         return;
     }

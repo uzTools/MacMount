@@ -13,8 +13,8 @@
  * The resource ID is NOT arbitrary: for a driver opened by name, the
  * Device Manager uses the resource ID as the UNIT TABLE INDEX.  An ID past
  * the end of the table gives badUnitErr, which reads as "the driver is
- * broken" and means "there is no slot 128".  The application checks the
- * table at runtime rather than trusting this number to be free.
+ * broken" and means "there is no slot 128".  It is where the driver goes
+ * when that unit is free; mm_mac_open_driver finds another when it is not.
  *
  * The binary is the same one make m68k produces and check_driver.py
  * verifies — a flat, position-independent image whose first byte is the

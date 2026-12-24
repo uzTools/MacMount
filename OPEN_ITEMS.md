@@ -83,8 +83,8 @@ with its number. **An item says what is missing.**
   §2.48.
 - **Contiguous copy of a fragmented image** (`kMMErrFragmented`): needs
   the removed write machinery (decision 36); a Finder copy does it.
-- **Auto-mount at startup**: an `INIT` spends a scarce mount and is the
-  first persistent state.
+- **Auto-mount at startup**: it spends a scarce mount and is the first
+  persistent state. The `INIT` opens the driver only (decision 57).
 - **A second image-access engine "for modern systems".** The System 6
   path is sufficient on 9.2.2.
 - **An image on a volume an external file system owns** (an ISO 9660

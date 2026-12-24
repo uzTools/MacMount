@@ -262,8 +262,7 @@ image on a server cannot be mounted where it is: the panel offers to
 expand it.
 
 On a Plus booted from a stock System 6 floppy, AppleShare leaves too
-little system memory for the driver to open ("The driver would not open:
-error -108"); a hard disk's System, or a floppy whose system heap is
+little system memory for the driver to open (error -108); a hard disk's System, or a floppy whose system heap is
 larger, works.
 
 ### Against the other mounters
@@ -308,6 +307,12 @@ each tool's documentation and the community's record.
 
 ## Known limits
 
+- **Memory at startup.** MacMount's driver loads at startup and keeps about
+  18 KB of system memory, less than 2% of a 1 MB Macintosh. On System 6 and
+  earlier that memory is set aside at startup, so other extensions can leave
+  too little of it even when About the Finder shows plenty free. MacMount
+  then says "Not enough system memory for MacMount (error -108)": restart,
+  and if it comes back, remove an extension.
 - **Read-only.** Every mount is read-only (decisions 1 and 35).
 - **Server images under System 7.** Before 0.9.2, copying a file out of
   an image on a file server in the Finder could freeze System 7.5.3, and

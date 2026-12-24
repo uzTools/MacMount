@@ -506,6 +506,17 @@ $(M68K_BUILD)/mm_txmod.o: mac/mm_txmod.c mac/mm_txmod.h mac/mm_mac.h \
 $(M68K_BUILD)/MacMount.txmod: $(TXMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(TXMOD_OBJ),mm_txmod_fill,txmod)
 
+# THE STARTUP CODE, 'INIT' (0): it opens the driver (mac/mm_init.c).
+INIT_OBJ = $(M68K_BUILD)/mm_init.o $(M68K_BUILD)/mm_mac.o \
+           $(M68K_BUILD)/mm_runtime.o $(M68K_BUILD)/mm_bytes.o
+
+$(M68K_BUILD)/mm_init.o: mac/mm_init.c mac/mm_mac.h driver/mm_drvr.h \
+                         $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.init: $(INIT_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(INIT_OBJ),mm_init_main,init)
+
 # The row icons' pixels, as the panel's 'MMic' (0) resource rather than
 # its code (mac/mm_icons.h).
 $(M68K_BUILD)/MacMount.icons: mac/mm_icons.h tools/icons_blob.py \
@@ -572,7 +583,8 @@ m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
       $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod \
       $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.txmod \
-      $(M68K_BUILD)/MacMount.hsmod $(DCMOD_BINS)
+      $(M68K_BUILD)/MacMount.hsmod $(M68K_BUILD)/MacMount.init \
+      $(DCMOD_BINS)
 
 # ------------------------------------------------- on a real Macintosh
 
@@ -615,6 +627,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.exmod \
                             $(M68K_BUILD)/MacMount.capmod \
                             $(M68K_BUILD)/MacMount.txmod \
+                            $(M68K_BUILD)/MacMount.init \
                             $(M68K_BUILD)/MacMount.hsmod \
                             $(DCMOD_BINS) \
                             $(M68K_BUILD)/MacMount.icons \

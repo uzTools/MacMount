@@ -724,19 +724,21 @@ void mm_mac_device(MMCapture *cap, MMDevice *d);
  *
  * The panel is a code resource that is thrown away between visits, so
  * when it opens it has to find out what is already true rather than
- * remember it.  This looks and installs nothing: a panel that installed a
- * driver merely by being opened would cost a Macintosh Plus five
- * kilobytes of system heap for a glance.
+ * remember it.  This looks and installs nothing.
  */
 short mm_mac_installed_driver(void);
 
 /*
- * Install .MacMount and return its driver reference number.
- *
- * Idempotent: opening a driver by name finds an existing unit table entry
- * before it looks at any resource file, so calling this again while a
- * volume is mounted returns the same reference number and disturbs
- * nothing.
+ * Install .MacMount, which must not be installed: open it in a unit nobody
+ * else has, and detach it from its file.  What our INIT calls at startup
+ * (mac/mm_init.c); a failure leaves nothing behind.
+ */
+OSErr mm_mac_install_driver(short *drvrRefOut);
+
+/*
+ * The panel's way to it: the driver already installed, or installed now.
+ * Idempotent: called while a volume is mounted it returns the same
+ * reference number and disturbs nothing.
  */
 OSErr mm_mac_open_driver(short *drvrRefOut);
 

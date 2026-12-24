@@ -151,6 +151,16 @@ every step after the mount.
 - [ ] **iMac G3, OS 9**: the same as the Plus, with the image on the hard
       disk: the unlocking has not been seen on 9.
 
+## Session 16 — the driver opened at startup (decision 57)
+
+Build after 0.9.2. **Keep a startup disk without it**: a fault here stops
+the machine starting up. Install, restart twice.
+
+- [ ] **Plus, 6.0.8** and **SE/30, 6.0.8 with AppleShare**: starts up; open
+      MMLog before the panel: it shows `open -32 8`. Then load and mount.
+- [ ] **LC475, 7.6.1** and **iMac G3, OS 9**: the same.
+- [ ] **Plus or SE/30, MountImage installed too**: both mount.
+
 ## Session 4 — the iMac G3, no drive
 
 Panel 0.9.0, installed off the share. Copy images to the internal disk;

@@ -705,21 +705,21 @@ resource 'DITL' (-4046, "MacMount is looking", purgeable) {
  * slots fewer, with nothing said, and the table above is what that
  * looks like: one slot per 262 bytes, all the way down to one.
  *
- * The 'INIT' is one RTS.  It is here because the loader reads 'sysz' off
- * a file it is about to load an INIT out of, and a file with no INIT
- * resource is never opened for one -- so the two go together or neither
- * does anything.  Nothing of ours stays resident, which is what makes
- * this a different thing from the startup code CLAUDE.md rules out:
- * auto-mounting at boot is resident code holding a volume and a memory
- * of which image to mount, and this is six bytes that run once, return,
- * and leave nothing behind.
+ * 24576 is what the driver takes and what mounting takes after it: 9194
+ * bytes of code, 8356 of block at eight slots, the 2048 Open leaves free
+ * and some 310 a volume.
+ *
+ * The 'INIT' takes it at once: it opens the driver (mac/mm_init.c,
+ * decision 57), because the loader keeps nothing for a file that asks and
+ * does not take.  Locked, and in the zone the loader runs in: it calls
+ * the Memory Manager.
  */
 data 'sysz' (0) {
-    $"0000 5000"                /* 20480: 4096 for us, 16384 the toll */
+    $"0000 6000"
 };
 
-data 'INIT' (0, "MacMount heap", purgeable) {
-    $"4E75"                     /* RTS */
+data 'INIT' (0, "MacMount driver", locked) {
+    $$read("MacMount.init")
 };
 
 /* ------------------------------------------------------------------ */

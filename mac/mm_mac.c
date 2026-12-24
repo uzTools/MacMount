@@ -3484,42 +3484,93 @@ short mm_mac_installed_driver(void)
 
 static void colour_icons(short ref);
 
-OSErr mm_mac_open_driver(short *drvrRefOut)
+#define MM_DCTL_OPENED     0x0020     /* dCtlFlags bit 5 */
+/* The lowest unit a driver of ours may take: below are the system's own
+   drivers (.Sony, .Sound, the serial ports, .MPP, .ATP). */
+#define MM_FIRST_FREE_UNIT 12
+
+/*
+ * The first Open, in a unit nobody else has.
+ *
+ * _Open puts a driver in the unit its resource ID names, and when that
+ * unit already holds an OPEN driver it returns that driver's reference
+ * number and noErr, whatever its name (MACOS-NOTES.md, "A driver's DRVR
+ * resource ID is its unit table index").  MountImage's INIT takes 31,
+ * which is ours, so every mount went to its driver and came back
+ * controlErr.
+ *
+ * So where our unit is taken the resource is renumbered, in the map in
+ * memory and only across the call.  Putting the file's attributes back
+ * clears mapChanged, so nothing is ever written to the panel's file.
+ * Downwards, because above 31 are the SCSI drivers and AppleTalk's, which
+ * may open after us; and past any number a desk accessory holds, which
+ * would otherwise open and find us.
+ */
+static OSErr open_in_free_unit(short *refOut)
 {
-    short  ref = 0;
-    OSErr  err;
+    ConstStr255Param name = (ConstStr255Param)"\p.MacMount";
+    Handle  h = GetNamedResource('DRVR', name);
+    DCtlPtr dce;
+    ResType type;
+    short   id, unit, home, attrs;
+    OSErr   err;
+
+    if (h == 0)
+        return mm_mac_open_named(name, refOut);      /* its own error */
+    GetResInfo(h, &id, &type, (StringPtr)0);
+    dce = mm_mac_dce_for((short)~id);
+    if (dce == 0 || (dce->dCtlFlags & MM_DCTL_OPENED) == 0)
+        return mm_mac_open_named(name, refOut);
+
+    SetResLoad(false);
+    for (unit = (short)(id - 1); unit >= MM_FIRST_FREE_UNIT; unit--) {
+        if (((DCtlHandle *)LMGetUTableBase())[unit] == 0
+            && GetResource('DRVR', unit) == 0)
+            break;
+    }
+    SetResLoad(true);
+    if (unit < MM_FIRST_FREE_UNIT)
+        return badUnitErr;
+
+    home  = HomeResFile(h);
+    attrs = GetResFileAttrs(home);
+    SetResInfo(h, unit, (ConstStr255Param)0);
+    err = ResError();
+    if (err == noErr) {
+        err = mm_mac_open_named(name, refOut);
+        SetResInfo(h, id, (ConstStr255Param)0);
+    }
+    SetResFileAttrs(home, attrs);
+    return err;
+}
+
+/* _DrvrRemove, which Retro68 does not declare: D0 the reference number. */
+static void drvr_remove(short ref)
+{
+    register long d0 __asm__("d0") = ref;
+
+    __asm__ __volatile__(".short 0xA03E"
+                         : "+d"(d0) : : "d1", "d2", "a0", "a1", "memory", "cc");
+}
+
+OSErr mm_mac_install_driver(short *drvrRefOut)
+{
+    short   ref = 0;
+    OSErr   err;
     DCtlPtr dce;
 
-    /*
-     * THE FIRST OPEN, ON A SYSTEM HEAP MADE AS WHOLE AS IT CAN BE.  The
-     * open loads the `DRVR` and its Open asks for one block of every
-     * slot and a reserve beside it (decision 40), all out of the system
-     * zone, and on System 6 that zone is fixed at boot.  What it holds
-     * free is not one run: purgeable resources and the holes between
-     * blocks break it up, and the driver needs the longest run.  Purging
-     * and compacting first took the HeapTest setup (SE/30, 6.0.8,
-     * AppleShare, 128 KB heap) from a largest block of 15374 bytes to
-     * 18630 (`BENCH.md`).  Only when `.MacMount` is not already open:
-     * then the open allocates nothing.  Both calls are the original
-     * Memory Manager's, on every System.
-     */
-    if (mm_mac_installed_driver() == 0) {
-        THz saved = GetZone();
-
-        SetZone(LMGetSysZone());
-        PurgeMem((Size)0x7FFFFFFFL);
-        CompactMem((Size)0x7FFFFFFFL);
-        SetZone(saved);
-    }
-
-    /*
-     * OpenDriver looks in the unit table first and only then at the
-     * resource chain, so this is idempotent: called again while a volume
-     * is mounted it returns the same reference number and loads nothing.
-     */
-    err = mm_mac_open_named((ConstStr255Param)"\p.MacMount", &ref);
-    if (err != noErr)
+    err = open_in_free_unit(&ref);
+    if (err != noErr) {
+        /*
+         * _Open leaves a closed entry behind when the driver's Open
+         * fails, holding a resource that goes when its file closes, and
+         * the next search by name would read it.
+         */
+        ref = mm_mac_installed_driver();
+        if (ref != 0)
+            drvr_remove(ref);
         return err;
+    }
     *drvrRefOut = ref;
 
     /*
@@ -3527,15 +3578,12 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
      *
      * A control panel is called with its own resource file open, and the
      * Control Panel closes that file the moment the user picks a
-     * different panel.  Closing a resource file disposes every handle
-     * still attached to it — including, without this, the installed
-     * driver's code, with the unit table still pointing at it and a
-     * volume still mounted on it.  Nothing reports that; the machine
-     * simply stops the next time the File Manager reads a block.
-     *
-     * DetachResource on a handle that is not a resource sets resNotFound
-     * and does nothing, which is the right answer on every call after the
-     * first.
+     * different panel; the startup loader closes it after our INIT.
+     * Closing a resource file disposes every handle still attached to it
+     * — including, without this, the installed driver's code, with the
+     * unit table still pointing at it and a volume still mounted on it.
+     * Nothing reports that; the machine simply stops the next time the
+     * File Manager reads a block.
      */
     dce = mm_mac_dce_for(ref);
     if (dce != 0 && (dce->dCtlFlags & MM_DCTL_RAM_BASED) != 0 && dce->dCtlDriver != 0) {
@@ -3545,6 +3593,43 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
         HLock(h);
         HNoPurge(h);
     }
+    return noErr;
+}
+
+OSErr mm_mac_open_driver(short *drvrRefOut)
+{
+    short ref = mm_mac_installed_driver();
+    OSErr err;
+
+    /*
+     * Open already on nearly every machine: our INIT opened it at startup
+     * (decision 57).  It is opened here when that did not happen: the
+     * panel was put in the System Folder since, or the heap had no room.
+     */
+    if (ref == 0) {
+        /*
+         * ON A SYSTEM HEAP MADE AS WHOLE AS IT CAN BE.  The open loads
+         * the `DRVR` and its Open asks for one block of every slot and a
+         * reserve beside it (decision 40), all out of the system zone,
+         * and on System 6 that zone is fixed at boot.  What it holds free
+         * is not one run: purgeable resources and the holes between
+         * blocks break it up, and the driver needs the longest run.
+         * Purging and compacting first took the HeapTest setup (SE/30,
+         * 6.0.8, AppleShare, 128 KB heap) from a largest block of 15374
+         * bytes to 18630 (`BENCH.md`).  Both calls are the original
+         * Memory Manager's, on every System.
+         */
+        THz saved = GetZone();
+
+        SetZone(LMGetSysZone());
+        PurgeMem((Size)0x7FFFFFFFL);
+        CompactMem((Size)0x7FFFFFFFL);
+        SetZone(saved);
+        err = mm_mac_install_driver(&ref);
+        if (err != noErr)
+            return err;
+    }
+    *drvrRefOut = ref;
     colour_icons(ref);
     return noErr;
 }

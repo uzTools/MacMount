@@ -78,7 +78,7 @@ is known to be an image loads whatever file system is on it (55).
 
 ## Decisions — do not relitigate
 
-All 56, each with its reason and the values that look like violations,
+All 57, each with its reason and the values that look like violations,
 are in `DECISIONS.md`; its Contents is the one-line index. **Read the
 entry before changing anything it governs.** A decision changes only when
 the maintainer rules, and `CLAUDE.md` and `DECISIONS.md` change with the
@@ -177,7 +177,8 @@ an old MacsBug).
 - No double-click-to-mount, drag-onto-icon or type/creator claiming.
   Dragging onto the panel window is FinderDrop's; read
   `finderdrop/PARKED.md` before making it search for offsets again.
-- No auto-mount at startup (an `INIT` is resident heap and remembered
+- No auto-mount at startup: our `INIT` opens the driver and nothing else (57;
+  a mount would be remembered
   state). No "small image in RAM" path for reading a file.
 - Never READ an HFS+ volume inside an image (`src/mm_hfsplus.c` only
   walks the host). No codec beyond ADC, deflate, DART's two and MOOF's

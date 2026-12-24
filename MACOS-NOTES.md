@@ -167,6 +167,14 @@ the table (48 entries on System 6) is `badUnitErr` (−21), which reads as
 "the driver is broken". 128 is wrong for a driver. *Where:*
 `mac/mm_driver.r` (ID 31).
 
+**A unit already holding an OPEN driver is not an error**: `_Open` finds no
+driver of that name, takes the resource's ID, sees the unit open and
+returns `noErr` with the other driver's reference number (Plus ROM, read;
+6.0.8, measured: MountImage's `.ImageDisk` in 31 answered our mounts -17).
+`open_in_free_unit` (`mac/mm_mac.c`) renumbers the resource in memory
+across the call. A failed Open leaves a closed entry behind, which
+`_DrvrRemove` takes away.
+
 ### The unit table holds handles, not pointers
 
 `UTableBase` (`0x011C`) is an array of **handles** to DCEs; read as
@@ -1112,13 +1120,20 @@ the floor before believing any resident growth. *Where:*
 
 Free system heap, 1 MB, nothing mounted: **15180** with System + Finder
 only (`tools/vmac/mkboot.py --finder`, every floor figure here), **75358**
-with Apple's three File Access files. A file's **`sysz`** resource makes
-the Start Manager grow the heap — including a `cdev`'s, if the file has an
-`INIT` (the loader reads `sysz` only from a file it loads an INIT from).
-`mac/mm_cdev.r` carries a `sysz` and a one-`RTS` INIT.
+with Apple's three File Access files. 
 
-**The heap grows by the value minus 16384; at or below 16384 it grows by
-nothing, silently** (one slot fewer, no error). 1 MB, `LMGetSysZone`:
+**`sysz` reserves nothing** (read from `INIT` 31 of 6.0.8, and the figures
+below agree). When the loader reaches a file it compacts the system zone
+and grows it only if the largest free block is smaller than `sysz`. Before
+looking for each `INIT` in the file it does the same for 16384, which is
+all a file without a `sysz` gets. So room asked for and not taken by the
+file's own `INIT` belongs to the next file: ours (20480, then) was used by
+MountImage, topped up to 16384, and the driver met -108. The files are
+taken in catalog order. RAM size is never looked at. A `sysz` counts only
+in a file with an `INIT`, a `cdev`'s included. The loaders of other Systems
+were not read. *Where:* `mac/mm_cdev.r`, `mac/mm_init.c`, decision 57.
+
+1 MB, bare System, `LMGetSysZone`; the first 16384 were free already:
 
 | `sysz` | system zone | growth |
 |---|---|---|
@@ -1131,8 +1146,7 @@ nothing, silently** (one slot fewer, no error). 1 MB, `LMGetSysZone`:
 
 Only Foreign File Access has a `sysz` (156672, plus `STSZ` 8192); Audio CD
 Access, High Sierra and ISO 9660 File Access have none and load into its
-reservation (80142 bytes of code across the four forks). What the 16384
-is was not established. A stripped System Folder is the worst case; ISO
+reservation (80142 bytes of code across the four forks). A stripped System Folder is the worst case; ISO
 users have Foreign File Access and so the roomy heap.
 
 ### At 512 KB the system heap is what the BOOT BLOCKS ask for, and System 4.1's ask for half of every later System's

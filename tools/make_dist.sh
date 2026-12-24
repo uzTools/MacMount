@@ -178,8 +178,7 @@ it; if the server has gone, that lasts until AppleShare gives up, about
 two minutes over AppleTalk.
 
 On a Macintosh Plus booted from a stock System 6 floppy, AppleShare
-leaves too little system memory for the driver to open ("The driver
-would not open: error -108"); a hard disk's System, or a floppy whose
+leaves too little system memory for the driver to open (error -108); a hard disk's System, or a floppy whose
 system heap is larger, works.
 
 WHAT YOU MAY ALSO NEED

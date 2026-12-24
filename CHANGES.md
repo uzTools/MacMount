@@ -5,6 +5,9 @@ What each released version changed, newest first, from that version's release no
 
 ## 0.9.3 (not yet released)
 
+- MacMount works beside MountImage and other extensions that load a driver: before, every mount could fail with "error -17".
+- MacMount's driver now loads at startup, so extensions that load after it cannot take the memory it needs. It costs about 13 KB more application memory on System 6 and earlier. Restart after installing.
+- When there is still not enough system memory, the message says what to do.
 - PC disks, Apple II (ProDOS) disks and any other disk image load, whatever is on them, and mount where an extension reads them: PC Exchange does for both.
 - An image's file stays open for as long as it is mounted, on every System, and is closed and unlocked when its volume goes, with the panel open or not. Before, a volume put in the Trash with the panel closed left its file locked until the panel was next opened.
 - On System 6 and earlier, Mount is grey when the system has no open files left for another disk, instead of the Finder saying there is not enough memory.
