@@ -1,0 +1,127 @@
+/*
+ * mm_volimg.c — what making an image of a mounted volume needs to know
+ * that is not the Macintosh's (decision 58): which file system a drive's
+ * block 2 belongs to, how far that file system reaches, and the one bit
+ * that is different in the copy.  The copying is mac/mm_volimg.c.
+ *
+ * THE ONE BIT.  A File Manager that mounts an HFS or an HFS+ volume
+ * clears "unmounted cleanly" in the volume's attributes, and puts it back
+ * when the volume is unmounted.  The volume being copied is mounted, and
+ * stays mounted, so on a disk the System may write the bit is clear; the
+ * copy is of a volume nobody will unmount, so the bit is set in the copy.
+ * Never on the disk, and only where the disk could be written: a locked
+ * disk holds whatever its last writer left, and its image is that, byte
+ * for byte.
+ *
+ * It is one byte at a fixed place in a block this program has just read
+ * from the volume, behind that block's own signature (decision 39).  No
+ * catalog is read and no file found, so an HFS+ volume is still not READ
+ * (decision 38); but it is the first place this program changes a byte of
+ * a file system, and it is here and nowhere else.
+ */
+#include "macmount.h"
+#include "mm_bytes.h"
+
+#define SIG_HFS            0x4244u     /* 'BD'                           */
+#define VOLUME_BLOCK       2u          /* where a volume says what it is */
+#define MFS_ALBLST         28u         /* drAlBlSt, as in an HFS block   */
+
+/* An HFS master directory block: drAtrb, a word, its bit 8. */
+#define MDB_ATRB           10u
+#define MDB_ATRB_CLEAN     0x01u       /* in the word's high byte        */
+
+/* An HFS+ volume header: version, then attributes, a long, its bit 8. */
+#define HFSPLUS_VERSION    2u
+#define HFSPLUS_VERSION_4  4u
+#define HFSPLUS_ATTR       4u
+#define HFSPLUS_ATTR_CLEAN 0x01u       /* in the long's third byte       */
+
+#define TWO_GB_BLOCKS      (MM_MAX_IMAGE_BYTES / MM_VBLOCK_BYTES)
+
+/* blocks = start + count * per + extra, or 0 where that is past 2 GB. */
+static uint32_t reach(uint32_t start, uint32_t count, uint32_t blockBytes,
+                      uint32_t extra)
+{
+    uint32_t per = blockBytes / MM_VBLOCK_BYTES;
+
+    if (per == 0 || count > TWO_GB_BLOCKS / per)
+        return 0;
+    count *= per;
+    if (start > TWO_GB_BLOCKS - count
+        || extra > TWO_GB_BLOCKS - count - start)
+        return 0;
+    return start + count + extra;
+}
+
+void mm_volimg_look(const uint8_t *block2, uint32_t len, MMVolLook *out)
+{
+    MMHfsVolume     hfs;
+    MMMfsVolume     mfs;
+    MMHfsPlusVolume plus;
+
+    if (!out)
+        return;
+    out->kind        = kMMVolOther;
+    out->fsBlocks    = 0;
+    out->headerBlock = VOLUME_BLOCK;
+    if (!block2 || len < MM_VBLOCK_BYTES)
+        return;
+
+    if (mm_hfs_parse_mdb(block2, len, &hfs) == kMMOk) {
+        /* The alternate block and the one after it follow the last
+           allocation block. */
+        out->fsBlocks = reach(hfs.allocBlockStart, hfs.allocBlockCount,
+                              hfs.allocBlockSize, 2u);
+        out->kind = kMMVolHFS;
+        if (hfs.embeddedHFSPlus) {
+            uint32_t at = reach(hfs.allocBlockStart, hfs.embedStartBlock,
+                                hfs.allocBlockSize, VOLUME_BLOCK);
+
+            /* Inside the wrapper, or the wrapper is not believed. */
+            if (at != 0 && at < out->fsBlocks) {
+                out->kind        = kMMVolWrapper;
+                out->headerBlock = at;
+            }
+        }
+        return;
+    }
+    if (mm_mfs_parse_mdb(block2, len, &mfs) == kMMOk) {
+        out->kind     = kMMVolMFS;
+        out->fsBlocks = reach(mm_be16(block2 + MFS_ALBLST), mfs.allocBlockCount,
+                              mfs.allocBlockSize, 0u);
+        return;
+    }
+    if (mm_hfsplus_parse_header(block2, len, &plus) == kMMOk
+        && !plus.caseSensitive) {
+        out->kind     = kMMVolHFSPlus;
+        out->fsBlocks = reach(0u, plus.allocBlockCount, plus.allocBlockSize,
+                              0u);
+    }
+}
+
+int mm_volimg_mark_clean(uint8_t *block, uint32_t len)
+{
+    uint16_t sig;
+
+    if (!block || len < MM_VBLOCK_BYTES)
+        return 0;
+    sig = mm_be16(block);
+    if (sig == SIG_HFS) {
+        MMHfsVolume hfs;
+
+        if (mm_hfs_parse_mdb(block, len, &hfs) != kMMOk)
+            return 0;
+        block[MDB_ATRB] |= MDB_ATRB_CLEAN;
+        return 1;
+    }
+    if (sig == MM_HFSPLUS_SIG
+        && mm_be16(block + HFSPLUS_VERSION) == HFSPLUS_VERSION_4) {
+        MMHfsPlusVolume plus;
+
+        if (mm_hfsplus_parse_header(block, len, &plus) != kMMOk)
+            return 0;
+        block[HFSPLUS_ATTR + 2u] |= HFSPLUS_ATTR_CLEAN;
+        return 1;
+    }
+    return 0;
+}

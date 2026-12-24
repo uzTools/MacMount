@@ -307,6 +307,7 @@ static const struct TestCase kTests[] = {
     { "imgexpand",  test_image_expand },
     { "moof",       test_moof },
     { "floppy",     test_floppy },
+    { "volimg",     test_volimg },
     { "demand",     test_demand },
     { "peekudf",   test_image_peek_refuses },
     { "ndifsegzip", test_ndif_segments_compressed },

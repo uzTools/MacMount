@@ -2426,6 +2426,24 @@ MMStatus mm_dc42_parse(const uint8_t *buf, uint32_t len, uint32_t fileSize,
    caller decides when to pay for it. */
 uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed);
 
+/* The tags' checksum: the same sum, the first sector's twelve bytes left
+   out.  `tags` is `count` sectors' worth, the first being sector
+   `firstSector` of the disk. */
+uint32_t mm_dc42_tag_checksum(const uint8_t *tags, uint32_t firstSector,
+                              uint32_t count, uint32_t seed);
+
+/*
+ * WRITE one: the 84 bytes in front of a floppy disk's sectors, for a disk
+ * of `dataBytes` (one of the four sizes mm_floppy_shape knows, anything
+ * else kMMErrUnsupported) named `name`, a Pascal string cut at 63.
+ * `tagBytes` is 0 or twelve a sector, and 0 on an MFM disk, which has
+ * none.  The sums are the caller's, made as the sectors went by.
+ */
+MMStatus mm_dc42_header(uint8_t *out, uint32_t len,
+                        const unsigned char *name, uint32_t dataBytes,
+                        uint32_t tagBytes, uint32_t dataSum,
+                        uint32_t tagSum);
+
 /* ------------------------------------------------------------------ */
 /* DART                                                                */
 /* ------------------------------------------------------------------ */
@@ -3948,6 +3966,42 @@ int      mm_floppy_name(const uint8_t *block, uint32_t len,
  */
 MMStatus mm_floppy_tags(const MMImageInfo *info, const MMReader *r,
                         uint32_t first, uint32_t count, uint8_t *out);
+
+/* ------------------------------------------------------------------ */
+/* An image made of a mounted volume (src/mm_volimg.c, decision 58)    */
+/* ------------------------------------------------------------------ */
+
+/* Whose block a drive's block 2 is. */
+enum {
+    kMMVolOther = 0,   /* none of these: nothing to compare, no bit      */
+    kMMVolMFS,
+    kMMVolHFS,
+    kMMVolWrapper,     /* HFS, around an HFS+ volume (Drive Setup's)     */
+    kMMVolHFSPlus      /* an HFS+ header with nothing around it          */
+};
+
+typedef struct {
+    uint8_t  kind;
+    /* How many 512-byte blocks of the drive the file system says it
+       covers; 0 when it does not say, or says more than 2 GB. */
+    uint32_t fsBlocks;
+    /* kMMVolWrapper: the drive's block holding the embedded volume's
+       header, which is what changes when that volume does.  2 for every
+       other kind. */
+    uint32_t headerBlock;
+} MMVolLook;
+
+/* `block2` is the drive's block 2, 512 bytes.  Never fails: a block that
+   is nobody's is kMMVolOther. */
+void mm_volimg_look(const uint8_t *block2, uint32_t len, MMVolLook *out);
+
+/*
+ * Set "unmounted cleanly" in a COPY of an HFS master directory block or
+ * an HFS+ volume header: 1 when the block is one of the two and the bit
+ * is now set, 0 for any other block, which is left as it was.  The disk
+ * is never written (src/mm_volimg.c says why the copy differs at all).
+ */
+int  mm_volimg_mark_clean(uint8_t *block, uint32_t len);
 
 #ifdef __cplusplus
 }
