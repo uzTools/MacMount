@@ -8,7 +8,8 @@ two disks Drive Setup wrote, as qcow2 overlays (tools/qemu/hfsoverlay.py)
 only HFS+ volume any tier here can make an image of — and a second disc
 in a CD-ROM drive of its own, an Apple-partitioned hybrid, for what
 Apple's CD driver hands out as that disc's blocks.  Then
-tools/qemu/live.py takes commands from WORK/live/cmd.
+tools/qemu/live.py takes commands from WORK/live/cmd, on a timetable
+(STEPS; --hand leaves the file to whoever drives it).
 
 When the machine has gone the overlays are written out raw, every image
 found at the root of `Std` is taken off it with hfsutils, and each is
@@ -18,7 +19,8 @@ tools/vmac/volimg.py (`compare`); on this tier, as on 8.1, the disk is
 read when the run is over, so what the System wrote to it afterwards
 shows too, and the bytes are listed.
 
-    tools/qemu/volimg.py                   # then drive WORK/live/cmd
+    tools/qemu/volimg.py
+    tools/qemu/volimg.py --hand            # then drive WORK/live/cmd
 """
 import argparse
 import importlib.util
@@ -27,6 +29,8 @@ import shutil
 import struct
 import subprocess
 import sys
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -45,6 +49,56 @@ vvol = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(vvol)
 
 DISC = os.path.join(REPO, "fixtures", "hybrid_apm_iso.img")
+
+
+# Seconds to wait, then the command, from the moment the pointer has been
+# calibrated.  Measured off a session by hand, 2026-12-24.  After a drag
+# the Finder is in front, so the question takes two presses of OK: the
+# first only brings the panel's program forward.
+EXT, DISC_AT, STD, BOOT = "753 175", "753 232", "753 115", "753 45"
+OK, SAID, TARGET = "click 360 242", "click 366 226", "215 220"
+
+
+def drop(icon):
+    # The pointer is measured again first: by the third drag of a run
+    # it had drifted a whole icon down, and took the wrong one.
+    return [(2, "calibrate"), (6, "click " + icon),
+            (4, "drag %s %s" % (icon, TARGET)), (8, OK), (4, OK)]
+
+
+STEPS = (
+    [(2, "shot desk")]
+    # The disc's volume onto Std as "cd".  The name first, while the
+    # name has the keyboard; then the Desktop, the list, Std by its
+    # letters, opened, and Save.
+    + drop(DISC_AT) + [(4, "key c d"), (2, "key meta_l-d"), (2, "key tab"),
+                       (2, "key s t d"), (2, "key ret"), (3, "key ret"),
+                       (8, "shot cd-saved")]
+    # The Extended volume as "can", stopped part way.
+    + drop(EXT) + [(4, "key c a n"), (2, "key ret"),
+                   (1.2, "shot can-bar"), (0, "click 320 141"),
+                   (6, "shot can-after")]
+    # The Extended volume whole, under its own name.
+    + drop(EXT) + [(4, "key ret"), (20, "shot ext-saved")]
+    # Both rows mounted.
+    + [(2, "calibrate"), (6, "click 215 88"), (3, "click 207 168"),
+       (3, "click 210 311"), (10, "click 215 88"), (3, "click 207 197"),
+       (3, "click 210 311"), (12, "shot mounted")]
+    # Std onto itself.
+    + drop(STD) + [(4, "key s a m e"), (2, "key ret"), (5, "shot same"),
+                   (1, SAID)]
+    # The startup CD, half a gigabyte, onto Std: no room.
+    + drop(BOOT) + [(4, "key ret"), (6, "shot noroom"), (1, SAID)]
+    + [(3, "quit")])
+
+
+def feed(log, cmdf):
+    while not (os.path.exists(log) and "calibrated" in open(log).read()):
+        time.sleep(2)
+    for wait, line in STEPS:
+        time.sleep(wait)
+        with open(cmdf, "a") as f:
+            f.write(line + "\n")
 
 
 def hfs_partition(path):
@@ -89,6 +143,11 @@ def main():
     ap.add_argument("--cdev", default=os.path.join(REPO, "build", "m68k",
                                                    "MacMount.bin"))
     ap.add_argument("--no-disc", action="store_true")
+    ap.add_argument("--hand", action="store_true",
+                    help="feed nothing: WORK/live/cmd is somebody's to "
+                         "append to")
+    ap.add_argument("--limit", type=int, default=2000,
+                    help="hard seconds for the machine (tools/guard.py)")
     args = ap.parse_args()
 
     work = os.path.join(guard.TMP, "qemu-volimg")
@@ -112,10 +171,15 @@ def main():
 
     cmd = [sys.executable, os.path.join(HERE, "live.py"),
            os.path.join(work, "live"), "--cdev", args.cdev,
-           "--disk", std, "--disk", ext]
+           "--disk", std, "--disk", ext, "--limit", str(args.limit)]
     if not args.no_disc:
         cmd += ["--cd", DISC]
-    print("volimg: drive %s" % os.path.join(work, "live", "cmd"))
+    cmdf = os.path.join(work, "live", "cmd")
+    if args.hand:
+        print("volimg: drive %s" % cmdf)
+    else:
+        threading.Thread(target=feed, daemon=True, args=(
+            os.path.join(work, "live", "log"), cmdf)).start()
     rc = subprocess.run(cmd).returncode
 
     std_raw = keep(std, os.path.join(work, "std.raw"))
@@ -129,7 +193,19 @@ def main():
         whole = f.read()
     disc = whole[off:off + length]
     bad = 0
-    for name, got in sorted(root_files(std_raw, 1).items()):
+    files = root_files(std_raw, 1)
+    if not args.hand:
+        for name in ("can", "same", "MacOS9Lives"):
+            if name in files:
+                print("volimg: %-12s LEFT BEHIND on Std, %d bytes"
+                      % (name, len(files[name])))
+                bad += 1
+        for name in ("untitled", "cd"):
+            if name not in files:
+                print("volimg: %-12s NOT SAVED on Std" % name)
+                bad += 1
+        print("volimg: Std holds %s" % sorted(files))
+    for name, got in sorted(files.items()):
         if name == "MMVolImg Diag":
             for line in got.decode("mac_roman").split("\r"):
                 if line.strip():

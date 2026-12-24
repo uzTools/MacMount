@@ -248,8 +248,11 @@ def compare(name, got, src, writable):
         src = open(src, "rb").read()
     out, ok = [], True
     data = got
-    if len(src) in (409600, 819200, 737280, 1474560):
-        # Disk Copy 4.2: the header, then the sectors, then the tags.
+    if len(src) in (409600, 819200, 737280, 1474560) \
+            and len(got) != len(src):
+        # Disk Copy 4.2: the header, then the sectors, then the tags.  A
+        # volume of a floppy's size that came off another drive (a CD's
+        # partition) is a raw image, and exactly the volume's length.
         size = int.from_bytes(got[64:68], "big")
         tags = int.from_bytes(got[68:72], "big")
         want_tags = len(src) // 512 * 12 if len(src) in (409600,
@@ -281,9 +284,19 @@ def compare(name, got, src, writable):
         return out + ["    %d bytes against the disk's %d"
                       % (len(data), len(src))], False
     diff = [i for i in range(len(src)) if data[i] != src[i]]
-    allowed = []
-    if writable and 1034 in diff and data[1034] == src[1034] | 0x01:
-        allowed = [1034]
+    # The one bit: byte 10 of an HFS volume's block 2, and for an HFS+
+    # volume byte 6 of its header, which is at the volume's block 2 or,
+    # inside an HFS wrapper, at block 2 of the embedded volume.
+    clean = [1034]
+    if src[1024:1026] == b"H+":
+        clean = [1024 + 6]
+    elif src[1024:1026] == b"BD" and src[1024 + 124:1024 + 126] == b"H+":
+        per = int.from_bytes(src[1024 + 20:1024 + 24], "big") // 512
+        at = (int.from_bytes(src[1024 + 28:1024 + 30], "big")
+              + int.from_bytes(src[1024 + 126:1024 + 128], "big") * per + 2)
+        clean = [1034, at * 512 + 6]
+    allowed = [i for i in clean
+               if writable and i in diff and data[i] == src[i] | 0x01]
     rest = [i for i in diff if i not in allowed]
     out.append("    %d bytes differ from the disk%s"
                % (len(diff), ": the unmounted-cleanly bit" if diff
@@ -509,25 +522,38 @@ def main():
             # box of Standard File's own, which Return puts away.
             if "Hard" not in s.at:
                 raise SystemExit("volimg: noroom needs hard")
-            if args.system == "7.5":
-                raise SystemExit("volimg: noroom is not scripted on 7.5.3")
-            s.first_save = False
             between = [d for d in ("Locked", "Loose", "Hard") if d in s.at]
             s.insert("Small")
             s.drop(s.at["Hard"], "noroom")
             s.do("click", *ASK_OK)
             s.do("shot", "noroom-saveas")
-            for d in between:
-                s.drive(1, "noroom-" + d)
-                if d == "Locked":
-                    s.do("key", "Return")
-                    s.do("shot", "noroom-locked")
-            s.drive(1, "noroom-small")
-            s.do("type", "No Room")
+            if args.system == "7.5":
+                # The Desktop, the list, the floppy by its first letters,
+                # opened; the name is left as Standard File suggests it,
+                # the volume's.  The next save starts from here.
+                s.do("click", *SF_DESKTOP_75)
+                s.do("key", "Tab")
+                s.do("type", "Sm")
+                s.do("key", "Return")
+                s.do("shot", "noroom-small")
+                name = "Hard"
+            else:
+                for d in between:
+                    s.drive(1, "noroom-" + d)
+                    if d == "Locked":
+                        s.do("key", "Return")
+                        s.do("shot", "noroom-locked")
+                s.drive(1, "noroom-small")
+                s.do("type", "No Room")
+                name = "No Room"
+            # 7.5.3's next save finds MMTest by name again; the older
+            # Systems' would start from the floppy, so this case is their
+            # last save.
+            s.first_save = args.system == "7.5"
             s.do("key", "Return")
             s.do("watch", "noroom-said", 3, 3)
             s.do("click", *panel.ALERT_OK)
-            absent.append((s.disks["Small"], "No Room"))
+            absent.append((s.disks["Small"], name))
         elif case == "two":
             # Two disks in one drag, each asked about in its turn: Cancel
             # to the first question leaves that disk and goes on to the

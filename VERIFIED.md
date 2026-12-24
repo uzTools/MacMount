@@ -4205,6 +4205,16 @@ first press of OK brings the panel's program forward, the second answers.
 | Std, to be saved onto itself | "An image cannot be saved on the volume it is an image of. Nothing was saved." |
 | the Extended volume again, to stop it part way | not reached: Std had no room left for it, and the box said so |
 
+On a timetable instead (`tools/qemu/volimg.py`, the ordinary build), one
+run: the Extended volume's copy stopped by Cancel at 11%, nothing called
+"can" left on Std; then saved whole, and against the disk read when the
+run had ended the same one byte and no other. The third drag of that run
+took the icon below the disc's, the pointer having drifted, so the
+disc's image was not saved and what followed it in the timetable counts
+for nothing. A second run, measuring the pointer again before each drag,
+saved no image at all; why has not been looked at. **The disc's image
+has not been compared with the disc's partition.**
+
 The drives: each another reference (-53 to -56), `qType` 1; the Extended
 volume's record in the File Manager says `H+`. The panel's zone had 280
 KB free with the module and its block held.
