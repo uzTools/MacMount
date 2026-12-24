@@ -4188,6 +4188,27 @@ An expansion left to end, 6.0.8 at the emulator's speed (`panel.py
 6.0.8 and 7.0.1; without `--image` it loads an image that is not
 compressed, and nothing was expanded.
 
+### Mac OS 9.2.2, QEMU: an HFS+ volume and a CD
+
+`tools/qemu/volimg.py --hand`, a panel built with the diagnostics. Beside
+the boot CD: `Std`, Mac OS Standard, 63 MB, to save onto; a Mac OS
+Extended volume, 33 MB, HFS+ inside its wrapper; and
+`fixtures/hybrid_apm_iso.img` as a second disc in a CD-ROM drive of its
+own. After a drag the Finder is in front and the question is grey: the
+first press of OK brings the panel's program forward, the second answers.
+
+| what was dropped | result |
+|---|---|
+| the Extended volume | asked plainly, saved on Std in 714 ticks, the row "Raw image, HFS, 33M", mounted. Against the disk read when the session had ended **one byte differs**: byte 6 of block 82, the HFS+ header's attributes, 01 in the image and 00 on the disk. That is "unmounted cleanly" on an HFS+ header, the first time it has run; the wrapper's block 2 had the bit already and is the same in both |
+| the disc's volume, "Test Volume", locked | asked plainly, saved on Std, the row "Raw image, HFS, 800K", mounted. **The drive Apple's CD driver made for the disc is 1600 blocks, its Apple_HFS partition**, not the disc's 1700, and its block 2 is the volume's own. The image's bytes were not compared in this session |
+| the startup CD, a 496 MB partition | asked plainly; "There is not enough room on that disk for the image. Nothing was saved." |
+| Std, to be saved onto itself | "An image cannot be saved on the volume it is an image of. Nothing was saved." |
+| the Extended volume again, to stop it part way | not reached: Std had no room left for it, and the box said so |
+
+The drives: each another reference (-53 to -56), `qType` 1; the Extended
+volume's record in the File Manager says `H+`. The panel's zone had 280
+KB free with the module and its block held.
+
 ### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
 
 | | figure |
