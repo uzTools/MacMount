@@ -293,6 +293,9 @@ def compare(name, got, src, writable):
         blocks = sorted({i // 512 for i in rest})
         out.append("    NOT ALLOWED: %d bytes in %d blocks, the first %s"
                    % (len(rest), len(blocks), blocks[:12]))
+        if len(rest) <= 16:
+            out.append("    at byte (image, disk): " + ", ".join(
+                "%d (%02x, %02x)" % (i, data[i], src[i]) for i in rest))
     if not writable and diff:
         ok = False
     return out, ok
