@@ -85,6 +85,8 @@ typedef struct {
     Boolean       floppy;          /* .Sony's, of a floppy disk's size   */
     Boolean       tags;            /* a GCR one: twelve bytes a sector   */
     Boolean       writable;        /* the System may write to it         */
+    Boolean       behind;          /* block 2 is older than the record   */
+    MMVolRecord   record;          /* the File Manager's, as the copy began */
     Boolean       stopped;
     OSErr         err;             /* the driver's, when a read failed   */
     uint32_t      badBlock;
@@ -374,9 +376,10 @@ static uint32_t drive_blocks(MMVolRun *r, const DrvQEl *d)
 }
 
 /*
- * ONCE, and it is not enough to make the disk's block 2 the File
- * Manager's: see `changed`.  Twice in a row was tried and gave the same
- * block (VERIFIED.md).
+ * What the File Manager still holds of the volume, to the disk.  It does
+ * not always bring block 2 up to date, once or twice in a row
+ * (VERIFIED.md): `record_now` and mm_volimg_behind are what say whether
+ * it did.
  */
 static OSErr flush(const MMVolRun *r)
 {
@@ -385,6 +388,25 @@ static OSErr flush(const MMVolRun *r)
     mm_zero(&pb, (uint32_t)sizeof pb);
     pb.ioParam.ioVRefNum = r->vcb->vcbVRefNum;
     return PBFlushVolSync(&pb);
+}
+
+/*
+ * The File Manager's own record of the volume, the seven numbers an HFS
+ * master directory block repeats.  Meaningful for an HFS or an MFS
+ * volume, whose record Inside Macintosh lays out; an HFS+ volume's is
+ * made to look like one and is not trusted here (src/mm_volimg.c).
+ */
+static void record_now(const MMVolRun *r, MMVolRecord *out)
+{
+    const VCB *v = r->vcb;
+
+    out->lastModified = (uint32_t)v->vcbLsMod;
+    out->writeCount   = (uint32_t)v->vcbWrCnt;
+    out->nextCNID     = (uint32_t)v->vcbNxtCNID;
+    out->fileCount    = (uint32_t)v->vcbFilCnt;
+    out->dirCount     = (uint32_t)v->vcbDirCnt;
+    out->rootFiles    = (uint16_t)v->vcbNmFls;
+    out->freeBlocks   = (uint16_t)v->vcbFreeBks;
 }
 
 /* The volume a Standard File answer is on: its real reference number,
@@ -544,21 +566,16 @@ static void progress(MMVolRun *r, uint32_t done)
 /*
  * The one bit (src/mm_volimg.c): where this piece holds the volume's
  * block, or a wrapper's embedded header, of a volume that can be
- * written.
- *
- * TODO(spike): set whether or not the block is as new as the File
- * Manager's own record (see `changed`).  Where it is older, the image
- * says "unmounted cleanly" over counts a clean unmount would have
- * written anew; whether the bit is then left clear, or the record
- * written into the block, is the maintainer's to rule (OPEN_ITEMS.md
- * 2.59).
+ * written -- and whose block 2 was as new as the File Manager's own
+ * record when the copy began.  Where the record was ahead, the block
+ * goes into the image as the disk has it, bit clear (decision 58).
  */
 static void mark_piece(MMVolRun *r, uint32_t first, uint32_t count)
 {
     uint32_t at[2];
     short    i;
 
-    if (!r->writable)
+    if (!r->writable || r->behind)
         return;
     at[0] = 2u;
     at[1] = r->look.headerBlock;
@@ -673,19 +690,13 @@ static MMStatus copy(MMVolRun *r)
 }
 
 /*
- * Has the volume's block, or a wrapper's embedded header, changed since
- * the copy began?  After the second flush, so that a change still in
- * memory is on the disk to be seen.
- *
- * TODO(spike): IT DOES NOT SEE EVERY CHANGE, because a flush does not
- * bring the disk's block 2 up to date.  Measured (VERIFIED.md): a
- * program that wrote and flushed twice a second was seen; a single file
- * created half way through the copy was not, the block on the disk being
- * exactly what it was; and on Mac OS 8.1 the block the copy took was ten
- * seconds and five writes behind the one the disk had two seconds later.
- * What would see it (the File Manager's own record of the volume,
- * compared as well) is the maintainer's to rule (OPEN_ITEMS.md 2.59);
- * until then this is the one place the answer comes from.
+ * Has the volume changed since the copy began?  Two witnesses.  The
+ * disk's own: block 2, and a wrapper's embedded header, read again after
+ * the second flush.  And the File Manager's record of the volume, which
+ * moves at once where the disk's block may not move at all: a file
+ * created half way through a copy, flushed by nobody, left block 2 as it
+ * was and is seen in the record (VERIFIED.md).  The record is asked for
+ * an HFS or an MFS volume only (record_now).
  */
 static Boolean changed(MMVolRun *r)
 {
@@ -702,6 +713,19 @@ static Boolean changed(MMVolRun *r)
         for (i = 0; i < MM_VBLOCK_BYTES; i++)
             if (r->buf[i] != r->before[which][i])
                 return true;
+    }
+    if (r->look.kind == kMMVolHFS || r->look.kind == kMMVolMFS) {
+        MMVolRecord now;
+
+        record_now(r, &now);
+        if (now.lastModified != r->record.lastModified
+            || now.writeCount != r->record.writeCount
+            || now.nextCNID != r->record.nextCNID
+            || now.fileCount != r->record.fileCount
+            || now.dirCount != r->record.dirCount
+            || now.rootFiles != r->record.rootFiles
+            || now.freeBlocks != r->record.freeBlocks)
+            return true;
     }
     return false;
 }
@@ -782,6 +806,15 @@ static short run(MMVolRun *r)
         r->err      = ioErr;
         st          = kMMErrIO;
     }
+
+    /* The record, and whether the block just read is as new as it. */
+    record_now(r, &r->record);
+    r->behind = (Boolean)(st == kMMOk && r->look.kind == kMMVolHFS
+                          && mm_volimg_behind(r->before[0], MM_VBLOCK_BYTES,
+                                              &r->record));
+    DNUM(r, "behind", r->behind);
+    DNUM(r, "vwr0", r->record.writeCount);
+    DNUM(r, "vmod0", r->record.lastModified);
 
     if (st == kMMOk) {
         r->dlg = GetNewDialog(kMMProgressDialog, (Ptr)0, (WindowPtr)-1L);

@@ -427,7 +427,11 @@ flushed and read had a block 2 ten seconds and five writes behind the
 one the same disk showed two seconds later, nothing else on it having
 changed. So what `PBFlushVol` leaves on the disk can be older than what
 the File Manager holds for the volume (`VERIFIED.md` § `What the
-comparison does not see`). *Where:* `changed` (`mac/mm_volimg.c`).
+comparison does not see`). And the record's write count is above the block's even
+on a volume just flushed and idle (15 against 7, 17 against 11, 2078
+against 2075 on 6.0.8), its other numbers agreeing: the count moves with
+the writes that put the block there. *Where:* `changed`
+(`mac/mm_volimg.c`), `mm_volimg_behind` (`src/mm_volimg.c`).
 
 ### `-57` is `noMacDskErr`, and it is not `extFSErr`
 

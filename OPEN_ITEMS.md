@@ -203,23 +203,49 @@ Built (decision 58). What is left out, each on purpose so far:
 - **A volume that is neither HFS, HFS+ nor MFS** (a PC's, an Apple II's,
   an ISO 9660 disc through a File Access extension): copied with the
   machine held, and nothing says afterwards whether it changed.
-- **A flush does not bring block 2 up to date, and the image takes the
-  block as it is.** Measured (`VERIFIED.md` § `What the comparison does
-  not see` and the section after it): a file created mid-copy left block
-  2 on the disk untouched after the flush, so the comparison said
-  nothing; and on Mac OS 8.1 the image's block 2 was ten seconds and
-  five writes behind the one the disk had two seconds later. Such an
-  image's block 2 is older than its other blocks, and "unmounted
-  cleanly" is set on it, which stops the check a Macintosh would
-  otherwise make at mount. *To rule:* compare the File Manager's own
-  record of the volume as well; and where that record is ahead of the
-  disk's block, either leave the bit clear, or write the record into the
-  image's block (`changed` and `mark_piece`, `mac/mm_volimg.c`, both
-  TODO(spike)).
+- **The record's write count is always ahead, so the bit is never set
+  on an HFS volume.** Measured on 6.0.8 (`VERIFIED.md` § `The File
+  Manager's record as the second witness`): on a volume just flushed
+  that nothing is using, the record's write count is above the block's
+  (15 against 7, 17 against 11, 2078 against 2075) and its other six
+  numbers are the block's. Decision 58 as worded leaves the bit clear
+  wherever the record is ahead, which is then everywhere. *To rule:*
+  whether the write count alone counts (`kMMVolBehindByWriteCount`,
+  `src/mm_volimg.c`, TODO(spike)). Without it the bit would be set on an
+  idle volume and left clear where the date or a count differs, as on
+  8.1.
+- **An HFS+ volume's record is not compared.** For an HFS volume the
+  File Manager's own record of the volume is held against the disk's
+  block 2 (decision 58). An HFS+ volume's record is made to look like an
+  HFS one's, and which of its numbers repeat the header's has been
+  measured nowhere, so there the bit is set as before and only the disk's
+  blocks are compared (`mm_volimg_behind`, `src/mm_volimg.c`,
+  TODO(spike)). On 9.2.2 nothing was seen to be behind.
 - **Not run**: 9.2.2; a CD; a file server's volume; an unreadable
   block. 8.1 saves and mounts, and its comparison does not pass (the
   item above).
-- **Hardware**: `BENCH.md` § `Session 16 — a volume made into an image (decision 58)`.
+- **Hardware**: `BENCH.md` § `Session 17 — a volume made into an image (decision 58)`.
+
+### 2.60 A floppy's drive queue entry is read as a size
+
+*Claim.* `drive_blocks` (`mac/mm_mac.c`) gives the capture the host
+drive's size as the two size words of its drive queue entry, whatever
+the drive. A floppy drive's entry has no size there.
+
+*Evidence.* Measured, Mini vMac's own floppy driver, 4.1 and 6.0.8: an
+800K disk's entry is `qType` 0 with `dQDrvSz` 65535, the driver's
+two-sides and needs-flush bytes (`MACOS-NOTES.md`). Read as blocks that
+is 32 MB for an 800K disk. Read in the code only: the figure goes into
+the capture as the host disk's block count. Not known: what a real
+`.Sony`'s entry holds (§2.48 lists it as unmeasured;
+`BENCH.md` § `Session 17 — a volume made into an image (decision 58)`),
+and whether anything has ever failed for it: images on floppies mount
+in every run recorded.
+
+*Consequence.* Whatever is checked against that count is checked against
+a number that is not the disk's, for an image whose file is on a floppy.
+`drive_blocks` is unchanged; the maintainer asked for the bench
+measurement first (2026-12-24).
 
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 

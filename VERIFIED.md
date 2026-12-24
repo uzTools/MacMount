@@ -4114,9 +4114,14 @@ is over, and when the machine has gone takes each image off MMTest and
 holds it against that. **A cell
 is ✓ only where that comparison ran and the image was then mounted
 through `.MacMount`** (the drive queue read out of the machine's memory).
-The comparison allows nothing for a locked disk and, for one the System
-could write, byte 10 of the volume's block 2 with bit 0 set in the image
-and clear on the disk.
+The comparison allows nothing for a locked disk. For one the System
+could write it allows the one bit, set in the image and clear on the
+disk (byte 10 of an HFS volume's block 2, byte 6 of an HFS+ header); or,
+where the panel left the bit clear, block 2's modification date and
+write count and nothing else (decision 58). **The table is of the code
+before the File Manager's record was compared**, when the bit was set on
+every writable volume; what the rebased code does is in `The File
+Manager's record as the second witness`, below, on 6.0.8 only.
 
 | | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB | 8.1, Basilisk II |
 |---|---|---|---|---|---|
@@ -4157,6 +4162,24 @@ and clear on the disk.
   a volume's icon there yet). 7.0.1 cannot be: nothing takes a drop
   there. A CD, a file server's volume, a volume over 2 GB, an unreadable
   block: nowhere.
+
+### The File Manager's record as the second witness
+
+The branch rebased onto the driver opened at startup (decision 57), and
+the record compared as ruled. 6.0.8, 1 MB, Mini vMac, one run of each
+build.
+
+| | result |
+|---|---|
+| a locked floppy, an unlocked one, a hard disk volume, the startup disk (`tools/vmac/volimg.py 6`, every case) | each image **its disk exactly, 0 bytes different**: the bit is left clear on all three writable volumes (below). The same volume and no room refused, nothing left; all four mounted through `.MacMount`, found by its name |
+| a volume of the panel's own, dropped (`--cases loose,hard,mount,ours`) | "“Hard” was not made into an image. That volume is a mounted disk image." |
+| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed`) | **seen now**, on the floppy and on the hard disk volume: the record's file count 4 to 5 and 8 to 9, next file number 20 to 21 and 24 to 25, write count 15 to 18 and 17 to 20, while the disk's block 2 kept its write count (7 and 7, 11 and 11); the box "The volume was changed while its image was being made" was put away by the run |
+| an idle copy (`-DMM_VOLIMG_DIAG=1`) | nothing said: the record the same before and after on the floppy, the hard disk volume and the startup disk |
+| the record against the disk's block as a copy begins, the volume just flushed and idle | **the write count is ahead every time**: 15 against 7, 17 against 11, 2078 against 2075. The modification date, both file counts, the next file number and the free blocks agree |
+
+So on 6.0.8 the block counts as behind on every writable HFS volume and
+the bit is never set (`OPEN_ITEMS.md` 2.59). The other tiers have not
+been run on this code.
 
 ### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
 
@@ -4249,9 +4272,11 @@ A panel built `-DMM_VOLIMG_TOUCH=1` creates a file on the volume half way
 through its copy and flushes nothing itself (6.0.8, an 800K floppy and a
 3 MB volume). The create answered 0; after the copy's own flush, block 2
 on the disk had the write count it began with (7 and 7, 11 and 11), and
-nothing was said. So one change with no flush of its writer's is missed
-(`OPEN_ITEMS.md` 2.59). *Withdrawn:* that the block reaches the disk one
-flush late. A build that flushed twice in a row gave the same figures.
+nothing was said. So the disk's block misses a change with no flush of
+its writer's; the File Manager's record, compared since, does not (`The
+File Manager's record as the second witness`). *Withdrawn:* that the
+block reaches the disk one flush late. A build that flushed twice in a
+row gave the same figures.
 
 ### Mac OS 8.1, Basilisk II: saved and mounted, and its block 2 is behind the disk's
 
@@ -4268,8 +4293,9 @@ before and after the copy, found block 2 unchanged (33 and 33). So the
 image is the disk as its driver gave it at that moment, and the System
 wrote a newer block 2 within two seconds; flushing twice before the copy
 changed nothing. What the image's block 2 lacks is whatever the File
-Manager had not yet put on the disk, and it carries "unmounted cleanly"
-(`OPEN_ITEMS.md` 2.59).
+Manager had not yet put on the disk. That code set "unmounted cleanly"
+on it all the same; the rebased code leaves the bit clear where the
+record is ahead, and has not been run on 8.1.
 
 The drive there: another driver again (reference -63), `qType` 1,
 `dQDrvSz` 6144; the panel's zone had 10332 bytes free with the module

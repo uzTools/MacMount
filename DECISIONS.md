@@ -1754,17 +1754,24 @@ is still saved, and one sentence says it was not added.
 *The volume stays mounted*, because the startup disk has to be copyable.
 So the copy is taken from under a File Manager that is running:
 `PBFlushVol`, the drive's blocks read through its disk driver with the
-File Manager nowhere in the reading, `PBFlushVol` again, and the volume's
-block 2 (for an HFS wrapper, also the embedded HFS+ volume's header)
-compared with what it was when the copy began. A difference is said, "the
-image may be inconsistent", and the image is kept and still offered as a
-row. An MFS volume's block 2 is compared whole in the same way. A volume
-that is none of the three has no block that says it changed: it is copied
-with the machine held and nothing is compared. *What the comparison
-catches is a writer that flushes*; one file created mid-copy and flushed
-by nobody was not seen, and on Mac OS 8.1 the block 2 a flush left on the
-disk was behind the File Manager's own. Both are open, with what the bit
-should then be (`OPEN_ITEMS.md` 2.59).
+File Manager nowhere in the reading, `PBFlushVol` again, and then two
+witnesses asked whether the volume changed. The disk's: block 2 (for an
+HFS wrapper, also the embedded HFS+ volume's header) against what it was
+when the copy began. And, for an HFS or an MFS volume, the File
+Manager's own record of the volume against what IT was. A difference in
+either is said, "the image may be inconsistent", and the image is kept
+and still offered as a row. A volume that is none of the three has
+nothing that says it changed: it is copied with the machine held and
+nothing is compared.
+
+*Why the record as well* (ruled by the maintainer, 2026-12-24, on two
+measurements). A flush does not bring the disk's block 2 up to date. On
+6.0.8 a file created half way through a copy, flushed by nobody but the
+copy, left block 2 exactly as it was, once and with two flushes in a
+row, so the disk's witness said nothing. On Mac OS 8.1 the block 2 a
+copy took was ten seconds and five writes behind the one the same disk
+had two seconds later, with nothing else of the volume different. The
+record moves at once where the block may not move at all.
 
 *The machine is held for the length of the copy.* Nothing in it calls
 `SystemTask`, and between two pieces it asks only whether the user wants
@@ -1791,6 +1798,31 @@ It is the only byte of a file system this program changes: a fixed place
 in a block it has just read from the volume, behind that block's own
 signature (39). No catalog is read, so "never READ an HFS+ volume inside
 an image" (38) stands as written.
+
+*And the bit is left clear where block 2 is behind* (the same ruling).
+An unmount writes the File Manager's record into block 2; where the
+record is ahead of the block as the copy begins, the block in the image
+is not what a clean unmount would have left, and saying it was would
+spare the Macintosh that mounts the image the very check it needs. So
+there the image is exactly what the disk held, bit clear. Nothing from
+the record is written into the image. An HFS+ volume's record is not
+compared, its meaning being unmeasured (`OPEN_ITEMS.md` 2.59).
+
+*Measured once built* (6.0.8, the rebased code): the record does see the
+file a diagnostic build creates mid-copy, which the disk's block does
+not, and the box says so; an idle copy moves neither. But the record's
+WRITE COUNT is ahead of the block's on every flushed, idle volume, the
+other six numbers agreeing, so as worded the bit is left clear on every
+writable HFS volume there and each image is its disk exactly. Whether
+the write count by itself makes a block "behind" is open
+(`OPEN_ITEMS.md` 2.59, `kMMVolBehindByWriteCount`).
+
+*What then counts as the image being right* (ruled the same day): the
+disk, with the one bit set and nothing else different; or, where the bit
+was left clear, the disk, with nothing different but block 2's
+modification date and write count, which the System writes afresh within
+seconds. Any other byte is a failure (`tools/vmac/volimg.py`,
+`compare`).
 
 *What is copied is the drive's blocks, as its driver hands them.* How
 many is the drive queue entry's word, and its second word where the

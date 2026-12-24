@@ -175,7 +175,7 @@ an old MacsBug).
   bytes. The one copy this program makes is a dropped volume's blocks,
   into an image file the user names (58): the volume stays mounted, is
   read through its disk driver and never written, and the image differs
-  from it in one bit.
+  from it in one bit at most.
 - No second log reader, and no `DRVR` in MMLog (`mac/mm_logapp.c`).
 - No double-click-to-mount, drag-onto-icon or type/creator claiming.
   Dragging onto the panel window is FinderDrop's; read
