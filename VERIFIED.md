@@ -4118,15 +4118,15 @@ The comparison allows nothing for a locked disk and, for one the System
 could write, byte 10 of the volume's block 2 with bit 0 set in the image
 and clear on the disk.
 
-| | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB |
-|---|---|---|---|---|
-| a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ |
-| an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte |
-| a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte |
-| the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB | ✓ the one byte, 20.4 MB |
-| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | the Plus's own speed: stopped at 12%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) |
-| saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left | no file left (the box not looked at) |
-| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | not run |
+| | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB | 8.1, Basilisk II |
+|---|---|---|---|---|---|
+| a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ | no floppy on this tier |
+| an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte | the same |
+| a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte | saved and mounted; the comparison differs in block 2 only (below) |
+| the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB | ✓ the one byte, 20.4 MB | refused, 2 GB: "“Macintosh HD” was not made into an image. It is larger than 2 GB, the largest image MacMount makes." |
+| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | the Plus's own speed: stopped at 12%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: stopped at 38%, no file left |
+| saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left | no file left (the box not looked at) | the box, no file left |
+| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | not run | the box, no file left (150 MB onto the 3 MB volume) |
 
 - *The no-room step saves onto a floppy of its own.* When it chose the
   unlocked floppy an image had just been made of, 4.1 wrote to that
@@ -4216,7 +4216,7 @@ flush late. A build that flushed twice in a row gave the same figures.
 ### Mac OS 8.1, Basilisk II: saved and mounted, and its block 2 is behind the disk's
 
 `tools/bii/volimg.py`, a 3 MB hard disk volume (every disk is a hard disk
-on this tier), four runs: dropped through the Drag Manager, asked about,
+on this tier), five runs: dropped through the Drag Manager, asked about,
 saved on MMTest, loaded as "Raw image, HFS, 3M" and mounted through
 `.MacMount` each time. **The comparison did not pass**: against the disk
 read two seconds after Save, and in another run eight seconds after, the
