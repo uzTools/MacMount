@@ -400,13 +400,17 @@ $(M68K_BUILD)/fdrop_asm.o: finderdrop/fdrop.S $(DRAG_HDR) \
 EXMOD_CORE = mm_dart_rle mm_lzhuf mm_image_expand mm_adc \
              mm_inflate mm_codec
 EXMOD_OBJ  = $(M68K_BUILD)/mm_exmod.o $(M68K_BUILD)/mm_offer.o \
+             $(M68K_BUILD)/mm_bar.o \
              $(M68K_BUILD)/mm_expand.o \
              $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)) \
              $(M68K_BUILD)/mm_mac.o \
              $(filter-out $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)),\
                           $(CORE_M68K_OBJ))
 
-$(M68K_BUILD)/mm_offer.o: mac/mm_offer.c mac/mm_exmod.h mac/mm_expand.h \
+$(M68K_BUILD)/mm_bar.o: mac/mm_bar.c mac/mm_bar.h | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/mm_offer.o: mac/mm_offer.c mac/mm_bar.h mac/mm_exmod.h mac/mm_expand.h \
                           mac/mm_mac.h $(M68K_BUILD)/mm_strings.h \
                           $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@

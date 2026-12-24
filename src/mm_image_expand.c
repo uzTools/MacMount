@@ -344,7 +344,7 @@ MMStatus mm_image_expand_step(MMImageExpand *x)
         if (x->inWindow != (uint16_t)(x->next + 1u)) {
             x->inWindow = 0;
             st = mm_moof_track(&x->codec, &x->src, c, x->volumeBytes, out,
-                               marks, (uint8_t *)0);
+                               marks, x->tagOut);
             if (st != kMMOk)
                 break;
             x->inWindow = (uint16_t)(x->next + 1u);
