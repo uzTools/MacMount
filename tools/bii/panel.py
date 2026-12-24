@@ -1181,8 +1181,14 @@ def main():
         args.tag = "many"
     if args.drop_folder and not args.tag:
         args.tag = "folder-" + args.drop_folder
-    if args.drop_disk and not args.tag:
-        args.tag = "disk-" + args.drop_disk
+    if args.drop_disk:
+        # This run was of the WALK of a dropped disk, and what it
+        # expected -- four rows, the startup disk walked and timed -- is
+        # what a disk no longer does.
+        raise SystemExit("panel: a disk dropped on the panel is made into "
+                         "an image now, not walked (decision 58): "
+                         "tools/bii/volimg.py runs that.  A folder is "
+                         "still walked: --drop-folder")
 
     if not os.path.exists(args.cdev):
         raise SystemExit("panel: no %s — build it with `make cdev`" % args.cdev)
