@@ -8,6 +8,7 @@ line, logging each to OUT/log:
 
   click X Y [N]   drag X1 Y1 X2 Y2   press X Y   release X Y
   key NAME...     shot NAME          quit
+  calibrate       — measure the pointer again
   drvq            — the drive queue and the volume queue's drive fields,
                     read out of the guest RAM (tools/bii/live.py's reader)
 
@@ -151,6 +152,11 @@ def main():
                         m.release(int(p[1]), int(p[2]))
                     elif c == "key":
                         m.key(*p[1:])
+                    elif c == "calibrate":
+                        # The pointer is relative and drifts over a long
+                        # run: measured again before anything small is
+                        # aimed at (tools/qemu/mac99.py).
+                        m.calibrate()
                     elif c == "shot":
                         n += 1
                         path = os.path.join(out, "%02d-%s.png" % (n, p[1]))
