@@ -30,7 +30,7 @@ from mac99 import Machine                                  # noqa: E402
 NAME = "ATest.img"
 
 
-def build(out, cdev, helper, image, startup):
+def build(out, cdev, helper, image, startup, kind, helper_name, also):
     def edit(scratch):
         hfs("hmount", scratch, PARTITION)
         try:
@@ -42,9 +42,12 @@ def build(out, cdev, helper, image, startup):
                 hfs("hcopy", "-m", os.path.abspath(cdev),
                     "%s:MacMount" % STARTUP)
             hfs("hcopy", "-m", os.path.abspath(cdev), ":MacMount")
-            hfs("hcopy", "-m", os.path.abspath(helper), ":MMOpen")
+            hfs("hcopy", "-m", os.path.abspath(helper), ":" + helper_name)
+            for spec in also:
+                path, name = spec.rsplit(":", 1)
+                hfs("hcopy", "-m", os.path.abspath(path), ":" + name)
             hfs("hcopy", "-r", os.path.abspath(image), ":" + NAME)
-            hfs("hattrib", "-t", "BINA", "-c", "MMnt", ":" + NAME)
+            hfs("hattrib", "-t", kind[0], "-c", kind[1], ":" + NAME)
         finally:
             subprocess.run(["humount", scratch], capture_output=True)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
@@ -57,17 +60,23 @@ def main():
     ap.add_argument("--cdev", default=os.path.join(REPO, "build", "m68k",
                                                    "MacMount.bin"))
     ap.add_argument("--helper", default=os.path.join(REPO, "build-mac",
-                                                     "MMOpen.bin"))
+                                                     "openers", "MMOpen.bin"))
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
     ap.add_argument("--panel-open", action="store_true")
+    ap.add_argument("--type", default="BINA")
+    ap.add_argument("--creator", default="MMnt")
+    ap.add_argument("--helper-name", default="MMOpen")
+    ap.add_argument("--also", action="append", default=[], metavar="FILE:NAME",
+                    help="one more MacBinary file at the root")
     ap.add_argument("--ram", type=int, default=512)
     ap.add_argument("--work", default=None)
     a = ap.parse_args()
     work = guard.work_dir(a.work, "qemu-openapp")
     try:
         cd = build(os.path.join(work, "open922.qcow2"), a.cdev, a.helper,
-                   a.image, a.panel_open)
+                   a.image, a.panel_open, (a.type, a.creator),
+                   a.helper_name, a.also)
         stem = os.path.join(work, "open")
         with Machine([], ram_mb=a.ram, work=work, cd=cd, limit=1500) as mac:
             mac.booted(timeout=360.0, settle=35.0)

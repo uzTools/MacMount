@@ -46,6 +46,7 @@ def main():
     ap.add_argument("--no-prime", dest="prime", action="store_false")
     ap.add_argument("--creator", default="MMnt")
     ap.add_argument("--type", default="BINA")
+    ap.add_argument("--helper-name", default="MMOpen")
     ap.add_argument("--also", action="append", default=[],
                     metavar="FILE:NAME", help="a MacBinary file more on the "
                     "image volume, such as the creator's own program")
@@ -108,7 +109,7 @@ def main():
             hrun("hattrib", "-t", a.type, "-c", a.creator, ":" + n)
     finally:
         subprocess.run(["humount", vol], capture_output=True)
-    add_file(vol, a.helper, "MMOpen", macbinary=True)
+    add_file(vol, a.helper, a.helper_name, macbinary=True)
     for spec in a.also:
         path, name = spec.rsplit(":", 1)
         add_file(vol, path, name, macbinary=True)
