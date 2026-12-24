@@ -28,7 +28,8 @@ typedef struct MMTextModuleTag {
     const char *(*wrapper)(MMWrapper w);
     const char *(*format)(MMFormatId id);
     const char *(*formatHint)(MMFormatId id);
-    const char *(*mountHint)(MMFilesystem fs);
+    const char *(*mountWhat)(MMFilesystem fs);
+    const char *(*mountNeed)(MMFilesystem fs, int readsHfsPlus);
     const char *(*container)(MMContainer c);
     const char *(*filesystem)(MMFilesystem fs);
     const char *(*cueState)(MMCueState state);

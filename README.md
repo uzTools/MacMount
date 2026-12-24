@@ -227,8 +227,9 @@ The orange cells: ISO 9660 and High Sierra are read by an external file
 system, Apple's Foreign File Access and its modules, which this project
 cannot ship. Checked: **6.0.8 no, 7.0.1 no, 7.5.3 yes, 7.6.1 yes, 8.1
 yes.** A Mac that came with a CD-ROM drive has them.
-Without them an ISO 9660 or High Sierra image gives "The system refused:
-error -57. No File Access extension for CD-ROM is installed." On System 6
+Without them an ISO 9660 or High Sierra image gives "This Macintosh
+cannot access a CD-ROM (error -57). Please install a CD-ROM driver.": the
+extensions come with Apple's. On System 6
 they cost 140288 bytes of system heap at boot, about an eighth of a 1 MB
 Mac; the two modules ask for nothing of their own.
 

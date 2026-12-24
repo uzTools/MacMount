@@ -383,85 +383,59 @@ const char *mm_cue_state_text(MMCueState state)
 }
 
 /*
- * The second half of a refusal that is not ours: the File Manager would
- * not take a volume we mounted correctly, and this says what that means
- * for the file system that was in it.  The panel puts it after the
- * number the system gave, which stays — the number is the diagnostic and
- * this is what to do about it, or that there is nothing to do.
+ * A refusal that is not ours: the File Manager would not take a volume we
+ * mounted correctly.  "This Macintosh cannot access a PC disk (error
+ * -58)." and, on a line of its own, "Please install an extension for PC
+ * disks." — the maintainer's wording, 2026-12-24.  These are the two
+ * pieces that differ; the panel has the rest (mac/mm_strings.txt).
  *
- * TWO file systems answer, and they used to answer opposite things.  ISO
- * 9660 and High Sierra go through one translator, whichever is in front,
- * so there is one sentence for the pair.
+ * IT SAYS WHAT HAPPENED AND NOT WHY.  It used to say that no extension
+ * was installed, which nothing here knows: one may be, and not take this
+ * disk, or the disk may be damaged.  Nothing asks what is installed or
+ * what system this is; the mount that has just been refused was the
+ * question (decision 13).
  *
- * **IT NAMES NO PRODUCT, AND THAT IS THE POINT.**  It used to name
- * Apple's package, and then the sibling this installer carries.  Both
- * were wrong in the same way: ANY external file system that reads the
- * format will do, and a sentence naming one of them tells a user with
- * another that they are missing something they have.  What is missing is
- * a CATEGORY, so the category is what is named.
+ * IT NAMES TWO PRODUCTS, PC Exchange for a PC's disks and an Apple II's,
+ * both of which it reads, and Adaptec's UDF Volume Access: ruled
+ * 2026-12-24, because nothing vaguer tells anybody what to look for.  A CD-ROM's is "a CD-ROM driver", the
+ * maintainer's words too: the File Access extensions that read the disc
+ * come with one.  An MFS disk keeps the category, which is what is
+ * printed on the icon.
  *
- * "File Access" is that category in the only vocabulary a user has.
- * Every one of these ever shipped is called it — Apple's Foreign File
- * Access and its ISO 9660 and High Sierra modules, and both siblings —
- * so it is the word that finds the answer, and the one printed on the
- * file when they find it.  "External file system" is what the technical
- * documentation calls the same thing and appears on no icon anywhere.
- *
- * WHERE TO GET ONE IS NOT HERE.  This line shares two lines of a box
- * with the number the system gave, and "install one and restart" does
- * not fit beside it — but the deeper reason is that naming a place to
- * go is documentation's job and changes, while the fact that nothing on
- * this machine reads the format does not.  Decision 3 is satisfied by
- * the reason being next to the thing that cannot happen; it does not
- * require a shop.
- * MFS was the other kind: Apple took it out of the File Manager in Mac
- * OS 8, an MFS image is refused there with the same error number an ISO
- * gets on a machine with no translator, and there was no module for
- * anybody to install.  This said so, and it said which System still
- * reads one, because that was the only thing a user could act on.
- *
- * **THAT SENTENCE SAID "AND NEVER WILL", AND IT WAS WRONG BY THE TIME IT
- * WAS TRUE OF NOTHING ELSE.** The slot such a module goes in is Apple's
- * File System Manager, and one now exists to go in it: an MFS extension,
- * a separate program, which mounts an MFS disk on Mac OS 8.1 and
- * 9.2.2 and has been driven through a Finder on both.  So the two answers
- * are the same shape again, and this says which.
- *
- * **And the shape they now share is the better one.** Both of these
- * named a file to go and find when they were written; both name
- * something the installer CARRIES.  So the sentence is the same
- * sentence and what it costs the reader has halved — it points at a
- * program they already have rather than at a hunt.
- *
- * It is still Apple's removal being reported and not a version test of
- * ours: nothing here asks what system it is on.  The mount attempt is the
- * probe (decision 13), and this text is only ever reached because a real
- * one came back refused.
- *
- * Empty for HFS, which needs nothing anywhere.
+ * Empty for HFS, which needs nothing anywhere: the number is all there is
+ * to say.
  */
-const char *mm_mount_hint_text(MMFilesystem fs)
+const char *mm_mount_what_text(MMFilesystem fs)
+{
+    switch (fs) {
+    case kMMFSHFS:        return "";
+    case kMMFSISO9660:
+    case kMMFSHighSierra: return "a CD-ROM";
+    case kMMFSMFS:        return "an MFS disk";
+    case kMMFSHFSPlus:    return "an HFS+ volume";
+    case kMMFSFAT:        return "a PC disk";
+    case kMMFSProDOS:     return "an Apple II disk";
+    case kMMFSUDF:        return "a UDF disk";
+    default:              return "this disk";
+    }
+}
+
+/*
+ * What to install, or empty where there is nothing to name: a disk of
+ * nobody knows what, and an HFS+ volume refused by a File Manager that
+ * reads HFS+ (`readsHfsPlus`), which is a damaged one.
+ */
+const char *mm_mount_need_text(MMFilesystem fs, int readsHfsPlus)
 {
     switch (fs) {
     case kMMFSISO9660:
-    case kMMFSHighSierra:
-        return "No File Access extension for CD-ROM is installed.";
-    case kMMFSMFS:
-        return "No File Access extension for MFS is installed.";
-    /* The rest load because the image is one (decision 55), and the same
-       refusal means the same thing: nothing here reads what is on it. */
+    case kMMFSHighSierra: return "a CD-ROM driver";
+    case kMMFSMFS:        return "a File Access extension for MFS";
+    case kMMFSHFSPlus:    return readsHfsPlus ? "" : "Mac OS 8.1 or later";
     case kMMFSFAT:
-        return "No extension for PC disks is installed.";
-    case kMMFSProDOS:
-        return "No extension for Apple II disks is installed.";
-    case kMMFSUDF:
-        return "No extension for UDF discs is installed.";
-    case kMMFSHFSPlus:
-        return "Mac OS Extended needs Mac OS 8.1 or later.";
-    case kMMFSUnknown:
-        return "Nothing installed reads what is on this disk.";
-    default:
-        return "";
+    case kMMFSProDOS:     return "PC Exchange";
+    case kMMFSUDF:        return "UDF Volume Access";
+    default:              return "";
     }
 }
 

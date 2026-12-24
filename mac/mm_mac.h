@@ -1082,4 +1082,7 @@ Boolean mm_mac_mount_kept(short drvrRef, short driveNum);
 /* MultiFinder or System 7 running: _OSDispatch implemented. */
 Boolean mm_mac_multifinder_running(void);
 
+/* Does this machine's File Manager read Mac OS Extended (decision 38)? */
+uint8_t mm_mac_reads_hfs_plus(void);
+
 #endif /* MM_MAC_H */

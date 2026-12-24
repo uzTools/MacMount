@@ -2941,8 +2941,10 @@ on; what Mount did:
 | HFS+, a header and no catalog | −57 | −58 | −58 | not run | not run |
 | Disk Copy 4.2 of noise | −57 | −58 | −58 | −58 | not run |
 
-Every refusal named what is missing ("No extension for PC disks is
-installed."), and on the three Plus systems the drive queue held no drive
+Every refusal said what it was about (the words are 2026-12-24's since, photographed on 6.0.8 and 7.0.1:
+"This Macintosh cannot access a PC disk (error -58)." and, on its own line,
+"Please install PC Exchange."),
+and on the three Plus systems the drive queue held no drive
 of ours after the last of them. PC Exchange was sent nothing it did not
 get from any floppy: its reads and one icon question are all the driver's
 log has. A 1.4 MB PC floppy also mounted on 7.5.3 and 8.1, and unmounted by

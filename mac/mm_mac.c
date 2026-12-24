@@ -199,7 +199,6 @@ int mm_mac_rsrc_reader(short vRefNum, long dirID, const unsigned char *name,
  * the first that does not is what the panel would have said about the
  * expanded image, by name, without the image existing.
  */
-static uint8_t reads_hfs_plus(void);
 
 MMStatus mm_mac_peek_detect(MMPeek *pk, MMMacWork *work, MMImageInfo *info)
 {
@@ -208,7 +207,7 @@ MMStatus mm_mac_peek_detect(MMPeek *pk, MMMacWork *work, MMImageInfo *info)
     if (!pk || !work || !info)
         return kMMErrParam;
     mm_peek_reader(pk, &rd);
-    work->detect.hfsPlus = reads_hfs_plus();
+    work->detect.hfsPlus = mm_mac_reads_hfs_plus();
     return mm_detect(&rd, work->scratch, (uint32_t)sizeof(work->scratch),
                      &work->detect, info);
 }
@@ -2339,7 +2338,7 @@ static Boolean ask_gestalt(OSType selector, long *attr)
 #define kGestaltFSAttr          0x66732020L  /* 'fs  '                    */
 #define kFSSupportsHFSPlusVols  9            /* gestaltFSSupportsHFSPlusVols */
 
-static uint8_t reads_hfs_plus(void)
+uint8_t mm_mac_reads_hfs_plus(void)
 {
     long attr;
 
@@ -2600,7 +2599,7 @@ MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
     MMReader         reader;
     MMStatus         st;
 
-    work->detect.hfsPlus = reads_hfs_plus();
+    work->detect.hfsPlus = mm_mac_reads_hfs_plus();
 
     /* ---- what the image is, and where the volume inside it lives ---- */
 

@@ -133,7 +133,7 @@
  * to mount an image; setting a machine up is a different act, done once,
  * and the period did it with an Installer.
  *
- * What the panel still does is SAY SO: mm_mount_hint_text says what is
+ * What the panel still does is SAY SO: mm_mount_need_text says what is
  * missing when a mount is refused for want of something, which is
  * decision 3's rule — the reason goes next to the thing that cannot
  * happen.  It names a CATEGORY and never a product, because any external
@@ -5281,9 +5281,9 @@ static void say_mount_refusal(MMPanel *pan, OSErr err, MMFilesystem fs)
      * one is a different program (MACOS-NOTES.md) — and the file system
      * alone is not either, since an ISO image that failed for want
      * of memory would then be answered with an extension.  So the
-     * pair chooses the sentence, and mm_mount_hint_text writes it:
-     * each says which kind of File Access extension this machine
-     * has not got, and everything else gets the number on its own.
+     * pair chooses the sentence, and mm_mount_what_text and
+     * mm_mount_need_text write it: what could not be read, and what to
+     * install for it; everything else gets the number on its own.
      */
     if (err == fBsyErr) {
         /*
@@ -5315,17 +5315,26 @@ static void say_mount_refusal(MMPanel *pan, OSErr err, MMFilesystem fs)
         pstr(s, kSCannotMountAnyMore);
     } else {
         s[0] = 0;
-        pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
         if ((err == noMacDskErr || err == extFSErr)
             && hold_module(pan, kModText)) {
-            const char *hint = pan->tx.mountHint(fs);
+            const char *what = pan->tx.mountWhat(fs);
+            const char *need = pan->tx.mountNeed(fs,
+                                                 mm_mac_reads_hfs_plus());
 
-            if (hint[0] != '\0') {
-                pcat(s, ". ");
-                pcat(s, hint);
+            if (what[0] != '\0') {
+                pcat_str(s, kSCannotAccess);
+                pcat(s, what);
+                pcatnum(s, kSErrorInParens, (long)err, kSErrorInParensEnd);
+            }
+            if (need[0] != '\0') {
+                pcat_str(s, kSPleaseInstall);
+                pcat(s, need);
+                pcat(s, ".");
             }
             release_module(pan, kModText);
         }
+        if (s[0] == 0)
+            pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
     }
     say(pan, s);
 }

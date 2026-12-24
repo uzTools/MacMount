@@ -238,32 +238,38 @@ void test_text(void)
     CHECK(strcmp(mm_mounted_text(0), mm_mounted_text(1)) != 0);
     CHECK(strstr(mm_mounted_text(0), "lock") != NULL);
 
-    CHECK(strlen(mm_mount_hint_text(kMMFSUnknown)) > 0);
-    CHECK(strlen(mm_mount_hint_text(kMMFSFAT)) > 0);
-    CHECK(strlen(mm_mount_hint_text(kMMFSProDOS)) > 0);
-    CHECK(strlen(mm_mount_hint_text(kMMFSUDF)) > 0);
-    CHECK(strlen(mm_mount_hint_text(kMMFSHFSPlus)) > 0);
-    CHECK_STR(mm_mount_hint_text(kMMFSHFS), "");
-    CHECK(strlen(mm_mount_hint_text(kMMFSMFS)) > 0);
-    CHECK(strlen(mm_mount_hint_text(kMMFSISO9660)) > 0);
-    /* The pair still differ: they are reached through the SAME error
-       number, so a machine that refused an MFS image and one that
-       refused an ISO would otherwise read identically. */
-    CHECK(strcmp(mm_mount_hint_text(kMMFSMFS),
-                 mm_mount_hint_text(kMMFSISO9660)) != 0);
-    /* High Sierra and ISO 9660 go through one translator, so they get
-       one sentence rather than two that could drift. */
-    CHECK_STR(mm_mount_hint_text(kMMFSHighSierra),
-              mm_mount_hint_text(kMMFSISO9660));
+    /* A refused mount, in its two pieces.  Every file system has the
+       first but HFS, which needs nothing anywhere; the second is empty
+       where there is nothing to name. */
+    CHECK_STR(mm_mount_what_text(kMMFSHFS), "");
+    CHECK_STR(mm_mount_need_text(kMMFSHFS, 0), "");
+    CHECK_STR(mm_mount_what_text(kMMFSUnknown), "this disk");
+    CHECK_STR(mm_mount_need_text(kMMFSUnknown, 0), "");
+    CHECK_STR(mm_mount_what_text(kMMFSFAT), "a PC disk");
+    CHECK_STR(mm_mount_what_text(kMMFSProDOS), "an Apple II disk");
+    CHECK_STR(mm_mount_what_text(kMMFSUDF), "a UDF disk");
+    CHECK_STR(mm_mount_what_text(kMMFSHFSPlus), "an HFS+ volume");
+    CHECK_STR(mm_mount_what_text(kMMFSISO9660), "a CD-ROM");
+    CHECK_STR(mm_mount_what_text(kMMFSHighSierra), "a CD-ROM");
+    /* Told to install the system it is running, a user with a damaged
+       volume is told something false. */
+    CHECK_STR(mm_mount_need_text(kMMFSHFSPlus, 0), "Mac OS 8.1 or later");
+    CHECK_STR(mm_mount_need_text(kMMFSHFSPlus, 1), "");
+    CHECK_STR(mm_mount_need_text(kMMFSFAT, 0), "PC Exchange");
+    CHECK_STR(mm_mount_need_text(kMMFSProDOS, 0), "PC Exchange");
+    CHECK_STR(mm_mount_need_text(kMMFSUDF, 0), "UDF Volume Access");
+    CHECK_STR(mm_mount_need_text(kMMFSISO9660, 0), "a CD-ROM driver");
+    /* The category that is printed on the icon. */
+    CHECK(strstr(mm_mount_need_text(kMMFSMFS, 0), "File Access"));
+    CHECK_STR(mm_mount_need_text(kMMFSHighSierra, 0),
+              mm_mount_need_text(kMMFSISO9660, 0));
     /*
-     * ---- AND NO PRODUCT IS NAMED, which is the property to pin ----
+     * ---- AND TWO PRODUCTS ARE NAMED, which is the property to pin ----
      *
-     * Any external file system that reads the format will do.  This line
-     * named Apple's package once and the carried sibling later, and both
-     * told a user who had the OTHER one that they were missing something
-     * they had.  It names the category now, and these are the names it
-     * must never go back to -- including our own, which is the one a
-     * future session is most likely to think is helpful.
+     * PC Exchange, for the two it reads, and UDF Volume Access; for the
+     * rest what kind of thing it is, since naming one file tells a user who has another that
+     * they lack something they have.  And the whole of it fits the box: six lines of Chicago 12, about 30
+     * characters each (mac/mm_cdev.r, -4047), with two to spare.
      */
     {
         static const char *const forbidden[] = {
@@ -273,54 +279,19 @@ void test_text(void)
         };
         int fs, k;
 
-        for (fs = 0; fs <= (int)kMMFSHighSierra; fs++) {
-            const char *h = mm_mount_hint_text((MMFilesystem)fs);
+        for (fs = 0; fs <= (int)kMMFSUDF; fs++) {
+            char line[256];
 
+            strcpy(line, "This Macintosh cannot access ");
+            strcat(line, mm_mount_what_text((MMFilesystem)fs));
+            strcat(line, " (error -32768).");
+            CHECK(strlen(line) <= 64);
+            strcpy(line, "Please install ");
+            strcat(line, mm_mount_need_text((MMFilesystem)fs, 0));
+            CHECK(strlen(line) <= 64);
             for (k = 0; k < (int)(sizeof forbidden / sizeof forbidden[0]);
-                 k++) {
-                if (strstr(h, forbidden[k]) != NULL) {
-                    mm_test_fail(__FILE__, __LINE__,
-                                 "the mount hint names a product: \"%s\" "
-                                 "is in \"%s\"", forbidden[k], h);
-                } else {
-                    mm_test_checks++;
-                }
-            }
-        }
-    }
-    /* And it names the category a user can actually search for, which is
-       what is printed on every one of these files ever shipped. */
-    CHECK(strstr(mm_mount_hint_text(kMMFSISO9660), "File Access") != NULL);
-    CHECK(strstr(mm_mount_hint_text(kMMFSMFS), "File Access") != NULL);
-    CHECK_STR(mm_mount_hint_text(kMMFSHighSierra),
-              mm_mount_hint_text(kMMFSISO9660));
-    /*
-     * It is measured in composition and never on its own, which is why
-     * there is no fits() call here.  The hint never reaches the panel by
-     * itself: it is appended to the number the system gave, on item 11 of
-     * mac/mm_cdev.r, which is two lines deep — so the 44-character
-     * one-line cap the rest of these strings obey is the wrong ruler for
-     * it, and 88 is the right one.  Every value goes through, not just
-     * the two that have text, because a file system added later with a
-     * long sentence would overflow the same line.
-     */
-    {
-        char line[256];
-        size_t n;
-
-        for (i = 0; i <= (int)kMMFSHighSierra + 2; i++) {
-            /* The widest the number can be, so the check does not pass
-               on -57 and fail on somebody's -32768. */
-            strcpy(line, "The system refused: error -32768. ");
-            strcat(line, mm_mount_hint_text((MMFilesystem)i));
-            n = strlen(line);
-            if (n > 88) {
-                mm_test_fail(__FILE__, __LINE__,
-                             "refusal line is %zu characters: \"%s\"",
-                             n, line);
-            } else {
-                mm_test_checks++;
-            }
+                 k++)
+                CHECK(strstr(line, forbidden[k]) == NULL);
         }
     }
 

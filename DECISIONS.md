@@ -1069,7 +1069,8 @@ unchanged, byte for byte: none of this was ever system heap
 (`MACOS-NOTES.md` — shrinking the panel buys no mounts, shrinking
 the driver does).
 
-*What the panel keeps is the sentence, and it names NO PRODUCT.* A
+*What the panel keeps is the sentence, and it names NO PRODUCT* (but
+PC Exchange and UDF Volume Access: 55). A
 mount refused for want of a translator says which kind of File
 Access extension the machine has not got — decision 3's rule, the
 reason next to the thing that cannot happen. It named a product
@@ -1617,8 +1618,11 @@ it, and Mount is offered for every row.** Ruled by the maintainer,
 2026-12-23: file system extensions were made for more formats than this
 program will ever have a list of, so the line is not what is known to
 mount. It was the ISO 9660 rule already (13): nobody asks whether a
-translator is installed, the mount is tried, and a refusal says what kind
-of extension is missing and never a product.
+translator is installed, the mount is tried, and a refusal says what could
+not be accessed and what to install: PC Exchange by name for a PC's and an
+Apple II's disks, UDF Volume Access for UDF, and "a CD-ROM driver" for a CD-ROM (the maintainer,
+2026-12-24), the kind of extension for the rest. It never says that none is installed, since the disk may be damaged
+or not one the extension takes.
 
 *What found it out:* PC Exchange mounts FAT and ProDOS volumes from
 `.MacMount` on 7.5.3 and 8.1 with nothing changed in the driver

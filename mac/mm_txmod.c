@@ -12,7 +12,8 @@ void mm_txmod_fill(MMTextModule *m)
     m->wrapper    = mm_wrapper_text;
     m->format     = mm_format_text;
     m->formatHint = mm_format_hint_text;
-    m->mountHint  = mm_mount_hint_text;
+    m->mountWhat  = mm_mount_what_text;
+    m->mountNeed  = mm_mount_need_text;
     m->container  = mm_container_text;
     m->filesystem = mm_filesystem_text;
     m->cueState   = mm_cue_state_text;

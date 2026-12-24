@@ -37,6 +37,8 @@ SETS = {
               ("hfsplus_bare.img", None)],
     "read": [("pc_720k.img", "PCDISK720"), ("dc42_prodos.image", "PRODISK"),
              ("pc_hd.img", "PCHARD")],
+    # With no CD-ROM software on the disk: 6.0.8's and 7.0.1's.
+    "cd": [("iso_basic.iso", None), ("hs_basic.iso", None)],
 }
 # The third icon down the right of the 7.5.3 desktop.
 FIRST_VOLUME = (476, 150)

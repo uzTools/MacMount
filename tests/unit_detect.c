@@ -1032,7 +1032,7 @@ static void known(const char *name, MMFilesystem fs, MMContainer container,
     CHECK_EQ(mm_media_kind(&info), kind);
     CHECK_STR(info.volName, volName);
     CHECK(info.denial != kMMWriteOk);
-    CHECK(mm_mount_hint_text(info.fs)[0] != '\0');
+    CHECK(mm_mount_what_text(info.fs)[0] != '\0');
 }
 
 void test_detect_known_images(void)

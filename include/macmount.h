@@ -689,35 +689,14 @@ typedef enum {
 } MMFilesystem;
 
 /*
- * What a refusal by the SYSTEM means, for a file system we mounted
- * correctly.  Two of them have something to say, and they used to say
- * opposite things.  ISO 9660 and High Sierra reach the volume through a
- * translator that is not part of the File Manager; without one the mount
- * comes back as a number — noMacDskErr on System 6, extFSErr on System 7
- * — that is accurate and tells the user nothing they can act on.  MFS
- * comes back with that same number on Mac OS 8, where Apple removed it
- * from the File Manager.
- *
- * **Neither sentence names a product, and that is deliberate.**  The
- * first named Apple's Foreign File Access, then the sibling the
- * installer carries; both were wrong the same way, because ANY external
- * file system that reads the format will do and naming one tells a user
- * with another that they lack something they have.  What is missing is a
- * category, so the category is named: "File Access", which is what every
- * one of these is actually called on the icon.
- *
- * Decision 3's rule is satisfied by the reason standing next to the
- * thing that cannot happen.  It does not require the panel to say where
- * to buy one, and a panel that did would be a line to keep true every
- * time somebody else shipped a translator.
- *
- * It is here beside the file system rather than in the cdev because it
- * is decided by which file system was found, and decision 3's reasoning
- * applies past the write checkbox: the text belongs next to the code
- * that decides it.  Empty for a file system that needs nothing, so the
- * caller can always append it.
+ * What a refusal by the SYSTEM is about, for a file system we mounted
+ * correctly, as the two pieces of the panel's sentence: "This Macintosh
+ * cannot access <what> (error -58)." and "Please install <need>."  The
+ * first is empty for HFS and the second where there is nothing to name
+ * (src/mm_text.c).
  */
-const char *mm_mount_hint_text(MMFilesystem fs);
+const char *mm_mount_what_text(MMFilesystem fs);
+const char *mm_mount_need_text(MMFilesystem fs, int readsHfsPlus);
 
 /* What a mounted row says.  See mm_text.c: the argument is whether the
    image file stays open after the panel closes, which is a property of
