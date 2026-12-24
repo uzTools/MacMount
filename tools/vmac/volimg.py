@@ -363,6 +363,11 @@ def main():
                          "copy must end in the box that says the volume "
                          "changed, which is put away, and the images are "
                          "not compared")
+    ap.add_argument("--cancel-big", type=int, default=0, metavar="MB",
+                    help="`cancel` copies an empty volume of this size "
+                         "instead of the startup disk: something that "
+                         "lasts at the emulator's own speed, where a "
+                         "System that will not be driven at 1x is run")
     ap.add_argument("--cancel-after", type=float, default=3.0,
                     help="seconds into the copy at which `cancel` presses "
                          "Cancel")
@@ -388,7 +393,8 @@ def main():
     boot_kb = os.path.getsize(os.path.join(
         panel.VMAC_HOME, panel.SYSTEMS[args.system][0])) // 1024
     # Room on MMTest for every image a run saves there, and some over.
-    test_kb = boot_kb + 800 * 2 + 3072 + 2048 + 4096
+    test_kb = boot_kb + 800 * 2 + 3072 + 2048 + 4096 \
+        + args.cancel_big * 1024
     cmd = [sys.executable, os.path.join(HERE, "panel.py"), "--system",
            args.system, "--no-prime", "--live", "--until", "panel",
            "--volume-kb", str(test_kb), "--work", work]
@@ -467,7 +473,14 @@ def main():
             s.save("boot", max(args.copy_seconds, 12), 6)
             copied(None, boot_disk, True)
         elif case == "cancel":
-            s.drop(s.boot, "cancel")
+            if args.cancel_big:
+                big = os.path.join(work + "-disks", "Big.dsk")
+                make_volume(big, args.cancel_big * 1024, "Big", [])
+                s.disks["Big"] = big
+                s.insert("Big")
+                s.drop(s.at["Big"], "cancel")
+            else:
+                s.drop(s.boot, "cancel")
             s.do("click", *ASK_OK)
             s.do("shot", "cancel-saveas")
             s.to_test("cancel")
@@ -626,7 +639,8 @@ def main():
         log_ = fork_of(boot_disk, "MMTouch Log") or b""
         ticks = [int(x) for x in log_.decode("ascii", "replace").split("\r")
                  if x.strip().isdigit()]
-        diag_ = (fork_of(boot_disk, "MMVolImg Diag") or b"").decode(
+        diag_ = (fork_of(test_disk, "MMVolImg Diag")
+                 or fork_of(boot_disk, "MMVolImg Diag") or b"").decode(
             "mac_roman")
         t0 = n = None
         for word in diag_.replace("\r", " ").split():
@@ -673,9 +687,11 @@ def main():
         if sorted(up) != sorted(want):
             print("volimg: WANTED %s" % want)
             bad += 1
-    diag = fork_of(boot_disk, "MMVolImg Diag")
-    if diag:
-        for line in diag.decode("mac_roman").split("\r"):
+    # Beside the images, and on the startup disk for a volume refused
+    # before it had anywhere to be saved.
+    for vol in (test_disk, boot_disk):
+        diag = fork_of(vol, "MMVolImg Diag")
+        for line in (diag or b"").decode("mac_roman").split("\r"):
             if line.strip():
                 print("volimg: diag: " + line.strip())
     for d in (work, work + "-disks"):

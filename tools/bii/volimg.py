@@ -53,23 +53,56 @@ _spec.loader.exec_module(vvol)
 
 
 # Seconds to wait, then the command; SNAP reads `Hard` off the host.
-# The box at startup ("may not have been shut down properly"), the icon
-# of Hard dragged onto the panel, OK to the question, Standard File taken
-# to the Desktop and to MMTest by its first letters, opened, saved; then
-# the panel's title bar, the row and Mount.  The two letters go together:
-# a second apart, the second starts again and finds Macintosh HD.  And
-# the disk is read two seconds after Save: eight seconds after, 8.1 had
-# written its block 2 again (a date ten seconds on, a write count five
-# up), with nothing else on it changed.
+# The box at startup ("may not have been shut down properly"), then each
+# case: an icon dragged onto the panel, OK to the question, Standard
+# File taken to the Desktop and into a volume by its first letters, and
+# Save.  The letters go together: a second apart, the second starts
+# again and "mm" finds Macintosh HD.  The disk is read two seconds after
+# Save: 8.1 writes its block 2 again within seconds.
 SNAP = "snap"
-STEPS = [(85, "click 469 275"), (50, "shot desk"),
-         (1, "click 463 240"), (3, "drag 463 240 215 190"),
-         (6, "shot ask"), (1, "click 360 242"), (4, "click 350 149"),
-         (3, "key Tab"), (1, "key m"), (0, "key m"), (2, "shot mmtest"),
-         (1, "key Return"), (3, "key Return"), (2, SNAP),
-         (6, "shot saved"), (1, "click 215 50"), (3, "click 210 130"),
-         (3, "click 210 273"), (12, "drvq"), (0, "shot mounted"),
-         (1, "quit")]
+OK, SAID = "click 360 242", "click 366 226"     # the question; a box
+DESKTOP, TARGET = "click 350 149", "215 190"
+HARD, TEST, BIG = "463 240", "463 180", "463 308"
+# The startup disk's icon is a flat drive, twelve pixels tall, under a
+# hand twice its height: a press at (600, 42), in the hand's half, is on
+# nothing and drags out a selection rectangle (measured off the
+# photograph); the drive itself is at y 46 to 57.
+STARTUP = "595 52"
+
+
+def drop(icon, tag):
+    return [(3, "click " + icon), (3, "drag %s %s" % (icon, TARGET)),
+            (6, "shot " + tag)]
+
+
+def to_volume(letters):
+    """Standard File to the Desktop and into the volume those letters
+    find; the letters go together."""
+    return [(4, DESKTOP), (3, "key Tab")] + [
+        (1 if i == 0 else 0, "key " + c) for i, c in enumerate(letters)] + [
+        (2, "key Return")]
+
+
+STEPS = (
+    [(85, "click 469 275"), (50, "shot desk")]
+    # Hard, saved on MMTest, and read on the host two seconds later.
+    + drop(HARD, "ask") + [(1, OK)] + to_volume("mm")
+    + [(3, "key Return"), (2, SNAP), (6, "shot saved")]
+    # The startup disk: 2 GB, one block past the largest image.
+    + drop(STARTUP, "toobig") + [(1, SAID)]
+    # MMTest onto itself: Standard File is still there.
+    + drop(TEST, "same-ask") + [(1, OK), (4, "key Return"),
+                                (4, "shot same"), (1, SAID)]
+    # Big onto Hard, which has not the room.
+    + drop(BIG, "noroom-ask") + [(1, OK)] + to_volume("h")
+    + [(3, "key Return"), (5, "shot noroom"), (1, SAID)]
+    # Big onto MMTest, stopped part way.
+    + drop(BIG, "cancel-ask") + [(1, OK)] + to_volume("mm")
+    + [(3, "key Return"), (1.5, "shot cancel-bar"),
+       (0, "click 320 141"), (5, "shot cancel-after")]
+    # And the first image mounted.
+    + [(1, "click 215 50"), (3, "click 210 130"), (3, "click 210 273"),
+       (12, "drvq"), (0, "shot mounted"), (1, "quit")])
 
 
 def feed(cmdf, hard, snap):
@@ -87,7 +120,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cdev", default=os.path.join(REPO, "build", "m68k",
                                                    "MacMount.bin"))
-    ap.add_argument("--test-mb", type=int, default=24)
+    ap.add_argument("--test-mb", type=int, default=200)
+    ap.add_argument("--big-mb", type=int, default=150)
     ap.add_argument("--hand", action="store_true",
                     help="feed nothing: WORK/live/cmd is somebody's to "
                          "append to, and the image is held against the "
@@ -100,11 +134,14 @@ def main():
     boot = bpanel.build_boot(work, args.cdev)
     test = os.path.join(work, "mmtest.hfv")
     hard = os.path.join(work, "hard.hfv")
+    big = os.path.join(work, "big.hfv")
     make_volume(test, args.test_mb * 1024, bpanel.IMAGE_VOLUME, [])
     vvol.build_disk(hard, 3072, "Hard", 3)
+    # Large enough that its copy lasts, and sparse: nothing is on it.
+    make_volume(big, args.big_mb * 1024, "Big", [])
 
     cmd = [sys.executable, os.path.join(HERE, "live.py"),
-           os.path.join(work, "live"), boot, test, hard]
+           os.path.join(work, "live"), boot, test, hard, big]
     cmdf = os.path.join(work, "live", "cmd")
     open(cmdf, "a").close()
     snap = []
@@ -128,6 +165,17 @@ def main():
                                     else "DIFFERS"))
         print("\n".join(out))
         bad += not ok
+    if not args.hand:
+        left = 0
+        for vol, where in ((test, "MMTest"), (hard, "Hard")):
+            for name in ("Big", "MMTest", "Macintosh HD"):
+                if vvol.fork_of(vol, name) is not None:
+                    print("volimg: %-10s LEFT BEHIND on %s" % (name, where))
+                    left += 1
+        if not left:
+            print("volimg: nothing called Big, MMTest or Macintosh HD was "
+                  "left on MMTest or on Hard")
+        bad += left
     log = os.path.join(work, "live", "log")
     up = [line.split("vol ", 1)[1].split("vcbFlags")[0].strip()
           for line in (open(log).read().splitlines()

@@ -4124,7 +4124,7 @@ and clear on the disk.
 | an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte |
 | a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte |
 | the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB | ✓ the one byte, 20.4 MB |
-| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | not run | not run |
+| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | the Plus's own speed: stopped at 12%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) |
 | saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left | no file left (the box not looked at) |
 | no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | not run |
 
@@ -4158,13 +4158,26 @@ and clear on the disk.
   there. A CD, a file server's volume, a volume over 2 GB, an unreadable
   block: nowhere.
 
-**After the poll's change** (`mm_mac_box_stop` taking its event with
-`GetOSEvent`), on 6.0.8: a file dropped still loads and mounts
-(`panel.py --drop`), a folder's walk loads its three images
-(`--drop-desktop --desk-refuse folder --folder-images`), and an expansion
-ends as before on 6.0.8 and 7.0.1 (`--expand`). Cancel in the expansion's
-box and in the walk's has not been pressed since the change; it is the
-same function the two Cancel rows above pressed.
+### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
+
+`tools/vmac/boxstop.py`. An expansion: a compressed DART loaded, Expand,
+Save; the machine's open files read out of its memory while the bar is
+up and again after the stop, and the volume read when the machine has
+gone. A walk: a folder of 300 files on the desktop (2500 in a window on
+7.5.3) dragged onto the panel, the box stopped, and the panel's own box
+read off the photograph.
+
+| | the expansion's box | the walk's box |
+|---|---|---|
+| 6.0.8, 1 MB, the Plus's speed | Cancel: the file open under the bar, closed after, not on the volume. Command-period: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded."; Escape: 22 files; Command-period: 22 files |
+| 6.0.8 MultiFinder, 1 MB, the Plus's speed | Cancel: the same three; Escape: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded." |
+| 7.5.3, 4 MB, the emulator's speed | **not settled**: Cancel pressed at 71% of a 1.4 MB floppy's tracks; no row afterwards; read when the machine had been stopped, the volume has a file of that name, 0 bytes long | Cancel: "Stopped after looking at 415 files: 0 disk images loaded."; Escape: 337 files |
+
+An expansion left to end, 6.0.8 at the emulator's speed (`panel.py
+--expand --image fixtures/dart_800k_fast.dart`): the row and `mount 7
+1600` in the log. *Withdrawn:* that `--expand` alone had shown this on
+6.0.8 and 7.0.1; without `--image` it loads an image that is not
+compressed, and nothing was expanded.
 
 ### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
 
