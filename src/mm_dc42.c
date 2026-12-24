@@ -106,3 +106,79 @@ uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed)
     }
     return sum;
 }
+
+/*
+ * The tags' checksum is the data's, with the first sector's twelve bytes
+ * left out: on both 400K images in fixtures/real the sum over every tag
+ * is not the header's and the sum from byte 12 is (tests/unit_volimg.c).
+ * `tags` holds the tags of `count` sectors, the first of them sector
+ * `firstSector` of the disk; seeded like mm_dc42_checksum, a track at a
+ * time.
+ */
+uint32_t mm_dc42_tag_checksum(const uint8_t *tags, uint32_t firstSector,
+                              uint32_t count, uint32_t seed)
+{
+    uint32_t len = count * DC42_TAG_PER_SECTOR;
+
+    if (!tags || count == 0)
+        return seed;
+    if (firstSector == 0) {
+        tags += DC42_TAG_PER_SECTOR;
+        len  -= DC42_TAG_PER_SECTOR;
+    }
+    return mm_dc42_checksum(tags, len, seed);
+}
+
+/*
+ * The header Disk Copy 4.2 writes in front of a floppy disk's sectors.
+ *
+ * WHICH DISK is the size and nothing else, because the two bytes that
+ * say so follow from it on every image in fixtures/real: encoding 0 and
+ * format $02 for 400K, 1 and $22 for 800K, 3 and $22 for 1440K.  720K is
+ * encoding 2 by Apple's numbering and has no sample here: TODO(spike),
+ * DC42_FORMAT_720K is the assumption.  A size that is no floppy's is
+ * refused: this is not a container for anything else.
+ */
+#define DC42_FORMAT_720K  0x22u
+
+MMStatus mm_dc42_header(uint8_t *out, uint32_t len,
+                        const unsigned char *name, uint32_t dataBytes,
+                        uint32_t tagBytes, uint32_t dataSum,
+                        uint32_t tagSum)
+{
+    MMFloppyShape f;
+    uint8_t       n;
+
+    if (!out || !name)
+        return kMMErrParam;
+    if (len < MM_DC42_HEADER_BYTES)
+        return kMMErrNoSpace;
+    if (!mm_floppy_shape(dataBytes, &f))
+        return kMMErrUnsupported;
+    if (tagBytes != 0
+        && (f.mfm || tagBytes != dataBytes / MM_VBLOCK_BYTES
+                                     * DC42_TAG_PER_SECTOR))
+        return kMMErrParam;
+
+    mm_zero(out, MM_DC42_HEADER_BYTES);
+    n = name[0];
+    if (n > DC42_NAME_MAX)
+        n = DC42_NAME_MAX;
+    out[DC42_OFF_NAME] = n;
+    mm_copy(out + DC42_OFF_NAME + 1, name + 1, n);
+    mm_put_be32(out + DC42_OFF_DATASIZE, dataBytes);
+    mm_put_be32(out + DC42_OFF_TAGSIZE, tagBytes);
+    mm_put_be32(out + DC42_OFF_DATACKSUM, dataSum);
+    mm_put_be32(out + DC42_OFF_TAGCKSUM, tagSum);
+    if (f.mfm) {
+        out[DC42_OFF_ENCODING] = dataBytes == 737280u ? 2u : 3u;
+        out[DC42_OFF_FORMAT]   = dataBytes == 737280u ? DC42_FORMAT_720K
+                                                      : 0x22u;
+    } else {
+        out[DC42_OFF_ENCODING] = f.sides == 2 ? 1u : 0u;
+        out[DC42_OFF_FORMAT]   = f.sides == 2 ? 0x22u : 0x02u;
+    }
+    out[DC42_OFF_PRIVATE]     = (uint8_t)(DC42_PRIVATE >> 8);
+    out[DC42_OFF_PRIVATE + 1] = (uint8_t)(DC42_PRIVATE & 0xFFu);
+    return kMMOk;
+}
