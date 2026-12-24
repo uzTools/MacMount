@@ -57,7 +57,8 @@ restart it holds fewer.
    image files onto the panel's window. Dragging works on every System,
    from 4.1 to 9.2.2, including those that predate the Drag Manager,
    thanks to [FinderDrop](https://github.com/uzTools/FinderDrop), our
-   drag library; it accepts several files, a folder, or a whole disk.
+   drag library; it accepts several files or a folder. A whole disk
+   dragged onto the panel is made into an image (see below).
 3. Select its row and press Mount. The volume appears on the desktop.
 
 ### 4. Put it away
@@ -65,6 +66,39 @@ restart it holds fewer.
 Press Unmount in the panel, or drag the volume to the Trash. Unload lets
 go of the image itself. The Finder's Eject Disk command does not put a
 mounted image away: the volume stays mounted.
+
+### Make an image of a disk
+
+Drag a disk's icon onto the panel and MacMount makes an image of it: one
+file holding everything on the disk, which can be kept, copied, and
+mounted like any other image.
+
+1. It asks first. A floppy that is not locked has already been used by the
+   System by the time you drag it (the Finder has written its desktop file
+   and its dates), and MacMount says so. To have a floppy exactly as it
+   was, lock it before you put it in.
+2. It asks where to save the file, suggesting the disk's name. Not on the
+   disk itself.
+3. It shows how far it has got, with a Cancel button. The Macintosh does
+   nothing else until the copy is over.
+4. The image appears in the list, ready to mount.
+
+The disk stays where it is, so the startup disk can be copied too, onto
+another disk.
+
+- A floppy disk becomes a Disk Copy 4.2 image (400K and 800K with their
+  tags); any other disk a plain image of the volume.
+- A CD becomes an image of what its driver gives the Macintosh: the
+  volume, not the audio tracks. This has not been tried on a CD yet.
+- A disk over 2 GB, a file server's volume, and a volume MacMount itself
+  mounted are refused, each with its reason.
+- If part of the disk cannot be read, MacMount stops, says which block,
+  and saves nothing. If something changed the disk during the copy, the
+  image is kept and MacMount says it may be inconsistent.
+- Several disks in one drag are asked about one after the other.
+- On System 7.0 and 7.1 nothing can be dragged onto a control panel
+  without Apple's Drag and Drop extension, so a disk cannot be made into
+  an image there.
 
 ### Limits of the list
 

@@ -58,6 +58,7 @@
 #include "mm_hsmod.h"
 #include "mm_txmod.h"
 #include "mm_exmod.h"
+#include "mm_volimg.h"
 #include "mm_dcmod.h"
 #include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
@@ -654,6 +655,7 @@ typedef struct {
      */
     Boolean     gather;
     Boolean     gatherMore;      /* names that did not fit */
+    Boolean     gatherVolume;    /* the first refused was a volume */
     short       gatherBad;
     Str255      gatherWhy;
     /*
@@ -1253,8 +1255,8 @@ static void describe_image_held(MMPanel *pan, MMStatus status,
 
 /*
  * What a refusal about the machine says, one sentence each: said of an
- * image the capture refused, and of a dropped disk or folder the panel
- * would not walk.
+ * image the capture refused, and of a dropped folder the panel would
+ * not walk.
  */
 static short host_words(MMHostRefusal why)
 {
@@ -4935,7 +4937,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
 }
 
 /*
- * The images in a dropped folder or disk, and in the folders inside it.
+ * The images in a dropped folder, and in the folders inside it.
  *
  * Every file is offered to load_file quietly, in the catalog's order —
  * the order the Finder lists a window by name — and nothing is decided
@@ -5057,7 +5059,7 @@ static Boolean walk_tick(MMPanel *pan, long started, short depth,
 }
 
 /*
- * The images in a dropped folder or disk, and in the folders inside it.
+ * The images in a dropped folder, and in the folders inside it.
  *
  * Every file is offered to load_file quietly, in the catalog's order —
  * the order the Finder lists a window by name — and nothing is decided
@@ -6289,12 +6291,68 @@ static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
  * has left waiting.  Everything here is the panel's own housekeeping,
  * done several times a second, so nothing in it touches the disk.
  */
+/*
+ * A DROPPED VOLUME IS MADE INTO A DISK IMAGE (decision 58), by the
+ * volume-image module, which has all of it (mac/mm_volimg.h): the
+ * refusals, the question, where to save, the copy.  What is the panel's
+ * is the two ends.  A volume refused before any question joins the box
+ * at the end of the drop, with its own reason.  And the image that was
+ * saved is loaded through the one door every file comes in by -- unless
+ * the list is full, when it is still on the disk and one sentence says
+ * it was not added.
+ */
+static void volimg_say(void *p, const unsigned char *text, short kind)
+{
+    (void)p;
+    say_alert(text, kind);
+}
+
+static void image_volume(MMPanel *pan, short vRefNum,
+                         const unsigned char *name)
+{
+    MMVolImgModule vi;
+    MMVolImgJob    job;
+    Str255         why;
+    Handle         h;
+    short          got = kMMVolImgRefused;
+
+    job.vRefNum    = vRefNum;
+    job.panel      = pan;
+    job.say        = volimg_say;
+    job.why        = why;
+    job.outVRefNum = 0;
+    job.outName[0] = 0;
+    h = load_module(kMMVolImgModuleType, &vi);
+    if (h == 0) {
+        pstr(why, kSVolNoModule);
+    } else {
+        got = vi.run(&job);
+        HUnlock(h);
+    }
+    if (got == kMMVolImgRefused) {
+        if (pan->gatherBad == 0) {
+            pcopy(pan->gatherWhy, why, 255);
+            pan->gatherVolume = true;
+        }
+        gather_refused(pan, name);
+        return;
+    }
+    if (got != kMMVolImgSaved)
+        return;
+    if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
+        say_kind(pan, kSVolListFull, kSayNote);
+        return;
+    }
+    (void)load_file(pan, job.outVRefNum, 0L, job.outName, false);
+}
+
 static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
 {
         short   dropVol;
         long    dropDir;
         Str255  dropName;
         Boolean dropped = false;
+        short   fullLeft = 0;      /* not loaded: the list was full */
 
         /*
          * The drag sender's idle work — finishing a pairing the trap
@@ -6397,103 +6455,109 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
          */
         pan->gather         = true;
         pan->gatherMore     = false;
+        pan->gatherVolume   = false;
         pan->gatherBad      = 0;
         pan->gatherNames[0] = 0;
         while (fdrop_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
                              dropName)) {
+            long  folderID = 0;
+            short kind;
+
             use_panel_font(dlg);
             dropped = true;
+            kind = drop_kind(dropVol, dropDir, dropName, &folderID);
             /*
-             * The list filling up part-way through a drag: what is
-             * left is given up and said ONCE, with a number in it.
+             * A DISK is made into an image (decision 58), each one of a
+             * drag in its turn, with its own question; saying no to one
+             * goes on to the next item.  It needs no row to be made, so
+             * a full list does not stop it.
+             */
+            if (kind == 2) {
+                image_volume(pan, dropVol, dropName);
+                continue;
+            }
+            /*
+             * The list filling up part-way through a drag: the files and
+             * folders left are not loaded, and that is said ONCE, with a
+             * number in it, when the drag has been gone through.
              * load_file would refuse each of them silently — the Load
              * button is greyed when the list is full, so nothing can
              * reach it that way — and a drag has no button to grey.
              */
             if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
-                Str255 msg;
-                short  left;
-
-                left = (short)(1 + fdrop_forget_drops((WindowPtr)dlg));
-                pstr(msg, kSTheListIsFull);
-                if (left == 1)
-                    pcat_str(msg, kSOneOfTheItems);
-                else {
-                    pcatnum(msg, kSNone, (long)left,
-                            kSOfTheItemsDropped);
-                }
-                say(pan, msg);
-                break;
+                fullLeft++;
+                continue;
             }
             /*
              * A FOLDER is the images in it, and in the folders inside
-             * it; a DISK is a folder too, its root (fsRtDirID), and
-             * nothing else about it is different.  One that gave nothing
-             * says so, once, in the same words for both (the maintainer,
-             * 2026-12-12), since none of its files did.  One on a volume no capture could read -- no disk
-             * driver serves it and it is not a file server read through
-             * AFP, or it is an image's own volume -- is not walked: every file in it would be opened to be refused for
-             * the volume, so it is refused for it, in the words one of
-             * its files would get.
+             * it.  One that gave nothing says so, once (the maintainer,
+             * 2026-12-12), since none of its files did.  One on a volume
+             * no capture could read -- no disk driver serves it and it is
+             * not a file server read through AFP, or it is an image's own
+             * volume -- is not walked: every file in it would be opened
+             * to be refused for the volume, so it is refused for it, in
+             * the words one of its files would get.
              */
-            {
-                long  folderID = 0;
-                short kind = drop_kind(dropVol, dropDir, dropName,
-                                       &folderID);
+            if (kind == 1) {
+                MMHostRefusal host = mm_mac_host_refusal(dropVol);
+                short         found = 0;
+                short         why;
+                Str255        msg;
 
-                if (kind != 0) {
-                    MMHostRefusal host = mm_mac_host_refusal(dropVol);
-                    short         found = 0;
-                    short         why;
-                    Str255        msg;
+                /* A file server MacMount reads is walked: its files
+                   mount (decision 53). */
+                if (host == kMMHostNoDriver && need_work(pan)
+                    && mm_mac_afp_volume(dropVol, pan->work))
+                    host = kMMHostOk;
 
-                    /* A file server MacMount reads is walked: its files
-                       mount (decision 53). */
-                    if (host == kMMHostNoDriver && need_work(pan)
-                        && mm_mac_afp_volume(dropVol, pan->work))
-                        host = kMMHostOk;
-
-                    if (host != kMMHostOk) {
-                        why = host_words(host);
-                    } else {
-                        why = kSItHoldsNoImage;
-                        found = load_folder(pan, dropVol, folderID,
-                                            dropName);
-                    }
-                    /*
-                     * STOPPED by the user: what was loaded stays, the
-                     * rest of the drop is given up, and how far it got is
-                     * said once, as information.
-                     */
-                    if (pan->walkStopped) {
-                        msg[0] = 0;
-                        pcatnum(msg, kSWalkStopped, pan->walkFiles,
-                                kSWalkFiles);
-                        pcatnum(msg, kSNone, (long)found,
-                                found == 1 ? kSWalkLoadedOne
-                                           : kSWalkLoaded);
-                        (void)fdrop_forget_drops((WindowPtr)dlg);
-                        pan->walkStopped = false;
-                        say_alert(msg, kSayNote);
-                        break;
-                    }
-                    if (found > 0)
-                        continue;
-                    if (found < 0) {
-                        pset(msg, "\xD2");             /* a left quote  */
-                        pcatp(msg, dropName);
-                        pcat_str(msg, kSDidNotAllFit);
-                        say(pan, msg);
-                        (void)fdrop_forget_drops((WindowPtr)dlg);
-                        break;
-                    }
-                    if (pan->gatherBad == 0)
-                        pstr(pan->gatherWhy, why);
-                    gather_refused(pan, dropName);
-                    continue;
+                if (host != kMMHostOk) {
+                    why = host_words(host);
+                } else {
+                    why = kSItHoldsNoImage;
+                    found = load_folder(pan, dropVol, folderID, dropName);
                 }
+                /*
+                 * STOPPED by the user: what was loaded stays, the rest
+                 * of the drop is given up, and how far it got is said
+                 * once, as information.
+                 */
+                if (pan->walkStopped) {
+                    msg[0] = 0;
+                    pcatnum(msg, kSWalkStopped, pan->walkFiles,
+                            kSWalkFiles);
+                    pcatnum(msg, kSNone, (long)found,
+                            found == 1 ? kSWalkLoadedOne : kSWalkLoaded);
+                    (void)fdrop_forget_drops((WindowPtr)dlg);
+                    pan->walkStopped = false;
+                    say_alert(msg, kSayNote);
+                    break;
+                }
+                if (found > 0)
+                    continue;
+                if (found < 0) {
+                    pset(msg, "\xD2");             /* a left quote  */
+                    pcatp(msg, dropName);
+                    pcat_str(msg, kSDidNotAllFit);
+                    say(pan, msg);
+                    (void)fdrop_forget_drops((WindowPtr)dlg);
+                    break;
+                }
+                if (pan->gatherBad == 0)
+                    pstr(pan->gatherWhy, why);
+                gather_refused(pan, dropName);
+                continue;
             }
             (void)load_file(pan, dropVol, dropDir, dropName, false);
+        }
+        if (fullLeft != 0) {
+            Str255 msg;
+
+            pstr(msg, kSTheListIsFull);
+            if (fullLeft == 1)
+                pcat_str(msg, kSOneOfTheItems);
+            else
+                pcatnum(msg, kSNone, (long)fullLeft, kSOfTheItemsDropped);
+            say(pan, msg);
         }
         pan->gather = false;
         /*
@@ -6507,8 +6571,11 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
             unsigned char *msg = pan->gatherWhy;
 
             if (pan->gatherBad == 1) {
-                /* "<name> was not loaded. <why>", built in the names */
-                pcat_str(pan->gatherNames, kSWasNotLoaded);
+                /* "<name> was not loaded. <why>", built in the names;
+                   a volume was not made into an image. */
+                pcat_str(pan->gatherNames, pan->gatherVolume
+                                               ? kSVolNotImaged
+                                               : kSWasNotLoaded);
                 pcatp(pan->gatherNames, pan->gatherWhy);
                 msg = pan->gatherNames;
             } else {

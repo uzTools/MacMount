@@ -393,8 +393,8 @@ static int driver_named(DCtlPtr dce, const unsigned char *want);
 
 /*
  * Why nothing on this volume can be captured, asked before any of it is
- * read: by the capture, and by the panel before it walks a dropped disk
- * or folder (decision 12).  A volume not in the queue is not refused
+ * read: by the capture, and by the panel before it walks a dropped
+ * folder (decision 12).  A volume not in the queue is not refused
  * here: whoever asks next finds that out for itself.
  *
  * .MacMount's own volume first, since an external file system serving
@@ -3236,7 +3236,16 @@ MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
  * the machine for the length of the job and hands it back a piece at a
  * time, so a box that called ModalDialog would not return until
  * something was clicked, and what has to happen in between is the work.
- * One function for the expansion's box and the walk's (decision 12).
+ * One function for the expansion's box, the walk's and the copy of a
+ * volume (decision 12).
+ *
+ * THE EVENT COMES FROM THE OPERATING SYSTEM'S QUEUE, NOT FROM
+ * GetNextEvent (decision 58).  GetNextEvent is where MultiFinder gives
+ * the processor to the other programs: with one writing behind the
+ * panel, every one of its writes landed on the volume while that volume
+ * was being copied (VERIFIED.md).  GetOSEvent takes the same click and
+ * the same key off the same queue and lets nothing else run; the record
+ * it fills is whole, so the Dialog Manager tracks the button as before.
  */
 Boolean mm_mac_box_stop(DialogPtr dlg)
 {
@@ -3244,7 +3253,7 @@ Boolean mm_mac_box_stop(DialogPtr dlg)
     DialogPtr   hit;
     short       item;
 
-    if (!GetNextEvent(mDownMask | keyDownMask | autoKeyMask, &ev))
+    if (!GetOSEvent(mDownMask | keyDownMask | autoKeyMask, &ev))
         return false;
 
     if (ev.what == keyDown || ev.what == autoKey) {

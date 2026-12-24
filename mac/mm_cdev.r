@@ -101,6 +101,14 @@ data 'MMhs' (0, "MacMount host", purgeable) {
 };
 
 /*
+ * The volume-image module (mac/mm_volimg.h): a dropped volume made into
+ * a disk image, loaded for that and released after.
+ */
+data 'MMvi' (0, "MacMount volume image", purgeable) {
+    $$read("MacMount.vimod")
+};
+
+/*
  * The row icons' pixels (mac/mm_icons.h), read when the list is drawn.
  */
 data 'MMic' (0, "MacMount icons", purgeable) {
@@ -585,7 +593,35 @@ data 'dctb' (-4045, "MacMount is expanding", purgeable) {
 };
 
 /*
- * THE WALK of a dropped folder or disk: where it is looking, how many
+ * BEFORE A VOLUME IS MADE INTO AN IMAGE (mac/mm_volimg.c), always: the
+ * plain question as a note, and as a caution for a floppy disk the
+ * System has been able to write to.  OK is item 1 and the default: the
+ * answer destroys nothing.  Seven lines of Chicago 12 for the longer
+ * sentence with a volume's longest name in it.  The progress window is
+ * the expansion's, -4045.
+ */
+resource 'ALRT' (-4039, "MacMount asks before making an image",
+                 purgeable) {
+    {100, 96, 264, 416},
+    -4039,
+    { OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent },
+    noAutoCenter
+};
+
+resource 'DITL' (-4039, "MacMount asks before making an image",
+                 purgeable) {
+    {
+    /*  1 */ {132, 228, 152, 300}, Button    { enabled,  "OK" },
+    /*  2 */ {132, 148, 152, 216}, Button    { enabled,  "Cancel" },
+    /*  3 */ { 10,  78, 122, 300}, StaticText{ disabled, "^0" }
+    }
+};
+
+/*
+ * THE WALK of a dropped folder: where it is looking, how many
  * images it has found, and Cancel — the expansion's box, without the bar,
  * since nobody knows how many files a disk holds until it has been
  * walked.  Its two lines are drawn by the panel into the items'

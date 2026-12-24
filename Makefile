@@ -542,6 +542,32 @@ $(M68K_BUILD)/mm_hsmod.o: mac/mm_hsmod.c mac/mm_hsmod.h mac/mm_mac.h \
 $(M68K_BUILD)/MacMount.hsmod: $(HSMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(HSMOD_OBJ),mm_hsmod_fill,hsmod)
 
+# THE VOLUME-IMAGE MODULE, 'MMvi' (0): a dropped volume made into a disk
+# image (mac/mm_volimg.h).  It links its own copies of the destination
+# file's code and of the progress bar, so that 'MMex' and its codecs are
+# not held while a volume is copied.
+VIMOD_OBJ = $(M68K_BUILD)/mm_vimod.o $(M68K_BUILD)/mm_volimg_mac.o \
+            $(M68K_BUILD)/mm_bar.o $(M68K_BUILD)/mm_expand.o \
+            $(M68K_BUILD)/mm_mac.o $(M68K_BUILD)/mm_runtime.o \
+            $(filter-out $(M68K_BUILD)/mm_runtime.o \
+                         $(patsubst %,$(M68K_BUILD)/%.o,$(EXMOD_CORE)),\
+                         $(CORE_M68K_OBJ))
+
+$(M68K_BUILD)/mm_vimod.o: mac/mm_vimod.c mac/mm_volimg.h mac/mm_mac.h \
+                          $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+# Not mm_volimg.o, which is src/mm_volimg.c's.
+$(M68K_BUILD)/mm_volimg_mac.o: mac/mm_volimg.c mac/mm_volimg.h \
+                               mac/mm_bar.h mac/mm_expand.h mac/mm_mac.h \
+                               $(M68K_BUILD)/mm_strings.h \
+                               $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
+                               | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.vimod: $(VIMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(VIMOD_OBJ),mm_vimod_fill,vimod)
+
 # What the panel links of the core: two sentences a refresh writes, and
 # the note a Load leaves in the driver's log.
 CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o $(M68K_BUILD)/mm_text.o \
@@ -588,6 +614,7 @@ m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod \
       $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.txmod \
       $(M68K_BUILD)/MacMount.hsmod $(M68K_BUILD)/MacMount.init \
+      $(M68K_BUILD)/MacMount.vimod \
       $(DCMOD_BINS)
 
 # ------------------------------------------------- on a real Macintosh
@@ -633,6 +660,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.txmod \
                             $(M68K_BUILD)/MacMount.init \
                             $(M68K_BUILD)/MacMount.hsmod \
+                            $(M68K_BUILD)/MacMount.vimod \
                             $(DCMOD_BINS) \
                             $(M68K_BUILD)/MacMount.icons \
                             $(M68K_BUILD)/mm_strings.r \

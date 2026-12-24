@@ -193,3 +193,4 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M158 a dropped disk is its images | A disk dragged onto the panel loads the images on it, as a folder does; an image's own volume is refused unwalked. | VERIFIED.md, "Folders and disks dragged onto the panel, and FinderDrop's three examples" |
 | M159 what is known to be an image loads | PC, ProDOS, UDF and HFS+ images, and any container that says what it is, load everywhere and mount where an extension reads them. | VERIFIED.md, "Images whose file system no Macintosh reads by itself" |
 | M160 the driver opened at startup | The panel file's INIT opens `.MacMount` at startup, in a free unit, so MountImage and extensions like it no longer stop every mount. | DECISIONS.md 57 |
+| M161 a dropped volume is made into an image | A disk dragged onto the panel is copied through its driver into a file the user names, mounted as it is; a floppy as Disk Copy 4.2. It replaces M158's walk of a disk. | DECISIONS.md 58 |

@@ -187,6 +187,33 @@ five on Apple's mirror are compressed (decision 47); the fixture is
 `fixtures/ndif_seg1of3.bin`. *To close:* the box's wording, built, and the
 joined file compared with the parts' volume.
 
+### 2.59 An image made of a volume: what it does not do
+
+Built (decision 58). What is left out, each on purpose so far:
+
+- **A whole disk**, with its partition map and its driver: the image is
+  of the volume, the blocks its drive hands out. A CD's whole data track
+  is the same thing and is not made either.
+- **More than 2 GB**: refused by name.
+- **System 7.0 and 7.1 without Apple's Drag and Drop extension**: nothing
+  takes a drop there (`finderdrop/README.md`), and a drop is the only
+  door. A button would be a second one.
+- **The time left**: the window shows the percentage. A line that also
+  says how long is on the `write-floppy` branch, inside its own module.
+- **A volume that is neither HFS, HFS+ nor MFS** (a PC's, an Apple II's,
+  an ISO 9660 disc through a File Access extension): copied with the
+  machine held, and nothing says afterwards whether it changed.
+- **The comparison misses a change nobody flushed.** A file created on
+  the volume half way through its copy went unnoticed: the block on the
+  disk was the same after the copy's own flush (`VERIFIED.md` § `What the
+  comparison does not see`). A writer that flushes is seen, and with the
+  machine held none runs. *To rule:* whether the File Manager's own
+  record of the volume is compared as well (`changed`,
+  `mac/mm_volimg.c`).
+- **Not run**: 7.5.3, 8.1 and 9.2.2; a CD; a file server's volume; a
+  volume of the panel's own; an unreadable block.
+- **Hardware**: `BENCH.md` § `Session 16 — a volume made into an image (decision 58)`.
+
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 
 Asked 2026-11-30 (Disk Copy's "Make a Floppy"). Not built. **Needs a

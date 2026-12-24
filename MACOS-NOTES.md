@@ -411,6 +411,19 @@ bit: a rename passes, and another writer passes unless the hold itself
 has write permission. Replacing it by copying a same-named file over it
 was not run; the Finder has to delete the old file first (hypothesis).
 
+### `PBFlushVol` of a volume nothing has touched leaves its block 2 as it was
+
+*Measured, 4.1 at 512 KB, 6.0.8 at 1 MB, 6.0.8 MultiFinder at 512 KB and
+1 MB, Mini vMac, 2026-12-24.* A volume flushed, its block 2 read through
+its driver, every block of the drive read, the volume flushed again:
+block 2 is the same 512 bytes, on a floppy, on a hard disk volume and on
+the startup disk, and both flushes answer 0, a locked floppy's too. So a
+block 2 that differs after the second flush is a volume something wrote
+to in between. **Not the other way round:** a file created between the
+two flushes, by a writer that did not flush, left block 2 on the disk
+with the write count it had (6.0.8; `VERIFIED.md` § `What the comparison
+does not see`). *Where:* `changed` (`mac/mm_volimg.c`).
+
 ### `-57` is `noMacDskErr`, and it is not `extFSErr`
 
 `extFSErr` is **−58**, `noMacDskErr` **−57**. `PBMountVol` on an ISO
@@ -558,6 +571,33 @@ Mechanism not established; two runs, one machine.
 The Finder learns of disks only from a disk-inserted event.
 `PostEvent(diskEvt, driveNumber)` after `PBMountVol`. *Where:*
 `mac/mm_mac.c`, `mm_mac_mount`.
+
+### `.Sony`'s tag buffer belongs to the driver, not the drive
+
+*Read, Plus ROM source:* csCode 8 sets one pointer used by every read and
+write on every floppy drive until it is cleared, twelve bytes a sector.
+Without it a write puts out whatever tags the last read left in low
+memory, with a new block number. A read with `ioPosMode` bit 6
+(`rdVerify`) compares with the buffer instead of filling it, and never
+answers from the track cache. A read answered from the track cache fills
+the buffer too: the cache keeps each sector's twelve bytes in front of
+its data. *Measured, Mini vMac:* its floppy driver is its own and has no
+tags; a buffer cleared before the read comes back all zeroes. *Where:*
+`mac/mm_volimg.c`.
+
+### A floppy drive's queue entry holds no size: `.Sony` keeps the disk's sides there
+
+*Measured, Mini vMac, 4.1 and 6.0.8, 2026-12-24:* an 800K disk's entry is `qType` 0
+with `dQDrvSz` 65535: the two bytes are `.Sony`'s two-sides flag and its
+needs-flush flag, and read as a block count they are 32 MB. Status csCode
+6 (the list of formats) answers -18; csCode 8 answers the flag, -1. A
+hard disk image there is another driver's (reference -2), `qType` 1, the
+size in `dQDrvSz`. *Read, Plus ROM source:* the flag is at the drive
+variables' +18, where an HD20's entry has its size and `qType` 1. *Read,
+SE FDHD ROM source:* csCode 6 lists 400K, 800K and 720K, or 1440K alone,
+with bit 30 of the second long on the disk's own. *Hypothesis:* a real
+drive answers as its ROM's source reads (`BENCH.md`). *Where:*
+`drive_blocks` (`mac/mm_volimg.c`).
 
 ### `_PostEvent` takes the event CODE in A0 and the MESSAGE in D0, and having them the wrong way round is invisible until a drive number is 8
 
@@ -952,6 +992,18 @@ driver parks the image's catalog node ID beside it and the panel closes a
 number only while it still names that file. *Where:* `driver/mm_drvr.h`
 (`orphanFileID`), `mac/mm_cdev.c` (`collect_orphans`), `mac/mm_mac.c`
 (`mm_mac_file_is`).
+
+### Under MultiFinder, `GetNextEvent` in a box's poll gives the other programs the processor
+
+*Measured, 6.0.8 MultiFinder, Plus, 1 MB, at the Plus's own speed,
+2026-12-24.* The progress box polled Cancel with
+`GetNextEvent(mDown|keyDown|autoKey)` between pieces of work. A program
+behind the panel that appends to a file twice a second
+(`tools/vmac/mmtouch`) made 103 writes in the 53 s the panel took to copy
+the volume it was writing on, 29 to 33 ticks apart: its full rate. So
+the poll takes its event with `GetOSEvent`: the same copy then took 23 s
+and the program made no write during it. *Where:* `mm_mac_box_stop` (`mac/mm_mac.c`);
+`tools/vmac/volimg.py --cases writer`.
 
 ### MultiFinder remembers which layer opened a file outside the file control block, and an Option-opened panel's files are the Finder's
 

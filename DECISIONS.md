@@ -69,6 +69,7 @@ decision 26.
 - 55. What is known to be an image loads; whether it mounts is the machine's answer
 - 56. The image file is open for exactly as long as its volume is mounted
 - 57. The driver is opened at startup, by the panel file's own INIT
+- 58. A dropped volume is made into an image: read through its driver while mounted, one bit different
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -1732,6 +1733,119 @@ takes after it.
 
 *Its unit is asked for too.* Unit 31, or the next free one below when an
 open driver holds it: `_Open` answers `noErr` with THAT driver's number.
+## 58. A dropped volume is made into an image: read through its driver while mounted, one bit different
+
+**A volume dragged onto the panel is made into a disk image; it is no
+longer walked for the images on it.** Ruled by the maintainer,
+2026-12-24, with every choice below. A dropped folder or file does what
+it did. The walk of a file server's volume went with the walk of a disk
+(53): a server's images come through Load, or by dropping its files or
+folders.
+
+*What the user meets.* A question, always, OK the default: "Would you
+like to make an image of the volume “Name”?" for a locked disk, a CD or a
+hard disk; for a floppy that is not locked, "The System has already used
+the disk “Name”, so its dates and its desktop file may have changed. Make
+an image of it anyway?". Then Standard File, suggesting the volume's
+name. Then the expansion's progress window (50), with Cancel. Then the
+image as a row, through `load_file`, the one door; with the list full it
+is still saved, and one sentence says it was not added.
+
+*The volume stays mounted*, because the startup disk has to be copyable.
+So the copy is taken from under a File Manager that is running:
+`PBFlushVol`, the drive's blocks read through its disk driver with the
+File Manager nowhere in the reading, `PBFlushVol` again, and the volume's
+block 2 (for an HFS wrapper, also the embedded HFS+ volume's header)
+compared with what it was when the copy began. A difference is said, "the
+image may be inconsistent", and the image is kept and still offered as a
+row. An MFS volume's block 2 is compared whole in the same way. A volume
+that is none of the three has no block that says it changed: it is copied
+with the machine held and nothing is compared. *What the comparison
+catches is a writer that flushes*; one file created mid-copy and flushed
+by nobody was not seen, which is open (`OPEN_ITEMS.md` 2.59).
+
+*The machine is held for the length of the copy.* Nothing in it calls
+`SystemTask`, and between two pieces it asks only whether the user wants
+to stop. That question was asked with `GetNextEvent`, as the expansion's
+box and the walk's asked it, and the ruling was to keep that unless a
+writer was MEASURED getting in through it. One was: under 6.0.8's
+MultiFinder at the Plus's own speed, a program behind the panel writing
+to the startup disk twice a second made 103 writes in the 53 seconds the
+panel spent copying that disk, and the comparison said so
+(`VERIFIED.md` § `A volume made into a disk image (2026-12-24)`). So the
+one function all three boxes share, `mm_mac_box_stop`, takes its event
+with `GetOSEvent` instead (12: one function, not a second poll). The
+price is the ruling's own: an expansion and a folder's walk no longer
+give background programs time either.
+
+*The one bit.* Mounting an HFS or HFS+ volume clears "unmounted cleanly"
+in memory, the next flush writes that to a disk that can be written, and
+unmounting sets it again unless the volume is write-protected (read, the
+Plus ROM's source). A copy of a mounted volume is of one nobody will
+unmount, so the bit is set **in the image, never on the disk**, and only
+where the System could write the volume: a locked volume's image is the
+disk byte for byte, whatever its last writer left. MFS has no such bit.
+It is the only byte of a file system this program changes: a fixed place
+in a block it has just read from the volume, behind that block's own
+signature (39). No catalog is read, so "never READ an HFS+ volume inside
+an image" (38) stands as written.
+
+*What is copied is the drive's blocks, as its driver hands them.* How
+many is the drive queue entry's word, and its second word where the
+entry's type says there is one. A floppy's entry has no size
+(`MACOS-NOTES.md`): `.Sony` is asked for its list of formats, in which
+the disk's own is marked, and a driver without that call for the
+two-sides byte of its status. A drive shorter than its file system says
+it is, is refused (19); so is an HFS or MFS volume whose block 2 does not
+carry the three numbers the File Manager holds for it, because then the
+drive's block 0 is not the volume's. A CD is the same drive's blocks: on
+a disc with a partition map that is what the CD-ROM driver chose to
+present, not the whole data track (*hypothesis*: no CD has been made
+into an image yet, `BENCH.md`). More than 2 GB is refused.
+
+*Refused by name, before any question*, and gathered into the one box at
+the end of a drag: a volume of ours ("That volume is a mounted disk
+image."), a volume with no drive queue entry, which is what a file
+server's is ("That volume has no disk driver."), a disk that is out of
+its drive, one too large, one whose size nothing says.
+
+*The format.* A floppy disk — `.Sony`'s, of one of the four sizes — is
+saved as Disk Copy 4.2 would save it, type `'dImg'` and creator `'dCpy'`,
+with both checksums: 400K and 800K with their tags, read with `.Sony`'s
+tag buffer set for one read at a time, 720K and 1.4 MB without. Every
+other volume is a raw image, typed as an expansion's file is.
+
+*Several items in one drag* are taken in turn, as files are. Each volume
+gets its own question; Cancel, at the question, in Standard File or in
+the progress window, leaves that volume and goes on to the next item.
+
+*The destination* is never the volume being copied. The file is created
+at its whole size before a block is read, which is what says there is no
+room (`mm_mac_expand_create`); stopped or failed, it is deleted
+(`mm_mac_expand_end`). A block that cannot be read stops the copy, is
+named, and nothing is saved: an image that looked whole and was not is
+decision 19's failure.
+
+*It is not 43's copier.* What 43 took out was the installer's: files
+copied into a System Folder. This copies one volume's blocks into a file
+the user names, installs nothing, and is the one exception `CLAUDE.md`
+now names beside that rule.
+
+*The cost.* The module `'MMvi'` (0) (`mac/mm_volimg.h`), 7368 bytes,
+loaded for a dropped volume and released after, with its own copies of
+the destination file's code and of the bar, so that `'MMex'` is not
+held; and one block of 8408 bytes for the length of a copy: twelve
+sectors, the longest GCR track, their tags, and the two blocks kept for
+the comparison. The panel's own code grew by 268 bytes, to 33972.
+`.MacMount` is unchanged. At both 512 KB tiers it fits (34): 209 KB of
+the Finder's heap left free with both held on System 4.1, and 5 KB of
+the zone a cdev shares with the system heap under 6.0.8's MultiFinder,
+where every case run there passed.
+
+*Not everywhere.* System 7.0 and 7.1 take no drop on a control panel
+without Apple's Drag and Drop extension (`finderdrop/README.md`), and a
+drop is the only door: the `README.md` says a volume cannot be made into
+an image there.
 
 ## Scope: the reasoning behind each format line
 

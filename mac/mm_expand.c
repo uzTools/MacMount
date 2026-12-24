@@ -211,6 +211,33 @@ MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
     return kMMOk;
 }
 
+/*
+ * A type and a creator other than the raw image's: a Disk Copy 4.2 file
+ * made of a floppy disk IS a Disk Copy document, so it says so, 'dImg'
+ * and 'dCpy' (decision 58).  Allowed to fail, as the first stamp is.
+ */
+void mm_mac_expand_stamp(const MMExpandJob *job, OSType type, OSType creator)
+{
+    HParamBlockRec hpb;
+
+    if (!job)
+        return;
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)job->name;
+    hpb.fileParam.ioVRefNum    = job->vRefNum;
+    hpb.fileParam.ioDirID      = job->dirID;
+    hpb.fileParam.ioFDirIndex  = 0;
+    if (PBHGetFInfoSync(&hpb) != noErr)
+        return;
+    hpb.fileParam.ioFlFndrInfo.fdType    = type;
+    hpb.fileParam.ioFlFndrInfo.fdCreator = creator;
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)job->name;
+    hpb.fileParam.ioVRefNum    = job->vRefNum;
+    hpb.fileParam.ioDirID      = job->dirID;
+    (void)PBHSetFInfoSync(&hpb);
+}
+
 OSErr mm_mac_expand_end(MMExpandJob *job, int keep)
 {
     HParamBlockRec hpb;

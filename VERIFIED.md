@@ -1558,6 +1558,10 @@ the image file under MultiFinder.
 
 ### The walk's box, with Cancel (2026-12-12)
 
+*These runs were made when a dropped disk was walked like a folder. Since
+decision 58 a disk is made into an image and only a folder is walked; the
+box and its Cancel have not been run again from a folder.*
+
 A dropped disk walked under a box naming where it is and how many images
 it has found (`panel.py --drop-desktop --desk-refuse disk --folder-images
 --disk-files 500 --speed 1x --until drop --live`), 6.0.8 Finder alone,
@@ -4100,6 +4104,87 @@ image on 4.1 and 6.0.8** and `ci.sh` was green (addressing margin 1011,
 later 748 bytes). MacMount's build is unchanged except diagnostic words
 behind `FDROP_DIAG`. The drag library's driver for these runs is outside
 this repository.
+
+## A volume made into a disk image (2026-12-24)
+
+Decision 58, emulated only (Mini vMac, a Plus). `tools/vmac/volimg.py`
+inserts the disks into the running machine, drags each icon onto the
+panel, saves on MMTest, and when the machine has gone takes each image
+off MMTest and holds it against its disk as that is on the host. **A cell
+is ✓ only where that comparison ran and the image was then mounted
+through `.MacMount`** (the drive queue read out of the machine's memory).
+The comparison allows nothing for a locked disk and, for one the System
+could write, byte 10 of the volume's block 2 with bit 0 set in the image
+and clear on the disk.
+
+| | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB |
+|---|---|---|---|
+| a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ |
+| an unlocked 800K floppy | **differs, 59 bytes** in blocks 2 and 17 (below) | ✓ the one byte | ✓ the one byte |
+| a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte |
+| the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB |
+| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | not run |
+| saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left |
+| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left |
+
+- *The 4.1 unlocked floppy.* The run's own no-room step then chose that
+  floppy to save onto, and wrote to it after its image had been made
+  (hypothesis; on 6.0.8 the same step left the disk as it was). A run of
+  the earlier build, which did not get that far, had the one byte. The
+  harness now uses a floppy of its own for that step; not run again.
+- Each floppy's image is Disk Copy 4.2: both sizes, both checksums worked
+  out again from the file, format `$22`, encoding 1, the volume's name.
+  **Every tag is zero**: Mini vMac's floppy driver has none.
+- *Two disks in one drag* (6.0.8): Cancel to the first question, OK to
+  the second; the second's image was saved, the one byte, and nothing of
+  the first's. *A volume of the panel's own, dropped*: run, its
+  photograph lost to a later run in the same directory; not counted.
+- *Not run:* 7.5.3, 8.1, 9.2.2 (the lock on the emulators' host, not a
+  failure). 7.0.1 cannot be: nothing takes a drop there. A CD, a file
+  server's volume, a volume over 2 GB, an unreadable block: nowhere.
+
+**After the poll's change** (`mm_mac_box_stop` taking its event with
+`GetOSEvent`), on 6.0.8: a file dropped still loads and mounts
+(`panel.py --drop`), a folder's walk loads its three images
+(`--drop-desktop --desk-refuse folder --folder-images`), and an expansion
+ends as before on 6.0.8 and 7.0.1 (`--expand`). Cancel in the expansion's
+box and in the walk's has not been pressed since the change; it is the
+same function the two Cancel rows above pressed.
+
+### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
+
+| | figure |
+|---|---|
+| an 800K floppy's drive, 4.1 and 6.0.8 | `qType` 0, `dQDrvSz` 65535; Status 6 answers -18, Status 8 two-sides -1: 1600 blocks |
+| a hard disk volume's, and the startup disk's on 6.0.8 | another driver (reference -2), `qType` 1, `dQDrvSz` the block count |
+| both flushes | 0, a locked floppy's too |
+| block 2 after an idle copy | unchanged, every volume of every run above |
+| 4.1 at 512 KB, the Finder's heap free with the module and its block held | 209816 bytes, then 147062 to 145428 once a row was loaded; the system heap 19308 free, 1024 with the driver open |
+| 6.0.8 MultiFinder at 512 KB, the cdev's zone free with both held | 5088, 9832, 9222 bytes (three copies); two images saved and mounted |
+| 6.0.8 MultiFinder at 1 MB, the same | 14448 bytes |
+
+### Does anything else run during a copy? (6.0.8 MultiFinder, 1 MB, the Plus's own speed)
+
+`tools/vmac/volimg.py 6 --multifinder --speed 1x --writer … --cases
+writer`: MMTouch (`tools/vmac/mmtouch`) appends its tick count to a file
+on the startup disk twice a second and flushes; behind the panel it kept
+its rate while the panel idled. The startup disk was then dropped.
+
+| the poll | the copy | MMTouch's writes during it | block 2 | the panel |
+|---|---|---|---|---|
+| `GetNextEvent` | 3198 ticks (53 s) | **103**, 29 to 33 ticks apart | changed | "The volume was changed while its image was being made, so the image may be inconsistent." |
+| `GetOSEvent` | 1352 ticks (23 s) | **0** (113 before, 314 after) | the same, write count 2287 both times | the row, no box |
+
+### What the comparison does not see
+
+A panel built `-DMM_VOLIMG_TOUCH=1` creates a file on the volume half way
+through its copy and flushes nothing itself (6.0.8, an 800K floppy and a
+3 MB volume). The create answered 0; after the copy's own flush, block 2
+on the disk had the write count it began with (7 and 7, 11 and 11), and
+nothing was said. So one change with no flush of its writer's is missed
+(`OPEN_ITEMS.md` 2.59). *Hypothesis, read in the Plus ROM's source:* the
+flush puts the block in the cache marked to be written, and it reaches
+the disk after the read that follows.
 
 ## Folders and disks dragged onto the panel, and FinderDrop's three examples
 
