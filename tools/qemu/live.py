@@ -90,6 +90,11 @@ def main():
     ap.add_argument("--cdev", required=True)
     ap.add_argument("--root", action="append", default=[],
                     help="HOSTFILE:MACNAME, at the boot volume's root")
+    ap.add_argument("--disk", action="append", default=[],
+                    help="a hard disk image beside the boot CD (a qcow2 "
+                         "overlay: tools/qemu/hfsoverlay.py)")
+    ap.add_argument("--cd", action="append", default=[],
+                    help="a second disc, in a CD-ROM drive of its own")
     ap.add_argument("--ram", type=int, default=512)
     ap.add_argument("--boot-timeout", type=float, default=600.0)
     ap.add_argument("--limit", type=int, default=5400)
@@ -112,7 +117,10 @@ def main():
                startup=[(a.cdev, "MacMount")],
                panels=[(a.cdev, "MacMount")], root=root)
     try:
-        with Machine([], ram_mb=a.ram, work=out, cd=cd, limit=a.limit) as m:
+        with Machine([os.path.abspath(d) for d in a.disk], ram_mb=a.ram,
+                     work=out, cd=cd,
+                     extra_cds=[os.path.abspath(d) for d in a.cd],
+                     limit=a.limit) as m:
             log("boot")
             m.booted(timeout=a.boot_timeout, settle=30)
             log("booted")

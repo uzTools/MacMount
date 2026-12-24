@@ -95,7 +95,7 @@ typedef struct {
     Str31         name;
     Str255        msg;
 #if MM_VOLIMG_DIAG
-    char          diag[640];
+    char          diag[900];
     short         diagLen;
 #endif
     /* Block 2, and a wrapper's embedded header, as the copy began. */
@@ -215,8 +215,8 @@ static int diag_on(MMVolRun *r, short vRefNum)
     return err == noErr;
 }
 
-/* On the startup disk, or where that is a CD, on the first volume that
-   takes it. */
+/* On the volume asked for, or where that is a CD, on the first volume
+   that takes it. */
 static void diag_save(MMVolRun *r, short vRefNum)
 {
     HParamBlockRec hpb;
@@ -821,9 +821,20 @@ static short run(MMVolRun *r)
         if (st == kMMOk) {
             f2 = flush(r);
             differs = changed(r);
-            /* drWrCnt, as the copy began and as the disk has it now. */
+            /* drWrCnt and drLsMod, as the copy began and as the disk has
+               them now; and what the File Manager's own record of the
+               volume holds at this moment (OPEN_ITEMS.md 2.59). */
             DNUM(r, "wr0", mm_be32(r->before[0] + 70));
             DNUM(r, "wr1", mm_be32(r->buf + 70));
+            DNUM(r, "mod1", mm_be32(r->buf + 6));
+            DNUM(r, "vwr", r->vcb->vcbWrCnt);
+            DNUM(r, "vmod", r->vcb->vcbLsMod);
+            DNUM(r, "vfiles", r->vcb->vcbFilCnt);
+            DNUM(r, "dfiles", mm_be32(r->buf + 84));
+            DNUM(r, "vnext", r->vcb->vcbNxtCNID);
+            DNUM(r, "dnext", mm_be32(r->buf + 30));
+            DNUM(r, "vfree", (unsigned short)r->vcb->vcbFreeBks);
+            DNUM(r, "dfree", mm_be16(r->buf + 34));
             DNUM(r, "f1", f1);
             DNUM(r, "f2", f2);
             DNUM(r, "differs", differs);
@@ -888,7 +899,9 @@ short mm_volimg_run(MMVolImgJob *job)
 #endif
     got = run(r);
     DNUM(r, "got", got);
-    DSAVE(r, LMGetBootDrive());
+    /* Beside the image where one was begun, so that the volume copied is
+       not written to by its own measurements; else the startup disk. */
+    DSAVE(r, r->dest.vRefNum != 0 ? r->dest.vRefNum : LMGetBootDrive());
     DisposePtr((Ptr)r);
     return got;
 }
