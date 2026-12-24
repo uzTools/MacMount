@@ -25,6 +25,7 @@ void mm_exmod_fill(MMExpandModule *m)
     m->offerPrepare = mm_offer_prepare;
     m->offerFill    = mm_offer_fill;
     m->offerRun     = mm_offer_run;
+    m->offerWindow  = mm_offer_window;
     m->offerDemand  = mm_offer_demand;
     m->offerDemandBytes = mm_offer_demand_bytes;
 }
