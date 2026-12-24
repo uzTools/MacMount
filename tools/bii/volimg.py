@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 
 import guard                                                # noqa: E402
-from hfsvol import make_volume, read_file, list_files       # noqa: E402
+from hfsvol import make_volume                              # noqa: E402
 
 # This tier's panel.py and tools/vmac/volimg.py, by path: tools/vmac has
 # a panel.py too, and this file has the other's name.
@@ -70,10 +70,8 @@ def main():
     rc = subprocess.run(cmd, env=env).returncode
 
     bad = 0
-    names = list_files(test)
-    print("volimg: MMTest holds %s" % names)
     for name, disk in (("Hard", hard),):
-        got = read_file(test, name)
+        got = vvol.fork_of(test, name)
         if got is None:
             print("volimg: %-10s not saved" % name)
             bad += 1
@@ -84,7 +82,7 @@ def main():
         print("\n".join(out))
         bad += not ok
     for vol in (boot, test, hard):
-        diag = read_file(vol, "MMVolImg Diag")
+        diag = vvol.fork_of(vol, "MMVolImg Diag")
         if diag:
             for line in diag.decode("mac_roman").split("\r"):
                 if line.strip():
