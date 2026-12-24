@@ -1762,7 +1762,9 @@ row. An MFS volume's block 2 is compared whole in the same way. A volume
 that is none of the three has no block that says it changed: it is copied
 with the machine held and nothing is compared. *What the comparison
 catches is a writer that flushes*; one file created mid-copy and flushed
-by nobody was not seen, which is open (`OPEN_ITEMS.md` 2.59).
+by nobody was not seen, and on Mac OS 8.1 the block 2 a flush left on the
+disk was behind the File Manager's own. Both are open, with what the bit
+should then be (`OPEN_ITEMS.md` 2.59).
 
 *The machine is held for the length of the copy.* Nothing in it calls
 `SystemTask`, and between two pieces it asks only whether the user wants

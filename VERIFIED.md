@@ -4153,9 +4153,10 @@ and clear on the disk.
   the end of a run is not the disk that was copied. Since then the
   harness reads each disk as soon as its copy is over, which is the run
   in the table's last column.
-- *Not run:* 8.1, 9.2.2 (the lock on the emulators' host, not a
-  failure). 7.0.1 cannot be: nothing takes a drop there. A CD, a file
-  server's volume, a volume over 2 GB, an unreadable block: nowhere.
+- *8.1* is below, and did not pass. *Not run:* 9.2.2 (no harness drives
+  a volume's icon there yet). 7.0.1 cannot be: nothing takes a drop
+  there. A CD, a file server's volume, a volume over 2 GB, an unreadable
+  block: nowhere.
 
 **After the poll's change** (`mm_mac_box_stop` taking its event with
 `GetOSEvent`), on 6.0.8: a file dropped still loads and mounts
@@ -4196,9 +4197,30 @@ through its copy and flushes nothing itself (6.0.8, an 800K floppy and a
 3 MB volume). The create answered 0; after the copy's own flush, block 2
 on the disk had the write count it began with (7 and 7, 11 and 11), and
 nothing was said. So one change with no flush of its writer's is missed
-(`OPEN_ITEMS.md` 2.59). *Hypothesis, read in the Plus ROM's source:* the
-flush puts the block in the cache marked to be written, and it reaches
-the disk after the read that follows.
+(`OPEN_ITEMS.md` 2.59). *Withdrawn:* that the block reaches the disk one
+flush late. A build that flushed twice in a row gave the same figures.
+
+### Mac OS 8.1, Basilisk II: saved and mounted, and its block 2 is behind the disk's
+
+`tools/bii/volimg.py`, a 3 MB hard disk volume (every disk is a hard disk
+on this tier), four runs: dropped through the Drag Manager, asked about,
+saved on MMTest, loaded as "Raw image, HFS, 3M" and mounted through
+`.MacMount` each time. **The comparison did not pass**: against the disk
+read two seconds after Save, and in another run eight seconds after, the
+image differs in the one byte it should and in two more, both in block
+2: the last byte of the modification date, ten or eleven seconds
+earlier in the image, and of the write count, 33 in the image and 38 on
+the disk. Nothing else of the 3 MB differs. The panel's own comparison,
+before and after the copy, found block 2 unchanged (33 and 33). So the
+image is the disk as its driver gave it at that moment, and the System
+wrote a newer block 2 within two seconds; flushing twice before the copy
+changed nothing. What the image's block 2 lacks is whatever the File
+Manager had not yet put on the disk, and it carries "unmounted cleanly"
+(`OPEN_ITEMS.md` 2.59).
+
+The drive there: another driver again (reference -63), `qType` 1,
+`dQDrvSz` 6144; the panel's zone had 10332 bytes free with the module
+and its block held.
 
 ## Folders and disks dragged onto the panel, and FinderDrop's three examples
 

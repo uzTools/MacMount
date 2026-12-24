@@ -373,6 +373,11 @@ static uint32_t drive_blocks(MMVolRun *r, const DrvQEl *d)
     return sts.twoSideFmt != 0 ? 1600u : 800u;
 }
 
+/*
+ * ONCE, and it is not enough to make the disk's block 2 the File
+ * Manager's: see `changed`.  Twice in a row was tried and gave the same
+ * block (VERIFIED.md).
+ */
 static OSErr flush(const MMVolRun *r)
 {
     ParamBlockRec pb;
@@ -536,9 +541,18 @@ static void progress(MMVolRun *r, uint32_t done)
     mm_bar_percent(r->dlg, (uint16_t)done, (uint16_t)total, &r->shownPct);
 }
 
-/* The one bit (src/mm_volimg.c): where this piece holds the volume's
-   block, or a wrapper's embedded header, of a volume that can be
-   written. */
+/*
+ * The one bit (src/mm_volimg.c): where this piece holds the volume's
+ * block, or a wrapper's embedded header, of a volume that can be
+ * written.
+ *
+ * TODO(spike): set whether or not the block is as new as the File
+ * Manager's own record (see `changed`).  Where it is older, the image
+ * says "unmounted cleanly" over counts a clean unmount would have
+ * written anew; whether the bit is then left clear, or the record
+ * written into the block, is the maintainer's to rule (OPEN_ITEMS.md
+ * 2.59).
+ */
 static void mark_piece(MMVolRun *r, uint32_t first, uint32_t count)
 {
     uint32_t at[2];
@@ -663,14 +677,15 @@ static MMStatus copy(MMVolRun *r)
  * the copy began?  After the second flush, so that a change still in
  * memory is on the disk to be seen.
  *
- * TODO(spike): IT DOES NOT SEE EVERY CHANGE.  Measured on 6.0.8
- * (VERIFIED.md): a program that wrote and flushed twice a second was
- * seen, and a single file created half way through the copy, with no
- * flush but this function's caller's, was not -- the block on the disk
- * had the same write count after the flush as before.  What would see it
- * (the File Manager's own record of the volume, compared as well) is the
- * maintainer's to rule (OPEN_ITEMS.md 2.59); until then this is the one
- * place the answer comes from.
+ * TODO(spike): IT DOES NOT SEE EVERY CHANGE, because a flush does not
+ * bring the disk's block 2 up to date.  Measured (VERIFIED.md): a
+ * program that wrote and flushed twice a second was seen; a single file
+ * created half way through the copy was not, the block on the disk being
+ * exactly what it was; and on Mac OS 8.1 the block the copy took was ten
+ * seconds and five writes behind the one the disk had two seconds later.
+ * What would see it (the File Manager's own record of the volume,
+ * compared as well) is the maintainer's to rule (OPEN_ITEMS.md 2.59);
+ * until then this is the one place the answer comes from.
  */
 static Boolean changed(MMVolRun *r)
 {

@@ -203,15 +203,22 @@ Built (decision 58). What is left out, each on purpose so far:
 - **A volume that is neither HFS, HFS+ nor MFS** (a PC's, an Apple II's,
   an ISO 9660 disc through a File Access extension): copied with the
   machine held, and nothing says afterwards whether it changed.
-- **The comparison misses a change nobody flushed.** A file created on
-  the volume half way through its copy went unnoticed: the block on the
-  disk was the same after the copy's own flush (`VERIFIED.md` § `What the
-  comparison does not see`). A writer that flushes is seen, and with the
-  machine held none runs. *To rule:* whether the File Manager's own
-  record of the volume is compared as well (`changed`,
-  `mac/mm_volimg.c`).
-- **Not run**: 8.1 and 9.2.2; a CD; a file server's volume; an
-  unreadable block.
+- **A flush does not bring block 2 up to date, and the image takes the
+  block as it is.** Measured (`VERIFIED.md` § `What the comparison does
+  not see` and the section after it): a file created mid-copy left block
+  2 on the disk untouched after the flush, so the comparison said
+  nothing; and on Mac OS 8.1 the image's block 2 was ten seconds and
+  five writes behind the one the disk had two seconds later. Such an
+  image's block 2 is older than its other blocks, and "unmounted
+  cleanly" is set on it, which stops the check a Macintosh would
+  otherwise make at mount. *To rule:* compare the File Manager's own
+  record of the volume as well; and where that record is ahead of the
+  disk's block, either leave the bit clear, or write the record into the
+  image's block (`changed` and `mark_piece`, `mac/mm_volimg.c`, both
+  TODO(spike)).
+- **Not run**: 9.2.2; a CD; a file server's volume; an unreadable
+  block. 8.1 saves and mounts, and its comparison does not pass (the
+  item above).
 - **Hardware**: `BENCH.md` § `Session 16 — a volume made into an image (decision 58)`.
 
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision

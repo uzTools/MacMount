@@ -419,10 +419,15 @@ its driver, every block of the drive read, the volume flushed again:
 block 2 is the same 512 bytes, on a floppy, on a hard disk volume and on
 the startup disk, and both flushes answer 0, a locked floppy's too. So a
 block 2 that differs after the second flush is a volume something wrote
-to in between. **Not the other way round:** a file created between the
-two flushes, by a writer that did not flush, left block 2 on the disk
-with the write count it had (6.0.8; `VERIFIED.md` § `What the comparison
-does not see`). *Where:* `changed` (`mac/mm_volimg.c`).
+to in between. **Not the other way round, and a flush does not bring
+block 2 up to date.** A file created between the two flushes left block
+2 on the disk exactly as it was, write count and all, after one flush
+and after two in a row (6.0.8). On Mac OS 8.1 (Basilisk II) a volume
+flushed and read had a block 2 ten seconds and five writes behind the
+one the same disk showed two seconds later, nothing else on it having
+changed. So what `PBFlushVol` leaves on the disk can be older than what
+the File Manager holds for the volume (`VERIFIED.md` § `What the
+comparison does not see`). *Where:* `changed` (`mac/mm_volimg.c`).
 
 ### `-57` is `noMacDskErr`, and it is not `extFSErr`
 
