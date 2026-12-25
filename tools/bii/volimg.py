@@ -57,8 +57,10 @@ _spec.loader.exec_module(vvol)
 # case: an icon dragged onto the panel, OK to the question, Standard
 # File taken to the Desktop and into a volume by its first letters, and
 # Save.  The letters go together: a second apart, the second starts
-# again and "mm" finds Macintosh HD.  The disk is read two seconds after
-# Save: 8.1 writes its block 2 again within seconds.
+# again and "mm" finds Macintosh HD.  The disk is read half a second after
+# Save, when the 3 MB copy (a fraction of a second) is over: 8.1 writes
+# its block 2 again within seconds, and read two seconds after Save the
+# disk was already newer than the image (VERIFIED.md).
 SNAP = "snap"
 OK, SAID = "click 360 242", "click 366 226"     # the question; a box
 DESKTOP, TARGET = "click 350 149", "215 190"
@@ -85,9 +87,9 @@ def to_volume(letters):
 
 STEPS = (
     [(85, "click 469 275"), (50, "shot desk")]
-    # Hard, saved on MMTest, and read on the host two seconds later.
+    # Hard, saved on MMTest, and read on the host half a second later.
     + drop(HARD, "ask") + [(1, OK)] + to_volume("mm")
-    + [(3, "key Return"), (2, SNAP), (6, "shot saved")]
+    + [(3, "key Return"), (0.5, SNAP), (6, "shot saved")]
     # The startup disk: 2 GB, one block past the largest image.
     + drop(STARTUP, "toobig") + [(1, SAID)]
     # MMTest onto itself: Standard File is still there.
