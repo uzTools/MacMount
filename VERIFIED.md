@@ -4118,20 +4118,20 @@ The comparison allows nothing for a locked disk. For one the System
 could write it allows the one bit, set in the image and clear on the
 disk (byte 10 of an HFS volume's block 2, byte 6 of an HFS+ header); or,
 where the panel left the bit clear, block 2's modification date and
-write count and nothing else (decision 58). **The table is of the code
-before the File Manager's record was compared**, when the bit was set on
-every writable volume; what the rebased code does is in `The File
-Manager's record as the second witness`, below, on 6.0.8 only.
+write count and nothing else (decision 58). **The table is of the
+rebased head with the write count no longer deciding** (75f4582): one run
+of each cell, the bit **set** on every writable volume, an idle copy
+having the record's date, counts and free blocks equal to the block's.
 
 | | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB | 8.1, Basilisk II |
 |---|---|---|---|---|---|
 | a locked 800K floppy | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ | ✓ 0 bytes differ | no floppy on this tier |
-| an unlocked 800K floppy | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte | the same |
-| a hard disk volume, 3 MB | ✓ the one byte | ✓ the one byte | ✓ the one byte | ✓ the one byte | saved and mounted; the comparison differs in block 2 only (below) |
-| the startup disk, onto MMTest | ✓ the one byte (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, 24 MB | ✓ the one byte, 24 MB | ✓ the one byte, 20.4 MB | refused, 2 GB: "“Macintosh HD” was not made into an image. It is larger than 2 GB, the largest image MacMount makes." |
-| Cancel part way | at 1 MB and the Plus's own speed: stopped at 24%, no file left | the Plus's own speed: stopped at 14%, no file left | the Plus's own speed: stopped at 12%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: stopped at 38%, no file left |
-| saved onto the volume itself | the box, no file left | the box, no file left | the box, no file left | no file left (the box not looked at) | the box, no file left |
-| no room (3 MB onto an 800K floppy) | the box, no file left | the box, no file left | the box, no file left | the box, no file left | the box, no file left (150 MB onto the 3 MB volume) |
+| an unlocked 800K floppy | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | the same |
+| a hard disk volume, 3 MB | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set (reference read half a second after Save, below) |
+| the startup disk, onto MMTest | ✓ the one byte, set (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | refused, 2 GB: "“Macintosh HD” was not made into an image. It is larger than 2 GB, the largest image MacMount makes." |
+| Cancel part way | at 1 MB and the Plus's own speed: bar at 25% in the last photograph, no file left | the Plus's own speed: bar at 15%, no file left | the Plus's own speed: bar at 15%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: bar at 72% when Cancel was pressed, no file left |
+| saved onto the volume itself | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | the box, no file left |
+| no room (3 MB onto an 800K floppy) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | the box, no file left (150 MB onto the 3 MB volume) |
 
 - *The no-room step saves onto a floppy of its own.* When it chose the
   unlocked floppy an image had just been made of, 4.1 wrote to that
@@ -4157,7 +4157,7 @@ Manager's record as the second witness`, below, on 6.0.8 only.
   7.5.3 wrote to them after their images were made, and a disk read at
   the end of a run is not the disk that was copied. Since then the
   harness reads each disk as soon as its copy is over, which is the run
-  in the table's last column.
+  in the table's 7.5.3 column.
 - *8.1* and *9.2.2* are below. 7.0.1 cannot be: nothing takes a drop
   there. A CD, a file server's volume, a volume over 2 GB, an unreadable
   block: nowhere.
@@ -4165,22 +4165,19 @@ Manager's record as the second witness`, below, on 6.0.8 only.
 ### The File Manager's record as the second witness
 
 The branch rebased onto the driver opened at startup (decision 57), and
-the record compared as ruled. 6.0.8, 1 MB, Mini vMac, one run of each
-build.
+the record compared as ruled. 6.0.8, 1 MB, Mini vMac, a panel built with
+the diagnostics, the write count no longer among the numbers that decide.
 
 | | result |
 |---|---|
-| a locked floppy, an unlocked one, a hard disk volume, the startup disk (`tools/vmac/volimg.py 6`, every case) | each image **its disk exactly, 0 bytes different**: the bit is left clear on all three writable volumes (below). The same volume and no room refused, nothing left; all four mounted through `.MacMount`, found by its name |
-| a volume of the panel's own, dropped (`--cases loose,hard,mount,ours`) | "“Hard” was not made into an image. That volume is a mounted disk image." |
-| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed`) | **seen now**, on the floppy and on the hard disk volume: the record's file count 4 to 5 and 8 to 9, next file number 20 to 21 and 24 to 25, write count 15 to 18 and 17 to 20, while the disk's block 2 kept its write count (7 and 7, 11 and 11); the box "The volume was changed while its image was being made" was put away by the run |
-| an idle copy (`-DMM_VOLIMG_DIAG=1`) | nothing said: the record the same before and after on the floppy, the hard disk volume and the startup disk |
+| the diagnostic build, an idle copy (`--cases loose,hard,boot,mount`) | each image **its disk but for the one bit, set**, on the floppy, the hard disk volume and the startup disk; nothing said; all three mounted through `.MacMount`. The record the same before and after (`differs0`, `behind0`) |
 | the record against the disk's block as a copy begins, the volume just flushed and idle | **the write count is ahead every time**: 15 against 7, 17 against 11, 2078 against 2075. The modification date, both file counts, the next file number and the free blocks agree |
+| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed --cases loose,hard`) | **seen**, on the floppy and on the hard disk volume (`differs1` in both lines); the box "The volume was changed while its image was being made, so the image may be inconsistent." read in a photograph of each; the images are not compared by this run, so **the bit in them was not looked at**; the diagnostic line says `behind0` for both, from which it follows by the code that the bit was set |
 
-These runs had the write count among the numbers that decide, so on
-6.0.8 the block counted as behind on every writable HFS volume and the
-bit was never set. The write count no longer decides (decision 58), and
-nothing has run on that code: on an idle volume the bit should now be
-set (hypothesis, from the six numbers agreeing above).
+*Open:* the instruction was that the bit must be left clear in the
+mid-copy case; `behind` is taken once, as the copy begins, so a change
+during the copy does not clear it. Whether it should is for the
+maintainer; no image of a changed volume has been read for the bit.
 
 ### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
 
@@ -4193,13 +4190,13 @@ read off the photograph.
 
 | | the expansion's box | the walk's box |
 |---|---|---|
-| 6.0.8, 1 MB, the Plus's speed | Cancel: the file open under the bar, closed after, not on the volume. Command-period: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded."; Escape: 22 files; Command-period: 22 files |
-| 6.0.8 MultiFinder, 1 MB, the Plus's speed | Cancel: the same three; Escape: the same | Cancel: "Stopped after looking at 20 files: 1 disk image loaded." |
-| 7.5.3, 4 MB, the emulator's speed | Cancel at about 70% of a 1.4 MB floppy's tracks: no row afterwards (photographed in one run), and MMTest's own window, opened after the stop in another, lists the two files that were there and no other (below) | Cancel: "Stopped after looking at 415 files: 0 disk images loaded."; Escape: 337 files |
+| 6.0.8, 1 MB, the Plus's speed | Cancel: the file open under the bar, closed after, not on the volume. Command-period: the same (the script's three lines) | Cancel: "Stopped after looking at 21 files: 1 disk image loaded."; Escape: 21 files; Command-period: 22 files (photographs) |
+| 6.0.8 MultiFinder, 1 MB, the Plus's speed | Cancel: the same three; Escape: the same (the script's lines) | Cancel: "Stopped after looking at 20 files: 1 disk image loaded." (photograph) |
+| 7.5.3, 4 MB, the emulator's speed | Cancel: the bar photographed at 83%; the script's read of the open files said the file was NOT open while the bar was up (6.0.8: open), and reports its name on the volume once the machine had gone, 0 bytes; MMTest's own window, photographed after the stop, lists "2 items" and neither is it (below) | Cancel: "Stopped after looking at 464 files: 0 disk images loaded."; Escape: 411 files (photographs) |
 
 *The 0-byte file on 7.5.3.* Read on the host once the emulator had been
 stopped, MMTest's catalog still had the expanded file's name in each of
-three runs, 0 bytes long in the two that measured it. The machine
+four runs, 0 bytes long in the three that measured it. The machine
 itself did not: its Finder listed "2 items", the archive and the other
 image. So the panel had deleted the file and 7.5.3 had not yet written
 the deletion to the disk when the emulator was stopped, which a harness
@@ -4245,10 +4242,8 @@ KB free with the module and its block held.
 
 ### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
 
-*Before the rebase:* the module at 7368 bytes, its block 8408 in this
-build, and the driver opened at the first load, not at startup. The two
-512 KB rows have not been measured on the rebased code (module 7828,
-block 8694 in this build, the driver resident from startup).
+On the rebased head: the module at 7828 bytes, its block 8694 in this
+build (`run8694` in every line), the driver resident from startup.
 
 | | figure |
 |---|---|
@@ -4256,9 +4251,11 @@ block 8694 in this build, the driver resident from startup).
 | a hard disk volume's, and the startup disk's on 6.0.8 | another driver (reference -2), `qType` 1, `dQDrvSz` the block count |
 | both flushes | 0, a locked floppy's too |
 | block 2 after an idle copy | unchanged, every volume of every run above |
-| 4.1 at 512 KB, the Finder's heap free with the module and its block held | 209816 bytes, then 147062 to 145428 once a row was loaded; the system heap 19308 free, 1024 with the driver open |
-| 6.0.8 MultiFinder at 512 KB, the cdev's zone free with both held | 5088, 9832, 9222 bytes (three copies); two images saved and mounted |
-| 6.0.8 MultiFinder at 1 MB, the same | 14448 bytes |
+| 4.1 at 512 KB, the Finder's heap free with the module and its block held | 194870 bytes at the first copy, then 131998, 130654 and 130498 once rows were loaded (four copies, `volimg: diag:` `free`); the system heap 15076, 14760, 14436, 14436 free (`sysfree`) |
+| 6.0.8 MultiFinder at 512 KB, the cdev's zone free with both held | 7894 bytes at the one copy that was made (`free7894 sysfree7894`), 5512 at a refused one. **The floppy's image was saved, identical to its disk but for the bit, and not loaded as a row**: "“Loose” was not loaded. Could not read the image file." (photograph), on the diagnostic build and on the ordinary one, and with the volume alone (`--cases loose,mount`); nothing was mounted, and the second volume's drop was swallowed by that box. The same box, "Could not read the image file. Nothing was loaded.", comes from a plain Load Image of an 800K image (`tools/vmac/panel.py --system 6 --multifinder --mem 512K`) on the branch with no volume made into an image, and on main (53c5083), read off the photograph of each; main's photographs were in a worktree since removed |
+| 6.0.8, 1 MB, no MultiFinder, the Finder's heap free | 635710, 572186, 571908 bytes at the floppy, the hard disk volume and the startup disk; `sysfree` 14830 to 14520 |
+| 6.0.8 MultiFinder at 1 MB, the same | 14448 bytes (measured before the rebase, not since) |
+| 8.1 (Basilisk II), the panel's zone free at the hard disk volume's copy | 7820 bytes |
 
 ### Does anything else run during a copy? (6.0.8 MultiFinder, 1 MB, the Plus's own speed)
 

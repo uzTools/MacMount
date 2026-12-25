@@ -1881,14 +1881,17 @@ the comparison (8694 in the diagnostic build, which is the one that
 measures). The panel's own code grew by 268 bytes. `.MacMount` is
 unchanged.
 
-*The floor, measured BEFORE the rebase and not since* (34): 209 KB of
-the Finder's heap left free with both held on System 4.1 at 512 KB, and
-5 KB of the zone a cdev shares with the system heap under 6.0.8's
-MultiFinder at 512 KB, where every case run there passed. That was with
-the module at 7368 bytes, the diagnostic build's block at 8408, and the
-driver not yet opened at startup (57), which takes 13518 bytes of
-application memory on 4.1 and 6.0.8 and is resident from the start.
-Neither figure holds for this code until it is measured again.
+*The floor, measured on the rebased head* (34): 195 KB of the Finder's
+heap left free with both held on System 4.1 at 512 KB, every case run
+there passing; and 7894 bytes of the zone a cdev shares with the system
+heap under 6.0.8's MultiFinder at 512 KB, where a floppy's image was
+saved and then not loaded as a row ("Could not read the image file."),
+as a plain Load Image of an ordinary image is not either, on this branch
+and on main (`VERIFIED.md` § `What a copy measured`). With the module at
+7828 bytes, the diagnostic build's block at 8694 and the driver resident
+from startup (57), which takes 13518 bytes of application memory on 4.1
+and 6.0.8. Whether that tier is expected to load an image since 57 is
+for the maintainer.
 
 *Not everywhere.* System 7.0 and 7.1 take no drop on a control panel
 without Apple's Drag and Drop extension (`finderdrop/README.md`), and a
