@@ -1810,6 +1810,18 @@ compared, its meaning being unmeasured, so there the bit is set as
 before: accepted until a 9.2.2 run measures the record (the maintainer,
 2026-12-25; `OPEN_ITEMS.md` 2.59).
 
+*And it is written last, only into a copy nothing wrote to* (the
+maintainer, 2026-12-25). The machine is held for the copy, and no
+program has been seen to write during one; what could is code that asks
+nobody (a call queued before the copy, a task at interrupt time). A copy
+that ends with "The volume was changed while its image was being made"
+is not the volume at one moment, so its image does not say "unmounted
+cleanly". Every block therefore goes into the file as the disk has it,
+and the bit is written when the copy is over and both witnesses agree
+(`mark_image`, `mac/mm_volimg.c`). A Disk Copy 4.2 file's checksum is of
+the data as the file holds it, so a writable floppy is summed twice as it
+goes by, with the bit and without.
+
 *Measured once built* (6.0.8, the rebased code): the record does see the
 file a diagnostic build creates mid-copy, which the disk's block does
 not, and the box says so; an idle copy moves neither. But the record's
@@ -1872,7 +1884,7 @@ copied into a System Folder. This copies one volume's blocks into a file
 the user names, installs nothing, and is the one exception `CLAUDE.md`
 now names beside that rule.
 
-*The cost.* The module `'MMvi'` (0) (`mac/mm_volimg.h`), 7828 bytes,
+*The cost.* The module `'MMvi'` (0) (`mac/mm_volimg.h`), 8084 bytes,
 loaded for a dropped volume and released after, with its own copies of
 the destination file's code and of the bar, so that `'MMex'` is not
 held; and one block of 7792 bytes for the length of a copy: twelve

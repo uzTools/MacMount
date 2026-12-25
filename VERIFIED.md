@@ -4174,10 +4174,10 @@ the diagnostics, the write count no longer among the numbers that decide.
 | the record against the disk's block as a copy begins, the volume just flushed and idle | **the write count is ahead every time**: 15 against 7, 17 against 11, 2078 against 2075. The modification date, both file counts, the next file number and the free blocks agree |
 | a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed --cases loose,hard`) | **seen**, on the floppy and on the hard disk volume (`differs1` in both lines); the box "The volume was changed while its image was being made, so the image may be inconsistent." read in a photograph of each; the images are not compared by this run, so **the bit in them was not looked at**; the diagnostic line says `behind0` for both, from which it follows by the code that the bit was set |
 
-*Open:* the instruction was that the bit must be left clear in the
-mid-copy case; `behind` is taken once, as the copy begins, so a change
-during the copy does not clear it. Whether it should is for the
-maintainer; no image of a changed volume has been read for the bit.
+These runs are of the code that set the bit as each block went by. It
+is written last now, and only into a copy nothing wrote to (decision
+58): **not run on that code.** Expected, as a hypothesis: the mid-copy
+case's images have the bit clear, and every other case is as above.
 
 ### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
 
