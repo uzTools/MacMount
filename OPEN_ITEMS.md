@@ -237,6 +237,40 @@ a number that is not the disk's, for an image whose file is on a floppy.
 `drive_blocks` is unchanged; the maintainer asked for the bench
 measurement first (2026-12-24).
 
+### 2.61 Under 6.0.8's MultiFinder at 512 KB no image loads
+
+Asked by the maintainer, 2026-12-25.
+
+*Claim.* There, Load Image answers "Could not read the image file.
+Nothing was loaded." The file is not at fault: under MultiFinder a cdev's
+modules load into the system heap (`MACOS-NOTES.md` § `Under MultiFinder,
+a cdev's GetResource reads into the SYSTEM heap`), and `'MMcp'` does not
+fit in it.
+
+*Evidence.* Measured, Mini vMac, a plain load at `53c5083`
+(`VERIFIED.md` § `A volume made into a disk image (2026-12-24)`). With
+the panel open the system heap has 18666 bytes free, the largest block
+10328; `'MMcp'` is 30586 and wants one block. The heap did not grow, and
+after the refusal its largest block was 2354. The build before decision
+57 (`cd21b27`) had the same heap with the panel open; its heap grew by
+32100 bytes at the load, the image loaded, and Mount was then refused
+with the same first sentence, 20522 bytes free in one block. Not known:
+why the heap grows in one build and not in the other, and how far it can
+(hypothesis: to the next zone, 12126 bytes above it at `53c5083`). Not
+run: a real machine.
+
+*Consequence.* Nothing mounts there, and the machine goes on. The same
+system passes at 1 MB, and the floor, 4.1 at 512 KB, has no MultiFinder.
+The words name the wrong cause.
+
+*A solution, not built.* `'MMcp'` split into modules each smaller than
+the largest free block, about 10 KB, and held one at a time. It is the
+capture every tier uses, so every tier runs again. It may not be enough:
+`cd21b27` did not mount with 20 KB in one block. The other two levers
+were refused in decision 57, a larger `sysz` and an exception for 512 KB.
+
+*To close:* an image loaded and mounted there.
+
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 
 Asked 2026-11-30 (Disk Copy's "Make a Floppy"). Not built. **Needs a
