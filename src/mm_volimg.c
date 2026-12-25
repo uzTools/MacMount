@@ -106,12 +106,24 @@ void mm_volimg_look(const uint8_t *block2, uint32_t len, MMVolLook *out)
     }
 }
 
-/* The master directory block's seven, by Inside Macintosh's names. */
+/*
+ * The master directory block's six that are held against the record, by
+ * Inside Macintosh's names.
+ *
+ * THE WRITE COUNT (drWrCnt, offset 70) IS NOT ONE OF THEM.  Measured on
+ * 6.0.8, the record's write count is ahead of the block's on every volume
+ * that has just been flushed and that nothing is using (15 against 7, 17
+ * against 11, 2078 against 2075), the other six agreeing: the count moves
+ * with the very writes that put the block on the disk.  Counted, it made
+ * a block behind on every writable HFS volume and the bit was never set.
+ * So it does not decide "behind" (the maintainer, 2026-12-25; decision
+ * 58).  It is still one of the seven the caller compares before and
+ * after a copy, where it is the first thing a write moves.
+ */
 #define MDB_LSMOD          6u
 #define MDB_NMFLS          12u
 #define MDB_NXTCNID        30u
 #define MDB_FREEBKS        34u
-#define MDB_WRCNT          70u
 #define MDB_FILCNT         84u
 #define MDB_DIRCNT         88u
 
@@ -122,22 +134,10 @@ void mm_volimg_look(const uint8_t *block2, uint32_t len, MMVolLook *out)
  * been measured nowhere; on Mac OS 9.2.2 an HFS+ volume's image differed
  * from its disk in the one bit and nothing else (VERIFIED.md), so nothing
  * has yet been seen to be behind there.  kMMVolBehindHFSPlus is the
- * assumption: never.
+ * assumption: never.  Accepted until a 9.2.2 run measures the record
+ * (the maintainer, 2026-12-25).
  */
 #define kMMVolBehindHFSPlus  0
-
-/*
- * THE WRITE COUNT COUNTS.  TODO(spike): measured on 6.0.8, the record's
- * write count is ahead of the block's on every volume that has just been
- * flushed and that nothing is using (15 against 7, 17 against 11, 2078
- * against 2075), the other six agreeing: the count moves with the very
- * writes that put the block on the disk.  So with the count among the
- * seven a block is behind on every writable HFS volume, and the bit is
- * never set there.  Whether the count alone should make a block
- * "behind" is the maintainer's to rule (OPEN_ITEMS.md 2.59); 1 is the
- * ruling as it was worded.
- */
-#define kMMVolBehindByWriteCount  1
 
 int mm_volimg_behind(const uint8_t *block2, uint32_t len,
                      const MMVolRecord *record)
@@ -153,8 +153,6 @@ int mm_volimg_behind(const uint8_t *block2, uint32_t len,
     if (hfs.embeddedHFSPlus)            /* a wrapper: the volume is HFS+ */
         return kMMVolBehindHFSPlus;
     return mm_be32(block2 + MDB_LSMOD) != record->lastModified
-        || (kMMVolBehindByWriteCount
-            && mm_be32(block2 + MDB_WRCNT) != record->writeCount)
         || mm_be32(block2 + MDB_NXTCNID) != record->nextCNID
         || mm_be32(block2 + MDB_FILCNT) != record->fileCount
         || mm_be32(block2 + MDB_DIRCNT) != record->dirCount

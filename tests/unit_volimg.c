@@ -330,27 +330,37 @@ static void test_behind(void)
     record_of(blk, &rec);
     CHECK_EQ(mm_volimg_behind(blk, 512, &rec), 0);
 
-    /* Each of the seven, one at a time, moved on in the record: the
-       block is behind.  And moved in the block instead: still behind,
-       which is to say the two differ. */
-    for (i = 0; i < 7; i++) {
+    /* Each of the six that decide, one at a time, moved on in the
+       record: the block is behind. */
+    for (i = 0; i < 6; i++) {
         r = rec;
         switch (i) {
         case 0: r.lastModified += 10u; break;
-        case 1: r.writeCount += 5u; break;
-        case 2: r.nextCNID += 1u; break;
-        case 3: r.fileCount += 1u; break;
-        case 4: r.dirCount += 1u; break;
-        case 5: r.rootFiles = (uint16_t)(r.rootFiles + 1u); break;
+        case 1: r.nextCNID += 1u; break;
+        case 2: r.fileCount += 1u; break;
+        case 3: r.dirCount += 1u; break;
+        case 4: r.rootFiles = (uint16_t)(r.rootFiles + 1u); break;
         default: r.freeBlocks = (uint16_t)(r.freeBlocks - 1u); break;
         }
         CHECK_EQ(mm_volimg_behind(blk, 512, &r), 1);
     }
-    blk[73] ^= 1;                              /* drWrCnt's last byte */
+    /* And one moved in the block instead: still behind, which is to say
+       the two differ. */
+    blk[87] ^= 1;                              /* drFilCnt's last byte */
     CHECK_EQ(mm_volimg_behind(blk, 512, &rec), 1);
+    blk[87] ^= 1;
+
+    /* The write count does not decide (decision 58): ahead in the record
+       as 6.0.8 has it on an idle volume, 15 against 7, or different in
+       the block, the block is not behind for it. */
+    r = rec;
+    r.writeCount += 8u;
+    CHECK_EQ(mm_volimg_behind(blk, 512, &r), 0);
+    blk[73] ^= 1;                              /* drWrCnt's last byte */
+    CHECK_EQ(mm_volimg_behind(blk, 512, &rec), 0);
     blk[73] ^= 1;
 
-    /* Nothing that is not the seven is looked at: the bit itself, and
+    /* Nothing that is not the six is looked at: the bit itself, and
        the name, may be anything. */
     blk[T_ATRB] ^= 0x01;
     blk[40] ^= 0x20;
