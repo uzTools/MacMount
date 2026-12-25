@@ -8,6 +8,8 @@ line, logging each to OUT/log:
 
   click X Y [N]   drag X1 Y1 X2 Y2   press X Y   release X Y
   key NAME...     shot NAME          quit
+  down            up   — the button alone, wherever the pointer is (a
+                    `click` homes the pointer first and takes ten seconds)
   calibrate       — measure the pointer again
   drvq            — the drive queue and the volume queue's drive fields,
                     read out of the guest RAM (tools/bii/live.py's reader)
@@ -150,6 +152,10 @@ def main():
                         m.press(int(p[1]), int(p[2]))
                     elif c == "release":
                         m.release(int(p[1]), int(p[2]))
+                    elif c == "down":
+                        m._button(True)
+                    elif c == "up":
+                        m._button(False)
                     elif c == "key":
                         m.key(*p[1:])
                     elif c == "calibrate":

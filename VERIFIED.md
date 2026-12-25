@@ -4226,15 +4226,34 @@ first press of OK brings the panel's program forward, the second answers.
 | Std, to be saved onto itself | "An image cannot be saved on the volume it is an image of. Nothing was saved." |
 | the Extended volume again, to stop it part way | not reached: Std had no room left for it, and the box said so |
 
-On a timetable instead (`tools/qemu/volimg.py`, the ordinary build), one
-run: the Extended volume's copy stopped by Cancel at 11%, nothing called
-"can" left on Std; then saved whole, and against the disk read when the
-run had ended the same one byte and no other. The third drag of that run
-took the icon below the disc's, the pointer having drifted, so the
-disc's image was not saved and what followed it in the timetable counts
-for nothing. A second run, measuring the pointer again before each drag,
-saved no image at all; why has not been looked at. **The disc's image
-has not been compared with the disc's partition.**
+On the timetable (`tools/qemu/volimg.py`, the ordinary build, the
+rebased head), six runs of which the last reached its end and printed
+`volimg: ok`:
+
+| run | what it did |
+|---|---|
+| 1 | no menu bar after two boots of 600 s (OpenBIOS: "Trying cd:,\\:tbxi...", photograph): nothing ran |
+| 2 | booted; the timetable ran to its end (the feeder now waits for each command's `<` line); the disc's drop, first, asked nothing and left Standard File on the boot CD for everything after it: nothing saved |
+| 3 | the same, with a photograph after each drag: the disc's icon selected, no question, in three photographs; the Extended volume's drop did ask |
+| 4 | the Extended volume first, then the disc: the Cancel click homes the pointer (10 s) and the copy was over: the image saved whole as "can", identical but for the one bit; Std then had no room for the second |
+| 5 | the pointer put over Cancel before Save: the click still homed it and landed at 12%: the same |
+| 6 | the button pressed where the pointer already was (`down` and `up` in `tools/qemu/live.py`): Cancel at 28%, nothing called "can" left; the Extended volume saved, mounted; the disc saved |
+
+Run 6, read off the script's output and the photographs: Std holds `cd`
+and `untitled`. **`untitled`, the Extended volume: one byte differs from
+the disk, the HFS+ header's bit, set**; the row "Raw image, HFS, 33M" and
+the volume "untitled" on the desktop after Mount (photograph).
+**`cd`, the disc's Apple_HFS partition: 0 bytes differ**; saved and
+loaded as a row, "Raw image, HFS, 800K" (photograph); **not mounted** in
+this run (the harness mounts the Extended volume's row only, and no drive
+queue is read on this tier). The same volume and the startup CD answered
+as above (photographs): "An image cannot be saved on the volume it is an
+image of. Nothing was saved."; "There is not enough room on that disk for
+the image. Nothing was saved."; neither left a file. The record of an
+HFS+ volume is not compared; the bit is set there as before (decision 58).
+*Not seen:* the disc's drop first in the timetable, which asked nothing
+in runs 2 and 3 although it was asked by hand; and a Cancel by `click`
+after the copy had begun.
 
 The drives: each another reference (-53 to -56), `qType` 1; the Extended
 volume's record in the File Manager says `H+`. The panel's zone had 280

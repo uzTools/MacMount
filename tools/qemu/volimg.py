@@ -59,46 +59,76 @@ EXT, DISC_AT, STD, BOOT = "753 175", "753 232", "753 115", "753 45"
 OK, SAID, TARGET = "click 360 242", "click 366 226", "215 220"
 
 
-def drop(icon):
+def drop(icon, tag, ask=3):
     # The pointer is measured again first: by the third drag of a run
-    # it had drifted a whole icon down, and took the wrong one.
+    # it had drifted a whole icon down, and took the wrong one.  A
+    # photograph after the drag and after the first OK says which step
+    # a drop that saved nothing stopped at.  `ask` is how long the
+    # question is given to come up.
     return [(2, "calibrate"), (6, "click " + icon),
-            (4, "drag %s %s" % (icon, TARGET)), (8, OK), (4, OK)]
+            (4, "drag %s %s" % (icon, TARGET)), (ask, "shot %s-dragged" % tag),
+            (4, OK), (3, "shot %s-ok1" % tag), (4, OK)]
 
 
 STEPS = (
     [(2, "shot desk")]
-    # The disc's volume onto Std as "cd".  The name first, while the
+    # The Extended volume as "can", stopped part way.  First, because the
+    # disc's drop asked nothing in two runs and, first, left Standard File
+    # on the boot CD for everything after it.  The name first, while the
     # name has the keyboard; then the Desktop, the list, Std by its
     # letters, opened, and Save.
-    + drop(DISC_AT) + [(4, "key c d"), (2, "key meta_l-d"), (2, "key tab"),
-                       (2, "key s t d"), (2, "key ret"), (3, "key ret"),
-                       (8, "shot cd-saved")]
-    # The Extended volume as "can", stopped part way.
-    + drop(EXT) + [(4, "key c a n"), (2, "key ret"),
-                   (1.2, "shot can-bar"), (0, "click 320 141"),
-                   (6, "shot can-after")]
+    + drop(EXT, 'can') + [(4, "key c a n"), (2, "key meta_l-d"),
+                          (2, "key tab"), (2, "key s t d"), (2, "key ret"),
+                          # The pointer over Cancel before Save, and the
+                          # button pressed where it is: a click homes the
+                          # pointer first and takes ten seconds, and
+                          # by then the copy was 12% (run 5) or over (run
+                          # 4: saved whole, as "can").
+                          (1, "release 320 141"),
+                          (3, "key ret"), (1.2, "shot can-bar"),
+                          (0, "down"), (0.1, "up"), (6, "shot can-after")]
     # The Extended volume whole, under its own name.
-    + drop(EXT) + [(4, "key ret"), (20, "shot ext-saved")]
-    # Both rows mounted.
+    + drop(EXT, 'ext') + [(4, "key ret"), (20, "shot ext-saved")]
+    # Its row mounted.
     + [(2, "calibrate"), (6, "click 215 88"), (3, "click 207 168"),
-       (3, "click 210 311"), (10, "click 215 88"), (3, "click 207 197"),
        (3, "click 210 311"), (12, "shot mounted")]
+    # The disc's volume onto Std as "cd".
+    + drop(DISC_AT, 'cd', 20) + [(4, "key c d"), (2, "key ret"),
+                                 (8, "shot cd-saved")]
     # Std onto itself.
-    + drop(STD) + [(4, "key s a m e"), (2, "key ret"), (5, "shot same"),
+    + drop(STD, 'std') + [(4, "key s a m e"), (2, "key ret"), (5, "shot same"),
                    (1, SAID)]
     # The startup CD, half a gigabyte, onto Std: no room.
-    + drop(BOOT) + [(4, "key ret"), (6, "shot noroom"), (1, SAID)]
+    + drop(BOOT, 'boot') + [(4, "key ret"), (6, "shot noroom"), (1, SAID)]
     + [(3, "quit")])
+
+
+def finished(log):
+    """How many commands live.py has logged as done ("< name")."""
+    try:
+        text = open(log).read()
+    except OSError:
+        return 0
+    return sum(1 for line in text.splitlines()
+               if line.split(None, 1)[1:2] and
+               line.split(None, 1)[1].startswith("< "))
 
 
 def feed(log, cmdf):
     while not (os.path.exists(log) and "calibrated" in open(log).read()):
         time.sleep(2)
+    sent = 0
     for wait, line in STEPS:
         time.sleep(wait)
         with open(cmdf, "a") as f:
             f.write(line + "\n")
+        sent += 1
+        # The next wait runs from the end of this command, not its start:
+        # `calibrate` and a drag take longer than the waits that followed
+        # them.  A command that never ends is given five minutes.
+        end = time.time() + 300
+        while finished(log) < sent and time.time() < end:
+            time.sleep(0.5)
 
 
 def hfs_partition(path):
