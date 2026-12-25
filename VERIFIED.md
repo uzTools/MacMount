@@ -4158,8 +4158,7 @@ Manager's record as the second witness`, below, on 6.0.8 only.
   the end of a run is not the disk that was copied. Since then the
   harness reads each disk as soon as its copy is over, which is the run
   in the table's last column.
-- *8.1* is below, and did not pass. *Not run:* 9.2.2 (no harness drives
-  a volume's icon there yet). 7.0.1 cannot be: nothing takes a drop
+- *8.1* and *9.2.2* are below. 7.0.1 cannot be: nothing takes a drop
   there. A CD, a file server's volume, a volume over 2 GB, an unreadable
   block: nowhere.
 
@@ -4285,28 +4284,37 @@ File Manager's record as the second witness`). *Withdrawn:* that the
 block reaches the disk one flush late. A build that flushed twice in a
 row gave the same figures.
 
-### Mac OS 8.1, Basilisk II: saved and mounted, and its block 2 is behind the disk's
+### Mac OS 8.1, Basilisk II: a 3 MB volume saved, mounted, and compared with the disk as it was when the copy ended
 
 `tools/bii/volimg.py`, a 3 MB hard disk volume (every disk is a hard disk
-on this tier), five runs: dropped through the Drag Manager, asked about,
-saved on MMTest, loaded as "Raw image, HFS, 3M" and mounted through
-`.MacMount` each time. **The comparison did not pass**: against the disk
-read two seconds after Save, and in another run eight seconds after, the
-image differs in the one byte it should and in two more, both in block
-2: the last byte of the modification date, ten or eleven seconds
-earlier in the image, and of the write count, 33 in the image and 38 on
-the disk. Nothing else of the 3 MB differs. The panel's own comparison,
-before and after the copy, found block 2 unchanged (33 and 33). So the
-image is the disk as its driver gave it at that moment, and the System
-wrote a newer block 2 within two seconds; flushing twice before the copy
-changed nothing. What the image's block 2 lacks is whatever the File
-Manager had not yet put on the disk. That code set "unmounted cleanly"
-on it all the same; the rebased code leaves the bit clear where the
-record is ahead, and has not been run on 8.1.
+on this tier): dropped through the Drag Manager, asked about, saved on
+MMTest, loaded as "Raw image, HFS, 3M" and mounted through `.MacMount`.
+**The reference is the disk's file on the host, read half a second after
+Save**, when the copy (8 ticks in the diagnostic build) is over. Read two
+seconds after Save it was already newer than the image: in two runs on the
+rebased head (ordinary and diagnostic build) the image differed from it
+in the bit and in two more bytes of block 2, the last byte of the modification date (`d8` against
+`e1`, then `70` against `79`: 9 seconds) and of the write count (`21`
+against `26`). The diagnostic line of that run says why that is the
+reference and not the image: `behind0`, the record's date equal to the
+block's at the start and the end of the copy (`vmod0` and `mod1` both
+-413935760), the block's write count 33 before and after and the record's
+36; the System wrote block 2 again after the copy was over (read off
+the two figures, not seen being written). With the
+reference read half a second after Save: **the image is the disk but for
+the one bit, set; mounted; `volimg: ok`** (`tools/bii/volimg.py`, the
+ordinary build). The same run's other cases, by the script's check that
+no file was left and by photograph: the startup disk "was not made into
+an image. It is larger than 2 GB"; Standard File's volume "An image
+cannot be saved on the volume it is an image of. Nothing was saved."; a
+150 MB empty volume onto the 3 MB one "There is not enough room on that
+disk for the image. Nothing was saved."; the big volume onto MMTest
+with the bar photographed at 72% and Cancel pressed, nothing called Big
+left.
 
 The drive there: another driver again (reference -63), `qType` 1,
-`dQDrvSz` 6144; the panel's zone had 10332 bytes free with the module
-and its block held.
+`dQDrvSz` 6144; the panel's zone had 7820 bytes free with the module and
+its block held (the diagnostic build).
 
 ## Folders and disks dragged onto the panel, and FinderDrop's three examples
 
