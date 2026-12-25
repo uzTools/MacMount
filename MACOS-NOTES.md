@@ -430,7 +430,8 @@ the File Manager holds for the volume (`VERIFIED.md` § `What the
 comparison does not see`). And the record's write count is above the block's even
 on a volume just flushed and idle (15 against 7, 17 against 11, 2078
 against 2075 on 6.0.8), its other numbers agreeing: the count moves with
-the writes that put the block there. *Where:* `changed`
+the writes that put the block there, so it cannot be what says a block
+is out of date (decision 58). *Where:* `changed`
 (`mac/mm_volimg.c`), `mm_volimg_behind` (`src/mm_volimg.c`).
 
 ### `-57` is `noMacDskErr`, and it is not `extFSErr`

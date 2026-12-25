@@ -203,18 +203,8 @@ Built (decision 58). What is left out, each on purpose so far:
 - **A volume that is neither HFS, HFS+ nor MFS** (a PC's, an Apple II's,
   an ISO 9660 disc through a File Access extension): copied with the
   machine held, and nothing says afterwards whether it changed.
-- **The record's write count is always ahead, so the bit is never set
-  on an HFS volume.** Measured on 6.0.8 (`VERIFIED.md` § `The File
-  Manager's record as the second witness`): on a volume just flushed
-  that nothing is using, the record's write count is above the block's
-  (15 against 7, 17 against 11, 2078 against 2075) and its other six
-  numbers are the block's. Decision 58 as worded leaves the bit clear
-  wherever the record is ahead, which is then everywhere. *To rule:*
-  whether the write count alone counts (`kMMVolBehindByWriteCount`,
-  `src/mm_volimg.c`, TODO(spike)). Without it the bit would be set on an
-  idle volume and left clear where the date or a count differs, as on
-  8.1.
-- **An HFS+ volume's record is not compared.** For an HFS volume the
+- **An HFS+ volume's record is not compared** (accepted until a 9.2.2
+  run measures it: the maintainer, 2026-12-25). For an HFS volume the
   File Manager's own record of the volume is held against the disk's
   block 2 (decision 58). An HFS+ volume's record is made to look like an
   HFS one's, and which of its numbers repeat the header's has been

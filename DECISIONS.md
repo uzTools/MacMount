@@ -1806,16 +1806,23 @@ is not what a clean unmount would have left, and saying it was would
 spare the Macintosh that mounts the image the very check it needs. So
 there the image is exactly what the disk held, bit clear. Nothing from
 the record is written into the image. An HFS+ volume's record is not
-compared, its meaning being unmeasured (`OPEN_ITEMS.md` 2.59).
+compared, its meaning being unmeasured, so there the bit is set as
+before: accepted until a 9.2.2 run measures the record (the maintainer,
+2026-12-25; `OPEN_ITEMS.md` 2.59).
 
 *Measured once built* (6.0.8, the rebased code): the record does see the
 file a diagnostic build creates mid-copy, which the disk's block does
 not, and the box says so; an idle copy moves neither. But the record's
 WRITE COUNT is ahead of the block's on every flushed, idle volume, the
-other six numbers agreeing, so as worded the bit is left clear on every
-writable HFS volume there and each image is its disk exactly. Whether
-the write count by itself makes a block "behind" is open
-(`OPEN_ITEMS.md` 2.59, `kMMVolBehindByWriteCount`).
+other six numbers agreeing: counted, it left the bit clear on every
+writable HFS volume, and the bit the ruling above sets was never set.
+**So the write count does not decide "behind"** (the maintainer,
+2026-12-25). The date, the two file counts, the root's file count, the
+next file number and the free blocks do: the bit is set on a volume
+nothing is using, and left clear where one of those six differs, as the
+date does on 8.1. The count is still among the seven compared before and
+after a copy, where it is the first thing a write moves
+(`mm_volimg_behind`, `src/mm_volimg.c`).
 
 *What then counts as the image being right* (ruled the same day): the
 disk, with the one bit set and nothing else different; or, where the bit

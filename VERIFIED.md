@@ -4177,9 +4177,11 @@ build.
 | an idle copy (`-DMM_VOLIMG_DIAG=1`) | nothing said: the record the same before and after on the floppy, the hard disk volume and the startup disk |
 | the record against the disk's block as a copy begins, the volume just flushed and idle | **the write count is ahead every time**: 15 against 7, 17 against 11, 2078 against 2075. The modification date, both file counts, the next file number and the free blocks agree |
 
-So on 6.0.8 the block counts as behind on every writable HFS volume and
-the bit is never set (`OPEN_ITEMS.md` 2.59). The other tiers have not
-been run on this code.
+These runs had the write count among the numbers that decide, so on
+6.0.8 the block counted as behind on every writable HFS volume and the
+bit was never set. The write count no longer decides (decision 58), and
+nothing has run on that code: on an idle volume the bit should now be
+set (hypothesis, from the six numbers agreeing above).
 
 ### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
 

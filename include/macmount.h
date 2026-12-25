@@ -4012,7 +4012,9 @@ typedef struct {
 
 /*
  * Is the disk's block BEHIND that record: an HFS master directory block
- * in which any of the seven differs from it?  A flush does not always
+ * in which any of the seven but the write count differs from it?  The
+ * write count is ahead on every idle volume and does not decide.  A
+ * flush does not always
  * bring the block up to date (decision 58), and a block that is behind
  * is not what a clean unmount would have left.  0 for a block that
  * agrees, and for any block that is not an HFS volume's: an MFS block
