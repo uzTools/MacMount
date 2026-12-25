@@ -86,11 +86,14 @@ typedef struct {
     Boolean       tags;            /* a GCR one: twelve bytes a sector   */
     Boolean       writable;        /* the System may write to it         */
     Boolean       behind;          /* block 2 is older than the record   */
+    Boolean       mark;            /* the bit is owed, if nothing changes */
+    Boolean       moved;           /* a block went by unlike `before`    */
     MMVolRecord   record;          /* the File Manager's, as the copy began */
     Boolean       stopped;
     OSErr         err;             /* the driver's, when a read failed   */
     uint32_t      badBlock;
     uint32_t      dataSum, tagSum;
+    uint32_t      markSum;         /* dataSum, were the bit set          */
     uint32_t      dataAt, tagAt;   /* where each begins in the file      */
     short         shownBar;
     short         shownPct;
@@ -564,27 +567,66 @@ static void progress(MMVolRun *r, uint32_t done)
 }
 
 /*
- * The one bit (src/mm_volimg.c): where this piece holds the volume's
- * block, or a wrapper's embedded header, of a volume that can be
- * written -- and whose block 2 was as new as the File Manager's own
- * record when the copy began.  Where the record was ahead, the block
- * goes into the image as the disk has it, bit clear (decision 58).
+ * The one bit (src/mm_volimg.c), and why it is not in the file yet.
+ *
+ * The bit says the volume was unmounted cleanly, and that is only worth
+ * saying of an image that is the volume at ONE moment: one whose block 2
+ * was as new as the File Manager's record when the copy began, and which
+ * nothing wrote to before the copy ended (decision 58).  The second is
+ * known last.  So every block goes into the file as the disk has it, and
+ * the bit is written when the copy is over and both witnesses agree
+ * (mark_image); a copy that ends "the volume was changed" keeps it clear.
+ *
+ * What is done here, after the piece has been written, is for a Disk
+ * Copy 4.2 file's checksum, which is of the data as the file will hold
+ * it: the piece is marked IN THE BUFFER and summed a second time, so
+ * that both sums exist at the end and neither needs the file read back.
+ * And a block that goes by unlike the one kept as the copy began has
+ * been written to in between: that is a change, seen here.
  */
 static void mark_piece(MMVolRun *r, uint32_t first, uint32_t count)
 {
     uint32_t at[2];
+    uint32_t k;
     short    i;
 
-    if (!r->writable || r->behind)
-        return;
     at[0] = 2u;
     at[1] = r->look.headerBlock;
     for (i = 0; i < 2; i++)
         if (at[i] >= first && at[i] < first + count
-            && (i == 0 || at[1] != at[0]))
-            (void)mm_volimg_mark_clean(r->buf + (at[i] - first)
-                                                    * MM_VBLOCK_BYTES,
-                                       MM_VBLOCK_BYTES);
+            && (i == 0 || at[1] != at[0])) {
+            uint8_t *p = r->buf + (at[i] - first) * MM_VBLOCK_BYTES;
+
+            for (k = 0; k < MM_VBLOCK_BYTES; k++)
+                if (p[k] != r->before[i][k]) {
+                    r->moved = true;
+                    break;
+                }
+            (void)mm_volimg_mark_clean(p, MM_VBLOCK_BYTES);
+        }
+}
+
+/*
+ * The copy is over and nothing changed: the bit, in the file.  The
+ * blocks kept as the copy began ARE the file's (mark_piece saw each go
+ * by the same), so they are marked and written over it.
+ */
+static MMStatus mark_image(MMVolRun *r)
+{
+    short which;
+
+    for (which = 0; which < 2; which++) {
+        uint32_t at = which == 0 ? 2u : r->look.headerBlock;
+
+        if (which == 1 && at == 2u)
+            break;
+        if (mm_volimg_mark_clean(r->before[which], MM_VBLOCK_BYTES)
+            && r->dest.io.write(r->dest.io.ctx,
+                                r->dataAt + at * MM_VBLOCK_BYTES,
+                                r->before[which], MM_VBLOCK_BYTES) != kMMOk)
+            return kMMErrNoSpace;
+    }
+    return kMMOk;
 }
 
 #if MM_VOLIMG_TOUCH
@@ -638,7 +680,6 @@ static MMStatus copy_piece(MMVolRun *r, uint32_t first, uint32_t count)
         return kMMErrIO;
     }
 
-    mark_piece(r, first, count);
     st = r->dest.io.write(r->dest.io.ctx,
                           r->dataAt + first * MM_VBLOCK_BYTES, r->buf,
                           count * MM_VBLOCK_BYTES);
@@ -647,6 +688,12 @@ static MMStatus copy_piece(MMVolRun *r, uint32_t first, uint32_t count)
     if (r->floppy)
         r->dataSum = mm_dc42_checksum(r->buf, count * MM_VBLOCK_BYTES,
                                       r->dataSum);
+    if (r->mark) {
+        mark_piece(r, first, count);    /* the buffer, not the file     */
+        if (r->floppy)
+            r->markSum = mm_dc42_checksum(r->buf, count * MM_VBLOCK_BYTES,
+                                          r->markSum);
+    }
     if (r->tags) {
         r->tagSum = mm_dc42_tag_checksum(r->tagBuf, first, count,
                                          r->tagSum);
@@ -741,7 +788,7 @@ static short run(MMVolRun *r)
     Point        where;
     MMStatus     st;
     short        why, i;
-    Boolean      differs = false;
+    Boolean      differs = false, clean = false;
     OSErr        f1, f2 = noErr;
 
     r->vcb = vcb_of(job->vRefNum);
@@ -812,6 +859,7 @@ static short run(MMVolRun *r)
     r->behind = (Boolean)(st == kMMOk && r->look.kind == kMMVolHFS
                           && mm_volimg_behind(r->before[0], MM_VBLOCK_BYTES,
                                               &r->record));
+    r->mark = (Boolean)(st == kMMOk && r->writable && !r->behind);
     DNUM(r, "behind", r->behind);
     DNUM(r, "vwr0", r->record.writeCount);
     DNUM(r, "vmod0", r->record.lastModified);
@@ -839,21 +887,9 @@ static short run(MMVolRun *r)
             st = copy(r);
             DNUM(r, "ticks", (long)TickCount() - t0);
         }
-        if (st == kMMOk && r->floppy) {
-            uint8_t head[MM_DC42_HEADER_BYTES];
-
-            st = mm_dc42_header(head, (uint32_t)sizeof head, r->name,
-                                r->blocks * MM_VBLOCK_BYTES,
-                                r->tags ? r->blocks * TAG_BYTES : 0u,
-                                r->dataSum, r->tagSum);
-            if (st == kMMOk
-                && r->dest.io.write(r->dest.io.ctx, 0u, head,
-                                    (uint32_t)sizeof head) != kMMOk)
-                st = kMMErrNoSpace;
-        }
         if (st == kMMOk) {
             f2 = flush(r);
-            differs = changed(r);
+            differs = (Boolean)(changed(r) || r->moved);
             /* drWrCnt and drLsMod, as the copy began and as the disk has
                them now; and what the File Manager's own record of the
                volume holds at this moment (OPEN_ITEMS.md 2.59). */
@@ -871,6 +907,26 @@ static short run(MMVolRun *r)
             DNUM(r, "f1", f1);
             DNUM(r, "f2", f2);
             DNUM(r, "differs", differs);
+        }
+        /* The bit last, and only in a copy nothing wrote to; then a
+           Disk Copy 4.2 file's header, with the sum of what the file
+           now holds. */
+        clean = (Boolean)(st == kMMOk && r->mark && !differs);
+        DNUM(r, "clean", clean);
+        if (clean)
+            st = mark_image(r);
+        if (st == kMMOk && r->floppy) {
+            uint8_t head[MM_DC42_HEADER_BYTES];
+
+            st = mm_dc42_header(head, (uint32_t)sizeof head, r->name,
+                                r->blocks * MM_VBLOCK_BYTES,
+                                r->tags ? r->blocks * TAG_BYTES : 0u,
+                                clean ? r->markSum : r->dataSum,
+                                r->tagSum);
+            if (st == kMMOk
+                && r->dest.io.write(r->dest.io.ctx, 0u, head,
+                                    (uint32_t)sizeof head) != kMMOk)
+                st = kMMErrNoSpace;
         }
         if (r->dlg != 0) {
             DisposeDialog(r->dlg);

@@ -19,6 +19,8 @@
  * is given the block as the disk has it, bit clear, and the Macintosh
  * that mounts the image makes the check the bit would have spared it
  * (mm_volimg_behind).  Nothing of the record is written into the copy.
+ * The same holds for a copy the volume was written to while it was being
+ * made: the caller sets the bit last, when it knows none was.
  *
  * It is one byte at a fixed place in a block this program has just read
  * from the volume, behind that block's own signature (decision 39).  No
