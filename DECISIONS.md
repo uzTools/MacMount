@@ -1865,16 +1865,23 @@ copied into a System Folder. This copies one volume's blocks into a file
 the user names, installs nothing, and is the one exception `CLAUDE.md`
 now names beside that rule.
 
-*The cost.* The module `'MMvi'` (0) (`mac/mm_volimg.h`), 7368 bytes,
+*The cost.* The module `'MMvi'` (0) (`mac/mm_volimg.h`), 7828 bytes,
 loaded for a dropped volume and released after, with its own copies of
 the destination file's code and of the bar, so that `'MMex'` is not
-held; and one block of 8408 bytes for the length of a copy: twelve
+held; and one block of 7792 bytes for the length of a copy: twelve
 sectors, the longest GCR track, their tags, and the two blocks kept for
-the comparison. The panel's own code grew by 268 bytes, to 33972.
-`.MacMount` is unchanged. At both 512 KB tiers it fits (34): 209 KB of
-the Finder's heap left free with both held on System 4.1, and 5 KB of
-the zone a cdev shares with the system heap under 6.0.8's MultiFinder,
-where every case run there passed.
+the comparison (8694 in the diagnostic build, which is the one that
+measures). The panel's own code grew by 268 bytes. `.MacMount` is
+unchanged.
+
+*The floor, measured BEFORE the rebase and not since* (34): 209 KB of
+the Finder's heap left free with both held on System 4.1 at 512 KB, and
+5 KB of the zone a cdev shares with the system heap under 6.0.8's
+MultiFinder at 512 KB, where every case run there passed. That was with
+the module at 7368 bytes, the diagnostic build's block at 8408, and the
+driver not yet opened at startup (57), which takes 13518 bytes of
+application memory on 4.1 and 6.0.8 and is resident from the start.
+Neither figure holds for this code until it is measured again.
 
 *Not everywhere.* System 7.0 and 7.1 take no drop on a control panel
 without Apple's Drag and Drop extension (`finderdrop/README.md`), and a

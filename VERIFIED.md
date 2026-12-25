@@ -4244,6 +4244,11 @@ KB free with the module and its block held.
 
 ### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
 
+*Before the rebase:* the module at 7368 bytes, its block 8408 in this
+build, and the driver opened at the first load, not at startup. The two
+512 KB rows have not been measured on the rebased code (module 7828,
+block 8694 in this build, the driver resident from startup).
+
 | | figure |
 |---|---|
 | an 800K floppy's drive, 4.1 and 6.0.8 | `qType` 0, `dQDrvSz` 65535; Status 6 answers -18, Status 8 two-sides -1: 1600 blocks |
