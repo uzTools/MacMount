@@ -4170,14 +4170,15 @@ the diagnostics, the write count no longer among the numbers that decide.
 
 | | result |
 |---|---|
-| the diagnostic build, an idle copy (`--cases loose,hard,boot,mount`) | each image **its disk but for the one bit, set**, on the floppy, the hard disk volume and the startup disk; nothing said; all three mounted through `.MacMount`. The record the same before and after (`differs0`, `behind0`) |
+| every case, the ordinary build (`tools/vmac/volimg.py 6`, on `aa300f1`) | `volimg: ok`: the locked floppy 0 bytes different, the unlocked one, the hard disk volume and the startup disk each its disk but for the one bit, set; the same volume and no room refused, nothing left; all four mounted through `.MacMount` |
+| the diagnostic build, an idle copy (`--cases loose,hard,boot,mount`, on `aa300f1`) | each image **its disk but for the one bit, set**, on the floppy, the hard disk volume and the startup disk; nothing said; all three mounted through `.MacMount`; `differs0 clean1 behind0` in all three lines |
 | the record against the disk's block as a copy begins, the volume just flushed and idle | **the write count is ahead every time**: 15 against 7, 17 against 11, 2078 against 2075. The modification date, both file counts, the next file number and the free blocks agree |
-| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed --cases loose,hard`) | **seen**, on the floppy and on the hard disk volume (`differs1` in both lines); the box "The volume was changed while its image was being made, so the image may be inconsistent." read in a photograph of each; the images are not compared by this run, so **the bit in them was not looked at**; the diagnostic line says `behind0` for both, from which it follows by the code that the bit was set |
+| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed --cases loose,hard`) | **seen**, on the floppy and on the hard disk volume (`differs1` in both lines); the box "The volume was changed while its image was being made, so the image may be inconsistent." read in a photograph of each; on `aa300f1` both lines say `differs1 clean0`, and the images, read for the bit (`tools/vmac/volimg.py --expect-changed`): **the bit is clear in both**; the floppy's Disk Copy 4.2 header, sizes and checksums right (the hard disk volume's image is raw, nothing to check) |
 
-These runs are of the code that set the bit as each block went by. It
-is written last now, and only into a copy nothing wrote to (decision
-58): **not run on that code.** Expected, as a hypothesis: the mid-copy
-case's images have the bit clear, and every other case is as above.
+The bit is written last, and only into a copy nothing wrote to
+(decision 58); the first row's runs, the second and the mid-copy row's
+are of that code (`aa300f1`); the write count's row is as it was before
+and no longer decides anything.
 
 ### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
 
@@ -4261,8 +4262,10 @@ KB free with the module and its block held.
 
 ### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
 
-On the rebased head: the module at 7828 bytes, its block 8694 in this
-build (`run8694` in every line), the driver resident from startup.
+On the rebased head (`aa300f1`): the module at 8084 bytes, its block
+8700 in this build (`run8700` in every line since); the driver resident
+from startup. The 512 KB rows and the 8.1 row below were measured with
+the module at 7828 bytes and the block at 8694.
 
 | | figure |
 |---|---|
@@ -4271,10 +4274,37 @@ build (`run8694` in every line), the driver resident from startup.
 | both flushes | 0, a locked floppy's too |
 | block 2 after an idle copy | unchanged, every volume of every run above |
 | 4.1 at 512 KB, the Finder's heap free with the module and its block held | 194870 bytes at the first copy, then 131998, 130654 and 130498 once rows were loaded (four copies, `volimg: diag:` `free`); the system heap 15076, 14760, 14436, 14436 free (`sysfree`) |
-| 6.0.8 MultiFinder at 512 KB, the cdev's zone free with both held | 7894 bytes at the one copy that was made (`free7894 sysfree7894`), 5512 at a refused one. **The floppy's image was saved, identical to its disk but for the bit, and not loaded as a row**: "“Loose” was not loaded. Could not read the image file." (photograph), on the diagnostic build and on the ordinary one, and with the volume alone (`--cases loose,mount`); nothing was mounted, and the second volume's drop was swallowed by that box. The same box, "Could not read the image file. Nothing was loaded.", comes from a plain Load Image of an 800K image (`tools/vmac/panel.py --system 6 --multifinder --mem 512K`) on the branch with no volume made into an image, and on main (53c5083), read off the photograph of each; main's photographs were in a worktree since removed |
+| 6.0.8 MultiFinder at 512 KB, the cdev's zone free with both held | 7894 bytes at the one copy that was made (`free7894 sysfree7894`), 5512 at a refused one. The floppy's image was saved, identical to its disk but for the bit, and not loaded as a row, on the diagnostic build and the ordinary one: no image loads there, with or without a volume made into one (`OPEN_ITEMS.md` 2.61; the figures below) |
 | 6.0.8, 1 MB, no MultiFinder, the Finder's heap free | 635710, 572186, 571908 bytes at the floppy, the hard disk volume and the startup disk; `sysfree` 14830 to 14520 |
-| 6.0.8 MultiFinder at 1 MB, the same | 7108 and 10666 bytes (the floppy's copy and the hard disk volume's; `sysfree` equal; both images saved and mounted) |
+| 6.0.8 MultiFinder at 1 MB, the same | 6776 and 10660 bytes (the floppy's copy and the hard disk volume's, on `aa300f1`; `sysfree` equal; both images saved and mounted) |
 | 8.1 (Basilisk II), the panel's zone free at the hard disk volume's copy | 7820 bytes |
+
+### 6.0.8 MultiFinder at 512 KB: a plain load on main and on the build before decision 57
+
+`tools/vmac/panel.py --system 6 --multifinder --mem 512K --ring-log
+--until mount`, `MM_RAMAT=panel,file,mount`, one run of each build, Mini
+vMac; the zone at $1400 read out of the RAM dumps (`zcbFree`, and the
+largest free block by walking the zone's blocks, which adds up to
+`zcbFree`); the verdicts and the words off the photographs. A is origin/main
+(`53c5083`), B `cd21b27`, the build before decision 57. Interpretation
+is at `OPEN_ITEMS.md` 2.61.
+
+| | A, `53c5083` | B, `cd21b27` |
+|---|---|---|
+| Load Image, then Mount | loaded **no**, mounted no: "Could not read the image file. Nothing was loaded." | loaded **yes**, mounted **no**: "Could not read the image file. The image cannot be mounted now." |
+| system zone free / largest block, panel open, nothing loaded | 18666 / 10328 | 18666 / 10332 |
+| the same just after the load step | 11948 / 2354 | 30298 / 20522 |
+| the same after the mount step | 11948 / 2354 | 18032 / 16546 |
+| the zone's limit (`bkLim`) at the three moments | $3dcee, $3dcee, $3dcee | $375b0, $3f314, $3f314 (up 32100 bytes at the load) |
+| `ApplZone` ($2AA) | $40c4c in all three dumps | $40c4c in all three dumps |
+| DSErrCode ($0AF0) | 0 | 0 |
+| the driver's `open` line in the ring | `open -32 8`, there already with the panel open (opened at startup) | `open -32 8`, first there after the load step |
+| panel code, `'MMcp'`, `'MMhs'`, `'MMtx'`, `.MacMount` (`build/m68k/*_moved.bin`) | 34010, 30586, 10070, 5544, 9194 | 33704, 30586, 10070, 5544, 9194 |
+| `'sysz'` (`mac/mm_cdev.r`) | 24576 | 20480 |
+
+*Not measured:* which module's load failed in A, and why B's zone grows
+at the load where A's does not (hypothesis, not measured: the machine
+grows the system heap in B because the driver opens at that load).
 
 ### Does anything else run during a copy? (6.0.8 MultiFinder, 1 MB, the Plus's own speed)
 

@@ -1887,10 +1887,12 @@ now names beside that rule.
 *The cost.* The module `'MMvi'` (0) (`mac/mm_volimg.h`), 8084 bytes,
 loaded for a dropped volume and released after, with its own copies of
 the destination file's code and of the bar, so that `'MMex'` is not
-held; and one block of 7792 bytes for the length of a copy: twelve
-sectors, the longest GCR track, their tags, and the two blocks kept for
-the comparison (8694 in the diagnostic build, which is the one that
-measures). The panel's own code grew by 268 bytes. `.MacMount` is
+held; and one block for the length of a copy: twelve sectors, the
+longest GCR track, their tags, and the two blocks kept for the
+comparison (8700 bytes in the diagnostic build, which is the one that
+measures: `run8700`, on `aa300f1`; the ordinary build's is less by the
+diagnostic's extra bytes, not measured). The panel's own code grew by
+268 bytes. `.MacMount` is
 unchanged.
 
 *The floor, measured on the rebased head* (34): 195 KB of the Finder's
@@ -1899,8 +1901,9 @@ there passing; and 7894 bytes of the zone a cdev shares with the system
 heap under 6.0.8's MultiFinder at 512 KB, where a floppy's image was
 saved and then not loaded as a row ("Could not read the image file."),
 as a plain Load Image of an ordinary image is not either, on this branch
-and on main (`VERIFIED.md` § `What a copy measured`). With the module at
-7828 bytes, the diagnostic build's block at 8694 and the driver resident
+and on main (`VERIFIED.md` § `What a copy measured`; `OPEN_ITEMS.md`
+2.61). With the module at 7828 bytes (8084 now), the diagnostic build's
+block at 8694 (8700 now) and the driver resident
 from startup (57), which takes 13518 bytes of application memory on 4.1
 and 6.0.8. Whether that tier is expected to load an image since 57 is
 for the maintainer.

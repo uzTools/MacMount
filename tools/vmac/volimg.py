@@ -674,8 +674,21 @@ def main():
             continue
         out, ok = compare(name, got, snap, writable)
         if args.expect_changed:
+            # Not compared byte for byte: the volume was written to.  What
+            # is read is the bit, and for a floppy's Disk Copy 4.2 file
+            # its checksums against its own data (compare() puts a line
+            # in `out` for each header field that is wrong).
+            dc = len(got) != len(snap)
+            data = got[84:84 + int.from_bytes(got[64:68], "big")] \
+                if dc else got
+            bit = "SET" if data[1034] & 1 else "clear"
+            hdrbad = [l.strip() for l in out if "header" in l]
             print("volimg: %-10s saved; written to during its copy, so "
-                  "not compared" % name)
+                  "not compared; the unmounted-cleanly bit is %s in the "
+                  "image%s" % (name, bit, (
+                      "; Disk Copy header wrong: " + "; ".join(hdrbad)
+                      if hdrbad else "; Disk Copy checksums and sizes right"
+                      if dc else "")))
             continue
         print("volimg: %-10s %s" % (name, "identical to its disk"
                                     if ok else "DIFFERS"))
