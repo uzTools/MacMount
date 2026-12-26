@@ -1891,23 +1891,19 @@ the destination file's code and of the bar, so that `'MMex'` is not
 held; and one block for the length of a copy: twelve sectors, the
 longest GCR track, their tags, and the two blocks kept for the
 comparison (8700 bytes in the diagnostic build, which is the one that
-measures: `run8700`, on `aa300f1`; the ordinary build's is less by the
+measures: `run8700`; the ordinary build's is less by the
 diagnostic's extra bytes, not measured). The panel's own code grew by
 268 bytes. `.MacMount` is
 unchanged.
 
-*The floor, measured on the rebased head* (34): 195 KB of the Finder's
-heap left free with both held on System 4.1 at 512 KB, every case run
-there passing; and 7894 bytes of the zone a cdev shares with the system
-heap under 6.0.8's MultiFinder at 512 KB, where a floppy's image was
-saved and then not loaded as a row ("Could not read the image file."),
-as a plain Load Image of an ordinary image is not either, on this branch
-and on main (`VERIFIED.md` § `What a copy measured`; `OPEN_ITEMS.md`
-2.61). With the module at 7828 bytes (8084 now), the diagnostic build's
-block at 8694 (8700 now) and the driver resident
-from startup (57), which takes 13518 bytes of application memory on 4.1
-and 6.0.8. Whether that tier is expected to load an image since 57 is
-for the maintainer.
+*The floor, measured* (34), the driver resident from startup (57), which
+takes 13518 bytes of application memory on 4.1 and 6.0.8: 195 KB of the
+Finder's heap left free with the module and its block held on System 4.1
+at 512 KB (module 7828 bytes then, 8084 now), every case run there
+passing. Under 6.0.8's MultiFinder at 512 KB, where they share the system
+heap, 4622 and 5588 bytes: every image is made and listed there, and how
+many mount in one visit is what memory allows (`VERIFIED.md` § `What a
+copy measured`).
 
 *Not everywhere.* System 7.0 and 7.1 take no drop on a control panel
 without Apple's Drag and Drop extension (`finderdrop/README.md`), and a

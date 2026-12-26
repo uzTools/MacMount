@@ -4151,12 +4151,9 @@ could write it allows the one bit, set in the image and clear on the
 disk (byte 10 of an HFS volume's block 2, byte 6 of an HFS+ header); or,
 where the panel left the bit clear, block 2's modification date and
 write count and nothing else (decision 58). **The table is of the
-code that writes the bit last** (`aa300f1`), one run of each cell, the bit
-**set** on every writable volume, an idle copy having the record's date,
-counts and free blocks equal to the block's; except these, run on the
-code before it (`75f4582`) and not since: under 6.0.8's MultiFinder the
-locked floppy, the startup disk, Cancel, the same volume and no room; on
-6.0.8 and 7.5.3, Cancel.
+branch on top of `bef357a`** (the mount out of `'MMcp'`), one run of each
+cell, the bit **set** on every writable volume, an idle copy having the
+record's date, counts and free blocks equal to the block's.
 
 | | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB | 8.1, Basilisk II |
 |---|---|---|---|---|---|
@@ -4164,7 +4161,7 @@ locked floppy, the startup disk, Cancel, the same volume and no room; on
 | an unlocked 800K floppy | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | the same |
 | a hard disk volume, 3 MB | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set (reference read half a second after Save, below) |
 | the startup disk, onto MMTest | ✓ the one byte, set (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | refused, 2 GB: "“Macintosh HD” was not made into an image. It is larger than 2 GB, the largest image MacMount makes." |
-| Cancel part way | at 1 MB and the Plus's own speed: Cancel pressed at 19%, no file left | the Plus's own speed: bar at 15%, no file left | the Plus's own speed: bar at 15%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: bar at 72% when Cancel was pressed, no file left |
+| Cancel part way | at 1 MB and the Plus's own speed: Cancel pressed at 19%, no file left | the Plus's own speed: Cancel pressed at 18%, no file left | the Plus's own speed: Cancel pressed at 19%, no file left | a 60 MB empty volume at the emulator's speed: Cancel pressed at 30%, no file left | a 150 MB empty volume: bar at 44% just before Cancel, no file left |
 | saved onto the volume itself | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | the box, no file left |
 | no room (3 MB onto an 800K floppy) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | the box, no file left (150 MB onto the 3 MB volume) |
 
@@ -4205,15 +4202,14 @@ the diagnostics, the write count no longer among the numbers that decide.
 
 | | result |
 |---|---|
-| every case, the ordinary build (`tools/vmac/volimg.py 6`, on `aa300f1`) | `volimg: ok`: the locked floppy 0 bytes different, the unlocked one, the hard disk volume and the startup disk each its disk but for the one bit, set; the same volume and no room refused, nothing left; all four mounted through `.MacMount` |
-| the diagnostic build, an idle copy (`--cases loose,hard,boot,mount`, on `aa300f1`) | each image **its disk but for the one bit, set**, on the floppy, the hard disk volume and the startup disk; nothing said; all three mounted through `.MacMount`; `differs0 clean1 behind0` in all three lines |
+| every case, the ordinary build (`tools/vmac/volimg.py 6`) | `volimg: ok`: the locked floppy 0 bytes different, the unlocked one, the hard disk volume and the startup disk each its disk but for the one bit, set; the same volume and no room refused, nothing left; all four mounted through `.MacMount` |
+| the diagnostic build, an idle copy (`--cases loose,hard,boot,mount`) | each image **its disk but for the one bit, set**, on the floppy, the hard disk volume and the startup disk; nothing said; all three mounted through `.MacMount`; `differs0 clean1 behind0` in all three lines |
 | the record against the disk's block as a copy begins, the volume just flushed and idle | **the write count is ahead every time**: 15 against 7, 17 against 11, 2078 against 2075. The modification date, both file counts, the next file number and the free blocks agree |
-| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed --cases loose,hard`) | **seen**, on the floppy and on the hard disk volume (`differs1` in both lines); the box "The volume was changed while its image was being made, so the image may be inconsistent." read in a photograph of each; on `aa300f1` both lines say `differs1 clean0`, and the images, read for the bit (`tools/vmac/volimg.py --expect-changed`): **the bit is clear in both**; the floppy's Disk Copy 4.2 header, sizes and checksums right (the hard disk volume's image is raw, nothing to check) |
+| a file created half way through the copy, flushed by nobody (`-DMM_VOLIMG_TOUCH=1`, `--expect-changed --cases loose,hard`) | **seen**, on the floppy and on the hard disk volume (`differs1` in both lines); the box "The volume was changed while its image was being made, so the image may be inconsistent." read in a photograph of each; both lines say `differs1 clean0`, and the images, read for the bit (`tools/vmac/volimg.py --expect-changed`): **the bit is clear in both**; the floppy's Disk Copy 4.2 header, sizes and checksums right (the hard disk volume's image is raw, nothing to check) |
 
 The bit is written last, and only into a copy nothing wrote to
-(decision 58); the first row's runs, the second and the mid-copy row's
-are of that code (`aa300f1`); the write count's row is as it was before
-and no longer decides anything.
+(decision 58), and every row but the write count's is of that code; the
+write count's is as it was before and no longer decides anything.
 
 ### The expansion's box and the walk's still stop (after `mm_mac_box_stop` took `GetOSEvent`)
 
@@ -4262,9 +4258,9 @@ first press of OK brings the panel's program forward, the second answers.
 | Std, to be saved onto itself | "An image cannot be saved on the volume it is an image of. Nothing was saved." |
 | the Extended volume again, to stop it part way | not reached: Std had no room left for it, and the box said so |
 
-On the timetable (`tools/qemu/volimg.py`, the ordinary build, the
-rebased head), twelve runs; the last is every case, on the code that
-writes the bit last:
+On the timetable (`tools/qemu/volimg.py`, the ordinary build),
+fourteen runs; 12 and 14 are every case, on the
+code that writes the bit last, and 14 on top of `bef357a`:
 
 | run | what it did |
 |---|---|
@@ -4280,6 +4276,8 @@ writes the bit last:
 | 10 | the disc picked up without the click that selects it first: the held photograph shows a drag (the outline at the screen's left edge, the pointer at x 0), which a pointer calibration of 33.70 px per 8-step (the others 10 to 11) had sent away from the panel; nothing asked |
 | 11 | a check on the calibration added (once again, then stop); no menu bar after two boots of 600 s: nothing ran |
 | 12 | the disc picked up by its ring (744, 233) and not its middle, all else as run 9; the check on the calibration corrected (it multiplied the figure by 8 and would have stopped every run): `volimg: ok`, every case below |
+| 13 | no menu bar after two boots of 600 s: nothing ran |
+| 14 | the timetable of run 12: `volimg: ok`, the same results |
 
 Run 12, read off the script's output and the photographs: Std holds `cd`
 and `untitled`. **`untitled`, the Extended volume: one byte differs from
@@ -4310,10 +4308,10 @@ KB free with the module and its block held.
 
 ### What a copy measured (a panel built `MAC_DEFS=-DMM_VOLIMG_DIAG=1`)
 
-On the rebased head (`aa300f1`): the module at 8084 bytes, its block
+The module is 8084 bytes, its block
 8700 in this build (`run8700` in every line since); the driver resident
-from startup. The 512 KB rows and the 8.1 row below were measured with
-the module at 7828 bytes and the block at 8694.
+from startup. The 4.1 row and the 8.1 row below were measured with the
+module at 7828 bytes and the block at 8694.
 
 | | figure |
 |---|---|
@@ -4322,37 +4320,25 @@ the module at 7828 bytes and the block at 8694.
 | both flushes | 0, a locked floppy's too |
 | block 2 after an idle copy | unchanged, every volume of every run above |
 | 4.1 at 512 KB, the Finder's heap free with the module and its block held | 194870 bytes at the first copy, then 131998, 130654 and 130498 once rows were loaded (four copies, `volimg: diag:` `free`); the system heap 15076, 14760, 14436, 14436 free (`sysfree`) |
-| 6.0.8 MultiFinder at 512 KB, the cdev's zone free with both held | 7894 bytes at the one copy that was made (`free7894 sysfree7894`), 5512 at a refused one. The floppy's image was saved, identical to its disk but for the bit, and not loaded as a row, on the diagnostic build and the ordinary one: no image loads there, with or without a volume made into one (`OPEN_ITEMS.md` 2.61; the figures below) |
+| 6.0.8 MultiFinder at 512 KB, the same, there the system heap | 4622 and 5588 bytes (the floppy's copy and the hard disk volume's; both images saved and mounted) |
 | 6.0.8, 1 MB, no MultiFinder, the Finder's heap free | 635710, 572186, 571908 bytes at the floppy, the hard disk volume and the startup disk; `sysfree` 14830 to 14520 |
-| 6.0.8 MultiFinder at 1 MB, the same | 6776 and 10660 bytes (the floppy's copy and the hard disk volume's, on `aa300f1`; `sysfree` equal; both images saved and mounted) |
+| 6.0.8 MultiFinder at 1 MB, the same | 6776 and 10660 bytes (the floppy's copy and the hard disk volume's; `sysfree` equal; both images saved and mounted) |
 | 8.1 (Basilisk II), the panel's zone free at the hard disk volume's copy | 7820 bytes |
 
-### 6.0.8 MultiFinder at 512 KB: a plain load on main and on the build before decision 57
+### 6.0.8's MultiFinder at 512 KB: every image is made, and memory says how many mount
 
-`tools/vmac/panel.py --system 6 --multifinder --mem 512K --ring-log
---until mount`, `MM_RAMAT=panel,file,mount`, one run of each build, Mini
-vMac; the zone at $1400 read out of the RAM dumps (`zcbFree`, and the
-largest free block by walking the zone's blocks, which adds up to
-`zcbFree`); the verdicts and the words off the photographs. A is origin/main
-(`53c5083`), B `cd21b27`, the build before decision 57. Interpretation
-is at `OPEN_ITEMS.md` 2.61.
+`tools/vmac/volimg.py 6 --multifinder --mem 512K`, one run each, the
+ordinary build on top of `bef357a`.
 
-| | A, `53c5083` | B, `cd21b27` |
+| cases | made, and compared | mounted |
 |---|---|---|
-| Load Image, then Mount | loaded **no**, mounted no: "Could not read the image file. Nothing was loaded." | loaded **yes**, mounted **no**: "Could not read the image file. The image cannot be mounted now." |
-| system zone free / largest block, panel open, nothing loaded | 18666 / 10328 | 18666 / 10332 |
-| the same just after the load step | 11948 / 2354 | 30298 / 20522 |
-| the same after the mount step | 11948 / 2354 | 18032 / 16546 |
-| the zone's limit (`bkLim`) at the three moments | $3dcee, $3dcee, $3dcee | $375b0, $3f314, $3f314 (up 32100 bytes at the load) |
-| `ApplZone` ($2AA) | $40c4c in all three dumps | $40c4c in all three dumps |
-| DSErrCode ($0AF0) | 0 | 0 |
-| the driver's `open` line in the ring | `open -32 8`, there already with the panel open (opened at startup) | `open -32 8`, first there after the load step |
-| panel code, `'MMcp'`, `'MMhs'`, `'MMtx'`, `.MacMount` (`build/m68k/*_moved.bin`) | 34010, 30586, 10070, 5544, 9194 | 33704, 30586, 10070, 5544, 9194 |
-| `'sysz'` (`mac/mm_cdev.r`) | 24576 | 20480 |
+| every one: seven disks on the desktop, four images | the locked floppy 0 bytes different, the unlocked one, the hard disk volume and the startup disk the one bit; all four listed; the same volume and no room refused, nothing left | the first; the second refused, "There is not enough memory to read the image file. The image cannot be mounted now.", and the machine went on (photographs) |
+| `--cases locked,loose,hard,mount`, three images | the same three | all three |
 
-*Not measured:* which module's load failed in A, and why B's zone grows
-at the load where A's does not (hypothesis, not measured: the machine
-grows the system heap in B because the driver opens at that load).
+An image that would not mount there is whole: it was compared, and the
+sentence is about memory. *Not known:* which block was in the way. Three
+ordinary images load and mount in one visit, as without the feature
+(`panel.py --fill --image3`).
 
 ### Does anything else run during a copy? (6.0.8 MultiFinder, 1 MB, the Plus's own speed)
 
