@@ -160,8 +160,10 @@ split one that is not compressed), either is an ordinary image.
   is its only protection. Under 6.0.8's MultiFinder there is none between
   the panel closing and the Finder's next turn (decision 56): a write
   then has to wait or be refused.
-- **The move of an open image noticed** (§2.58): a write after one
-  destroys another file's data.
+- **The moves decision 58 does not see**: it lists them, Mac OS 9 and an
+  HFS+ disk among them. A write after one destroys another file's data. Not
+  known either: whether an optimiser running in the background changes the
+  FCB before it reuses the old blocks.
 
 *Ruled* (the maintainer, 2026-12-26): **straight to the image**, no shadow
 file. **The panel's tick box decides** whether an image is mounted read
@@ -175,26 +177,6 @@ marked locked, under its own driver and under Disk Copy 6.2 (measured,
 `VERIFIED.md` § `Apple's image drivers beside ours: the byte, the eject,
 the Trash (2026-12-10)`); no write was tried. *To close:* those rulings,
 then decisions 1, 35 and 36 amended with them.
-
-### 2.58 An optimiser that moves an open image makes its volume read wrong data
-
-**A defect in the released 0.9.2**, read-only as it is: DiskExpress II
-moves a file that is open and locked, and the driver goes on reading the
-addresses taken at mount. Measured, with the three optimisers that do not
-do it: `VERIFIED.md` § `A disk optimiser over an open image file
-(2026-12-26)`.
-
-*Proposed, not ruled and not built:* DiskExpress II updates the open
-file's FCB, which is in memory. The driver already keeps the file's
-reference number and ID; with a copy of the three extents the FCB held at
-mount it could compare them at each request, with no File Manager call,
-and refuse the request when they differ. Capturing the map again, from
-`accRun`, would be a later step.
-*Not known:* whether the FCB changes before the old blocks are reused; a
-move that touches only pieces after the third, which the FCB does not
-hold; the FCB on 9.2.2; what the check costs at the floor. While the file
-is closed (decision 56's gap under 6.0.8's MultiFinder) there is no FCB to
-compare. *To close:* a ruling, then DiskExpress II run again over it.
 
 ### 2.57 A split image that is not compressed is not offered as one file
 

@@ -429,7 +429,18 @@ typedef char mm_afp_fits[
 #define MM_MEDIA_DISC     1
 #define MM_MEDIA_HARDDISK 2
 
-#define MM_MOUNT_SPEC_VERSION  12
+/*
+ * A FILE CONTROL BLOCK, as far as anything here reads one: the file
+ * number, the length, the volume, and the first three extents, in the
+ * 94-byte shape every system through Mac OS 8.1 has (mac/mm_mac.h).
+ */
+#define MM_FCB_EOF_OFFSET      8
+#define MM_FCB_VPTR_OFFSET    20
+#define MM_FCB_EXTREC_OFFSET  38
+#define MM_FCB_HFS_LENGTH     94
+#define MM_FILE_EXT_LONGS      3
+
+#define MM_MOUNT_SPEC_VERSION  13
 
 typedef struct {
     uint32_t    version;
@@ -498,6 +509,15 @@ typedef struct {
      */
     int16_t     imageVRefNum;
     uint32_t    imageFileID;
+    /*
+     * WHERE THE FILE WAS when the map was made: the three extents its FCB
+     * held, so that Prime can see the file has been moved under the mount
+     * (`drvr_file_stays`, decision 58).  fileExt[0] is 0 where the FCB
+     * does not say: Mac OS 9, an HFS+ host, a file server.  `follow` is 1
+     * where the map can be made again from the new place (mm_map_move).
+     */
+    uint32_t    fileExt[MM_FILE_EXT_LONGS];
+    uint8_t     follow;
     /*
      * Whether that open file is already the Finder's (mm_file_is_finders):
      * it then lasts as long as the mount.  Otherwise it goes when the
@@ -598,9 +618,10 @@ typedef struct {
     uint8_t     inUse;            /* MM_SLOT_*                          */
     uint8_t     mediaKind;        /* what a Finder is told is in the drive */
     int16_t     driveNumber;      /* drive queue entry number       */
-    int16_t     imageRefNum;      /* carried, never used — see above */
+    int16_t     imageRefNum;      /* carried; `drvr_file_stays` reads its FCB */
     int16_t     imageVRefNum;     /* and which file it names, which  */
     uint32_t    imageFileID;      /* outlives the reference number   */
+    uint32_t    fileExt[MM_FILE_EXT_LONGS];  /* where it is, see above */
 
     /*
      * The host disk, not the image file.  Reads go to this driver at
@@ -687,6 +708,7 @@ typedef struct {
 
     uint8_t     asyncReads;       /* what the mount was set up with    */
     uint8_t     afpTcp;           /* see MMMountSpec; in the padding   */
+    uint8_t     follow;           /* see MMMountSpec                   */
     /* The decoder, or null — see MMMountSpec.  A mount that has one
        reads through it, and it reads the host disk itself. */
     void       *demand;

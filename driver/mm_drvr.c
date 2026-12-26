@@ -349,6 +349,61 @@ static Boolean drvr_host_present(MMMount *mnt)
 }
 
 /*
+ * HAS THE IMAGE FILE BEEN MOVED UNDER US?  Asked before every read
+ * (decision 58).  An open file cannot be deleted, but DiskExpress II moves
+ * one all the same, and rewrites its FCB to match; the addresses taken at
+ * mount are then another file's.  The FCB is in memory, so asking is not a
+ * File Manager call.
+ *
+ * Nothing is asked where the number no longer names the image: closed
+ * with the panel's program, until accRun opens it again (decision 56).
+ *
+ * A file moved into ONE run, which is what an optimiser is for, is
+ * followed: the map is made again where it stands.  False is a read that
+ * must not be issued.  What this cannot see is a move that leaves the
+ * first three extents alone: the FCB holds no more.
+ */
+static Boolean drvr_file_stays(MMDriver *st, MMMount *m)
+{
+    const uint8_t  *f = (const uint8_t *)LMGetFCBSPtr() + m->imageRefNum;
+    const uint32_t *x = (const uint32_t *)(f + MM_FCB_EXTREC_OFFSET);
+    const VCB      *v;
+    uint32_t        unit, was;
+
+    if (m->fileExt[0] == 0 || m->imageRefNum == 0
+        || *(const uint32_t *)f != m->imageFileID)
+        return true;
+    v = *(const VCB *const *)(f + MM_FCB_VPTR_OFFSET);
+    if (v->vcbVRefNum != m->imageVRefNum)
+        return true;
+    if (x[0] == m->fileExt[0] && x[1] == m->fileExt[1]
+        && x[2] == m->fileExt[2])
+        return true;
+
+    /*
+     * One run is a first extent that covers the file.  Its end is held
+     * under the 4 GB a device offset can say, with the whole of
+     * vcbAlBlSt to spare.
+     */
+    unit = (uint32_t)v->vcbAlBlkSiz;
+    if (!m->follow
+        || (x[0] & 0xFFFFu) * unit
+           < *(const uint32_t *)(f + MM_FCB_EOF_OFFSET)
+        || ((x[0] >> 16) + (x[0] & 0xFFFFu)) * (unit >> 9) >= 0x7F0000u) {
+        drvr_log(st, "moved", m->driveNumber, (int32_t)x[0]);
+        return false;
+    }
+    was = m->fileExt[0] >> 16;
+    mm_map_move(m->demand ? ((MMDemand *)m->demand)->fileMap : &m->map,
+                was * unit, (x[0] >> 16) * unit);
+    m->fileExt[0] = x[0];
+    m->fileExt[1] = x[1];
+    m->fileExt[2] = x[2];
+    drvr_log(st, "follow", m->driveNumber, (int32_t)x[0]);
+    return true;
+}
+
+/*
  * The slots are walked with a pointer and never an index: a slot is not a
  * power of two long, so `mount[i]` is a multiply at every step, and the
  * floor pays for the code that does it in system heap.
@@ -1106,6 +1161,13 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)ioErr;
     }
 
+    /* After the busy test: following a move rewrites the map, which a read
+       in flight is walking. */
+    if (!drvr_file_stays(st, mnt)) {
+        pb->ioParam.ioActCount = 0;
+        return (short)ioErr;
+    }
+
     st->busy = 1;
     st->cur  = mnt;
     drvr_setup_device(st, mnt);
@@ -1370,6 +1432,10 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->imageRefNum    = spec->imageRefNum;
     mnt->imageVRefNum   = spec->imageVRefNum;
     mnt->imageFileID    = spec->imageFileID;
+    mnt->fileExt[0]     = spec->fileExt[0];
+    mnt->fileExt[1]     = spec->fileExt[1];
+    mnt->fileExt[2]     = spec->fileExt[2];
+    mnt->follow         = spec->follow;
 
     /*
      * The extents, out of the shared pool.  Refused with fBsyErr when

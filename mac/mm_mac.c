@@ -1836,7 +1836,8 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
      * this needs is somewhere to keep what is already there, and
      * MMMacSegments has it.
      */
-    sg->runs = cap->host;
+    sg->runs    = cap->host;
+    cap->follow = 0;               /* a map over several files */
     for (i = 1; i < sg->count; i++) {
         HParamBlockRec hpb;
         FCBPBRec       fcb;
@@ -2405,6 +2406,8 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
     cap->afpWork       = 0;
     cap->extentSource  = kMMExtentsFCB;
     cap->fileID        = 0;
+    cap->fileExt[0]    = 0;
+    cap->follow        = 1;
     cap->vRefNum       = vRefNum;
     cap->dirID         = dirID;
     pstr_copy(cap->name, name, 63);
@@ -2524,6 +2527,15 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
     if (st != kMMOk)
         return capture_fail(cap, cap->disk.lastErr, st);
     cap->hostPlus = (uint8_t)(hv->isPlus ? 1 : 0);
+    if (!hv->isPlus) {
+        const uint8_t *fcbRec = fcb_at(cap->file.refNum);
+        short          i;
+
+        if (fcbRec != 0)
+            for (i = 0; i < MM_FILE_EXT_LONGS; i++)
+                cap->fileExt[i] =
+                    ((const uint32_t *)(fcbRec + MM_FCB_EXTREC_OFFSET))[i];
+    }
 
     /*
      * The geometry, from the volume's own header rather than from the
@@ -2844,6 +2856,8 @@ MMStatus mm_mac_capture_compose(MMMacWork *work, MMCapture *cap)
 
     if (st != kMMOk)
         return st;
+    if (virt->count != 1u)
+        cap->follow = 0;           /* scattered through the file */
     return mm_compose_map(virt, &cap->host, &cap->composed);
 }
 
@@ -3861,6 +3875,7 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
     ParamBlockRec vpb;
     OSErr         err;
     short         driveNum = free_drive_number(cap->composed.totalBytes);
+    short         i;
 
     spec->version        = MM_MOUNT_SPEC_VERSION;
     spec->driveNumber    = driveNum;
@@ -3878,6 +3893,9 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
      */
     spec->imageVRefNum   = cap->hostVRefNum;
     spec->imageFileID    = cap->fileID;
+    for (i = 0; i < MM_FILE_EXT_LONGS; i++)
+        spec->fileExt[i] = cap->fileExt[i];
+    spec->follow         = cap->follow;
     spec->fileKept       = (uint8_t)mm_file_is_finders();
     spec->map            = &cap->composed;
     /*

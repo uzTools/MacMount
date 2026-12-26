@@ -583,3 +583,24 @@ MMStatus mm_map_locate(const MMMapRef *map, uint32_t volOffset,
 
     return kMMErrRange;
 }
+
+void mm_map_move(MMMapRef *map, uint32_t from, uint32_t to)
+{
+    VExtent *e = (VExtent *)(uintptr_t)map->extent;
+    VExtent  whole;
+    MMMapRef one;
+    uint32_t i, contig;
+    int      fill;
+
+    /* The container's extent again, over the file's one run. */
+    whole            = e[0];
+    whole.byteCount  = map->totalBytes;
+    whole.fileOffset = e[0].fileOffset - from + to;
+    one.extent       = &whole;
+    one.count        = 1;
+    one.totalBytes   = map->totalBytes;
+
+    for (i = 0; i < map->count; i++, e++)
+        (void)mm_map_locate(&one, e->virtOffset, &e->fileOffset, &contig,
+                            &fill);
+}

@@ -194,3 +194,4 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M159 what is known to be an image loads | PC, ProDOS, UDF and HFS+ images, and any container that says what it is, load everywhere and mount where an extension reads them. | VERIFIED.md, "Images whose file system no Macintosh reads by itself" |
 | M160 the driver opened at startup | The panel file's INIT opens `.MacMount` at startup, in a free unit, so MountImage and extensions like it no longer stop every mount. | DECISIONS.md 57 |
 | M161 6.0.8's MultiFinder at 512 KB loads again | The driver and the panel's storage stay low in the system heap, and the mount left the capture module for `'MMmt'`. | VERIFIED.md, "6.0.8's MultiFinder at 512 KB" |
+| M162 a moved image file is followed | The driver sees, in the FCB, that an optimiser has moved a mounted image's file, and follows it or refuses to read. | DECISIONS.md 58 |

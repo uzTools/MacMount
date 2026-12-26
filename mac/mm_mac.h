@@ -57,8 +57,7 @@
  * so the check decides which route is taken and nothing else does —
  * decision 13, a capability probed rather than a version tested.
  */
-#define MM_FCB_EXTREC_OFFSET  38
-#define MM_FCB_HFS_LENGTH     94
+/* MM_FCB_EXTREC_OFFSET and MM_FCB_HFS_LENGTH: driver/mm_drvr.h. */
 
 /*
  * Working memory, supplied by the caller.
@@ -475,6 +474,15 @@ typedef struct MMCaptureTag {
        and because a run that cannot say which file system it read cannot
        say which one it proved. */
     uint8_t          hostPlus;
+
+    /*
+     * The image file's first three extents as its FCB held them when it
+     * was opened, for the driver to notice a move by (MMMountSpec);
+     * fileExt[0] is 0 where no FCB can say.  And whether the map can be
+     * made again from a new place: the container is one run of the file.
+     */
+    uint8_t          follow;
+    uint32_t         fileExt[MM_FILE_EXT_LONGS];
 
     /*
      * How many FILES this mount is made of, when it is made of more than

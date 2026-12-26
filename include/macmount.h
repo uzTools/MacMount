@@ -260,6 +260,19 @@ typedef struct {
 void mm_map_ref(const MMExtentMap *map, MMMapRef *out);
 
 /*
+ * THE FILE HAS BEEN MOVED ON ITS DISK, and is now in one run (decision
+ * 58): every extent's address made again, in place, from where the run
+ * begins.  `from` and `to` say where the file's first byte was and is;
+ * only their difference counts, so they may be measured from anywhere.
+ *
+ * Only for a map whose container was ONE extent of the file before it was
+ * composed with the host's runs: the first extent then says how any byte
+ * of the volume lies in the file.  The extents are not joined, so their
+ * number stays the owner's.
+ */
+void mm_map_move(MMMapRef *map, uint32_t from, uint32_t to);
+
+/*
  * One array of extents, shared by every mount a driver holds.
  *
  * Taking is a bump and giving compacts, so the used extents are always a
@@ -3056,6 +3069,9 @@ typedef struct MMDemandTag {
      */
     uint8_t         *tagData;
     uint8_t *const  *tagBuf;
+    /* Where the image FILE's bytes are on the host disk, for the driver
+       to correct when the file is moved (mm_map_move). */
+    MMMapRef        *fileMap;
     uint32_t         volumeBytes;
     uint32_t         fileBytes;
     MMDemandFileRead fileRead;

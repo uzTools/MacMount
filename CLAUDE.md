@@ -78,7 +78,7 @@ is known to be an image loads whatever file system is on it (55).
 
 ## Decisions — do not relitigate
 
-All 57, each with its reason and the values that look like violations,
+All 58, each with its reason and the values that look like violations,
 are in `DECISIONS.md`; its Contents is the one-line index. **Read the
 entry before changing anything it governs.** A decision changes only when
 the maintainer rules, and `CLAUDE.md` and `DECISIONS.md` change with the

@@ -6433,7 +6433,8 @@ Control call.
 **Measured, emulated, one run per row: SUM II TuneUp, MacTools Optimizer
 and Norton Speed Disk 3.1.3 leave an open image where it is; DiskExpress
 II 2.04 moves it, says it succeeded, and the mounted volume then reads
-wrong data without an error. The released 0.9.2 is affected.** The image
+wrong data without an error. The released 0.9.2 is affected; what the driver does
+about it since is the next section.** The image
 (A) and a closed file (B) were each in 7 pieces on an HFS volume with
 one hole large enough for either; where they are was read off the host's
 copy of the disk before and after. Except in the last row, the panel was
@@ -6470,6 +6471,40 @@ Not run: DiskExpress II's automatic background pass; any later version of
 it; DiskExpress 1.10; Norton 1.1.2; Speed Disk 5.0, which runs only on a
 PowerPC, and so any optimiser on 9.2.2 or on an HFS+ disk; MacTools and
 Speed Disk against a file held for reading only; real hardware.
+
+### An image file moved under its mount, followed (decision 58, 2026-12-26)
+
+**Measured, emulated, one run: DiskExpress II 2.04 moved three mounted
+images at once; the raw one and the compressed one went on reading right,
+and the scattered one was refused with a disk error until it was mounted
+again.** Plus, 6.0.8, 4 MB, MultiFinder; each volume held a file of known
+random data, copied off by the Finder after the move and compared on the
+host.
+
+| image, pieces before the move, one after | after the move | blocks wrong in the copy | blocks no longer its own at the old addresses |
+|---|---|---|---|
+| raw HFS, 7 | read | 0 of 1395 | 1342 of 1600 |
+| NDIF, ADC, mounted compressed, 5 | read | 0 of 1196 | 448 of 1200 |
+| `.dmg`, uncompressed, its data in several places, 5 | the Finder: "couldn't be opened (disk error)" | not read | 0 of 914 |
+| the same, unmounted and mounted again | read | 0 (the copy found whole on the host's disk image) | |
+
+On the host: a map moved in place agrees with one composed afresh over the
+new run, for six containers in one to five pieces (`tests/unit_compose.c`);
+an address wrong by one byte fails it.
+
+**The floor:** `.MacMount` 9194 → 9636 bytes and 14 bytes a slot; 4.1 at
+512 KB still answers `open -32 8`, and 6.0.8's MultiFinder at 512 KB loads
+and mounts two images in turn. `'MMcp'` 24552 → 24556, `'MMmt'` 11586 →
+11622.
+
+**Nothing moved, nothing refused:** the ordinary runs mount and open their
+volumes as before, with no `moved` or `follow` in the logs read back:
+6.0.8 at 1 MB and 7.0.1 with the images in 7 pieces, 7.0.1 mounted
+compressed. 8.1 and 9.2.2 by their photographs.
+
+Not run: DiskExpress II in the background, a move while a read is in
+flight, a file left in two or three pieces, any optimiser above 6.0.8
+against this build, real hardware.
 
 ### The image file open for exactly as long as its volume (decision 56, 2026-12-23)
 

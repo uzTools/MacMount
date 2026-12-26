@@ -640,6 +640,47 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
         }
     }
 
+    /*
+     * The file moved into one run (decision 58): the composed map made
+     * again in place has to say what composing over that run would have
+     * said, byte for byte, from either side of the disk.
+     */
+    if (virt.count == 1) {
+        static const uint32_t kTo[] = { 512u * 7u, 0x7A000000u };
+        static MMExtentMap fresh;
+        MMFileExtentList one;
+        uint32_t from = host.extent[0].deviceOffset, t;
+
+        memset(&one, 0, sizeof one);
+        one.count = 1;
+        one.extent[0].byteCount = one.totalBytes = host.totalBytes;
+        for (t = 0; t < 2; t++) {
+            MMMapRef ref;
+
+            one.extent[0].deviceOffset = kTo[t];
+            CHECK_EQ(mm_compose_map(&virt, &one, &fresh), kMMOk);
+            mm_map_ref(&composed, &ref);
+            mm_map_move(&ref, from, kTo[t]);
+            from = kTo[t];
+            CHECK_EQ(mm_map_validate(&composed), kMMOk);
+            for (i = 0; i < composed.totalBytes; i += 509u) {
+                uint32_t a, b, ca, cb;
+
+                CHECK_EQ(mm_map_locate(MM_MAPREF(&composed), i, &a, &ca,
+                                       &fill), kMMOk);
+                CHECK_EQ(mm_map_locate(MM_MAPREF(&fresh), i, &b, &cb,
+                                       &fill), kMMOk);
+                if (a != b) {
+                    mm_test_fail(__FILE__, __LINE__,
+                                 "%s byte %lu: moved map says %lu, a fresh "
+                                 "one %lu", name, (unsigned long)i,
+                                 (unsigned long)a, (unsigned long)b);
+                    break;
+                }
+            }
+        }
+    }
+
     free(data);
 }
 

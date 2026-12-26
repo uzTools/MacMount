@@ -66,6 +66,7 @@ MMStatus mm_dcmod_start(MMDemandMac *b, const MMImageExpand *x,
     b->host.readBlocks  = dc_host_read;
     b->host.writeBlocks = 0;
     b->map.extent       = b->ext;
+    b->d.fileMap        = &b->map;
     return mm_demand_init(&b->d, x, slots, count, slotBytes, tables,
                           b->map.totalBytes, dc_file_read, b);
 }

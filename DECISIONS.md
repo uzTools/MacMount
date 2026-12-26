@@ -69,6 +69,7 @@ decision 26.
 - 55. What is known to be an image loads; whether it mounts is the machine's answer
 - 56. The image file is open for exactly as long as its volume is mounted
 - 57. The driver is opened at startup, by the panel file's own INIT
+- 58. An image file moved on its disk is followed, or its reads are refused
 - Scope: the reasoning behind each format line
 
 ## 1. Read-only by default (amended by 35: no writable mount offered)
@@ -1390,7 +1391,8 @@ mount's map is the identity over the expanded volume, and
 `MMDevice.readBlocks` is the block's own function with the block as
 its context. **The driver knows only that**: one branch in
 `drvr_setup_device`, and it parks the block in the orphan list at
-unmount as it parked an expansion's memory. It allocates nothing,
+unmount as it parked an expansion's memory (and corrects the block's file
+map when the file moves, 58). It allocates nothing,
 calls no File Manager, and holds no codec.
 
 *Asked of the machine (decision 13).* The block is two slots where
@@ -1733,6 +1735,37 @@ takes after it.
 
 *Its unit is asked for too.* Unit 31, or the next free one below when an
 open driver holds it: `_Open` answers `noErr` with THAT driver's number.
+
+## 58. An image file moved on its disk is followed, or its reads are refused
+
+**Before every read the driver compares the image file's first three
+extents, in its FCB, with those the map was made from. Moved into one run,
+the map is made again in place and the read goes on; moved any other way,
+the read fails with `ioErr` until the image is unmounted and mounted
+again.** Ruled by the maintainer, 2026-12-26.
+
+*Why.* An open file cannot be deleted (56), but DiskExpress II moves one,
+locked or not, and the driver went on reading the old addresses: wrong
+data, no error (`VERIFIED.md`). For a write it would be another file's
+data destroyed, so a writable mount rests on this.
+
+*How.* The FCB is in memory: no File Manager call, legal in Prime. The
+driver's `drvr_file_stays` asks it, `mm_map_move` makes the map again. The
+snapshot is the capture's, taken where the map's own extents are, so a move
+between the two cannot hide.
+
+*Followed:* a container that is one run of its file (raw, Disk Copy 4.2,
+ISO, a raw CD track), and any compressed image, through the decoder's own
+map (`MMDemand.fileMap`). *Refused:* a container scattered through its file
+(a `.dmg` or NDIF with gaps), a volume over several files, a file left in
+more than one run. The number of extents never changes, so the pool (34) is
+not touched. Making more of the map again would need the container's map
+kept for the life of the mount.
+
+*What it does not see:* a move that leaves the first three extents alone; a
+move of any file but the first of several; one made while the file is
+closed (56's gap), until `accRun` opens it again; anything on Mac OS 9 or
+on an HFS+ disk, whose FCB does not hold the extents.
 
 ## Scope: the reasoning behind each format line
 
