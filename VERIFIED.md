@@ -4119,9 +4119,12 @@ could write it allows the one bit, set in the image and clear on the
 disk (byte 10 of an HFS volume's block 2, byte 6 of an HFS+ header); or,
 where the panel left the bit clear, block 2's modification date and
 write count and nothing else (decision 58). **The table is of the
-rebased head with the write count no longer deciding** (75f4582): one run
-of each cell, the bit **set** on every writable volume, an idle copy
-having the record's date, counts and free blocks equal to the block's.
+code that writes the bit last** (`aa300f1`), one run of each cell, the bit
+**set** on every writable volume, an idle copy having the record's date,
+counts and free blocks equal to the block's; except these, run on the
+code before it (`75f4582`) and not since: under 6.0.8's MultiFinder the
+locked floppy, the startup disk, Cancel, the same volume and no room; on
+6.0.8 and 7.5.3, Cancel.
 
 | | 4.1, 512 KB | 6.0.8, 1 MB | 6.0.8 MultiFinder, 1 MB | 7.5.3, 4 MB | 8.1, Basilisk II |
 |---|---|---|---|---|---|
@@ -4129,7 +4132,7 @@ having the record's date, counts and free blocks equal to the block's.
 | an unlocked 800K floppy | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | the same |
 | a hard disk volume, 3 MB | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set (reference read half a second after Save, below) |
 | the startup disk, onto MMTest | ✓ the one byte, set (an 800K floppy, so Disk Copy 4.2) | ✓ the one byte, set | ✓ the one byte, set | ✓ the one byte, set | refused, 2 GB: "“Macintosh HD” was not made into an image. It is larger than 2 GB, the largest image MacMount makes." |
-| Cancel part way | at 1 MB and the Plus's own speed: bar at 25% in the last photograph, no file left | the Plus's own speed: bar at 15%, no file left | the Plus's own speed: bar at 15%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: bar at 72% when Cancel was pressed, no file left |
+| Cancel part way | at 1 MB and the Plus's own speed: Cancel pressed at 19%, no file left | the Plus's own speed: bar at 15%, no file left | the Plus's own speed: bar at 15%, no file left | a 60 MB empty volume at the emulator's speed: no file left (the bar not looked at) | a 150 MB empty volume: bar at 72% when Cancel was pressed, no file left |
 | saved onto the volume itself | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | the box, no file left |
 | no room (3 MB onto an 800K floppy) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | no file left (the box not looked at) | the box, no file left (150 MB onto the 3 MB volume) |
 
@@ -4159,8 +4162,8 @@ having the record's date, counts and free blocks equal to the block's.
   harness reads each disk as soon as its copy is over, which is the run
   in the table's 7.5.3 column.
 - *8.1* and *9.2.2* are below. 7.0.1 cannot be: nothing takes a drop
-  there. A CD, a file server's volume, a volume over 2 GB, an unreadable
-  block: nowhere.
+  there. A CD: 9.2.2 only. A file server's volume, an unreadable block:
+  nowhere.
 
 ### The File Manager's record as the second witness
 
@@ -4228,8 +4231,8 @@ first press of OK brings the panel's program forward, the second answers.
 | the Extended volume again, to stop it part way | not reached: Std had no room left for it, and the box said so |
 
 On the timetable (`tools/qemu/volimg.py`, the ordinary build, the
-rebased head), eleven runs of which the sixth reached its end and
-printed `volimg: ok`:
+rebased head), twelve runs; the last is every case, on the code that
+writes the bit last:
 
 | run | what it did |
 |---|---|
@@ -4244,26 +4247,29 @@ printed `volimg: ok`:
 | 9 | the Extended volume's and the disc's drops photographed with the button still down: the Extended volume's shows its grey outline under the pointer, a drag; the disc's shows the disc's icon unmoved and two dotted lines running from it to the pointer, a selection rectangle from the desktop, a mouse-down that missed the icon; nothing asked |
 | 10 | the disc picked up without the click that selects it first: the held photograph shows a drag (the outline at the screen's left edge, the pointer at x 0), which a pointer calibration of 33.70 px per 8-step (the others 10 to 11) had sent away from the panel; nothing asked |
 | 11 | a check on the calibration added (once again, then stop); no menu bar after two boots of 600 s: nothing ran |
+| 12 | the disc picked up by its ring (744, 233) and not its middle, all else as run 9; the check on the calibration corrected (it multiplied the figure by 8 and would have stopped every run): `volimg: ok`, every case below |
 
-Run 6, read off the script's output and the photographs: Std holds `cd`
+Run 12, read off the script's output and the photographs: Std holds `cd`
 and `untitled`. **`untitled`, the Extended volume: one byte differs from
-the disk, the HFS+ header's bit, set**; the row "Raw image, HFS, 33M" and
-the volume "untitled" on the desktop after Mount (photograph).
-**`cd`, the disc's Apple_HFS partition: 0 bytes differ**; saved and
-loaded as a row, "Raw image, HFS, 800K" (photograph); **not mounted** in
-this run (the harness mounts the Extended volume's row only, and no drive
-queue is read on this tier). The same volume and the startup CD answered
-as above (photographs): "An image cannot be saved on the volume it is an
-image of. Nothing was saved."; "There is not enough room on that disk for
-the image. Nothing was saved."; neither left a file. The record of an
-HFS+ volume is not compared; the bit is set there as before (decision 58).
-*Not seen:* the disc's drop asked its question in one timetable run (6)
-and not in the six others that reached it (2, 3, 7, 8, 9, 10); runs 9 and
-10 say why in two of them, the harness's mouse-down missing the icon and a
-bad pointer calibration, so that no run shows the panel receiving the
-disc's drag and staying silent. A drag of the disc that reaches the panel
-has been seen asked about by hand and in run 6; its image mounted by hand
-(earlier) and not by the harness. A Cancel by `click` after the copy had
+the disk, the HFS+ header's bit, set**; the row "Raw image, HFS, 33M".
+**`cd`, the disc's Apple_HFS partition: 0 bytes differ**; the row "Raw
+image, HFS, 800K". **Both mounted**: "untitled" and a second "Test
+Volume" on the desktop, Unmount enabled on each row (no drive queue is
+read on this tier). Cancel at 26%: nothing called "can" left, no row. The
+same volume: "An image cannot be saved on the volume it is an image of.
+Nothing was saved."; the startup CD: "There is not enough room on that
+disk for the image. Nothing was saved."; neither left a file. The record
+of an HFS+ volume is not compared; the bit is set there as before
+(decision 58).
+
+*The disc's drop that asked nothing* (runs 2, 3, 7 to 10) was the
+harness. A disc's icon has a hole in its middle, 3 pixels wide, where the
+desktop shows (read off run 9's photograph), and the script pressed on
+its edge, (753, 232): run 9's selection rectangle starts there. Pressed on
+the ring, the held photograph shows the disc's outline in the panel's
+list, and the question came. Run 10 is the bad calibration; that the
+hole explains runs 2, 3, 7 and 8 too is a hypothesis, they have no
+photograph of the drag. *Not run:* a Cancel by `click` after the copy had
 begun.
 
 The drives: each another reference (-53 to -56), `qType` 1; the Extended

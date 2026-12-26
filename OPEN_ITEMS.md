@@ -211,9 +211,8 @@ Built (decision 58). What is left out, each on purpose so far:
   measured nowhere, so there the bit is set as before and only the disk's
   blocks are compared (`mm_volimg_behind`, `src/mm_volimg.c`,
   TODO(spike)). On 9.2.2 nothing was seen to be behind.
-- **Not run**: 9.2.2; a CD; a file server's volume; an unreadable
-  block. 8.1 saves and mounts, and its comparison does not pass (the
-  item above).
+- **Not run**: a file server's volume; an unreadable block; a CD on any
+  system but 9.2.2.
 - **Hardware**: `BENCH.md` § `Session 17 — a volume made into an image (decision 58)`.
 
 ### 2.60 A floppy's drive queue entry is read as a size
