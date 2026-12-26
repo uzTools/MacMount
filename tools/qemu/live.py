@@ -173,17 +173,17 @@ def main():
                         # run: measured again before anything small is
                         # aimed at (tools/qemu/mac99.py).
                         m.calibrate()
-                        if not 8.0 <= m.px_coarse * 8 <= 13.0:
+                        if not 8.0 <= m.px_coarse <= 13.0:
                             # Run 10 measured 33.7 px per 8-step once (the
                             # others 10 to 11) and the next drag went to
                             # the edge of the screen.  Once more, then stop.
                             log("  calibration %.2f px per 8-step: again"
-                                % (m.px_coarse * 8))
+                                % m.px_coarse)
                             m.calibrate()
-                            if not 8.0 <= m.px_coarse * 8 <= 13.0:
+                            if not 8.0 <= m.px_coarse <= 13.0:
                                 raise SystemExit(
                                     "live: calibration %.2f px per 8-step"
-                                    % (m.px_coarse * 8))
+                                    % m.px_coarse)
                     elif c == "shot":
                         n += 1
                         path = os.path.join(out, "%02d-%s.png" % (n, p[1]))

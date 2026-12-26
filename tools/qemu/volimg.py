@@ -55,19 +55,20 @@ DISC = os.path.join(REPO, "fixtures", "hybrid_apm_iso.img")
 # calibrated.  Measured off a session by hand, 2026-12-24.  After a drag
 # the Finder is in front, so the question takes two presses of OK: the
 # first only brings the panel's program forward.
-EXT, DISC_AT, STD, BOOT = "753 175", "753 232", "753 115", "753 45"
+#
+# A disc's icon is picked up by its ring: the middle, 753 233, is the hole
+# in the icon, three pixels wide, and a press there is the desktop's.  Run
+# 9's photograph has the selection rectangle starting in it.
+EXT, DISC_AT, STD, BOOT = "753 175", "744 233", "753 115", "744 45"
 OK, SAID, TARGET = "click 360 242", "click 366 226", "215 220"
 
 
-def drop_held(icon, tag, ask=3, preclick=True):
+def drop_held(icon, tag, ask=3):
     """`drop`, with the drag photographed while the button is still down:
     an icon outline under the pointer is a real drag, a selection
     rectangle from the desktop is a mouse-down that missed the icon."""
     x, y = icon.split()
-    # `preclick` selects the icon first, as every drop here did; the disc's
-    # drop drew a selection rectangle from the desktop instead of a drag in
-    # run 9 (photograph), so it is picked up unselected.
-    return [(2, "calibrate")] + ([(6, "click " + icon)] if preclick else []) + [
+    return [(2, "calibrate"), (6, "click " + icon),
             (4, "dragshot %s %s %s %s-held" % (x, y, TARGET, tag)),
             (3, "shot %s-dropped" % tag), (ask, "shot %s-dragged" % tag),
             (4, OK), (3, "shot %s-ok1" % tag), (4, OK)]
@@ -107,8 +108,11 @@ STEPS = (
     + [(2, "calibrate"), (6, "click 215 88"), (3, "click 207 168"),
        (3, "click 210 311"), (12, "shot mounted")]
     # The disc's volume onto Std as "cd".
-    + drop_held(DISC_AT, 'cd', 30, preclick=False) + [(4, "key c d"), (2, "key ret"),
-                                 (8, "shot cd-saved")]
+    + drop_held(DISC_AT, 'cd', 30) + [(4, "key c d"), (2, "key ret"),
+                                      (8, "shot cd-saved")]
+    # Its row mounted: the volume's icon on the desktop, in the photograph.
+    + [(2, "calibrate"), (6, "click 215 88"), (3, "click 207 197"),
+       (3, "click 210 311"), (12, "shot cd-mounted")]
     # Std onto itself.
     + drop(STD, 'std') + [(4, "key s a m e"), (2, "key ret"), (5, "shot same"),
                    (1, SAID)]
