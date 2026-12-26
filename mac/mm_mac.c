@@ -2592,7 +2592,7 @@ MMStatus mm_mac_sheet_target(MMMacWork *work, MMCapture *cap, int sibling,
     return kMMOk;
 }
 
-MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
+MMStatus mm_mac_capture_detect(MMMacWork *work, MMCapture *cap,
                                MMCueSheet *sheet, uint16_t fileIndex,
                                MMCaptureRoute route)
 {
@@ -2821,29 +2821,30 @@ MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
             cap->hasTracks   = 1;
         }
     }
-
-    /*
-     * The container's map is scratch: it is wanted for exactly the
-     * compose below, and a copy kept for the life of a mount is a
-     * kilobyte of system heap doing nothing.  See MMCapture.
-     *
-     * It is the CALLER'S scratch and not a local, because 1.5 KB on the
-     * stack is what 2.13 turned out to be — and detection, which is the
-     * only other user of this field, has finished by here.
-     */
-    {
-        MMExtentMap *virt = &work->detect.map;
-
-        st = mm_mac_container_map(cap, work, virt);
-        if (st != kMMOk)
-            return st;
-
-        st = mm_compose_map(virt, &cap->host, &cap->composed);
-        if (st != kMMOk)
-            return st;
-    }
-
     return kMMOk;
+}
+
+/*
+ * What detection found, made into the map the driver reads by.  Apart
+ * from it because the panel runs the two out of different code resources
+ * (mac/mm_mntmod.h); everything that crosses is in `cap` and `work`.
+ *
+ * The container's map is scratch: it is wanted for exactly this, and a
+ * copy kept for the life of a mount is a kilobyte of system heap doing
+ * nothing.  See MMCapture.
+ *
+ * It is the CALLER'S scratch and not a local, because 1.5 KB on the
+ * stack is what 2.13 turned out to be — and detection, which is the only
+ * other user of this field, has finished by here.
+ */
+MMStatus mm_mac_capture_compose(MMMacWork *work, MMCapture *cap)
+{
+    MMExtentMap *virt = &work->detect.map;
+    MMStatus     st   = mm_mac_container_map(cap, work, virt);
+
+    if (st != kMMOk)
+        return st;
+    return mm_compose_map(virt, &cap->host, &cap->composed);
 }
 
 /* The host walk for the file the capture holds open now, on the host
@@ -2871,7 +2872,7 @@ static int sibling_cue_name(ConstStr255Param name, Str63 out);
  * half — open the file, ask whether it is a sheet, walk the host volume
  * for where its bytes are (mm_mac_capture_open) — and a detection half —
  * what the bytes are, the container's map, the composition
- * (mm_mac_capture_finish), with the sheet's parse and target beside it.
+ * (mm_mac_capture_detect), with the sheet's parse and target beside it.
  * In the panel the halves are different code resources, held one at a
  * time so the two are never resident together; MMProbe links both.  So
  * the order they run in, which is the whole of decisions 30 and 30a, is
@@ -2998,8 +2999,10 @@ static MMStatus direct_finish(void *ctx, MMMacWork *work, MMCapture *cap,
                               MMCueSheet *sheet, uint16_t fileIndex,
                               MMCaptureRoute route)
 {
+    MMStatus st = mm_mac_capture_detect(work, cap, sheet, fileIndex, route);
+
     (void)ctx;
-    return mm_mac_capture_finish(work, cap, sheet, fileIndex, route);
+    return st == kMMOk ? mm_mac_capture_compose(work, cap) : st;
 }
 
 MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,

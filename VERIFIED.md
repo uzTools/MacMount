@@ -2579,6 +2579,45 @@ before the panel was not read. No real Macintosh has run it.
 Under MultiFinder, Standard File comes back on the startup disk once the
 panel has been closed and reopened; the run presses Drive there.
 
+### 6.0.8's MultiFinder at 512 KB: what let an image load again (2026-12-26)
+
+**Measured, emulated: three images load and mount in one visit of the
+panel, and a cue sheet loads.** Since the driver opens at startup (decision
+57) no image loaded there: `'MMcp'`, 30586 bytes, found no hole in the
+system heap (`GetResource` -108). Mini vMac, Plus, `panel.py --system 6
+--multifinder --mem 512K`, one run each; the heaps read out of
+`MM_RAMAT` dumps.
+
+| the driver has `dNeedLock` | `ReserveMem` before the panel's storage | the mount out of `'MMcp'` | `--fill`, three images | `cd_audio_only.cue` |
+|---|---|---|---|---|
+| — | — | — | nothing loads | not run |
+| — | ✓ | — | nothing loads | not run |
+| — | — | ✓ | nothing loads | not run |
+| — | ✓ | ✓ | the first mounts, the second is refused for memory | refused for memory |
+| ✓ | — | — | nothing loads | refused |
+| ✓ | ✓ | — | 3 mounted | refused |
+| ✓ | — | ✓ | 3 mounted | refused for memory |
+| **✓** | **✓** | **✓** | **3 mounted** | **loads** |
+
+- The three rows without `dNeedLock` where nothing loads were single
+  loads, not `--fill`.
+- Without `dNeedLock` the driver's code moved, at the mount, from $1d982
+  into the room above the panel's code (`MACOS-NOTES.md`).
+- Sizes: `'MMcp'` 30586 → 24552, `'MMmt'` 11586 new, the panel's code
+  34010 → 34102, `.MacMount` 9194 unchanged.
+- The ordinary run passes too: mounted, its window opened, the Trash, a
+  Disk Copy 4.2 image after it, Shut Down.
+- *Not run there:* a set gathered from several files, which holds
+  `'MMcp'` and `'MMhs'` together; a compressed image; a real Macintosh.
+  MMLog does not open there (128K needed, 73K available, three mounted).
+
+The same build passes elsewhere: `panel.py` on 4.1 at 512 KB, 6.0.8 at
+1 MB, 7.0.1 and 7.5.3 (`open -32 8` read on the first three); on 4.1 seven
+images at once (`leaks.py fill`); `leaks.py segments` and `cuekept`; a DART
+mounted compressed on 7.0.1; `cd_audio_only.cue` on 7.5.3, its five tracks
+in the window; `tools/bii/panel.py` on 8.1 and `tools/qemu/panel.py` on
+9.2.2, the volume's window open on both.
+
 ### Who keeps the image file open once the other mounter's window is gone (2026-12-10)
 
 **Measured: MountImage's image stays open after the Control Panel closes,

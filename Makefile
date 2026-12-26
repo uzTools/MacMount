@@ -346,7 +346,7 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	@echo '$(MAC_DEFS)' | cmp -s - $@ 2>/dev/null \
 	    || echo '$(MAC_DEFS)' > $@
 
-$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h \
+$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h mac/mm_mntmod.h \
                          mac/mm_hsmod.h \
                          mac/mm_exmod.h mac/mm_txmod.h $(DRAG_HDR) \
                          mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \
@@ -415,9 +415,8 @@ $(M68K_BUILD)/mm_exmod.o: mac/mm_exmod.c mac/mm_exmod.h mac/mm_expand.h \
                           mac/mm_mac.h $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
-# THE CAPTURE MODULE, 'MMcp' (0): detection, every container parser, the
-# file system probes, the host volume walks and the capture and mount
-# that drive them (mac/mm_capmod.h).  mm_mac.o is in BOTH links: the
+# THE CAPTURE MODULE, 'MMcp' (0): detection, every container parser and
+# the file system probes (mac/mm_capmod.h).  mm_mac.o is in BOTH links: the
 # panel keeps the small calls it makes on every refresh, the module the
 # capture, and --gc-sections leaves each only what it reaches.  That
 # cannot stop a call from the panel straight to the capture, so the
@@ -437,7 +436,16 @@ $(M68K_BUILD)/mm_capmod.o: mac/mm_capmod.c mac/mm_capmod.h mac/mm_mac.h \
                            driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
-# One rule for both modules: linked at 0 and at 0x40000 and compared, a
+# THE MOUNT MODULE, 'MMmt' (0): a cue sheet read, the map made and
+# composed, and the mount (mac/mm_mntmod.h).
+MNTMOD_OBJ = $(M68K_BUILD)/mm_mntmod.o \
+             $(filter-out $(M68K_BUILD)/mm_capmod.o,$(CAPMOD_OBJ))
+
+$(M68K_BUILD)/mm_mntmod.o: mac/mm_mntmod.c mac/mm_mntmod.h mac/mm_mac.h \
+                           driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+# One rule for every module: linked at 0 and at 0x40000 and compared, a
 # code resource being never relocated, and checked for data.
 MODULE_LINK = \
 	$(M68K_LD) -T mac/module.ld -e $(2) --defsym MODULE_BASE=0 \
@@ -458,6 +466,9 @@ $(M68K_BUILD)/MacMount.exmod: $(EXMOD_OBJ) mac/module.ld
 
 $(M68K_BUILD)/MacMount.capmod: $(CAPMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(CAPMOD_OBJ),mm_capmod_fill,capmod)
+
+$(M68K_BUILD)/MacMount.mntmod: $(MNTMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(MNTMOD_OBJ),mm_mntmod_fill,mntmod)
 
 # THE DECODER, 'MMdc': what a compressed image is mounted through,
 # COPIED by the panel into a system-heap block at Mount and called there
@@ -566,9 +577,9 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 	python3 tools/check_margin.py $(M68K_BUILD)/cdev_at_0.elf \
 	    --min $(CDEV_MARGIN_FLOOR)
 	@if $(M68K_NM) $(M68K_BUILD)/cdev_at_0.elf \
-	    | grep -qE ' (mm_mac_capture|mm_mac_capture_open|mm_mac_capture_finish|mm_mac_host_runs|mm_detect|mm_mac_reader|mm_mac_mount|mm_mac_mount_ram|mm_mac_image_scan|mm_mac_image_probe|mm_status_text|mm_format_text|mm_size_text|mm_media_kind|mm_mac_log_read|mm_log_tail)$$'; then \
+	    | grep -qE ' (mm_mac_capture|mm_mac_capture_open|mm_mac_capture_detect|mm_mac_capture_compose|mm_mac_host_runs|mm_detect|mm_mac_reader|mm_mac_mount|mm_mac_mount_ram|mm_mac_image_scan|mm_mac_image_probe|mm_status_text|mm_format_text|mm_size_text|mm_media_kind|mm_mac_log_read|mm_log_tail)$$'; then \
 	    echo "FAIL: the panel calls a module's code directly, not" \
-	         "through its table (mac/mm_capmod.h, mac/mm_txmod.h)" >&2; \
+	         "through its table (mac/mm_capmod.h, mac/mm_mntmod.h, mac/mm_txmod.h)" >&2; \
 	    exit 1; fi
 	@size=$$(wc -c < $@); \
 	if [ $$size -gt $(CDEV_CODE_CEILING) ]; then \
@@ -582,7 +593,8 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
       $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.exmod \
-      $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.txmod \
+      $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.mntmod \
+      $(M68K_BUILD)/MacMount.txmod \
       $(M68K_BUILD)/MacMount.hsmod $(M68K_BUILD)/MacMount.init \
       $(DCMOD_BINS)
 
@@ -626,6 +638,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.drvr \
                             $(M68K_BUILD)/MacMount.exmod \
                             $(M68K_BUILD)/MacMount.capmod \
+                            $(M68K_BUILD)/MacMount.mntmod \
                             $(M68K_BUILD)/MacMount.txmod \
                             $(M68K_BUILD)/MacMount.init \
                             $(M68K_BUILD)/MacMount.hsmod \

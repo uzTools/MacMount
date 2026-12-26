@@ -55,6 +55,7 @@
 #include "mm_mac.h"
 #include "mm_expand.h"
 #include "mm_capmod.h"
+#include "mm_mntmod.h"
 #include "mm_hsmod.h"
 #include "mm_txmod.h"
 #include "mm_exmod.h"
@@ -530,6 +531,9 @@ typedef struct {
     Boolean     adopted;
 } MMRow;
 
+/* The modules the panel holds while it uses them (hold_module). */
+enum { kModCapture, kModMount, kModText, kModHost, kModules };
+
 typedef struct {
     short       drvrRef;         /* .MacMount, or 0 if not installed   */
 
@@ -685,13 +689,13 @@ typedef struct {
     /* The expansion module's table, filled while 'MMex' is loaded and
        locked (load_module), and meaning nothing outside that. */
     MMExpandModule ex;
-    /* The capture and text modules' tables, filled while 'MMcp' and
-       'MMtx' are held (hold_module); holds counts the callers holding
-       each, which nest. */
+    /* The other modules' tables, each filled while its module is held
+       (hold_module); holds counts the callers holding each, which nest. */
     MMCaptureModule cp;
+    MMMountModule mt;
     MMTextModule tx;
     MMHostModule hs;
-    short       holds[3];
+    short       holds[kModules];
     MMMountSpec spec;
     short       depth;           /* a message is running: see the entry */
     /* FinderDrop's queue, MM_PANEL_MAX_IMAGES entries: a POINTER of its
@@ -707,8 +711,6 @@ typedef struct {
 
 typedef MMPanel **MMPanelHandle;
 
-/* The modules the panel holds while it uses them (hold_module). */
-enum { kModCapture, kModText, kModHost };
 static Boolean hold_module(MMPanel *pan, short m);
 static void    release_module(MMPanel *pan, short m);
 
@@ -1301,6 +1303,8 @@ static void describe_image_held(MMPanel *pan, MMStatus status,
          */
         if (pan->cap.hostRefusal != kMMHostOk)
             pcat_str(out, host_words(pan->cap.hostRefusal));
+        else if (pan->cap.osErr == memFullErr)
+            pcat_str(out, kSNoMemoryToRead);    /* no_room, or a sheet's */
         else if (info->refused != kMMFormatUnknown)
             pcat(out, pan->tx.format(info->refused));
         else
@@ -3196,10 +3200,11 @@ static void no_room(MMCapture *cap)
 
 /*
  * THE TWO HALVES OF A CAPTURE, ONE CODE RESOURCE AT A TIME.  The host
- * half is 'MMhs' and the detection half 'MMcp'; mm_mac_capture_ops (in
+ * half is 'MMhs'; the detection half is 'MMcp', and 'MMmt' before it for
+ * a cue sheet and after it for the map.  mm_mac_capture_ops (in
  * mac/mm_mac.c, which MMProbe runs too) says in what order, and these
  * hold each module for its own call and let it go, so that a Mount's
- * peak is the panel and the larger half rather than both.  The one time
+ * peak is the panel and the largest of them rather than all.  The one time
  * both are held is a gather's host walk for another file (via_runs),
  * from inside the detection half.
  */
@@ -3240,12 +3245,12 @@ static MMStatus via_sheet(void *ctx, MMMacWork *work, MMCapture *cap)
     MMPanel *pan = (MMPanel *)ctx;
     MMStatus st;
 
-    if (!hold_module(pan, kModCapture)) {
+    if (!hold_module(pan, kModMount)) {
         no_room(cap);
         return kMMErrIO;
     }
-    st = pan->cp.sheet(work, cap);
-    release_module(pan, kModCapture);
+    st = pan->mt.sheet(work, cap);
+    release_module(pan, kModMount);
     return st;
 }
 
@@ -3257,12 +3262,12 @@ static MMStatus via_target(void *ctx, MMMacWork *work, MMCapture *cap,
     MMStatus st;
 
     *audio = 0;
-    if (!hold_module(pan, kModCapture)) {
+    if (!hold_module(pan, kModMount)) {
         no_room(cap);
         return kMMErrIO;
     }
-    st = pan->cp.target(work, cap, sibling, fileIndex, nameOut, audio);
-    release_module(pan, kModCapture);
+    st = pan->mt.target(work, cap, sibling, fileIndex, nameOut, audio);
+    release_module(pan, kModMount);
     return st;
 }
 
@@ -3277,8 +3282,17 @@ static MMStatus via_finish(void *ctx, MMMacWork *work, MMCapture *cap,
         no_room(cap);
         return kMMErrIO;
     }
-    st = pan->cp.finish(work, cap, sheet, fileIndex, route);
+    st = pan->cp.detect(work, cap, sheet, fileIndex, route);
     release_module(pan, kModCapture);
+    if (st != kMMOk)
+        return st;
+
+    if (!hold_module(pan, kModMount)) {
+        no_room(cap);
+        return kMMErrIO;
+    }
+    st = pan->mt.compose(work, cap);
+    release_module(pan, kModMount);
     return st;
 }
 
@@ -4178,6 +4192,7 @@ static Handle load_module(ResType type, void *table)
 static ResType module_type(short m)
 {
     return m == kModCapture ? (ResType)kMMCaptureModuleType
+         : m == kModMount   ? (ResType)kMMMountModuleType
          : m == kModText    ? (ResType)kMMTextModuleType
          :                    (ResType)kMMHostModuleType;
 }
@@ -4185,6 +4200,7 @@ static ResType module_type(short m)
 static Boolean hold_module(MMPanel *pan, short m)
 {
     void *table = m == kModCapture ? (void *)&pan->cp
+                : m == kModMount   ? (void *)&pan->mt
                 : m == kModText    ? (void *)&pan->tx
                 :                    (void *)&pan->hs;
 
@@ -4588,11 +4604,11 @@ static short mount_compressed_now(MMPanel *pan, MMRow *row, OSErr *refusal)
         r = compressed_row(pan, row, row->vRefNum, row->dirID, row->fileName,
                     volumeBytes);
         err = memFullErr;
-        if (r != 0 && hold_module(pan, kModCapture)) {
-            err = pan->cp.mountDemand(p, volumeBytes, &pan->cap,
+        if (r != 0 && hold_module(pan, kModMount)) {
+            err = pan->mt.mountDemand(p, volumeBytes, &pan->cap,
                                       pan->drvrRef, &pan->spec, &drive,
                                       &vol);
-            release_module(pan, kModCapture);
+            release_module(pan, kModMount);
             /* The system's answer, not ours: the one an expanded copy
                would meet too. */
             if (err != noErr)
@@ -5468,14 +5484,14 @@ static void do_mount_held(MMPanel *pan, short index)
     writable = (Boolean)(r->fileLocked == 0 &&
                          panel_denial(pan) == kMMWriteOk);
 
-    if (!hold_module(pan, kModCapture)) {
+    if (!hold_module(pan, kModMount)) {
         mm_mac_capture_close(&pan->cap);
         say_s(pan, kSNoCaptureModule);
         return;
     }
-    err = pan->cp.mount(&pan->cap, &pan->work->toc, pan->drvrRef, writable,
+    err = pan->mt.mount(&pan->cap, &pan->work->toc, pan->drvrRef, writable,
                        &pan->spec, &drive, &vol);
-    release_module(pan, kModCapture);
+    release_module(pan, kModMount);
     if (err != noErr) {
         mm_mac_capture_close(&pan->cap);
         say_mount_refusal(pan, err, pan->cap.info.fs);
@@ -6024,12 +6040,20 @@ static void scroll_hit(MMPanel *pan, DialogPtr dlg, short base,
 
 static long panel_init(DialogPtr dlg, short base)
 {
-    MMPanelHandle h = (MMPanelHandle)NewHandleClear((Size)sizeof(MMPanel));
+    MMPanelHandle h;
     MMPanel      *pan;
     Rect          box;
     short         kind;
     Handle        item;
 
+    /*
+     * As low in the zone as it will go, because it is about to be locked
+     * for the visit: where it lands is a wall the modules have to fit
+     * beside (MACOS-NOTES.md, "A block locked for the visit is a wall").
+     * An error here is the allocation's to report.
+     */
+    ReserveMem((Size)sizeof(MMPanel));
+    h = (MMPanelHandle)NewHandleClear((Size)sizeof(MMPanel));
     if (h == 0)
         return cdevMemErr;
 

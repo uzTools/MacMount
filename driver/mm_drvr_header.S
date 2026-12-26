@@ -29,10 +29,12 @@
 
 DriverStart:
 	/*
-	 * drvrFlags: dReadEnable, dWritEnable, dCtlEnable and dStatEnable.
-	 * dNeedLock is clear because the driver is loaded into the system
-	 * heap and locked by the installer rather than by the Device
-	 * Manager.
+	 * drvrFlags: dReadEnable, dWritEnable, dCtlEnable, dStatEnable and
+	 * dNeedLock.
+	 * dNeedLock is set because the installer's lock lasts one call: the
+	 * Device Manager unlocks the code of a driver without it after every
+	 * request (MACOS-NOTES.md, "A driver without dNeedLock is unlocked
+	 * after every call").
 	 *
 	 * dWritEnable is set even though the volume is read-only by
 	 * default, and that is deliberate.  Clearing it would make the
@@ -47,7 +49,7 @@ DriverStart:
 	 * Device Manager copies these words into the DCE, so asking costs no
 	 * code, and an accRun with nothing marked is a loop of compares.
 	 */
-	.word	0x2F00			/* drvrFlags, and dNeedTime        */
+	.word	0x6F00			/* drvrFlags, and dNeedTime        */
 	.word	30			/* drvrDelay                       */
 	.word	0			/* drvrEMask                       */
 	.word	0			/* drvrMenu                        */

@@ -545,7 +545,8 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
  * mm_mac_capture_ops, says why): the panel holds a different code
  * resource for each, MMProbe passes the functions below.  `open` is the
  * host half and `runs` its walk for a gather's other files; `sheet`,
- * `target` and `finish` are the detection half.
+ * `target` and `finish` are the detection half, `finish` being
+ * mm_mac_capture_detect and then mm_mac_capture_compose.
  */
 typedef struct {
     void *ctx;
@@ -579,9 +580,10 @@ MMStatus mm_mac_capture_sheet(MMMacWork *work, MMCapture *cap);
 MMStatus mm_mac_sheet_target(MMMacWork *work, MMCapture *cap, int sibling,
                              uint16_t *fileIndex, unsigned char *nameOut,
                              int *audio);
-MMStatus mm_mac_capture_finish(MMMacWork *work, MMCapture *cap,
+MMStatus mm_mac_capture_detect(MMMacWork *work, MMCapture *cap,
                                MMCueSheet *sheet, uint16_t fileIndex,
                                MMCaptureRoute route);
+MMStatus mm_mac_capture_compose(MMMacWork *work, MMCapture *cap);
 
 /* Close the image file.  Safe on a capture that never opened one. */
 void mm_mac_capture_close(MMCapture *cap);

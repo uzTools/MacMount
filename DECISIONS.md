@@ -1347,7 +1347,8 @@ MultiFinder at 512 KB that is what Standard File has to fit beside
 entry fills, and a call that bypasses the table fails to link.
 **Detection and the capture went the same way**, as `'MMcp'` (0)
 (`mac/mm_capmod.h`), with the host volume's walk split out as
-`'MMhs'` (0) (`mac/mm_hsmod.h`) and the two halves run in turn by one
+`'MMhs'` (0) (`mac/mm_hsmod.h`), the cue sheet, the map and the mount as
+`'MMmt'` (0) (`mac/mm_mntmod.h`), and the parts run in turn by one
 orchestrator (`mm_mac_capture_ops`), and so did the words a row is
 described in, `'MMtx'` (0) (`mac/mm_txmod.h`). **What is resident at
 once is the measure**, not any one resource's size: the panel's code

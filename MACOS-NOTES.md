@@ -195,6 +195,18 @@ the driver's code under a mounted volume. Nothing happens until the next
 read; then the machine stops. `DetachResource` on `dCtlDriver` right after
 opening; safe to repeat. *Where:* `mac/mm_mac.c`, `mm_mac_open_driver`.
 
+### A driver without `dNeedLock` is unlocked after every call
+
+*Read in the ROMs' Device Manager (64K, Plus, SE) and measured, 6.0.8,
+Plus, 2026-12-26.* Unless `drvrFlags` has `dNeedLock` (0x4000), the end of
+every request clears the lock bit of the driver's handle, so an `HLock`
+at install lasts one call and the code may move between calls. Ours was
+opened low by the `INIT` and, at a mount under MultiFinder at 512 KB,
+slid from $1d982 up into the largest hole of the system heap, 9202 bytes
+in the way of everything after it. `.Sony`, `.MPP`, `.XPP` and the sound
+driver all set the flag; ours does since. *Where:*
+`driver/mm_drvr_header.S`.
+
 ### The Deferred Task Manager depends on the System, not on the machine
 
 Same Plus, same ROM: `_DTInstall` (`$A082`) is `_Unimplemented` on 6.0.8
@@ -1187,15 +1199,26 @@ zone is the system zone (`FreeMem` = `FreeMemSys`); a resource it loads
 competes with `.MacMount`. Switching to `ApplicationZone()` does not help:
 it could not take a 36 KB module. Fixed by keeping less resident at once.
 
+### A block locked for the visit is a wall: `ReserveMem` before it
+
+`NewHandle` puts a block where it fits and `HLock` nails it there.
+*Measured, 6.0.8 MultiFinder, 512 KB, 2026-12-26:* the panel's storage
+(12600 bytes) landed just above the cdev's code, and no image loaded;
+with `ReserveMem` first it goes below the code, and three load and mount.
+A `NewPtr` does as much by itself, moving unlocked blocks out of its way,
+upwards. More growth was not there to ask for: where the module's
+`GetResource` was refused (-108), `NewPtrSys` of its size was refused too
+and the zone's limit did not move. *Where:* `panel_init` in `mac/mm_cdev.c`.
+
 ### Under 6.0.8's MultiFinder at 512 KB, a cdev's code past about 75 KB leaves Standard File no room, and the machine stops
 
-The cdev's code is loaded whole into the DA Handler's layer for the
-visit. At 74882 and 75028 bytes Load works; at **76154** pressing Load
+The cdev's code is loaded whole for the visit, into the system heap
+(seen there in RAM, 2026-12-26). At 74882 and 75028 bytes Load works; at **76154** pressing Load
 stops the machine ("The 'Finder' file on this startup disk is missing or
 damaged"). It follows size, not code. The build refuses code past
 `CDEV_CODE_CEILING` (75000, Makefile). What keeps it under: sentences in a
 purgeable `STR#` (`mac/mm_strings.txt`), modules `'MMex'`
-(`mac/mm_exmod.h`), `'MMcp'` (`mac/mm_capmod.h`), `'MMtx'`
+(`mac/mm_exmod.h`), `'MMcp'` (`mac/mm_capmod.h`), `'MMmt'` (`mac/mm_mntmod.h`), `'MMtx'`
 (`mac/mm_txmod.h`), icon pixels in `'MMic'`, MacsBug names discarded
 (`mac/cdev.ld`; `make names-variant` keeps them); modules unlocked when
 their action ends; the 11 KB capture scratch per message. Panel code

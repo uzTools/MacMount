@@ -49,12 +49,20 @@ data 'MMex' (0, "MacMount expansion", purgeable) {
 };
 
 /*
- * The capture module (mac/mm_capmod.h): detection, the container parsers
- * and the capture and mount, loaded while the panel describes, loads or
- * mounts an image and released after.  Purgeable for the same reason.
+ * The capture module (mac/mm_capmod.h): detection and the container
+ * parsers, loaded while the panel describes, loads or mounts an image and
+ * released after.  Purgeable for the same reason.
  */
 data 'MMcp' (0, "MacMount capture", purgeable) {
     $$read("MacMount.capmod")
+};
+
+/*
+ * The mount module (mac/mm_mntmod.h): a cue sheet read, the image's map
+ * and the mount, held in turn with the capture module and never with it.
+ */
+data 'MMmt' (0, "MacMount mount", purgeable) {
+    $$read("MacMount.mntmod")
 };
 
 /*
