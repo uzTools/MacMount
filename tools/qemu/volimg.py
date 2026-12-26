@@ -59,6 +59,20 @@ EXT, DISC_AT, STD, BOOT = "753 175", "753 232", "753 115", "753 45"
 OK, SAID, TARGET = "click 360 242", "click 366 226", "215 220"
 
 
+def drop_held(icon, tag, ask=3, preclick=True):
+    """`drop`, with the drag photographed while the button is still down:
+    an icon outline under the pointer is a real drag, a selection
+    rectangle from the desktop is a mouse-down that missed the icon."""
+    x, y = icon.split()
+    # `preclick` selects the icon first, as every drop here did; the disc's
+    # drop drew a selection rectangle from the desktop instead of a drag in
+    # run 9 (photograph), so it is picked up unselected.
+    return [(2, "calibrate")] + ([(6, "click " + icon)] if preclick else []) + [
+            (4, "dragshot %s %s %s %s-held" % (x, y, TARGET, tag)),
+            (3, "shot %s-dropped" % tag), (ask, "shot %s-dragged" % tag),
+            (4, OK), (3, "shot %s-ok1" % tag), (4, OK)]
+
+
 def drop(icon, tag, ask=3):
     # The pointer is measured again first: by the third drag of a run
     # it had drifted a whole icon down, and took the wrong one.  A
@@ -88,12 +102,12 @@ STEPS = (
                           (3, "key ret"), (1.2, "shot can-bar"),
                           (0, "down"), (0.1, "up"), (6, "shot can-after")]
     # The Extended volume whole, under its own name.
-    + drop(EXT, 'ext') + [(4, "key ret"), (20, "shot ext-saved")]
+    + drop_held(EXT, 'ext') + [(4, "key ret"), (20, "shot ext-saved")]
     # Its row mounted.
     + [(2, "calibrate"), (6, "click 215 88"), (3, "click 207 168"),
        (3, "click 210 311"), (12, "shot mounted")]
     # The disc's volume onto Std as "cd".
-    + drop(DISC_AT, 'cd', 20) + [(4, "key c d"), (2, "key ret"),
+    + drop_held(DISC_AT, 'cd', 30, preclick=False) + [(4, "key c d"), (2, "key ret"),
                                  (8, "shot cd-saved")]
     # Std onto itself.
     + drop(STD, 'std') + [(4, "key s a m e"), (2, "key ret"), (5, "shot same"),

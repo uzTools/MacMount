@@ -8,6 +8,9 @@ line, logging each to OUT/log:
 
   click X Y [N]   drag X1 Y1 X2 Y2   press X Y   release X Y
   key NAME...     shot NAME          quit
+  dragshot X1 Y1 X2 Y2 NAME — a drag, photographed with the button still
+                    down (the item under the pointer, or a selection
+                    rectangle from a mouse-down that missed it)
   down            up   — the button alone, wherever the pointer is (a
                     `click` homes the pointer first and takes ten seconds)
   calibrate       — measure the pointer again
@@ -148,6 +151,13 @@ def main():
                                 int(p[3]) if len(p) > 3 else 1)
                     elif c == "drag":
                         m.drag(*map(int, p[1:5]))
+                    elif c == "dragshot":
+                        n += 1
+                        held = os.path.join(out, "%02d-%s.png" % (n, p[5]))
+                        m.drag(*map(int, p[1:5]),
+                               before_release=lambda: m.shot(held,
+                                                             park=False))
+                        log("  " + held)
                     elif c == "press":
                         m.press(int(p[1]), int(p[2]))
                     elif c == "release":
@@ -163,6 +173,17 @@ def main():
                         # run: measured again before anything small is
                         # aimed at (tools/qemu/mac99.py).
                         m.calibrate()
+                        if not 8.0 <= m.px_coarse * 8 <= 13.0:
+                            # Run 10 measured 33.7 px per 8-step once (the
+                            # others 10 to 11) and the next drag went to
+                            # the edge of the screen.  Once more, then stop.
+                            log("  calibration %.2f px per 8-step: again"
+                                % (m.px_coarse * 8))
+                            m.calibrate()
+                            if not 8.0 <= m.px_coarse * 8 <= 13.0:
+                                raise SystemExit(
+                                    "live: calibration %.2f px per 8-step"
+                                    % (m.px_coarse * 8))
                     elif c == "shot":
                         n += 1
                         path = os.path.join(out, "%02d-%s.png" % (n, p[1]))

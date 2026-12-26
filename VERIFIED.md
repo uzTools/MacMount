@@ -4228,8 +4228,8 @@ first press of OK brings the panel's program forward, the second answers.
 | the Extended volume again, to stop it part way | not reached: Std had no room left for it, and the box said so |
 
 On the timetable (`tools/qemu/volimg.py`, the ordinary build, the
-rebased head), six runs of which the last reached its end and printed
-`volimg: ok`:
+rebased head), eleven runs of which the sixth reached its end and
+printed `volimg: ok`:
 
 | run | what it did |
 |---|---|
@@ -4239,6 +4239,11 @@ rebased head), six runs of which the last reached its end and printed
 | 4 | the Extended volume first, then the disc: the Cancel click homes the pointer (10 s) and the copy was over: the image saved whole as "can", identical but for the one bit; Std then had no room for the second |
 | 5 | the pointer put over Cancel before Save: the click still homed it and landed at 12%: the same |
 | 6 | the button pressed where the pointer already was (`down` and `up` in `tools/qemu/live.py`): Cancel at 28%, nothing called "can" left; the Extended volume saved, mounted; the disc saved |
+| 7 | the same, with the disc row's Mount added: the disc's drop asked nothing (photograph); `volimg: FAILED`, "cd NOT SAVED" |
+| 8 | the disc given 45 s to ask: nothing asked; the added Mount clicks pressed Unmount on the Extended volume's row (photograph) |
+| 9 | the Extended volume's and the disc's drops photographed with the button still down: the Extended volume's shows its grey outline under the pointer, a drag; the disc's shows the disc's icon unmoved and two dotted lines running from it to the pointer, a selection rectangle from the desktop, a mouse-down that missed the icon; nothing asked |
+| 10 | the disc picked up without the click that selects it first: the held photograph shows a drag (the outline at the screen's left edge, the pointer at x 0), which a pointer calibration of 33.70 px per 8-step (the others 10 to 11) had sent away from the panel; nothing asked |
+| 11 | a check on the calibration added (once again, then stop); no menu bar after two boots of 600 s: nothing ran |
 
 Run 6, read off the script's output and the photographs: Std holds `cd`
 and `untitled`. **`untitled`, the Extended volume: one byte differs from
@@ -4252,9 +4257,14 @@ as above (photographs): "An image cannot be saved on the volume it is an
 image of. Nothing was saved."; "There is not enough room on that disk for
 the image. Nothing was saved."; neither left a file. The record of an
 HFS+ volume is not compared; the bit is set there as before (decision 58).
-*Not seen:* the disc's drop first in the timetable, which asked nothing
-in runs 2 and 3 although it was asked by hand; and a Cancel by `click`
-after the copy had begun.
+*Not seen:* the disc's drop asked its question in one timetable run (6)
+and not in the six others that reached it (2, 3, 7, 8, 9, 10); runs 9 and
+10 say why in two of them, the harness's mouse-down missing the icon and a
+bad pointer calibration, so that no run shows the panel receiving the
+disc's drag and staying silent. A drag of the disc that reaches the panel
+has been seen asked about by hand and in run 6; its image mounted by hand
+(earlier) and not by the harness. A Cancel by `click` after the copy had
+begun.
 
 The drives: each another reference (-53 to -56), `qType` 1; the Extended
 volume's record in the File Manager says `H+`. The panel's zone had 280
