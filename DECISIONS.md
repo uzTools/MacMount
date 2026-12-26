@@ -1764,8 +1764,10 @@ kept for the life of the mount.
 
 *What it does not see:* a move that leaves the first three extents alone; a
 move of any file but the first of several; one made while the file is
-closed (56's gap), until `accRun` opens it again; anything on Mac OS 9 or
-on an HFS+ disk, whose FCB does not hold the extents.
+closed (56's gap), until `accRun` opens it again; anything on Mac OS 9,
+whose FCBs are not in the array this reads, or on an HFS+ disk, whose FCB
+does not hold the extents (`VERIFIED.md` § `How Disk Copy finds an open
+file's blocks, and the same two calls on 8.1 and 9.2.2 (2026-12-26)`).
 
 ## Scope: the reasoning behind each format line
 

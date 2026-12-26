@@ -163,7 +163,16 @@ split one that is not compressed), either is an ordinary image.
 - **The moves decision 58 does not see**: it lists them, Mac OS 9 and an
   HFS+ disk among them. A write after one destroys another file's data. Not
   known either: whether an optimiser running in the background changes the
-  FCB before it reuses the old blocks.
+  FCB before it reuses the old blocks. *What could close two of them*
+  (`VERIFIED.md` § `How Disk Copy finds an open file's blocks, and the same
+  two calls on 8.1 and 9.2.2 (2026-12-26)`): on Mac OS 9 with an HFS disk,
+  the FCB's address asked of `UTResolveFCB` at mount and read in Prime as
+  below 9; on HFS+, only `MapFBlock` from `accRun`, which sees a move after
+  the fact and not before each write.
+- **The File Manager's cache of the image file.** Writes by address go
+  round it, so what it holds goes stale. Disk Copy flushes the file and
+  calls `UTTrashBlocks` at mount and at close (same section); that call is
+  the File System Manager's 1.2, so System 6 needs another answer.
 
 *Ruled* (the maintainer, 2026-12-26): **straight to the image**, no shadow
 file. **The panel's tick box decides** whether an image is mounted read

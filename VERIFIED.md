@@ -6506,6 +6506,52 @@ Not run: DiskExpress II in the background, a move while a read is in
 flight, a file left in two or three pieces, any optimiser above 6.0.8
 against this build, real hardware.
 
+### How Disk Copy finds an open file's blocks, and the same two calls on 8.1 and 9.2.2 (2026-12-26)
+
+**Read from Disk Copy 6.3.3's `.HDI` (its functions are named): it asks the
+File Manager's own `MapFBlock` once, at mount, and never again. Measured,
+emulated: that call gives our map run for run on 8.1 and 9.2.2, HFS and
+HFS+; and `UTResolveFCB` reaches a file's FCB on 9.2.2, with its extents on
+an HFS disk and with zeros there on an HFS+ one.**
+
+Read from the code, not run:
+
+- `OpenBS` calls `AccumulateFileExtents`, which asks `Generic_CallLg2Phys`
+  for the file's first run, then the next, to its end, and keeps the table.
+  Nothing else calls either. Each request goes through
+  `MapFileBlockToDiskBlock`, a search of that table that calls nothing. No
+  check that the file has moved was found.
+- `Generic_CallLg2Phys` has three routes: the volume's own file system's
+  `log2PhyProc`, through the File System Manager, when `vcbFSID` is not 0
+  and the procedure is a high-level one; an older table of file systems;
+  otherwise `MapFBlock`, through the vector at `$6FC` (name and registers
+  from the Plus ROM: `A1` the FCBs, `A2` the VCB, `D1` the file, `D4` bytes,
+  `D5` position; back in `D3` the block and `D6` the bytes). It waits for
+  `FSBusy` (`$360`) and holds it across the call.
+- At mount and at close it flushes the image file (`PBFlushFile`) and calls
+  `UTTrashBlocks` over the whole of it, where the File System Manager is 1.2
+  or later: its blocks leave the File Manager's cache, which its own reads
+  and writes go round.
+- The same `$6FC` call is in Disk Copy 6.1.2 and 6.2, ShrinkWrap 1.4.1, 2.0
+  and 3.5.1, MountImage 1.2ß2 and Toast 3.5.7, 4.1.2 and 5.1;
+  `UTResolveFCB` in Disk Copy 6.3.3, ShrinkWrap 3.5.1, Toast 4.1.2 and 5.1.
+  In MountImage, ShrinkWrap 2.0 and 3.5.1 the call is in a loop at mount.
+
+Run: a spike of MMProbe, never committed, on the image it had just
+captured.
+
+| tier, disk | `MapFBlock` against our map | `UTResolveFCB` |
+|---|---|---|
+| 8.1, HFS, 7 runs | 7 of 7 | the FCB in the array; extents right |
+| 9.2.2, HFS, 1 run | 1 of 1 | file number, length and volume right; extent (1012, 800) right; the same pointer twice; `FSFCBLen` 4 |
+| 9.2.2, HFS+, 1 run | 1 of 1 | the same, but the extents are 0 |
+| 9.2.2, HFS+ embedded, 11 runs | 11 of 11 | the same, extents 0 |
+
+The block `MapFBlock` gives includes `vcbAlBlSt` and, on HFS+, the volume's
+place in its wrapper. Not run: either call below 8.1 or from a driver;
+whether the pointer lasts as long as the file is open; DiskExpress II
+against Disk Copy.
+
 ### The image file open for exactly as long as its volume (decision 56, 2026-12-23)
 
 **Measured, emulated: the image file is open once while its volume is up

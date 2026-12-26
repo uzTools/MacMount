@@ -406,6 +406,16 @@ set 1, read after lock 0, RstFLock 0, bit after reset 0`. The lock stops
 nothing we do (our I/O goes to the disk driver). *Where:* `mac/mm_probe.c`,
 `say_flock_spike`.
 
+### `MapFBlock` cannot be called from a driver's Prime
+
+The File Manager's `MapFBlock` (vector `$6FC`) says where any byte of an
+open file is, HFS or HFS+, but Disk Copy calls it holding `FSBusy`
+(`$360`), waiting for it in a loop. A Prime the File Manager is waiting for
+finds it set and would wait for ever; and it may read the extents file.
+Application context only. *Read:* Disk Copy 6.3.3, Plus ROM; the hang is
+inferred, not run. *Where:* `VERIFIED.md` § `How Disk Copy finds an open
+file's blocks, and the same two calls on 8.1 and 9.2.2 (2026-12-26)`.
+
 ### An open file can still be moved on the disk: DiskExpress II does it
 
 Three optimisers skip an open file or refuse its volume; DiskExpress II
