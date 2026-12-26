@@ -1844,28 +1844,22 @@ All ✓ on 4.2, 4.3, 6.0, 6.0.2, 6.0.3, 6.0.4, 6.0.5, 6.0.7, 6.0.8:
 | | 4.2, MultiFinder 1.0 | 6.0.2, MultiFinder 6.0 | 6.0.8 |
 |---|---|---|---|
 | boots under MultiFinder, the panel opens | ✓ | ✓ | ✓ |
-| `--drop`: taken with MMTest's window in front; loads, mounts | ✓ (`open -32 8`) | ✓ (`open -32 8`) | ✗ -- see below |
-| `--drop-desktop --drop-many`: two rows, one mounts, both fOnDesk | ✓ | ✓ | |
+| `--drop`: taken with MMTest's window in front; loads, mounts | ✓ (`open -32 8`) | ✓ (`open -32 8`) | ✓ (`open -32 8`) |
+| `--drop-desktop --drop-many`: two rows, one mounts, both fOnDesk | ✓ | ✓ | ✓ |
 
-**6.0.8 under MultiFinder at 512 KB has no room for the driver, and the
-machine stops.** Three runs (`s608mfk512-drop`, `-drop-r2`, `-drop-diag`,
-RAM dumped with `MM_RAMAT`). Panel open, nothing loaded: system heap
-**9156 bytes free, largest block 8054** (2358/1488 with the diagnostic
-panel) against the driver's 18418 (decision 49). The drop is taken and the
-row loads; loading opens `.MacMount` (decision 41):
+6.0.8's column is of 2026-12-26 (`bef357a`): the dropped file loads,
+mounts and opens in a window, and Shut Down is reached (photographs); the
+two from the desktop make two rows, one mounts, both files stay there.
+The system heap had 12928 bytes free with MMTest's window in front,
+largest block 10346, and 19614 after the drop, largest 8860
+(`MM_RAMAT=front,drop`). What made it work is in § `6.0.8's MultiFinder at
+512 KB: what let an image load again (2026-12-26)`.
 
-- Shipped panel, twice: ring `open -32 1`, `loaded 1 0`, then an EMPTY
-  system-error box, pointer frozen, `DSErrCode` ($0AF0) **41**, MemTop and
-  ApplZone changed, system heap 71152 free; the Finder's layer is gone.
-- Diagnostic panel: Mount answers "The driver would not open: error
-  -108"; the machine goes on.
-- No-drag panel (`dist/MacMount.bin`), same clicks: loads nothing, so
-  nothing stops (shows only that loading is the trigger).
-
-**Not established:** how the open succeeded with less free than it asks
-(likely the system heap growing into MultiFinder's memory; unmeasured),
-and whether a load through Standard File stops the machine too. Nothing
-was changed.
+*Before it, on the panel of 2026-10-21:* 9156 bytes free, largest 8054,
+against the 18418 the driver then took when an image was loaded (decision
+41). The row loaded, then an empty system-error box, `DSErrCode` ($0AF0)
+**41**, in two runs of two; the diagnostic panel answered "The driver
+would not open: error -108" and went on.
 
 **Names of different lengths in one drag**, `--names A "B Ångström
 café.img" "C Long name • with spaces ü.img"` (1, 19 and 31 bytes; Mac
@@ -1933,8 +1927,7 @@ release's System Tools floppy (archive.org 800K sets):
 (6.0.2's had 6 KB free).
 
 **Not exercised:** at 512 KB anything but the two drops; MultiFinder at
-512 KB except on 4.2, 6.0.2 and 6.0.8; a Standard File load under 6.0.8's
-MultiFinder at 512 KB; a refusal under MultiFinder on 6.0.2; an MFS file
+512 KB except on 4.2, 6.0.2 and 6.0.8; a refusal under MultiFinder on 6.0.2; an MFS file
 dropped from its window, or selected with an HFS one; System 4.0, 6.0.6,
 6.0.8L; real hardware.
 

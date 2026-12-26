@@ -1180,17 +1180,18 @@ would not open: error -108" (`memFullErr`). *Measured, real Plus, 1 MB,
 `0x30000` (192 KB) the mount worked. *Where:* `VERIFIED.md`, `An image
 mounted off an AppleShare volume, on a real Plus under System 6.0.8`.
 
-### 6.0.8's MultiFinder at 512 KB leaves the system heap 9 KB free, and the driver needs 18
+### 6.0.8's MultiFinder at 512 KB leaves the system heap no hole larger than about 10 KB
 
-*Measured with the dragging panel open; with the plain panel, and since
-the capture moved out of the panel, the driver opens and an image mounts
-(`VERIFIED.md`, 2026-11-01).* `panel.py --system 6 --multifinder --mem
-512K --drop --ring-log`, `MM_RAMAT=front,drop`: system zone at $1400 had
-9156 free, largest 8054; `.MacMount` is 18418. The 2026-10-21 build opened
-with one slot taken without the reserve (`open -32 1`) and then the
-machine stopped (`DSErrCode` 41); every slot asks the reserve now.
-MultiFinder 1.0 (4.2) and 6.0 (6.0.2) at 512 KB take eight. Repeat: read
-the word at $0AF0 and walk the zone at $1400 in `ram-after-drop.bin`.
+*Measured, Mini vMac, Plus, 2026-12-26, the driver already open since
+startup (decision 57):* 12928 bytes free with a Finder window in front,
+the largest block 10346. A module larger than that loads only if what is
+in its way can move, so nothing of ours is locked in the middle
+(§ `A block locked for the visit is a wall: ReserveMem before it`,
+§ `A driver without dNeedLock is unlocked after every call`). A driver
+opened there on first use, which needed 18418 bytes and found 9156
+(2026-10-21), stopped the machine (`DSErrCode` 41). Repeat: `panel.py
+--system 6 --multifinder --mem 512K --drop --ring-log`,
+`MM_RAMAT=front,drop`; walk the zone at $1400 in `ram-after-drop.bin`.
 
 ### Under MultiFinder, a cdev's GetResource reads into the SYSTEM heap
 
