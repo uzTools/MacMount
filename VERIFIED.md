@@ -6428,6 +6428,49 @@ Manager call from the same process); the File Manager table on 9.2.2,
 asynchronous hold on 9.2.2; the floor; a driver opening the file in its
 Control call.
 
+### A disk optimiser over an open image file (2026-12-26)
+
+**Measured, emulated, one run per row: SUM II TuneUp, MacTools Optimizer
+and Norton Speed Disk 3.1.3 leave an open image where it is; DiskExpress
+II 2.04 moves it, says it succeeded, and the mounted volume then reads
+wrong data without an error. The released 0.9.2 is affected.** The image
+(A) and a closed file (B) were each in 7 pieces on an HFS volume with
+one hole large enough for either; where they are was read off the host's
+copy of the disk before and after. Except in the last row, the panel was
+a spike, never committed: image file not locked and held open for reading
+and writing, volume up.
+
+| optimiser | tier | A, open | B, closed |
+|---|---|---|---|
+| SUM II TuneUp, Defragment | Plus 6.0.8, 7.0.1 | not moved: "Unable to defragment, File is open." | 1 piece |
+| the same, Optimize | Plus 6.0.8 | volume refused: "Open files on volume. No optimizing was done." | not moved |
+| MacTools Optimizer, Full | Quadra 8.1 | volume refused: "in use by some other application, file partition, DA, or Extension" | not moved |
+| the same, Quick | Quadra 8.1 | not moved | not moved, no reason given |
+| Norton Speed Disk 3.1.3, Optimize | Quadra 8.1 | volume refused, offers to defragment instead | not moved |
+| the same, Defragment | Quadra 8.1 | greyed in its list, "file is open"; not moved | 1 piece |
+| **DiskExpress II 2.04, Optimize** | Plus 6.0.8 | **moved, 7 pieces to 1** | 1 piece |
+| **the same, over released 0.9.2** (file locked, open for reading) | Plus 6.0.8 | **moved, 7 pieces to 1** | 1 piece |
+
+- *Control:* with the volume in the Trash and so the file closed,
+  MacTools offered Full on the same disk, Quick moved A (7 pieces to 1,
+  same file ID) and Full moved it again. The Finder's own open Desktop
+  DB and DF do not stop Full.
+- *What the user gets:* on 0.9.2 after the move, a 743850-byte file copied
+  off the mounted volume by the Finder had 768 of its 1453 blocks wrong.
+  No box, no error.
+- DiskExpress II rewrote the open file's FCB: its first extent record read
+  (624, 1600), where the file now is. The File Manager's readers are
+  right; ours, by the addresses taken at mount, are not.
+- Its notes say so: "A file is not necessarily considered anchored because
+  it is locked, open or invisible."
+- On 8.1 the Finder will not put the image's disk away: it "contains the
+  file "A Test.img", which is in use by the application "Finder"".
+
+Not run: DiskExpress II's automatic background pass; any later version of
+it; DiskExpress 1.10; Norton 1.1.2; Speed Disk 5.0, which runs only on a
+PowerPC, and so any optimiser on 9.2.2 or on an HFS+ disk; MacTools and
+Speed Disk against a file held for reading only; real hardware.
+
 ### The image file open for exactly as long as its volume (decision 56, 2026-12-23)
 
 **Measured, emulated: the image file is open once while its volume is up

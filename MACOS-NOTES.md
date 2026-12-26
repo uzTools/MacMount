@@ -406,6 +406,14 @@ set 1, read after lock 0, RstFLock 0, bit after reset 0`. The lock stops
 nothing we do (our I/O goes to the disk driver). *Where:* `mac/mm_probe.c`,
 `say_flock_spike`.
 
+### An open file can still be moved on the disk: DiskExpress II does it
+
+Three optimisers skip an open file or refuse its volume; DiskExpress II
+2.04 moves it, locked or not, and rewrites its FCB's extents to match.
+Block addresses taken from an open file are therefore good only while the
+FCB still agrees with them. *Measured:* Plus, 6.0.8. *Where:*
+`VERIFIED.md` § `A disk optimiser over an open image file (2026-12-26)`.
+
 ### An open file stops a delete, and nothing else: a rename and a second writer go through
 
 *Measured, 6.0.8 at 1 MB (the Finder alone) and 7.0.1, Plus, 2026-12-07,
