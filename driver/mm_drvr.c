@@ -365,14 +365,18 @@ static Boolean drvr_host_present(MMMount *mnt)
  */
 static Boolean drvr_file_stays(MMDriver *st, MMMount *m)
 {
-    const uint8_t  *f = (const uint8_t *)LMGetFCBSPtr() + m->imageRefNum;
-    const uint32_t *x = (const uint32_t *)(f + MM_FCB_EXTREC_OFFSET);
+    const uint8_t  *f;
+    const uint32_t *x;
     const VCB      *v;
     uint32_t        unit, was;
 
-    if (m->fileExt[0] == 0 || m->imageRefNum == 0
+    if (m->fileExt[0] == 0 || m->imageRefNum == 0)
+        return true;
+    f = mm_fcb_of(m->imageRefNum);
+    if (f == (const uint8_t *)0
         || *(const uint32_t *)f != m->imageFileID)
         return true;
+    x = (const uint32_t *)(f + MM_FCB_EXTREC_OFFSET);
     v = *(const VCB *const *)(f + MM_FCB_VPTR_OFFSET);
     if (v->vcbVRefNum != m->imageVRefNum)
         return true;

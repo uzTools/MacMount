@@ -6468,8 +6468,7 @@ and writing, volume up.
   file "A Test.img", which is in use by the application "Finder"".
 
 Not run: DiskExpress II's automatic background pass; any later version of
-it; DiskExpress 1.10; Norton 1.1.2; Speed Disk 5.0, which runs only on a
-PowerPC, and so any optimiser on 9.2.2 or on an HFS+ disk; MacTools and
+it; DiskExpress 1.10; Norton 1.1.2; MacTools and
 Speed Disk against a file held for reading only; real hardware.
 
 ### An image file moved under its mount, followed (decision 58, 2026-12-26)
@@ -6505,6 +6504,38 @@ compressed. 8.1 and 9.2.2 by their photographs.
 Not run: DiskExpress II in the background, a move while a read is in
 flight, a file left in two or three pieces, any optimiser above 6.0.8
 against this build, real hardware.
+
+### Mac OS 9.2.2: a moved image followed on HFS, and Speed Disk 5.0 on HFS+ (2026-12-27)
+
+**Measured, emulated, one run each: on 9.2.2 with an HFS disk the driver
+sees the image's extents change in its FCB and follows or refuses, as
+below 9. Norton Speed Disk 5.0 will not optimise an HFS+ disk while a
+mounted image on it is open.**
+
+*The driver.* A spike of MMProbe, never committed, mounted an image, put
+the extents of a second file of the same length in the image's FCB for the
+length of one read of the drive, and put them back. `FSFCBLen` 4.
+
+| the image's FCB says | block 700 of the volume |
+|---|---|
+| its own place | the image's |
+| the second file's one run | the second file's, no error |
+| its own place again | the image's |
+| two runs | -36 |
+
+Three blocks read before and after are the image's. No optimiser here moves
+an open file on 9.2.2, so nothing real was moved.
+
+*Speed Disk 5.0* (PowerPC), its disk the 34 MB HFS+ one with the image in 11
+pieces, mounted by the panel. Optimize says "Unmounting disk", then "The
+disk "untitled" cannot be completely optimized because some files are in
+use.", and lists one, `Test.img`; its only button is Cancel. With the volume
+put away, the same button optimised the disk: fragmentation from "light" to
+"none" (photographed; the disk was not read back). Its file-by-file list
+shows the image, greyed, "file is too large": whether that mode respects an
+open file was not reached.
+
+*Cost:* `.MacMount` 9636 → 9694 bytes; 4.1 at 512 KB still `open -32 8`.
 
 ### How Disk Copy finds an open file's blocks, and the same two calls on 8.1 and 9.2.2 (2026-12-26)
 

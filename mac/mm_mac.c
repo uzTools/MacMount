@@ -2528,7 +2528,9 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
         return capture_fail(cap, cap->disk.lastErr, st);
     cap->hostPlus = (uint8_t)(hv->isPlus ? 1 : 0);
     if (!hv->isPlus) {
-        const uint8_t *fcbRec = fcb_at(cap->file.refNum);
+        const uint8_t *fcbRec = mm_fcb_can_ask()
+                              ? mm_fcb_of(cap->file.refNum)
+                              : (const uint8_t *)0;
         short          i;
 
         if (fcbRec != 0)

@@ -1749,7 +1749,11 @@ locked or not, and the driver went on reading the old addresses: wrong
 data, no error (`VERIFIED.md`). For a write it would be another file's
 data destroyed, so a writable mount rests on this.
 
-*How.* The FCB is in memory: no File Manager call, legal in Prime. The
+*How.* The FCB is in memory: no File Manager call, legal in Prime. On Mac
+OS 9 it is not in the array (`FSFCBLen` 4), and `UTResolveFCB` (`$A824`)
+says where it is, asked at every read (the maintainer, 2026-12-27): an
+address kept from the mount could outlive the file, and Disk Copy 6.3.3's
+driver asks from a completion routine, so Prime may. The
 driver's `drvr_file_stays` asks it, `mm_map_move` makes the map again. The
 snapshot is the capture's, taken where the map's own extents are, so a move
 between the two cannot hide.
@@ -1764,10 +1768,10 @@ kept for the life of the mount.
 
 *What it does not see:* a move that leaves the first three extents alone; a
 move of any file but the first of several; one made while the file is
-closed (56's gap), until `accRun` opens it again; anything on Mac OS 9,
-whose FCBs are not in the array this reads, or on an HFS+ disk, whose FCB
-does not hold the extents (`VERIFIED.md` § `How Disk Copy finds an open
-file's blocks, and the same two calls on 8.1 and 9.2.2 (2026-12-26)`).
+closed (56's gap), until `accRun` opens it again; anything on an HFS+ disk,
+whose FCB does not hold the extents (`VERIFIED.md` § `How Disk Copy finds
+an open file's blocks, and the same two calls on 8.1 and 9.2.2
+(2026-12-26)`).
 
 ## Scope: the reasoning behind each format line
 

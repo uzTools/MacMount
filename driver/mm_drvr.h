@@ -432,13 +432,55 @@ typedef char mm_afp_fits[
 /*
  * A FILE CONTROL BLOCK, as far as anything here reads one: the file
  * number, the length, the volume, and the first three extents, in the
- * 94-byte shape every system through Mac OS 8.1 has (mac/mm_mac.h).
+ * 94-byte shape every system through Mac OS 8.1 has (mac/mm_mac.h).  Mac
+ * OS 9 has the same fields at the same places, and not in the array.
  */
 #define MM_FCB_EOF_OFFSET      8
 #define MM_FCB_VPTR_OFFSET    20
 #define MM_FCB_EXTREC_OFFSET  38
 #define MM_FCB_HFS_LENGTH     94
 #define MM_FILE_EXT_LONGS      3
+
+/*
+ * The FCB a reference number names, or 0.  In the array where it is the
+ * array we know; on Mac OS 9 (FSFCBLen 4) wherever UTResolveFCB says, the
+ * File System Manager's own lookup.  Asked each time rather than kept, so
+ * no address is held for a file that may be closed.  Legal in Prime: Disk
+ * Copy 6.3.3's driver calls it from a completion routine (decision 58).
+ *
+ * The caller makes sure the trap is there (mm_fcb_can_ask).
+ */
+static inline const uint8_t *mm_fcb_of(short refNum)
+{
+    const uint8_t *fcb = 0;
+
+    if (LMGetFSFCBLen() == MM_FCB_HFS_LENGTH)
+        return (const uint8_t *)LMGetFCBSPtr() + refNum;
+    {
+        const uint8_t **at = &fcb;
+        short           err;
+
+        __asm__ volatile (
+            "clr.w   -(%%sp)\n\t"
+            "move.w  %1,-(%%sp)\n\t"
+            "move.l  %2,-(%%sp)\n\t"
+            "moveq   #5,%%d0\n\t"          /* UTResolveFCB */
+            ".short  0xA824\n\t"
+            "move.w  (%%sp)+,%0\n\t"
+            : "=d" (err)
+            : "d" (refNum), "a" (at)
+            : "d1", "d2", "a0", "a1", "cc", "memory");
+        return err == 0 ? fcb : (const uint8_t *)0;
+    }
+}
+
+/* Whether mm_fcb_of can answer on this machine: _FSMgr ($A824) exists
+   wherever the array is not the one we know. */
+static inline int mm_fcb_can_ask(void)
+{
+    return LMGetFSFCBLen() == MM_FCB_HFS_LENGTH
+        || GetToolTrapAddress(0x24) != GetToolTrapAddress(0x9F);
+}
 
 #define MM_MOUNT_SPEC_VERSION  13
 
@@ -513,7 +555,7 @@ typedef struct {
      * WHERE THE FILE WAS when the map was made: the three extents its FCB
      * held, so that Prime can see the file has been moved under the mount
      * (`drvr_file_stays`, decision 58).  fileExt[0] is 0 where the FCB
-     * does not say: Mac OS 9, an HFS+ host, a file server.  `follow` is 1
+     * does not say: an HFS+ host, a file server.  `follow` is 1
      * where the map can be made again from the new place (mm_map_move).
      */
     uint32_t    fileExt[MM_FILE_EXT_LONGS];
