@@ -1002,7 +1002,7 @@ def dump_ring(tag, _pid, least=256):
                 print("panel:   %s" % one)
 
 
-def sequence(mac, system, rows, write=False, unload_only=False,
+def sequence(mac, system, rows, unload_only=False,
              getinfo_only=False, reactivate_only=False,
              delete_only=False, both_only=False, pool_only=False,
              wall_only=False, readfile_only=False,
@@ -1659,20 +1659,6 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             mac.key("Return")
         mac.shot("chosen", settle=3.0)
 
-    def write_check():
-        """Tick "Open for writing", which is the only way it is ever on.
-
-        Read-only is the default and the checkbox is never remembered
-        (decision 5), so this click is the whole of the opt-in.  What the
-        photograph has to show is the box ticked AND the line beside it
-        saying what writing costs — "Changes are discarded when you
-        unmount" — because that sentence is the panel keeping decision 3
-        about data rather than about a control, and it has to be there
-        before the user writes anything rather than after.
-        """
-        mac.click(*WRITE_CHECK[system])
-        mac.shot("write-ticked", settle=2.0)
-
     def dismiss_desktop_box(shot):
         """Take the Finder's "the desktop file couldn't be created" box away.
 
@@ -1941,42 +1927,6 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # Long, because this is an application LAUNCHING on a 512 KB
         # machine that has to unload the Finder to do it.
         mac.shot("document-open", settle=20.0)
-
-    def new_folder():
-        """Make a folder on the mounted volume, from the Finder's menu.
-
-        The one thing this tier can show that the probe cannot: a person
-        writing to the volume by clicking.  Everything it takes goes
-        File Manager -> .MacMount -> the shadow file -> the host disk's
-        driver, and the Finder rewrites the catalog and the master
-        directory block to do it.
-
-        The menu is photographed open before the item is chosen, because
-        a menu click that lands one item off is a plausible screen rather
-        than an error — Open on a folder that does not exist yet does
-        nothing at all, and looks exactly like this working.
-        """
-        mac.press(*FILE_MENU[system])
-        mac.move(FILE_MENU[system][0], FILE_MENU[system][1] + 20)
-        mac.shot("file-menu", settle=1.0, park=False)
-        mac.release(*NEW_FOLDER[system])
-        mac.shot("new-folder", settle=4.0)
-
-    def after_write_trash():
-        """The panel, opened from nothing after the Finder took the volume.
-
-        Not the same as the read-only run's version, which brings a panel
-        that is still open forward: this sequence closed it before opening
-        the volume, so this is a panel created after everything it is
-        being asked about had already happened — decision 28 at its
-        strongest.
-
-        It is also the visit that collects the shadow file.  The Finder
-        unmounted the volume with no panel anywhere, so the driver parked
-        both reference numbers, and this is the first thing that has been
-        able to close them.
-        """
-        open_panel("panel-after-trash")
 
     reopened = []           # visits since a file was last chosen
 
@@ -2540,43 +2490,6 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("special-menu", settle=1.0, park=False)
         mac.release(*SHUT_DOWN[system])
         mac.shot("shut-down", settle=6.0)
-
-    if write:
-        # Refused in main() before an emulator is started; see there.
-        #
-        # A run of its own rather than a branch through the long one.
-        # What it asks is not what the read-only sequence asks — it ends
-        # at "somebody wrote to the volume by clicking, and the image
-        # underneath is untouched" — and threading that through fifteen
-        # shared steps would make both harder to read and neither
-        # complete.  The Trash at the end is what discards the shadow.
-        steps = [("boot", boot), ("apple", apple_menu),
-                 ("panel", control_panel), ("load", load),
-                 ("drive", pick_drive), ("file", pick_file),
-                 ("write", write_check), ("mount", mount),
-                 ("desktop", desktop), ("open", open_volume),
-                 ("newfolder", new_folder)]
-
-        # How the volume goes is the Finder's decision, not ours, and the
-        # two systems make different halves reachable — which is why both
-        # run rather than one standing in for the other.
-        #
-        # System 6 holds the volume, so the panel's Unmount cannot work
-        # and the Trash is the way; nothing of ours is running when the
-        # Finder unmounts, so the shadow file is left on the disk for the
-        # next mount to reclaim by name and creator, and the panel opened
-        # afterwards is what closes the two files the driver parked.
-        #
-        # System 7 does not hold it, so the panel's own Unmount succeeds —
-        # and that is the path that DELETES the shadow, which is the half
-        # the Trash can never exercise.
-        if system in ("4", "6"):
-            steps += [("trash", trash), ("after", after_write_trash)]
-        else:
-            steps += [("reopen", reopen), ("unmount", unmount),
-                      ("after", after_write_trash)]
-
-        return steps + [("log", log_app)]
 
     if getinfo_only:
         # Load an image — which locks it — then unlock it in the Finder's
@@ -3888,11 +3801,8 @@ ALERT_OK_LOGGED = alert_ok(SAY_LOG_ALERT)
 # window is doing.  DLOG {86, 76} + the DITL's buttons at
 # {153, 268, 173, 338} and {153, 178, 173, 248}.
 INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
-# And the read-only checkbox, which is now one per row.  It is permanently
-# inactive — what it shows is the image file's own locked bit and the place
-# to change that is the Finder's Get Info — so nothing clicks it; the
-# coordinates are here because the write sequence below still names them
-# and will need them again if writing comes back.
+# And the read-only checkbox, one per row: leaks.py's writing runs untick
+# it.
 WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Read-only"]) for s in CP_ORIGIN}
 
 # The two buttons of ALRT -4044, the box a compressed image puts up at load,
@@ -4163,7 +4073,6 @@ LOG_QUIT_BTN = (228, 322)
 # off panel-*-file-menu, which is photographed open before the item is
 # chosen for exactly that reason.
 FILE_MENU = {"4": (44, 10), "6": (44, 10), "7": (44, 10), "7.5": (44, 10)}
-NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
 # Open, the second item in that menu, under New Folder.  Read off
 # panel-sys7.5-drop-06-file-menu.
 # Finder 5.5 puts New Folder and Open at the top of that menu exactly
@@ -5110,15 +5019,6 @@ def main():
                     help="skip giving the image a Desktop file first, which "
                          "is what a hand-made image looks like to a System 6 "
                          "Finder that cannot write to it")
-    ap.add_argument("--write", action="store_true",
-                    help="tick the write checkbox before mounting, then make "
-                         "a folder on the mounted volume from the Finder's "
-                         "File menu — PARKED.md 2.4.  A short sequence of "
-                         "its own, ending at the Trash, which is what "
-                         "discards the shadow.  REFUSED while the panel "
-                         "does not offer writing: MM_WRITE_IMPLEMENTED in "
-                         "mac/mm_cdev.c is 0 and the checkbox this clicks "
-                         "is permanently inactive")
     ap.add_argument("--fragment", action="store_true",
                     help="put the images on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -5164,19 +5064,6 @@ def main():
 
     if args.deep_tree or args.too_fragmented:
         args.fragment = True
-
-    # The write sequence ticks a checkbox that is no longer a control:
-    # item 4 shows the image file's own locked bit and the code keeps it
-    # permanently inactive, so the click does nothing, the mount comes up
-    # read-only, and the run fails eight steps later at "make a folder on
-    # the volume".  Refused here, before a volume is built or a machine is
-    # booted to prime it — the first thing this program does otherwise is
-    # spend two minutes preparing for a run that cannot pass.
-    if args.write:
-        raise SystemExit(
-            "panel: --write needs MM_WRITE_IMPLEMENTED in mac/mm_cdev.c, "
-            "which is 0.  This build mounts everything read-only and the "
-            "checkbox this would tick is inactive.")
 
     # A run that deleted a sheet the image never had would photograph a
     # panel doing exactly what it should and prove nothing at all, so the
@@ -5747,7 +5634,6 @@ def main():
         # if the count had happened to work out.  A run that took the
         # wrong branch would have photographed a plausible screen.
         for name, step in sequence(mac, args.system, rows,
-                                   write=args.write,
                                    dblclick_only=args.dblclick,
                                    unload_only=args.unload,
                                    getinfo_only=args.getinfo,

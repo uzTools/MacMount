@@ -1,6 +1,6 @@
 # PROGRESS.md — milestone status
 
-MacMount mounts disk images read-only on System 4.1 at 512 KB through Mac OS 9.2.2, every v1 container in scope, compressed ones included. Every milestone listed is done; nothing is listed that has not been run.
+MacMount mounts disk images on System 4.1 at 512 KB through Mac OS 9.2.2, every v1 container in scope, compressed ones included. Every milestone listed is done; nothing is listed that has not been run.
 Detail lives in VERIFIED.md (what ran), DECISIONS.md (why) and OPEN_ITEMS.md (what is missing). A row is one sentence and a citation.
 
 ## By area
@@ -195,3 +195,4 @@ M52a/M52b (selectable list) sit between M52 and M53.
 | M160 the driver opened at startup | The panel file's INIT opens `.MacMount` at startup, in a free unit, so MountImage and extensions like it no longer stop every mount. | DECISIONS.md 57 |
 | M161 6.0.8's MultiFinder at 512 KB loads again | The driver and the panel's storage stay low in the system heap, and the mount left the capture module for `'MMmt'`. | VERIFIED.md, "6.0.8's MultiFinder at 512 KB" |
 | M162 a moved image file is followed | The driver sees, in the FCB, that an optimiser has moved a mounted image's file, and follows it or refuses to read. | DECISIONS.md 58 |
+| M163 an image is written to | With Read-only unticked for one mount, a raw or Disk Copy 4.2 image is written in place, on 4.1 to 9.2.2. | DECISIONS.md 59 |

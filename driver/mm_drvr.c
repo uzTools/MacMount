@@ -362,6 +362,15 @@ static const uint8_t *drvr_file_fcb(const MMMount *m)
     return f;
 }
 
+/* The same where the file is held for writing, or 0. */
+static uint8_t *drvr_held_fcb(const MMMount *m)
+{
+    uint8_t *f = (uint8_t *)(uintptr_t)drvr_file_fcb(m);
+
+    return f != (uint8_t *)0 && (f[MM_FCB_FLAGS_OFFSET] & MM_FCB_CAN_WRITE)
+        ? f : (uint8_t *)0;
+}
+
 /*
  * HAS THE IMAGE FILE BEEN MOVED UNDER US?  Asked before every read
  * (decision 58).  An open file cannot be deleted, but DiskExpress II moves
@@ -655,26 +664,37 @@ static void drvr_fill_host_pb(MMDriver *st, const MMReadRequest *req,
  * misbehaves, and it is the fallback if a host driver turns out not to
  * honour an asynchronous request.
  */
-static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
-                                 uint32_t count, void *buf)
+static __attribute__((noinline)) MMStatus drvr_blocks(MMDriver *st,
+                            uint32_t firstBlock,
+                            uint32_t count, const void *buf, int writing)
 {
-    MMDriver     *st = (MMDriver *)ctx;
     MMReadRequest req;
     OSErr         err;
 
     req.firstBlock = firstBlock;
     req.blockCount = count;
-    req.buffer     = buf;
-    req.source     = (const void *)0;
     drvr_fill_host_pb(st, &req, buf);
     st->hostPB.ioParam.ioCompletion = 0;
 
-    err = PBReadSync(&st->hostPB);
+    err = writing ? PBWriteSync(&st->hostPB) : PBReadSync(&st->hostPB);
     if (err != noErr)
         return kMMErrIO;
     if (st->hostPB.ioParam.ioActCount != st->hostPB.ioParam.ioReqCount)
         return kMMErrTruncated;
     return kMMOk;
+}
+
+static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
+                                 uint32_t count, void *buf)
+{
+    return drvr_blocks((MMDriver *)ctx, firstBlock, count, buf, 0);
+}
+
+/* Synchronous only: a write is served before Prime returns. */
+static MMStatus drvr_write_blocks(void *ctx, uint32_t firstBlock,
+                                  uint32_t count, const void *buf)
+{
+    return drvr_blocks((MMDriver *)ctx, firstBlock, count, buf, 1);
 }
 
 /*
@@ -707,15 +727,11 @@ static void drvr_setup_device(MMDriver *st, const MMMount *mnt)
         st->dev.readBlocks = *(MMStatus (**)(void *, uint32_t, uint32_t,
                                               void *))mnt->demand;
     }
-    /*
-     * dev.writeBlocks is null, always, and nothing here stores it: the
-     * block is cleared at Open and nothing ever sets it.  Nothing this
-     * driver serves is writable, and the way to say so is not to have a
-     * way to write.  What a write path needs from this file is a function
-     * here again — not a second engine; the contract in CLAUDE.md is one
-     * map and one formula with the bytes going the other way, and
-     * mm_transfer_write is still in the core.
-     */
+    /* Null on every mount that is not writable, so that the engine
+       refuses too (mm_transfer_begin_write). */
+    st->dev.writeBlocks = mnt->canWrite
+        ? drvr_write_blocks
+        : (MMStatus (*)(void *, uint32_t, uint32_t, const void *))0;
 }
 
 /*
@@ -1129,14 +1145,13 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     writing = ((pb->ioParam.ioTrap & 0x00FF) == 0x03);
 
     /*
-     * Read-only by default, always — and every mount is, because
-     * drvr_mount refuses one that is not.  Returning wPrErr is only half
-     * of it: the other half is the writeProt byte in Status, which is
-     * what makes the File Manager mark the volume read-only at mount
-     * time and stop trying to write the master directory block in the
-     * first place.
+     * Read-only unless the user asked otherwise for this mount.  Returning
+     * wPrErr is only half of it: the other half is the writeProt byte in
+     * Status, which is what makes the File Manager mark the volume
+     * read-only at mount time and stop trying to write the master
+     * directory block in the first place.
      */
-    if (writing) {
+    if (writing && !mnt->canWrite) {
         drvr_log(st, "wprot", (int32_t)pb->ioParam.ioPosOffset, 0);
         return (short)wPrErr;
     }
@@ -1183,6 +1198,27 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)ioErr;
     }
 
+    /*
+     * A WRITE NEEDS THE FILE HELD OPEN FOR WRITING, now: an open file is
+     * what keeps its blocks from being another file's by the time they are
+     * written (decisions 35 and 56).  Closed with the panel's program and
+     * not opened again yet, or opened for reading because somebody else
+     * writes to it, the write is refused.  And the file is marked changed,
+     * which is what makes the File Manager give it a new date when it is
+     * closed: nothing else would, the write going round it.
+     */
+    if (writing) {
+        uint8_t *f = drvr_held_fcb(mnt);
+
+        if (f == (uint8_t *)0) {
+            drvr_log(st, "nohold", (int32_t)vblock, (int32_t)blocks);
+            pb->ioParam.ioActCount = 0;
+            return (short)ioErr;
+        }
+        f[MM_FCB_FLAGS_OFFSET] |= MM_FCB_MODIFIED;
+        mnt->canWrite = 2;
+    }
+
     st->busy = 1;
     st->cur  = mnt;
     drvr_setup_device(st, mnt);
@@ -1201,7 +1237,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
      * them, which is why `busy` is asked only about an immediate one,
      * above.
      */
-    if (!MM_DRVR_FORCE_SYNC && mnt->asyncReads
+    if (!MM_DRVR_FORCE_SYNC && mnt->asyncReads && !writing
         && !(pb->ioParam.ioTrap & 0x0200)) {
 
         long settled;
@@ -1277,13 +1313,14 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     }
 
     mnt->nSync++;
-    status = mm_transfer_read(&mnt->map, &st->dev, vblock, blocks,
-                              pb->ioParam.ioBuffer, st->bounce,
+    status = mm_transfer_sync(&mnt->map, &st->dev, vblock, blocks,
+                              pb->ioParam.ioBuffer, writing, st->bounce,
                               MM_DRVR_BOUNCE_BYTES);
     st->busy = 0;
 
     if (status != kMMOk) {
-        drvr_log(st, "readerr", (int32_t)vblock, (int32_t)status);
+        drvr_log(st, writing ? "writerr" : "readerr", (int32_t)vblock,
+                 (int32_t)status);
         pb->ioParam.ioActCount = 0;
         /*
          * A MOOF read the Sony driver would have failed: what it hands
@@ -1308,7 +1345,8 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)((int)status < 0 ? (int)status : ioErr);
     }
 
-    drvr_log(st, "read", (int32_t)vblock, (int32_t)blocks);
+    drvr_log(st, writing ? "write" : "read", (int32_t)vblock,
+             (int32_t)blocks);
     pb->ioParam.ioActCount = count;
     return (short)noErr;
 }
@@ -1406,13 +1444,12 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
         drvr_mark(5);
         return (short)paramErr;
     }
-    /*
-     * Every mount is write-protected, and one that asks not to be is
-     * refused here rather than quietly becoming read/write on the user's
-     * image.  That makes "the driver cannot write to the base" a property
-     * of the code rather than of everybody remembering it.
-     */
-    if (spec->writeProtected == 0)
+    /* Writable only where one open file on a disk is the whole of the
+       image, which is what a write is checked against at every request. */
+    if (spec->writeProtected == 0
+        && (spec->demand != (void *)0 || spec->afpFork != 0
+            || !spec->follow || spec->imageRefNum == 0
+            || (spec->dc42 && st->resum == 0)))
         return (short)paramErr;
 
     for (mnt = st->mount; mnt->inUse; ) {
@@ -1451,6 +1488,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->fileExt[1]     = spec->fileExt[1];
     mnt->fileExt[2]     = spec->fileExt[2];
     mnt->follow         = spec->follow;
+    mnt->canWrite       = (uint8_t)(spec->writeProtected == 0);
+    mnt->dc42           = spec->dc42;
 
     /*
      * The extents, out of the shared pool.  Refused with fBsyErr when
@@ -1498,7 +1537,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      * that keeps the disk in (drvr_eject_watch) it works on every tier
      * measured.  Do not change it back to 8 without reading 27.
      */
-    mnt->driveFlags[0] = 0x80u;         /* write-protected, always */
+    mnt->driveFlags[0] = (uint8_t)(mnt->canWrite ? 0 : 0x80u);
     mnt->driveFlags[1] = 0;               /* no disk in it yet */
     mnt->driveFlags[2] = 1;               /* installed        */
     mnt->driveFlags[3] = 0;               /* sides: not a floppy */
@@ -1537,6 +1576,27 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     return (short)noErr;
 }
 
+/*
+ * A DISK COPY 4.2 IMAGE THAT WAS WRITTEN TO: its checksum made again, once
+ * the last write is in.  It reads the whole image, once, while whoever put
+ * the volume away waits.  Asked at every eject and as the volume goes: Shut
+ * Down with it still up writes its last block and then only ejects.  Not
+ * where a write would be refused: the header is then left saying what it
+ * said.
+ */
+static void drvr_resum(MMDriver *st, MMMount *mnt)
+{
+    if (mnt->canWrite != 2 || !mnt->dc42 || st->busy || !drvr_held_fcb(mnt)
+        || !drvr_host_present(mnt) || !drvr_file_stays(st, mnt))
+        return;
+    mnt->canWrite = 1;
+    st->cur = mnt;
+    drvr_setup_device(st, mnt);
+    drvr_log(st, "resum", mnt->driveNumber,
+             (int32_t)(*st->resum)(&mnt->map, &st->dev, st->bounce,
+                                   MM_DRVR_BOUNCE_BYTES));
+}
+
 static short drvr_unmount(MMDriver *st, MMMount *mnt)
 {
     OSErr err;
@@ -1562,6 +1622,8 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
     }
 
     drvr_log(st, "unmount", mnt->driveNumber, 0);
+
+    drvr_resum(st, mnt);
 
     /*
      * Hand the image file back.  The driver cannot close it — that is a
@@ -1901,6 +1963,7 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
      * froze).  drvr_eject_watch tears down only once the volume has gone.
      */
     mnt->ejectSeen = 1;
+    drvr_resum(st, mnt);
     return drvr_eject_watch(st, mnt);
 }
 
@@ -2094,6 +2157,12 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
         for (m = st->mount; m < DRVR_END(st); m++) {
             if (m->ejectSeen)
                 (void)drvr_eject_watch(st, m);
+            /* On a machine with HFS+ disks (mac/mm_wtmod.c). */
+            if (st->watch != 0 && m->inUse && !m->hostGone
+                && (*st->watch)(m)) {
+                m->hostGone = 1;
+                drvr_log(st, "moved", m->driveNumber, 0);
+            }
         }
         drvr_keep_files(st);
         return (short)noErr;

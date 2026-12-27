@@ -173,7 +173,7 @@ function rowNode(img, top, isLast) {
   n.appendChild(el('txt', [ 3,   4, 15, 146], img.name));   /* x  94..236 */
   n.appendChild(el('txt', [16,   4, 28, 146], img.type));
 
-  const cbOff = true;             /* MM_WRITE_IMPLEMENTED is 0: decision 35 */
+  const cbOff = true;             /* drawn as for an image that cannot be written */
   const cb = el('cb'+(cbOff?' off':''), [29, 4, 41, 16]);    /* x  94..106 */
   if (img.locked) cb.appendChild(el('cbx'+(cbOff?' dim':''), [0,0,10,10], '&#10005;'));
   n.appendChild(cb);

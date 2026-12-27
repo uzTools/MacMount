@@ -161,6 +161,23 @@ the machine starting up. Install, restart twice.
 - [ ] **LC475, 7.6.1** and **iMac G3, OS 9**: the same.
 - [ ] **Plus or SE/30, MountImage installed too**: both mount.
 
+## Session 17 — writing to an image (decision 59)
+
+Build after 0.9.2. Work on a **copy** of each image. For each: load, untick
+Read-only, Mount, copy a file of 200K or more in, make a folder, unmount;
+the box must be ticked again. Then copy the image back to the share for the
+host's check (`tools/vmac/hfscheck.py`).
+
+- [ ] **Plus, 6.0.8**: a raw 800K image and a Disk Copy 4.2 one, on a floppy
+      or the hard disk. Expect the folder and the file there at the next
+      mount.
+- [ ] **The Disk Copy 4.2 one again, and Shut Down with it mounted**; then
+      open it in Disk Copy 4.2 or 6: no checksum complaint.
+- [ ] **LC475, 7.6.1**: the same two, and a long Finder copy in while MMLog
+      is open.
+- [ ] **iMac G3, OS 9**: a raw image on the HFS+ disk, both ways of ending.
+- [ ] **Lock an image in Get Info**: the box is grey and the panel says so.
+
 ## Session 4 — the iMac G3, no drive
 
 Panel 0.9.0, installed off the share. Copy images to the internal disk;

@@ -747,8 +747,6 @@ const char *mm_write_denial_text(MMWriteDenial why)
         return "Not enough free space beside the image";
     case kMMWriteDeniedTooBigToShadow:
         return "Image is too large to write to on this Mac";
-    case kMMWriteDeniedNotBuilt:
-        return "This version cannot write to images";
     default:
         return "Writing is unavailable";
     }

@@ -5,6 +5,7 @@ What each released version changed, newest first, from that version's release no
 
 ## 0.9.3 (not yet released)
 
+- Images can be written to. Untick Read-only in an image's row before mounting it, and what you save goes straight into the image. Raw images and Disk Copy 4.2 images; every mount is still read-only unless you untick the box, each time. Do not run a disk optimiser on a disk while an image on it is mounted.
 - MacMount works beside MountImage and other extensions that load a driver: before, every mount could fail with "error -17".
 - MacMount's driver now loads at startup, so extensions that load after it cannot take the memory it needs. It costs about 13 KB more application memory on System 6 and earlier. Restart after installing.
 - When there is still not enough system memory, the message says what to do.

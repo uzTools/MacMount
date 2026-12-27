@@ -75,22 +75,56 @@ static MMStatus transfer_setup(MMTransfer *t, const MMMapRef *map,
     return kMMOk;
 }
 
-MMStatus mm_transfer_begin(MMTransfer *t, const MMMapRef *map,
-                           const MMDevice *dev, uint32_t vblock,
-                           uint32_t blockCount, void *dest,
-                           void *scratch, uint32_t scratchLen)
+static MMStatus transfer_begin(MMTransfer *t, const MMMapRef *map,
+                               const MMDevice *dev, uint32_t vblock,
+                               uint32_t blockCount, void *buf, int writing,
+                               void *scratch, uint32_t scratchLen)
 {
     MMStatus st;
+    uint32_t i;
 
-    if (!dest)
+    if (!buf)
         return kMMErrParam;
+    if (writing) {
+        /*
+         * Refused here rather than at the first step, so that a device
+         * nobody may write to says so before any of the transfer has been
+         * issued.  Half a write is worse than none.
+         */
+        if (!dev || !dev->writeBlocks)
+            return kMMErrParam;
+        /*
+         * And the same for a map with a fill extent in it: those volume
+         * bytes are in no file, so there is nowhere for a write to them
+         * to land.  Refused for the WHOLE map rather than at the step
+         * that reaches one — a request that happens to miss every gap
+         * must not be the one that decides this is allowed.
+         */
+        if (map && map->extent)
+            for (i = 0; i < map->count; i++)
+                if (mm_extent_is_fill(&map->extent[i]))
+                    return kMMErrUnsupported;
+    }
 
     st = transfer_setup(t, map, dev, vblock, blockCount, scratch, scratchLen);
     if (st != kMMOk)
         return st;
 
-    t->dest = (uint8_t *)dest;
+    if (writing)
+        t->src  = (const uint8_t *)buf;
+    else
+        t->dest = (uint8_t *)buf;
+    t->writing = (uint8_t)(writing != 0);
     return kMMOk;
+}
+
+MMStatus mm_transfer_begin(MMTransfer *t, const MMMapRef *map,
+                           const MMDevice *dev, uint32_t vblock,
+                           uint32_t blockCount, void *dest,
+                           void *scratch, uint32_t scratchLen)
+{
+    return transfer_begin(t, map, dev, vblock, blockCount, dest, 0,
+                          scratch, scratchLen);
 }
 
 MMStatus mm_transfer_begin_write(MMTransfer *t, const MMMapRef *map,
@@ -98,41 +132,8 @@ MMStatus mm_transfer_begin_write(MMTransfer *t, const MMMapRef *map,
                                  uint32_t blockCount, const void *src,
                                  void *scratch, uint32_t scratchLen)
 {
-    MMStatus st;
-    uint32_t i;
-
-    if (!src)
-        return kMMErrParam;
-    /*
-     * Refused here rather than at the first step, so that a device
-     * nobody may write to says so before any of the transfer has been
-     * issued.  Half a write is worse than none.
-     */
-    if (!dev || !dev->writeBlocks)
-        return kMMErrParam;
-    /*
-     * And the same for a map with a fill extent in it: those volume
-     * bytes are in no file, so there is nowhere for a write to them to
-     * land.  Refused for the WHOLE map rather than at the step that
-     * reaches one — a request that happens to miss every gap must not be
-     * the one that decides this is allowed — and it is the only place
-     * the question is asked, at a scan of at most MM_MAX_EXTENTS in
-     * front of a transfer that is about to issue device I/O.
-     */
-    if (map && map->extent) {
-        for (i = 0; i < map->count; i++) {
-            if (mm_extent_is_fill(&map->extent[i]))
-                return kMMErrUnsupported;
-        }
-    }
-
-    st = transfer_setup(t, map, dev, vblock, blockCount, scratch, scratchLen);
-    if (st != kMMOk)
-        return st;
-
-    t->src     = (const uint8_t *)src;
-    t->writing = 1;
-    return kMMOk;
+    return transfer_begin(t, map, dev, vblock, blockCount,
+                          (void *)(uintptr_t)src, 1, scratch, scratchLen);
 }
 
 MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
@@ -285,18 +286,21 @@ MMStatus mm_transfer_finish(MMTransfer *t)
     return kMMOk;
 }
 
-MMStatus mm_transfer_read(const MMMapRef *map, const MMDevice *dev,
-                          uint32_t vblock, uint32_t blockCount, void *dest,
-                          void *scratch, uint32_t scratchLen)
+/* The synchronous loop, for a read and for a write. */
+MMStatus mm_transfer_sync(const MMMapRef *map, const MMDevice *dev,
+                          uint32_t vblock, uint32_t blockCount, void *buf,
+                          int writing, void *scratch, uint32_t scratchLen)
 {
-    MMTransfer t;
-    MMStatus   st;
+    MMTransfer  cursor;
+    MMTransfer *t = &cursor;
+    MMStatus    st;
 
     if (blockCount == 0)
-        return (map && dev) ? kMMOk : kMMErrParam;
+        return (map && dev && (!writing || dev->writeBlocks))
+             ? kMMOk : kMMErrParam;
 
-    st = mm_transfer_begin(&t, map, dev, vblock, blockCount, dest,
-                           scratch, scratchLen);
+    st = transfer_begin(t, map, dev, vblock, blockCount, buf, writing,
+                        scratch, scratchLen);
     if (st != kMMOk)
         return st;
 
@@ -304,21 +308,46 @@ MMStatus mm_transfer_read(const MMMapRef *map, const MMDevice *dev,
         MMReadRequest req;
         int           more;
 
-        st = mm_transfer_next(&t, &req, &more);
-        if (st != kMMOk)
-            return st;
-        if (!more)
-            return kMMOk;
-
-        st = dev->readBlocks(dev->ctx, req.firstBlock, req.blockCount,
-                             req.buffer);
-        if (st != kMMOk)
+        st = mm_transfer_next(t, &req, &more);
+        if (st != kMMOk || !more)
             return st;
 
-        st = mm_transfer_finish(&t);
+        /*
+         * Read-modify-write, whenever a write's step does not cover whole
+         * device blocks.  The bytes either side of ours inside that block
+         * are another part of the volume — or, where the image file's run
+         * ends mid-block, another file entirely.
+         */
+        if (!t->writing || t->pendBounce) {
+            st = dev->readBlocks(dev->ctx, req.firstBlock, req.blockCount,
+                                 req.buffer);
+            if (st != kMMOk)
+                return st;
+        }
+        if (t->writing) {
+            if (t->pendBounce) {
+                st = mm_transfer_stage(t);
+                if (st != kMMOk)
+                    return st;
+            }
+            st = dev->writeBlocks(dev->ctx, req.firstBlock, req.blockCount,
+                                  req.source);
+            if (st != kMMOk)
+                return st;
+        }
+
+        st = mm_transfer_finish(t);
         if (st != kMMOk)
             return st;
     }
+}
+
+MMStatus mm_transfer_read(const MMMapRef *map, const MMDevice *dev,
+                          uint32_t vblock, uint32_t blockCount, void *dest,
+                          void *scratch, uint32_t scratchLen)
+{
+    return mm_transfer_sync(map, dev, vblock, blockCount, dest, 0, scratch,
+                            scratchLen);
 }
 
 MMStatus mm_transfer_write(const MMMapRef *map, const MMDevice *dev,
@@ -326,51 +355,6 @@ MMStatus mm_transfer_write(const MMMapRef *map, const MMDevice *dev,
                            const void *src, void *scratch,
                            uint32_t scratchLen)
 {
-    MMTransfer t;
-    MMStatus   st;
-
-    if (blockCount == 0)
-        return (map && dev && dev->writeBlocks) ? kMMOk : kMMErrParam;
-
-    st = mm_transfer_begin_write(&t, map, dev, vblock, blockCount, src,
-                                 scratch, scratchLen);
-    if (st != kMMOk)
-        return st;
-
-    for (;;) {
-        MMReadRequest req;
-        int           more;
-
-        st = mm_transfer_next(&t, &req, &more);
-        if (st != kMMOk)
-            return st;
-        if (!more)
-            return kMMOk;
-
-        /*
-         * Read-modify-write, whenever the step does not cover whole
-         * device blocks.  The bytes either side of ours inside that block
-         * are another part of the volume — or, where the image file's run
-         * ends mid-block, another file entirely.
-         */
-        if (t.pendBounce) {
-            st = dev->readBlocks(dev->ctx, req.firstBlock, req.blockCount,
-                                 req.buffer);
-            if (st != kMMOk)
-                return st;
-
-            st = mm_transfer_stage(&t);
-            if (st != kMMOk)
-                return st;
-        }
-
-        st = dev->writeBlocks(dev->ctx, req.firstBlock, req.blockCount,
-                              req.source);
-        if (st != kMMOk)
-            return st;
-
-        st = mm_transfer_finish(&t);
-        if (st != kMMOk)
-            return st;
-    }
+    return mm_transfer_sync(map, dev, vblock, blockCount,
+                            (void *)(uintptr_t)src, 1, scratch, scratchLen);
 }

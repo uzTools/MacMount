@@ -134,57 +134,19 @@ behind that request (hypothesis, from the code; never run). *To close:*
 the capture composes the inner image's extents through the outer mount's
 map, so the driver reads the host disk.
 
-### 2.52 Mounting an image writable
+### 2.52 Writing to an image: what is left (decision 59)
 
-To be done (the maintainer, 2026-12-14 and 2026-12-23). Every mount is
-read-only today (decisions 1 and 35). The shadow-file writing that was
-built and measured, and what reconnecting it costs, is `PARKED.md` § `2.4
-Writing — parked, and what bringing it back costs` (decision 36).
-
-*Ruled* (the maintainer, 2026-12-23): **never on a compressed image, and
-never on a split one**, whether its parts are a Disk Copy set or a disc's
-track files. Both stay read-only. Expanded into one file (§2.57 for a
-split one that is not compressed), either is an ordinary image.
-
-*What it needs before a block is written:*
-
-- **The file open for as long as the mount, and open for writing**: done,
-  for every mount (decisions 35 and 56). Left: under 6.0.8's MultiFinder and
-  on Mac OS 9 it is closed between the panel closing and the Finder's next
-  turn, and a write then has to be refused.
-- **The moves decision 58 does not see**: it lists them, an HFS+ disk among
-  them. A write after one destroys another file's data. On HFS+ only
-  `MapFBlock` from `accRun` could look (`VERIFIED.md` § `How Disk Copy finds
-  an open file's blocks, and the same two calls on 8.1 and 9.2.2
-  (2026-12-26)`), after the fact and not before each write. Not known
-  either: whether an optimiser running in the background changes the FCB
-  before it reuses the old blocks. *Ruled* (the maintainer, 2026-12-27):
-  **an image on an HFS+ disk may be mounted writable**, with two
-  precautions: that check from `accRun`, which stops all writing once the
-  file has moved, and a line for users: do not optimise a disk while an
-  image on it is mounted.
-- **The File Manager's cache of the image file.** Writes by address go
-  round it, so what it holds goes stale. Disk Copy flushes the file and
-  calls `UTTrashBlocks` at mount and at close (same section); that call is
-  the File System Manager's 1.2, so System 6 needs another answer.
-
-*Ruled* (the maintainer, 2026-12-26): **straight to the image**, no shadow
-file. **The panel's tick box decides** whether an image is mounted read
-only, and **every image, of any kind, mounts read only unless the user has
-acted.**
-
-*The box, ruled* (the maintainer, 2026-12-27): **ticked, read only, each
-time an image is loaded or unmounted; unticking it is for the next mount
-alone; greyed while the image is mounted, and wherever it cannot be written
-to** (compressed, split, a CD, on a locked disk, locked in Get Info).
-
-*To decide:* self-mounting images, whose file is also a program and may
-carry a checksum. For comparison, on 8.1 the uncompressed
-`RadiusWare3.4.1.smi.bin` came up with neither its drive nor its volume
-marked locked, under its own driver and under Disk Copy 6.2 (measured,
-`VERIFIED.md` § `Apple's image drivers beside ours: the byte, the eject,
-the Trash (2026-12-10)`); no write was tried. *To close:* those rulings,
-then decisions 1, 35 and 36 amended with them.
+- **Real hardware**: `BENCH.md`, Session 17. Before a release.
+- **The File Manager's cache of the image file.** Writes by address go round
+  it, so a program reading the image's own file while its volume is up could
+  be handed old blocks. Finder duplicates made after writing had none (6.0.8,
+  7.0.1, 8.1, 9.2.2). Disk Copy flushes the file and calls `UTTrashBlocks` at
+  mount and at close (`VERIFIED.md` § `How Disk Copy finds an open file's
+  blocks, and the same two calls on 8.1 and 9.2.2 (2026-12-26)`); System 6
+  has no such call.
+- **6.0.8's Finder shows what was refused.** A write refused in decision 56's
+  gap fails with `ioErr`, and the new folder is drawn from the Finder's cache
+  until the volume is put away.
 
 ### 2.57 A split image that is not compressed is not offered as one file
 

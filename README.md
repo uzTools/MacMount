@@ -79,14 +79,27 @@ A Plus at 1 MB with 36 volumes through one `DRVR`, from a build with the
 count raised; 36 is where the harness stopped. The shipped 8 and 24 are a
 choice (decision 40; limits in `MACOS-NOTES.md`).
 
-### Read-only
+### Read-only, unless you say otherwise
 
-Every mount is read-only, and mounting changes nothing in the image file,
-its date and its lock included. The file is kept open while its volume is
-up, so nothing else can delete it or write to it. An image you locked in Get
-Info stays locked, and the panel says so.
-Writing into a shadow file was built and measured, and is parked for
-system heap: `PARKED.md` §2.4.
+An image is mounted read-only, and mounting changes nothing in its file, its
+date and its lock included. To write to an image, untick **Read-only** in
+its row before pressing Mount: what you save on its volume then goes straight
+into the image file. The box is ticked again as soon as the volume is
+unmounted, so the next mount is read-only unless you untick it again.
+
+Raw images and Disk Copy 4.2 images can be written to. The box stays grey for
+CDs, compressed, split and self-mounting images, images on a file server or
+on a locked disk, and an image you locked in Get Info.
+
+- Unmount before you restart or switch off, as you would with any disk.
+- **Do not run a disk optimiser on a disk while an image on it is mounted.**
+  Some optimisers move open files. MacMount notices and stops, but on a Mac
+  OS Extended (HFS+) disk it can only notice just after the move, and what is
+  written in between can land in another file.
+- Keep a copy of an image that matters.
+
+The file is kept open while its volume is up, so nothing else can delete it
+or write to it.
 
 ### On a one-drive machine
 
@@ -313,7 +326,8 @@ each tool's documentation and the community's record.
   too little of it even when About the Finder shows plenty free. MacMount
   then says "Not enough system memory for MacMount (error -108)": restart,
   and if it comes back, remove an extension.
-- **Read-only.** Every mount is read-only (decisions 1 and 35).
+- **Writing** has run in emulation only, on Systems 4.1, 6.0.8,
+  7.0.1, 8.1 and 9.2.2 (`VERIFIED.md`); not yet on a real Macintosh.
 - **Server images under System 7.** Before 0.9.2, copying a file out of
   an image on a file server in the Finder could freeze System 7.5.3, and
   a double-click froze an LC475 under 7.6.1; 0.9.2 waits for the

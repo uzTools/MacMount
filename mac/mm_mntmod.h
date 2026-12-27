@@ -21,7 +21,7 @@ typedef struct MMMountModuleTag {
                        uint16_t *fileIndex, unsigned char *nameOut,
                        int *audio);
     MMStatus (*compose)(MMMacWork *work, MMCapture *cap);
-    OSErr    (*mount)(const MMCapture *cap, const MMDiscTOC *toc,
+    OSErr    (*mount)(MMCapture *cap, const MMDiscTOC *toc,
                       short drvrRef, Boolean writable, MMMountSpec *spec,
                       short *driveOut, short *vRefOut);
     OSErr    (*mountDemand)(void *block, uint32_t bytes, MMCapture *cap,

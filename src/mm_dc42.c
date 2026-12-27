@@ -106,3 +106,55 @@ uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed)
     }
     return sum;
 }
+
+MMStatus mm_dc42_resum(const MMMapRef *map, const MMDevice *dev,
+                       uint8_t *scratch, uint32_t scratchLen)
+{
+    uint32_t at = 0, sum = 0, first = 0;
+    MMStatus st;
+    uint8_t *h;
+
+    if (!map || !dev || !dev->writeBlocks || dev->blockSize != 512u
+        || scratchLen < 512u)
+        return kMMErrParam;
+
+    while (at < map->totalBytes) {
+        uint32_t off, run, skip;
+        int      fill;
+
+        st = mm_map_locate(map, at, &off, &run, &fill);
+        if (st != kMMOk)
+            return st;
+        if (fill)
+            return kMMErrUnsupported;
+        if (at == 0)
+            first = off;
+        /* Whole device blocks, as many as the scratch holds. */
+        skip = off & 511u;
+        if (run > (scratchLen & ~511u) - skip)
+            run = (scratchLen & ~511u) - skip;
+        st = dev->readBlocks(dev->ctx, off / 512u, (skip + run + 511u) / 512u,
+                             scratch);
+        if (st != kMMOk)
+            return st;
+        sum = mm_dc42_checksum(scratch + skip, run, sum);
+        at += run;
+    }
+
+    /*
+     * The header ends where the data begins, in the same device block.
+     * Written only over a header that says what this map says: the data is
+     * the whole of the map, and it is a Disk Copy header at all.
+     */
+    if ((first & 511u) < MM_DC42_HEADER_BYTES)
+        return kMMErrUnsupported;
+    st = dev->readBlocks(dev->ctx, first / 512u, 1, scratch);
+    if (st != kMMOk)
+        return st;
+    h = scratch + (first & 511u) - MM_DC42_HEADER_BYTES;
+    if (mm_be32(h + DC42_OFF_DATASIZE) != map->totalBytes
+        || mm_be16(h + DC42_OFF_PRIVATE) != DC42_PRIVATE)
+        return kMMErrCorrupt;
+    mm_put_be32(h + DC42_OFF_DATACKSUM, sum);
+    return dev->writeBlocks(dev->ctx, first / 512u, 1, scratch);
+}

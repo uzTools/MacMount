@@ -280,6 +280,7 @@ static const struct TestCase kTests[] = {
     { "hfsplus",    test_hfsplus    },
     { "hfsplusreal", test_hfsplus_real },
     { "compose",    test_compose    },
+    { "dc42resum",  test_dc42_resum },
     { "composefix", test_compose_fixtures },
     { "transfer",   test_transfer   },
     { "transferfix", test_transfer_fixtures },

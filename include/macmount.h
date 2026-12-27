@@ -753,7 +753,7 @@ typedef enum {
     kMMWriteDeniedOpenElsewhere,
     kMMWriteDeniedFragmented,
     /*
-     * Writing means a shadow file (decision 6), and a shadow file is
+     * The shadow's alone, which is parked (decision 36): a shadow file is
      * preallocated to the whole size of the volume (decision 7).  So the
      * disk the image sits on needs that much room free, and the user
      * needs to be told so before they mount rather than after — decision
@@ -766,16 +766,7 @@ typedef enum {
      * coarse enough to fit.  A separate reason from the one above because
      * the user can act on that one and cannot act on this one.
      */
-    kMMWriteDeniedTooBigToShadow,
-    /*
-     * Built without a write path — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c.
-     * It is a denial like the others because decision 3 says the reason
-     * next to the disabled control must be the reason that ACTUALLY
-     * applies, and while this one does it outranks every reason below it.
-     * Showing "the disk is locked" to a user whose disk being unlocked
-     * would change nothing is the failure decision 3 exists to prevent.
-     */
-    kMMWriteDeniedNotBuilt
+    kMMWriteDeniedTooBigToShadow
 } MMWriteDenial;
 
 const char *mm_write_denial_text(MMWriteDenial why);
@@ -1886,6 +1877,21 @@ MMStatus mm_transfer_write(const MMMapRef *map, const MMDevice *dev,
                            uint32_t vblock, uint32_t blockCount,
                            const void *src, void *scratch,
                            uint32_t scratchLen);
+
+/* Both of the above, by a flag: what they and the driver call. */
+MMStatus mm_transfer_sync(const MMMapRef *map, const MMDevice *dev,
+                          uint32_t vblock, uint32_t blockCount, void *buf,
+                          int writing, void *scratch, uint32_t scratchLen);
+
+/*
+ * A Disk Copy 4.2 image that has been written to: its data checksum made
+ * again from the disk and put in its header.  `map` is the composed map of
+ * the image's whole data; scratch is at least 512 bytes, and more is speed.
+ * Everything goes through the device, as the writes did.  The tags are not
+ * written to, so their checksum stands.
+ */
+MMStatus mm_dc42_resum(const MMMapRef *map, const MMDevice *dev,
+                       uint8_t *scratch, uint32_t scratchLen);
 
 /*
  * The same transfer, one device read at a time.

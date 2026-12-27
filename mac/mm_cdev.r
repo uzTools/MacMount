@@ -223,8 +223,8 @@ data 'CNTL' (-4048, "MacMount list", purgeable) {
  * volume's full name (decision 15) and the sentences that explain a
  * refusal — is now in the box at -4047, which appears when something
  * fails and not otherwise.  The one thing that was a constant rather
- * than a report, that every mount is read-only (decision 3), is in the
- * sentence at the top.
+ * than a report, how an image comes to be written to
+ * (decision 59), is in the sentence at the top.
  *
  * The 56 pixels that freed went into the rows, which is what buys a
  * middle line the width of the whole row.
@@ -280,8 +280,8 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * same for every image).
      */
     /*  1 */ {  2,  89,  28, 318}, StaticText{ disabled,
-                 "Load an image and mount it: its volume appears "
-                 "read-only." },
+                 "Load an image and mount it. Untick Read-only to "
+                 "write to the image itself." },
     /*
      * Load, and it is the only button up here now.  Install went with
      * the installer application, which is a separate program and is also
@@ -663,6 +663,16 @@ resource 'DITL' (-4046, "MacMount is looking", purgeable) {
  */
 data 'sysz' (0) {
     $"0000 6000"
+};
+
+/* A Disk Copy 4.2 image's checksum after writing (mac/mm_ckmod.c). */
+data 'MMck' (0, "resum", purgeable) {
+    $$read("MacMount.ckmod")
+};
+
+/* The check for a moved file on an HFS+ disk (mac/mm_wtmod.c). */
+data 'MMwt' (0, "file watch", purgeable) {
+    $$read("MacMount.wtmod")
 };
 
 data 'INIT' (0, "MacMount driver", locked) {

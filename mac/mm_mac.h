@@ -342,6 +342,13 @@ typedef struct {
     short afpFork;
 } MMMacDisk;
 
+enum {
+    kMMSheetNone = 0,
+    kMMSheetFile,                   /* a data track in this file          */
+    kMMSheetDisc,                   /* a volume over the disc's files     */
+    kMMSheetAudio                   /* an audio CD: its table of contents */
+};
+
 /*
  * Everything learned about one image file.  Self-contained apart from the
  * open file reference, so a caller may keep it for as long as the mount
@@ -409,6 +416,10 @@ typedef struct MMCaptureTag {
     MMCueState       cueState;
     MMTrackCensus    trackCensus;
     uint8_t          hasTracks;
+    /* What detection leaves for mm_mac_capture_compose to read off the cue
+       sheet, and the sheet's file (audio) or data track it is about. */
+    uint8_t          sheetDue;           /* kMMSheet...                   */
+    uint16_t         sheetIndex;
 
     /*
      * WHICH SHEET this capture went through, or empty.
@@ -626,8 +637,13 @@ MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
 Boolean mm_mac_box_stop(DialogPtr dlg);
 
 /* The capture's file held for a mount: open for reading and writing where
-   the system allows it, so that nobody else can write (decision 35). */
-void mm_mac_hold_file(MMCapture *cap);
+   the system allows it, so that nobody else can write (decision 35).  True
+   when it is open for writing. */
+Boolean mm_mac_hold_file(MMCapture *cap);
+
+/* Whether a volume takes a change: not locked by the user or by its tab,
+   and not a CD. */
+Boolean mm_mac_volume_writable(short vRefNum);
 
 /*
  * Why writing into this image would be refused, or kMMWriteOk — asked
@@ -751,11 +767,8 @@ OSErr mm_mac_open_driver(short *drvrRefOut);
  * remembered anywhere (decision 5).  It is the caller's job to have
  * established that writing is possible; this only carries the answer.
  *
- * A writable mount is refused, here and again in the driver.  Two
- * refusals for one rule, because the rule is that the user's image is
- * never written to and one of the two is on the far side of a Control
- * call from the other.  It used to read "needs a shadow"; the shadow is
- * parked and the refusal is not.
+ * The driver refuses a writable mount where the image is not one open
+ * file on a disk.
  *
  * On success *driveOut is the drive queue entry the driver created and
  * *vRefOut is the volume the File Manager mounted on it.
@@ -773,7 +786,7 @@ OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
                           short drvrRef, MMMountSpec *spec,
                           short *driveOut, short *vRefOut);
 
-OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
+OSErr mm_mac_mount(MMCapture *cap, const MMDiscTOC *toc,
                    short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut);
 

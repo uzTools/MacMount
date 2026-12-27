@@ -60,10 +60,22 @@ eject then finds no volume (`nsvErr` is the ordinary case). Decision 33.
 ### A System 6 Finder ejects before it unmounts, so a writable volume leaves its drive behind
 
 Dragging to the Trash under 6.0.8 sends the eject Control call while the
-volume is still in the VCB queue. On a writable mount that is the deadlock
-above, so `drvr_eject` answers `fBsyErr`; the Finder ignores it, unmounts,
-and the drive queue entry survives with no volume. The panel describes and
-clears it. *Measured:* Plus, 6.0.8, 1 MB. *Where:* `drvr_eject`.
+volume is still in the VCB queue. Unmounting there on a writable mount is the
+deadlock above; answering `fBsyErr` left the drive queue entry behind with no
+volume. So `drvr_eject` only marks the mount, and `drvr_eject_watch` removes
+the entry at the next `accRun` that finds the volume gone. *Measured:* Plus,
+6.0.8, 1 MB. *Where:* `drvr_eject`.
+
+### Shut Down writes a volume's last block after every early shutdown procedure, then only ejects
+
+With a writable volume of ours up, Shut Down ends with a write of its master
+directory block and an eject Control call. No unmount reaches the driver, and
+`accRun` never runs again. A `ShutDwnInstall` procedure is too early for the
+last word: with `sdOnDrivers` the write came after it (6.0.8, 7.0.1), and with
+`sdOnUnmount` `PBUnmountVol` answered -47, the Finder still holding the
+volume's Desktop file (6.0.8). What must follow the last write goes in the
+driver's eject. *Measured,* emulated Plus, 2026-12-27. *Where:*
+`driver/mm_drvr.c` `drvr_eject`, `drvr_resum`.
 
 ### `_Eject` on a DRIVE with no volume goes to the driver from inside the File Manager
 
@@ -1365,6 +1377,12 @@ HFS+). Command-W does not close a Finder window there (Command-O, -D
 work): place windows instead. A reused disk keeps the last run's windows
 (a "replace Test.img?" alert swallowed every click; a stray click renamed
 the image), so `tools/qemu/panel.py` copies the disk every run.
+
+### Mac OS 9 under QEMU is shut down with `key power`, then Return
+
+A menu item there moves away from the harness's pointer; the power key puts up
+the Finder's own box, Shut Down its default. *Measured:* 9.2.2, 2026-12-27.
+*Where:* `tools/qemu/mac99.py`, any `live.py` run.
 
 ### The Mac OS 9 tier needs a core, and says so as a boot that never ends
 

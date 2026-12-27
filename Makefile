@@ -74,6 +74,16 @@ M68K_WARN  = -std=c99 -Wall -Wextra -Wshadow -Wconversion -Wvla -pedantic -Werro
 M68K_FLAGS = -Os -mpcrel -fno-common -ffreestanding -ffunction-sections \
              -fdata-sections -fomit-frame-pointer -fno-store-merging \
              -DMM_NO_LIBC=1
+# SMALLER STILL, for code that runs once a click: the panel, the driver and
+# the parsers.  Each of these is an optimisation GCC's -Os leaves on and
+# which costs bytes here (measured one by one, VERIFIED.md, "The bytes that
+# writing cost").  System heap at 512 KB is the reason (decision 34).  Not
+# for the loops that move data: the transfer, the map, the decoders.
+M68K_SMALL = -fno-reorder-blocks -fno-move-loop-invariants \
+             -fno-tree-forwprop -fno-inline-small-functions -fno-caller-saves
+SMALL_CORE = mm_apm mm_catalog mm_btree mm_compose mm_cue mm_dart mm_dc42 \
+             mm_detect mm_hfs mm_hfsplus mm_iso9660 mm_log mm_macbinary \
+             mm_mfs mm_ndif mm_nrg mm_peek mm_pool mm_segs mm_text mm_udif
 M68K_BUILD = $(BUILD)/m68k
 
 DRVR_SRC = driver/mm_drvr.c
@@ -137,7 +147,7 @@ moofsame: $(MOOF_SAME)_asm $(MOOF_SAME)_c
 # ---------------------------------------------------------------- m68k
 
 $(M68K_BUILD)/%.o: src/%.c $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -c $< -o $@
+	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(if $(filter $*,$(SMALL_CORE)),$(M68K_SMALL)) $(INC) -c $< -o $@
 
 $(M68K_BUILD)/%.o: src/%.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
@@ -158,7 +168,7 @@ $(M68K_BUILD)/drvr_defs.stamp: force | $(M68K_BUILD)
 
 $(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h driver/mm_drive_icons.h $(CORE_HDR) \
                          $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(LOWMEM_WARN) $(M68K_FLAGS) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
+	$(M68K_CC) $(LOWMEM_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
 
 $(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S \
                                 $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
@@ -318,11 +328,11 @@ DRAG_DEFS   = -DFDROP_SYSTEMS_1_1_TO_2_0=0 -DFDROP_ROM_64K=0
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_expand.o: mac/mm_expand.c mac/mm_expand.h mac/mm_mac.h \
                            driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 # MAC_DEFS is for diagnostic builds and is empty in every ordinary one.
 # It reaches mm_cdev.o and mm_mac.o; a define read in any other file is
@@ -353,7 +363,7 @@ $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_capmod.h mac/mm_mntmo
                          driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
                          | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(DRAG_DEFS) \
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_DEFS) $(DRAG_DEFS) \
 	    $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
@@ -365,7 +375,7 @@ $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 # through, so there is nowhere else it could live.
 $(M68K_BUILD)/fdrop.o: finderdrop/fdrop.c $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(DRAG_DEFS) \
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_DEFS) $(DRAG_DEFS) \
 	    $(MAC_INC) -c $< -o $@
 
 # The include paths, because the assembly takes the three switches' defaults
@@ -409,11 +419,11 @@ EXMOD_OBJ  = $(M68K_BUILD)/mm_exmod.o $(M68K_BUILD)/mm_offer.o \
 $(M68K_BUILD)/mm_offer.o: mac/mm_offer.c mac/mm_exmod.h mac/mm_expand.h \
                           mac/mm_mac.h $(M68K_BUILD)/mm_strings.h \
                           $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_exmod.o: mac/mm_exmod.c mac/mm_exmod.h mac/mm_expand.h \
                           mac/mm_mac.h $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 # THE CAPTURE MODULE, 'MMcp' (0): detection, every container parser and
 # the file system probes (mac/mm_capmod.h).  mm_mac.o is in BOTH links: the
@@ -434,7 +444,7 @@ CAPMOD_OBJ = $(M68K_BUILD)/mm_capmod.o $(M68K_BUILD)/mm_mac.o \
 
 $(M68K_BUILD)/mm_capmod.o: mac/mm_capmod.c mac/mm_capmod.h mac/mm_mac.h \
                            driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 # THE MOUNT MODULE, 'MMmt' (0): a cue sheet read, the map made and
 # composed, and the mount (mac/mm_mntmod.h).
@@ -443,7 +453,7 @@ MNTMOD_OBJ = $(M68K_BUILD)/mm_mntmod.o \
 
 $(M68K_BUILD)/mm_mntmod.o: mac/mm_mntmod.c mac/mm_mntmod.h mac/mm_mac.h \
                            driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 # One rule for every module: linked at 0 and at 0x40000 and compared, a
 # code resource being never relocated, and checked for data.
@@ -487,13 +497,13 @@ DCMOD_OBJ    = $(M68K_BUILD)/mm_dcmod.o $(CORE_M68K_OBJ)
 
 $(M68K_BUILD)/mm_dcmod.o: mac/mm_dcmod.c mac/mm_dcmod.h $(CORE_HDR) \
                           | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/MacMount.dcmod: $(DCMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(DCMOD_OBJ),mm_dcmod_start,dcmod)
 
 $(M68K_BUILD)/mm_dccodec%.o: mac/mm_dccodec.c $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -DMM_DC_CODEC=$* \
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -DMM_DC_CODEC=$* \
 	    -c $< -o $@
 
 DCCODEC_LINK = $(M68K_BUILD)/mm_dccodec$*.o $(CORE_M68K_OBJ)
@@ -512,10 +522,30 @@ TXMOD_OBJ = $(M68K_BUILD)/mm_txmod.o $(M68K_BUILD)/mm_text.o \
 
 $(M68K_BUILD)/mm_txmod.o: mac/mm_txmod.c mac/mm_txmod.h mac/mm_mac.h \
                           driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/MacMount.txmod: $(TXMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(TXMOD_OBJ),mm_txmod_fill,txmod)
+
+# THE CHECK FOR A MOVED FILE ON AN HFS+ DISK, 'MMwt' (0) (mac/mm_wtmod.c).
+WTMOD_OBJ = $(M68K_BUILD)/mm_wtmod.o
+
+$(M68K_BUILD)/mm_wtmod.o: mac/mm_wtmod.c mac/mm_mac.h driver/mm_drvr.h \
+                          $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.wtmod: $(WTMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(WTMOD_OBJ),mm_wtmod_moved,wtmod)
+
+# A DISK COPY 4.2 IMAGE'S CHECKSUM AFTER WRITING, 'MMck' (0)
+# (mac/mm_ckmod.c), with what it reaches of the core.
+CKMOD_OBJ = $(M68K_BUILD)/mm_ckmod.o $(CORE_M68K_OBJ)
+
+$(M68K_BUILD)/mm_ckmod.o: mac/mm_ckmod.c $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/MacMount.ckmod: $(CKMOD_OBJ) mac/module.ld
+	$(call MODULE_LINK,$(CKMOD_OBJ),mm_ckmod_resum,ckmod)
 
 # THE STARTUP CODE, 'INIT' (0): it opens the driver (mac/mm_init.c).
 INIT_OBJ = $(M68K_BUILD)/mm_init.o $(M68K_BUILD)/mm_mac.o \
@@ -523,7 +553,7 @@ INIT_OBJ = $(M68K_BUILD)/mm_init.o $(M68K_BUILD)/mm_mac.o \
 
 $(M68K_BUILD)/mm_init.o: mac/mm_init.c mac/mm_mac.h driver/mm_drvr.h \
                          $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/MacMount.init: $(INIT_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(INIT_OBJ),mm_init_main,init)
@@ -544,7 +574,7 @@ HSMOD_OBJ = $(M68K_BUILD)/mm_hsmod.o $(M68K_BUILD)/mm_mac.o \
 
 $(M68K_BUILD)/mm_hsmod.o: mac/mm_hsmod.c mac/mm_hsmod.h mac/mm_mac.h \
                           driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(M68K_SMALL) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/MacMount.hsmod: $(HSMOD_OBJ) mac/module.ld
 	$(call MODULE_LINK,$(HSMOD_OBJ),mm_hsmod_fill,hsmod)
@@ -596,6 +626,7 @@ m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/MacMount.capmod $(M68K_BUILD)/MacMount.mntmod \
       $(M68K_BUILD)/MacMount.txmod \
       $(M68K_BUILD)/MacMount.hsmod $(M68K_BUILD)/MacMount.init \
+      $(M68K_BUILD)/MacMount.wtmod $(M68K_BUILD)/MacMount.ckmod \
       $(DCMOD_BINS)
 
 # ------------------------------------------------- on a real Macintosh
@@ -641,6 +672,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
                             $(M68K_BUILD)/MacMount.mntmod \
                             $(M68K_BUILD)/MacMount.txmod \
                             $(M68K_BUILD)/MacMount.init \
+                            $(M68K_BUILD)/MacMount.wtmod $(M68K_BUILD)/MacMount.ckmod \
                             $(M68K_BUILD)/MacMount.hsmod \
                             $(DCMOD_BINS) \
                             $(M68K_BUILD)/MacMount.icons \
@@ -812,13 +844,13 @@ maccdev: cdev macapp
 	# a volume it built two minutes earlier.
 	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --delete-image
 	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7 --delete-image
-	# Writing by clicking used to run here, on both systems, and it is
-	# gone rather than broken: this build does not offer a writable
-	# mount at all — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c — so the
-	# checkbox those runs ticked is now the image file's own locked bit
-	# and is never clickable.  panel.py --write refuses rather than
-	# clicking a dead control and failing eight steps later.  What
-	# those runs proved is in VERIFIED.md, marked as no longer offered.
+	# Writing: the box unticked, files copied in, the volume put away
+	# four ways, and then the image, its disk and every other file on it
+	# read by the host.
+	timeout --kill-after=10 3600 python3 tools/vmac/leaks.py write
+	timeout --kill-after=10 3600 python3 tools/vmac/leaks.py write --system 7 --mem 4M
+	timeout --kill-after=10 3600 python3 tools/vmac/leaks.py writedc
+	timeout --kill-after=10 3600 python3 tools/vmac/leaks.py writedc --system 7 --mem 4M
 	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --fragment
 	# The same volume broken up two ways it is not broken up above, and
 	# both are about the extents overflow B-tree rather than the panel.

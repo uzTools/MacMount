@@ -178,6 +178,7 @@ void test_mfs(void);
 void test_mfs_refusals(void);
 void test_mfs_real(void);
 void test_compose(void);
+void test_dc42_resum(void);
 void test_compose_fixtures(void);
 void test_transfer(void);
 void test_transfer_fixtures(void);

@@ -435,6 +435,9 @@ typedef char mm_afp_fits[
  * 94-byte shape every system through Mac OS 8.1 has (mac/mm_mac.h).  Mac
  * OS 9 has the same fields at the same places, and not in the array.
  */
+#define MM_FCB_FLAGS_OFFSET    4         /* a byte: the two below */
+#define MM_FCB_CAN_WRITE    0x01
+#define MM_FCB_MODIFIED     0x80
 #define MM_FCB_EOF_OFFSET      8
 #define MM_FCB_VPTR_OFFSET    20
 #define MM_FCB_EXTREC_OFFSET  38
@@ -482,7 +485,7 @@ static inline int mm_fcb_can_ask(void)
         || GetToolTrapAddress(0x24) != GetToolTrapAddress(0x9F);
 }
 
-#define MM_MOUNT_SPEC_VERSION  13
+#define MM_MOUNT_SPEC_VERSION  15
 
 typedef struct {
     uint32_t    version;
@@ -492,6 +495,9 @@ typedef struct {
     uint16_t    hostBlockSize;
     uint32_t    hostBlockCount;
     uint8_t     writeProtected;
+    /* A Disk Copy 4.2 image: written to, its checksum is made again when
+       the volume goes (MMDriver.resum). */
+    uint8_t     dc42;
     /*
      * Whether to service a read with asynchronous calls to the host
      * driver.  A setting rather than a compile-time choice, because
@@ -555,7 +561,8 @@ typedef struct {
      * WHERE THE FILE WAS when the map was made: the three extents its FCB
      * held, so that Prime can see the file has been moved under the mount
      * (`drvr_file_stays`, decision 58).  fileExt[0] is 0 where the FCB
-     * does not say: an HFS+ host, a file server.  `follow` is 1
+     * does not say: an HFS+ host, a file server.  Then fileExt[1] is where
+     * in the file the volume begins (mac/mm_wtmod.c).  `follow` is 1
      * where the map can be made again from the new place (mm_map_move).
      */
     uint32_t    fileExt[MM_FILE_EXT_LONGS];
@@ -743,6 +750,9 @@ typedef struct {
     uint8_t     asyncReads;       /* what the mount was set up with    */
     uint8_t     afpTcp;           /* see MMMountSpec; in the padding   */
     uint8_t     follow;           /* see MMMountSpec                   */
+    uint8_t     canWrite;         /* the user asked to write (35); 2 once
+                                     something has been written        */
+    uint8_t     dc42;             /* see MMMountSpec                   */
     /* The decoder, or null — see MMMountSpec.  A mount that has one
        reads through it, and it reads the host disk itself. */
     void       *demand;
@@ -908,6 +918,13 @@ typedef struct MMDriver {
      * for colour.  Never freed: it lives for the boot (kMMCtlColour).
      */
     const uint8_t *colour;
+    /* And the check for a moved file on an HFS+ disk (mac/mm_wtmod.c), or
+       0: written by the panel, which reaches this block (decision 41). */
+    Boolean (*watch)(const MMMount *m);
+    /* And mm_dc42_resum (mac/mm_ckmod.c), or 0: put here before the first
+       writable mount of a Disk Copy 4.2 image. */
+    MMStatus (*resum)(const MMMapRef *map, const MMDevice *dev,
+                      uint8_t *scratch, uint32_t scratchLen);
 
     /* ---- the one request in flight, whichever mount it is for ---- */
 

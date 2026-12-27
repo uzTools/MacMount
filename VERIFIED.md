@@ -506,9 +506,9 @@ The floor has no File System Manager: `FSM version -1`, while MFS mounts.
 ### Writing, into a shadow — **parked; a record, not a claim**
 
 The shadow machinery is out of the driver, mac layer, panel and MMProbe
-(decision 36); `probe.py --write` and `panel.py --write` refuse. The
-following **ran** on the build of 2026-08-28 and is what a build that
-writes again must reproduce. The core logic is not parked and is checked
+(decision 36); an image is written in place instead (`VERIFIED.md`
+§ `An image written in place (decision 59, 2026-12-27)`). The following
+**ran** on the build of 2026-08-28. The core logic is not parked and is checked
 by every `make check`.
 
 | | `hfs_800k.img`, 6.0.8, 1M | `hfs_800k.img`, 7.0.1, 4M | `dc42_800k.image` fragmented, 6.0.8, 1M |
@@ -557,7 +557,8 @@ stops the machine:
 | the same image, writable, System 7, no Desktop file | mounts, folder created, unmounts — ✓ |
 | `MMProbe --write` on System 7 (no Finder) | every check green |
 
-Not diagnosed further — `PARKED.md` §2.4. **Not run:** a merge, on any
+Not diagnosed, and not met again writing in place, whose image carried the
+same kind of Desktop file (7.0.1, 800K and 4 MB). **Not run:** a merge, on any
 tier above `link`.
 
 ## With Apple's external file system installed
@@ -3030,7 +3031,7 @@ are unrun.
 
 ## Never run anywhere
 
-- **Writing, in this build.** The driver announces write protection and returns `wPrErr`; `MM_WRITE_IMPLEMENTED` is 0, so the panel's checkbox has never been enabled.
+- **Writing to an image, on a real Macintosh**, and in emulation on 7.5.3, on a mounted HFS+ volume, on a removable host disk and with a real optimiser over a writable mount (decision 59).
 - **Anything above Mac OS 9.2.2** — the ceiling.
 - **The "cannot be found" box anywhere but 6.0.8's MultiFinder** (2026-12-12): Mac OS 9.2.2, where closing the panel also closes the image, is the other system it is for; its Finder was not driven to delete a file there. The search by number on an HFS+ host (`mm_hfsplus_catalog_parent`) is host-tested only.
 - **The walk's box on 7.5.3, 8.1 and 9.2.2**: their walks finished before a photograph could catch it, so Cancel and Command-period there are unrun.
@@ -6656,6 +6657,66 @@ System 7 enlarges its table, and eight mount on 7.0.1 and 7.5.3
 **The floor:** `.MacMount` 8518 → 9194 bytes. At 9264 with the 1792-byte
 log the driver would not open on 4.1 at 512 KB (-108); with 1024 bytes of
 log, `open -32 8`.
+
+### An image written in place (decision 59, 2026-12-27)
+
+**Measured, emulated: with Read-only unticked, files and folders written by
+the Finder are in the image file, the image and the disk it is on are whole,
+and no other file changed, on 4.1 at 512 KB, 6.0.8, 7.0.1, 8.1 and 9.2.2.** The
+host reads the image and its disk after Shut Down with a reader of its own
+(`tools/vmac/hfscheck.py`: catalog, extents, bitmap, every file's bytes).
+
+Each scripted run (`tools/vmac/leaks.py`): untick, mount, make a folder, the
+Trash, three times over, a 307337-byte random file copied in the first time.
+
+| image | 4.1, 512K | 6.0.8, 1M | 6.0.8 MultiFinder, 4M | 7.0.1, 4M |
+|---|---|---|---|---|
+| raw 800K (`write`) | ✓ | ✓ | ✓ | ✓ |
+| raw 4 MB (`writebig`) | · | · | · | ✓ |
+| partitioned, in a MacBinary file: every write unaligned (`writepart`) | · | ✓ | · | ✓ |
+| Disk Copy 4.2 800K (`writedc`), then the panel's Unmount, then Shut Down with it up | · | ✓ | · | ✓ |
+
+By hand:
+
+| | 8.1, Quadra | 9.2.2, G4 |
+|---|---|---|
+| raw 800K on HFS | ✓, 7 pieces; a Finder duplicate equal | · |
+| raw 6 MB on HFS+, 11 pieces, 1.5 MB copied in | · | ✓; no block outside the image changed but the disk's own directory |
+| Disk Copy 4.2, Shut Down with it up | ✓, 7 pieces | ✓, a folder made |
+
+- **The Disk Copy 4.2 checksum** equals the data's after every way of putting
+  the volume away. Before the driver asked at the eject, a Shut Down with the
+  volume up left the old one (6.0.8, 7.0.1).
+- **Every hold was for writing**, and no write was refused, in every run above.
+- **With nothing holding the file** (a driver built never to open it again,
+  6.0.8's MultiFinder), all four writes were refused and none went through.
+  The Finder showed its new folder all the same, from its own cache.
+- **On HFS+ the check for a moved file** ran more than 400 times without a
+  false alarm. Built to believe the file one block further on, it stopped the
+  mount: the log says `moved`, Finder "There is a problem with the disk", and
+  nothing more was written.
+- **At 512 KB:** 4.1 still answers `open -32 8`; 6.0.8's MultiFinder
+  still loads and mounts three images (`panel.py --fill`).
+
+*Not run:* a real optimiser over a writable mount (its moves are decision
+58's, measured for reads), and what is under `Never run anywhere`.
+
+### The bytes that writing cost (2026-12-27)
+
+6.0.8's MultiFinder at 512 KB had under 128 bytes of system heap to spare: a
+driver padded by that much loaded no image there. Sizes before writing, with
+it, and with it without `M68K_SMALL` (Makefile):
+
+| | before | now | without the flags |
+|---|---|---|---|
+| `.MacMount` | 9646 | 10502 | 10530 |
+| the panel's code | 33444 | 32422 | 33892 |
+| `'MMcp'` | 24556 | 22974 | 23274 |
+| `'MMmt'` | 11622 | 13198 | 13430 |
+
+`'MMwt'` (324, only where there is HFS+) and `'MMck'` (958, only once a Disk
+Copy 4.2 image is mounted writable) are blocks of their own in the system
+heap. The cue sheet's disc-wide work moved from `'MMcp'` to `'MMmt'`.
 
 ### Byte stores stay bytes: `-fno-store-merging` (2026-12-04)
 

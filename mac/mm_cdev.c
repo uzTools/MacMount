@@ -276,24 +276,6 @@ enum { kSayStop, kSayNote, kSayCaution };
 #define kMMCompressedNoRoomAlert (-4043)
 
 /*
- * Whether this build will mount an image for writing.  It will not.
- *
- * The machinery exists and has run — a shadow file beside the image, with
- * the image never opened for writing — but this version does not offer
- * it, so every mount is read-only and the panel says so rather than
- * showing a control that leads nowhere.  A named constant rather than
- * deleted code, because the switch is where the decision is legible and
- * because panel_denial below already knows what to say when it is off.
- *
- * What decides writability when it comes back is the image file's own
- * locked bit, plus the finer refusals capture already computes: an ISO
- * 9660 file system has no allocation bitmap, a 2352-byte sector form
- * would need its ECC recomputed.  do_mount asks for both, so the line
- * that will allow writing is already written and is simply never true.
- */
-#define MM_WRITE_IMPLEMENTED  0
-
-/*
  * How many images may be loaded at once.
  *
  * Not the same number as the driver's mount capacity and deliberately
@@ -502,6 +484,16 @@ typedef struct {
      * Info.
      */
     short       fileLocked;
+    /*
+     * Whether this image can be written to at all, settled by its last
+     * capture (row_from_capture), and whether the user has unticked
+     * Read-only for the NEXT mount.  Zero in a new row, zero again once a
+     * mount has used it and when the volume goes, and never kept with the
+     * list: every mount is read-only unless somebody asked for that one
+     * (decisions 5 and 35).
+     */
+    Boolean     mayWrite;
+    Boolean     wantWrite;
     /*
      * Its file cannot be found: not where the row says, and no file on
      * its volume has its number any more (or the volume has gone).  Set
@@ -1054,22 +1046,6 @@ static void use_panel_font(DialogPtr dlg)
 /* ------------------------------------------------------------------ */
 /* What is displayed                                                   */
 /* ------------------------------------------------------------------ */
-
-/*
- * Why the write checkbox is off, or kMMWriteOk.
- *
- * Decision 3 says the reason is always shown next to the disabled
- * control, and that means the reason that ACTUALLY applies.  While there
- * is no write path, that is the reason, and it outranks every finer one:
- * telling a user their disk is locked, when unlocking it would change
- * nothing, is precisely the failure the decision exists to prevent.
- */
-static MMWriteDenial panel_denial(const MMPanel *pan)
-{
-    if (!MM_WRITE_IMPLEMENTED)
-        return kMMWriteDeniedNotBuilt;
-    return mm_mac_capture_denial(&pan->cap);
-}
 
 /*
  * Cut a string to a width, with an ellipsis, using the font that will
@@ -2585,6 +2561,15 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     return changed;
 }
 
+/* The tick box can be unticked: the image can be written to, the user has
+   not locked its file, and nothing is mounted on it. */
+static Boolean row_can_write(const MMRow *r)
+{
+    return (Boolean)(r->mayWrite && r->fileLocked == 0 && !r->adopted
+                     && !row_mounted(r) && !row_stranded(r)
+                     && !row_unreachable(r));
+}
+
 /*
  * Redraw everything from the state.  One function, called after every
  * action, so that "what the panel says" and "what is true" cannot drift:
@@ -2824,13 +2809,19 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     }
 
     /*
-     * The tick box says how the selected image is mounted: read-only,
-     * always, until this build can write (MM_WRITE_IMPLEMENTED), so it is
-     * ticked and inactive.  It is not the file's locked bit (decision 35):
-     * a file the user locked is said at the foot, below.
+     * The tick box: how the selected image will be mounted, ticked unless
+     * the user has unticked it for the next mount; and while it is
+     * mounted, how it IS, read off the volume (decision 28).  Not the
+     * file's locked bit (decision 35): a file the user locked is said at
+     * the foot, below.
      */
-    item_set(dlg, base, kLockCheck, kSetValue, (short)(sel != 0), 0);
-    item_set(dlg, base, kLockCheck, kSetHilite, 255, 0);
+    item_set(dlg, base, kLockCheck, kSetValue,
+             (short)(sel != 0
+                     && (mounted ? !mm_mac_volume_writable(sel->volRef)
+                                 : !(sel->wantWrite && row_can_write(sel)))),
+             0);
+    item_set(dlg, base, kLockCheck, kSetHilite,
+             (short)(sel != 0 && row_can_write(sel) ? 0 : 255), 0);
 
     /*
      * And whatever the selected row could not say on itself, which moves
@@ -3532,6 +3523,16 @@ static void row_on_volume(MMRow *r)
     r->dirID   = ci.hFileInfo.ioFlParID;
 }
 
+/* A Disk Copy 4.2 image whose volume is the whole of its data, right after
+   the header (and MacBinary's, where there is one): the checksum in that
+   header is then the volume's (mm_dc42_resum). */
+static Boolean dc42_whole(const MMImageInfo *i)
+{
+    return (Boolean)(i->container == kMMContainerDiskCopy42
+                     && (i->payloadOffset == MM_DC42_HEADER_BYTES
+                         || i->payloadOffset == MM_DC42_HEADER_BYTES + 128u));
+}
+
 static void row_from_capture(MMPanel *pan, MMRow *r)
 {
     pcopy(r->imageName, pan->cap.name,
@@ -3545,6 +3546,17 @@ static void row_from_capture(MMPanel *pan, MMRow *r)
         r->kind = (unsigned char)pan->tx.mediaKind(&pan->cap.info);
         release_module(pan, kModText);
     }
+    /* One raw file of 512-byte blocks on a disk that takes a change,
+       holding a file system that can be written, and not a CD's: that is
+       what the driver writes to (drvr_mount). */
+    r->mayWrite    = (Boolean)(pan->cap.info.denial == kMMWriteOk
+                               && (pan->cap.info.container == kMMContainerRaw
+                                   || dc42_whole(&pan->cap.info))
+                               && pan->cap.follow && !r->onServer
+                               && pan->cap.cueName[0] == 0
+                               && r->kind != kMMMediaUnknown
+                               && r->kind != kMMMediaCD
+                               && mm_mac_volume_writable(r->hostVRefNum));
 }
 
 static Boolean describe_row(MMPanel *pan, MMRow *r)
@@ -3622,6 +3634,7 @@ static void row_lost_volume(MMRow *r)
     r->afpFork      = 0;
     r->driveNum     = 0;
     r->volRef       = 0;
+    r->wantWrite    = false;
     r->typeText[0]     = 0;
     r->infoText[0][0]  = 0;
     r->infoText[1][0]  = 0;
@@ -4506,7 +4519,6 @@ static short mount_compressed_now(MMPanel *pan, MMRow *row, OSErr *refusal)
                     volumeBytes);
         err = memFullErr;
         if (r != 0 && hold_module(pan, kModMount)) {
-            mm_mac_hold_file(&pan->cap);
             err = pan->mt.mountDemand(p, volumeBytes, &pan->cap,
                                       pan->drvrRef, &pan->spec, &drive,
                                       &vol);
@@ -5366,20 +5378,18 @@ static void do_mount_held(MMPanel *pan, short index)
           (unsigned char)(sizeof r->imageName - 1));
 
     /*
-     * writable is decided here, passed, and never remembered (decision
-     * 5).  Two things have to agree: the image file is not locked, which
-     * is the policy the user sets in the Finder and the panel displays,
-     * and nothing finer forbids it — an ISO 9660 file system, a sector
-     * form whose ECC we cannot recompute, a locked disk under the file.
-     *
-     * With MM_WRITE_IMPLEMENTED off, panel_denial is never kMMWriteOk and
-     * this is never true.  The line is written the way it will stay,
-     * rather than hard-coded to false and rewritten later.
+     * writable is decided here, passed, and never remembered (decision 5):
+     * the user unticked Read-only for this mount, the capture just made
+     * says the image can still be written to, and the file is held open
+     * for writing.  Where somebody else writes to it already, that is
+     * said and nothing is mounted: read-only is not what was asked for.
      */
-    writable = (Boolean)(r->fileLocked == 0 &&
-                         panel_denial(pan) == kMMWriteOk);
-
-    mm_mac_hold_file(&pan->cap);
+    writable = r->wantWrite;
+    if (writable) {
+        r->fileLocked = row_locked(r);
+        row_from_capture(pan, r);
+        writable = row_can_write(r);
+    }
     if (!hold_module(pan, kModMount)) {
         mm_mac_capture_close(&pan->cap);
         say_s(pan, kSNoCaptureModule);
@@ -5390,12 +5400,16 @@ static void do_mount_held(MMPanel *pan, short index)
     release_module(pan, kModMount);
     if (err != noErr) {
         mm_mac_capture_close(&pan->cap);
-        say_mount_refusal(pan, err, pan->cap.info.fs);
+        if (err == opWrErr)
+            say_s(pan, kSInUseCannotWrite);
+        else
+            say_mount_refusal(pan, err, pan->cap.info.fs);
         return;
     }
 
-    r->driveNum = drive;
-    r->volRef   = vol;
+    r->driveNum  = drive;
+    r->volRef    = vol;
+    r->wantWrite = false;
     /*
      * The open file moves from the scratch capture to the row, which now
      * owns it: it stays open for exactly as long as the volume is up.
@@ -5434,7 +5448,7 @@ static void do_mount_held(MMPanel *pan, short index)
      * box telling the user what they can see would be a box to dismiss
      * every time.
      *
-     * Two things are not visible, and both interrupt:
+     * One thing is not visible, and interrupts:
      *
      * Decision 15.  The name the volume displays under may be a
      * truncation — an ISO 9660 identifier is 32 bytes and an HFS volume
@@ -5443,68 +5457,25 @@ static void do_mount_held(MMPanel *pan, short index)
      * desktop and is not in the row, so it is said once, here, when it
      * differs.
      *
-     * And a volume that came back WRITABLE, which nothing this build asks
-     * for.  volLocked is read off the VCB rather than out of the request
-     * (decision 28), so this is what the panel says if the File Manager
-     * ever disagrees with what it was told — which is worth a box of its
-     * own rather than a line nobody reads.
+     * Whether it came up writable is not said here: the tick box shows it,
+     * read off the volume (decision 28).
      */
-    {
+    if (pan->cap.info.nameTruncated) {
         HParamBlockRec hp;
         Str255         volName;
-        Boolean        volLocked = false;
-        OSErr          volErr;
 
         hp.volumeParam.ioCompletion = 0;
         hp.volumeParam.ioNamePtr    = volName;
         hp.volumeParam.ioVRefNum    = vol;
         hp.volumeParam.ioVolIndex   = 0;
-        volErr = PBHGetVInfoSync(&hp);
-        if (volErr == noErr)
-            volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
-        else
+        if (PBHGetVInfoSync(&hp) != noErr)
             pstr(volName, kSTheVolume);
-
-        /*
-         * THE QUESTION CAN GO UNANSWERED, and that is not the same as
-         * the answer being no.
-         *
-         * `volLocked` starts false, so a failed PBHGetVInfo used to fall
-         * straight into the branch below and announce that the volume had
-         * mounted WRITABLE — about a volume that is read-only, since the
-         * driver sets `writeProt` and returns `wPrErr` whatever anybody
-         * asks (decision 2).  The one message here whose ERROR PATH
-         * invented a warning, and it invented the alarming one: an
-         * unanswerable question produced a confident claim of the
-         * opposite of the truth, which is what decision 22 is about.
-         *
-         * So the check reports that it did not run, rather than reporting
-         * its default.  It is worth saying rather than swallowing: this
-         * whole block exists because the state is read off the VCB and
-         * not out of the request (decision 28), and a consistency check
-         * that quietly stops running is worse than one that fails.
-         */
-        if (volErr != noErr) {
-            s[0] = 0;
-            pcatp(s, volName);
-            pcatnum(s, kSIsMountedButThe, (long)volErr, kSFullStop);
-            say(pan, s);
-        }
-        else if (!volLocked) {
-            s[0] = 0;
-            pcatp(s, volName);
-            pcatnum(s, kSMountedOnDrive, (long)drive,
-                    kSWritableWhichThisVersion);
-            say(pan, s);
-        }
-        else if (pan->cap.info.nameTruncated) {
-            pstr(s, kSTheVolumeIsOn);
-            pcatp(s, volName);
-            pcat_str(s, kSItsFullNameIs);
-            pcat(s, pan->cap.info.volName);
-            pcat_str(s, kSTooLongForAName);
-            say(pan, s);
-        }
+        pstr(s, kSTheVolumeIsOn);
+        pcatp(s, volName);
+        pcat_str(s, kSItsFullNameIs);
+        pcat(s, pan->cap.info.volName);
+        pcat_str(s, kSTooLongForAName);
+        say(pan, s);
     }
 }
 
@@ -6190,6 +6161,12 @@ static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
             do_unload(pan, pan->sel);
         else if (which == kMountBtn)
             do_mount_toggle(pan);
+        else if (which == kLockCheck) {
+            if (pan->sel >= 0 && pan->sel < pan->nRows
+                && row_can_write(&pan->row[pan->sel]))
+                pan->row[pan->sel].wantWrite =
+                    (Boolean)!pan->row[pan->sel].wantWrite;
+        }
         else
             return false;
 

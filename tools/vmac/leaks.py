@@ -84,6 +84,19 @@ what it parked.
             panel until one is not; then the panel closed and opened.
             Prints the open files after each.  PASS: no alert on the way,
             and the panel opens again.
+  write     an image mounted with Read-only unticked, three times over: a
+            300 KB file copied onto it by the Finder (6 and 7), a folder
+            made, the volume to the Trash.  After Shut Down the image and
+            its disk are checked on the host (hfscheck.py), the copy and
+            every other file compared.
+  writedc   write with a Disk Copy 4.2 image, then put away by the panel's
+            Unmount and by Shut Down with the volume up: the checksum in
+            the header is the data's at the end.
+  writepart  write with a partitioned disk inside a MacBinary file.
+  nohold    only with a driver built never to open the file again: a write
+            while nothing holds the file is refused (decision 56).
+  writebig  the same with a 4 MB image that has a Desktop file, which
+            System 7 converts into its desktop database at the mount.
   lockedkept  kept, with the image's locked bit set before the boot, as a
             user's Get Info sets it.  Held for reading, and still locked at
             the end (decision 35).
@@ -116,6 +129,7 @@ from panel import (guard, MOUNT_BTN, CLOSE_BOX,     # noqa: E402
                    MOUNTED_DISK, TRASH, row_click)
 from hfsvol import (make_volume,                     # noqa: E402
                     _catalog_file_record)
+import hfscheck                                     # noqa: E402
 
 SEGS = [os.path.join(REAL, "AppleShare_Client_3.8-%dof5.%s.bin"
                      % (i, "smi" if i == 1 else "part"))
@@ -149,6 +163,28 @@ SETUPS["kept"] = dict(system="6", mem="4M", multifinder=True,
 # Eight images, every one mounted that will.
 SETUPS["fill"] = dict(system="7", mem="4M", multifinder=False,
                       extfs=False, images=["hfs"] * 8)
+# Mounted writable and written to; writebig, an image big enough for System 7
+# to convert its Desktop file into a desktop database.
+SETUPS["write"] = dict(system="6", mem="1M", multifinder=False,
+                       extfs=False, images=["whfs"])
+SETUPS["writedc"] = dict(system="6", mem="1M", multifinder=False,
+                         extfs=False, images=["wdc"])
+IMAGES["wdc"] = (os.path.join(soak.FIX, "dc42_800k.image"),
+                 "Disk Copy 4.2 800K", False, True, False)
+# Partitioned, and inside a MacBinary file: no block of the volume is on a
+# block of the file, so every write is a read, a change and a write.
+SETUPS["writepart"] = dict(system="6", mem="1M", multifinder=False,
+                           extfs=False, images=["wpart"])
+IMAGES["wpart"] = (IMAGES["hfs"][0], "partitioned raw HFS in MacBinary",
+                   False, True, False)
+# Where the volume begins in the image file.
+VOLUME_AT = {"writedc": 84, "writepart": 128 + 64 * 512}
+SETUPS["nohold"] = dict(system="6", mem="4M", multifinder=True,
+                        extfs=False, images=["whfs"])
+SETUPS["writebig"] = dict(system="7", mem="4M", multifinder=False,
+                          extfs=False, images=["wbig"])
+IMAGES["whfs"] = IMAGES["hfs"]
+IMAGES["wbig"] = (None, "raw HFS 4 MB", False, True, False)
 # The same with the image locked before the boot, as a user locks it.
 SETUPS["lockedkept"] = dict(system="6", mem="4M", multifinder=True,
                             extfs=False, images=["hfs"])
@@ -195,6 +231,45 @@ NOROOM_CANCEL = (96 + (148 + 216) // 2, 100 + (148 + 168) // 2)
 
 
 BIG_SOURCES = []
+# "Payload", the file after A Test.img in the image volume's window.
+PAYLOAD_ICON = {"6": (174, 105), "7": (104, 90)}
+
+
+def make_write(soak_):
+    """The file to copy, beside the image; and writebig's 4 MB image."""
+    import random
+    r = random.Random(7)
+    pay = os.path.join(soak_.work, "Payload")
+    with open(pay, "wb") as f:
+        f.write(bytes(r.randrange(256) for _ in range(300 * 1024 + 137)))
+    small = os.path.join(soak_.work, "Read Me")
+    with open(small, "wb") as f:
+        f.write(b"Read me.\r" * 40)
+    big = os.path.join(soak_.work, "wbig.img")
+    make_volume(big, 4096, "Test Volume", [(small, "Read Me")])
+    IMAGES["wbig"] = (big,) + IMAGES["wbig"][1:]
+    for k in ("whfs", "wbig", "wdc", "wpart"):
+        soak.COMPANIONS[k] = pay
+
+
+def wrap_partitioned(path):
+    """The primed HFS volume at PATH, made the partitioned disk of
+    fixtures/apm_hfs.img, made the data fork of a MacBinary file."""
+    sys.path.insert(0, os.path.join(panel.REPO, "tools"))
+    from make_fixtures import macbinary_crc
+    fix = os.path.join(panel.REPO, "fixtures")
+    with open(os.path.join(fix, "apm_hfs.img"), "rb") as f:
+        disk = bytearray(f.read())
+    with open(os.path.join(fix, "macbin_hfs_800k.bin"), "rb") as f:
+        head = bytearray(f.read(128))
+    with open(path, "rb") as f:
+        vol = f.read()
+    disk[64 * 512:64 * 512 + len(vol)] = vol
+    head[83:87] = len(disk).to_bytes(4, "big")
+    head[87:91] = bytes(4)                      # no resource fork
+    head[124:126] = macbinary_crc(head[:124]).to_bytes(2, "big")
+    with open(path, "wb") as f:
+        f.write(head + disk)
 
 
 def make_big(soak_):
@@ -611,6 +686,163 @@ class LeakBoot(Boot):
         return (data[rec + 2] & 1,
                 int.from_bytes(data[rec + 48:rec + 52], "big"))
 
+    def writebig(self):
+        self.write()
+
+    def writepart(self):
+        self.write()
+
+    def writedc(self):
+        """A Disk Copy 4.2 image: write()'s runs, then two more, put away by
+        the panel's Unmount and by Shut Down with the volume up."""
+        self.write()
+
+    def dc42_ends(self):
+        s, mac = self.system, self.mac
+        for end in ("unmount", "shutdown"):
+            if s not in panel.PRE7:
+                mac.click(*PANEL_TITLE.get(s, soak.CP_TITLE[s]))
+                self.settle(least=0.8)
+            mac.click(*row_click(s, 0))
+            self.settle(least=0.5)
+            mac.click(*panel.WRITE_CHECK[s])
+            self.settle(least=0.5)
+            self.mount_row(0, "for-" + end)
+            v0 = self.ram.volumes()
+            if end == "unmount":
+                mac.click(*MOUNT_BTN[s])
+                self.check(self.wait_for(
+                    lambda: len(self.ram.volumes()) < len(v0), 60),
+                    "the panel's Unmount")
+                self.settle(least=3.0)
+
+    def nohold(self):
+        """The image's file closed with the panel and not opened again (a
+        driver built so): every write after that is refused."""
+        s, mac, name = self.system, self.mac, "A Test.img"
+        mac.click(*row_click(s, 0))
+        mac.click(*panel.WRITE_CHECK[s])
+        self.settle(least=0.5)
+        self.mount_row(0, "mounted")
+        self.close_panel()
+        self.wait_for(lambda: False, 6)
+        self.check(not self.open_named(name), "closed with the panel")
+        self.poll_ring()
+        n = len(self.ring.lines)
+        mac.click(MOUNTED_DISK[s][0], MOUNTED_DISK[s][1] - 6, count=2)
+        self.settle(least=3.0)
+        mac.key("alt+n")
+        self.settle(least=4.0)
+        self.shot("folder-refused")
+        self.poll_ring()
+        after = [ln.split(" ", 1)[0] for ln in self.ring.lines[n:]]
+        self.say("after the close: %s" % " | ".join(self.ring.lines[n:]))
+        self.check("nohold" in after, "a write was refused")
+        self.check("write" not in after, "and none went through")
+
+    def write(self):
+        s, mac = self.system, self.mac
+        name = "A Test.image" if self.key == "writedc" else "A Test.img"
+        v0 = self.ram.volumes()
+        before = hfscheck.Volume(open(self.imgvol, "rb").read())
+        for n in range(3):
+            if s not in panel.PRE7:
+                mac.click(*PANEL_TITLE.get(s, soak.CP_TITLE[s]))
+                self.settle(least=0.8)
+            mac.click(*row_click(s, 0))
+            self.settle(least=0.5)
+            mac.click(*panel.WRITE_CHECK[s])
+            self.settle(least=0.5)
+            self.shot("unticked%d" % (n + 1))
+            vname, drive = self.mount_row(0, "mounted%d" % (n + 1))
+            self.check_machine("mounted%d" % (n + 1))
+            self.check([f[4] & 1 for m, f in fcb_dump(self.ram).values()
+                        if m == name] == [1], "held for writing")
+            self.close_panel()
+            self.wait_for(lambda: False, 6)      # the Finder's turn: keep
+            if n == 0 and s in PAYLOAD_ICON:
+                self.open_image_window()
+                mac.drag(*(PAYLOAD_ICON[s] + MOUNTED_DISK[s]))
+                self.settle(least=8.0, quiet=3.0, most=90)
+                self.shot("copied")
+                self.close_image_window()
+            mac.click(MOUNTED_DISK[s][0], MOUNTED_DISK[s][1]
+                      - (26 if s not in panel.PRE7 else 6), count=2)
+            self.settle(least=3.0)
+            mac.key("alt+n")
+            self.settle(least=2.5)
+            self.shot("folder%d" % (n + 1))
+            mac.key("Return")
+            self.settle(least=1.0)
+            mac.click(*panel.VOLUME_CLOSE[s])
+            self.settle(least=1.5)
+            self.check_machine("written%d" % (n + 1))
+            # By the icon: a click on its name, and System 7 renames it.
+            x, y = MOUNTED_DISK[s]
+            mac.drag(x, y - (26 if s not in panel.PRE7 else 6), *TRASH[s])
+            if not self.wait_for(lambda: self.ram.volumes() == v0, 40):
+                self.classify("trash%d" % (n + 1), "still mounted after the "
+                              "drag to the Trash")
+            self.check_machine("trashed%d" % (n + 1))
+            self.wait_for(lambda: not self.open_named(name), 30)
+            self.check(not self.open_named(name), "closed after the Trash")
+            self.open_panel()
+            self.settle(least=2.0)
+            self.shot("ticked-again%d" % (n + 1))
+        if self.key == "writedc":
+            self.dc42_ends()
+        self.ring_tags("write", "writerr", "nohold", "keep", "moved",
+                       "resum")
+        self.check(not any(ln.split(" ", 1)[0] in ("writerr", "nohold")
+                           for ln in self.ring.lines), "no write refused")
+        self.close_panel()
+        self.shutdown_flags([(name, 2)])
+        host = hfscheck.Volume(open(self.imgvol, "rb").read())
+        self.check(not host.check(), "the disk is whole: %s" % host.check())
+        whole = host.content(name)
+        if self.key == "writedc":
+            head, data = whole[:84], whole[84:84 + int.from_bytes(
+                whole[64:68], "big")]
+            total = 0
+            for i in range(0, len(data), 2):
+                total = (total + (data[i] << 8 | data[i + 1])) & 0xFFFFFFFF
+                total = (total >> 1) | ((total & 1) << 31)
+            self.check(int.from_bytes(head[72:76], "big") == total,
+                       "the header's checksum is the data's (%s, %08x)"
+                       % (head[72:76].hex(), total))
+            resums = [ln for ln in self.ring.lines
+                      if ln.startswith("resum ")]
+            self.check(resums and all(ln.endswith(" 0") for ln in resums),
+                       "every sum made and written (%s)" % resums)
+            whole = whole[:84 + len(data)]
+        if self.key == "writepart":
+            was = before.content(name)
+            self.check(whole[:128 + 64 * 512] == was[:128 + 64 * 512]
+                       and len(whole) == len(was),
+                       "nothing before the volume changed")
+        at = VOLUME_AT.get(self.key, 0)
+        img = hfscheck.Volume(whole[at:])
+        self.check(not img.check(), "the image is whole: %s" % img.check())
+        made = len([f for f, par in img.folders if par == 2
+                    and ("older" in f)])
+        self.check(made == 3, "three folders in the image (%s)"
+                   % sorted(img.folders))
+        if s in PAYLOAD_ICON:
+            self.check(("Payload", 2, "d") in img.files
+                       and img.content("Payload") == before.content(
+                           "Payload"), "the file copied in is right")
+        self.check(all(host.content(k[0]) == before.content(k[0])
+                       for k in before.files
+                       if k[2] == "d" and k[1] == 2 and k[0] != name
+                       and not k[0].startswith("Desktop")),
+                   "no other file on the disk changed")
+        self.check(set(img.files) - {("Payload", 2, "d"),
+                                     ("Payload", 2, "r")}
+                   >= {("Read Me", 2, "d")}
+                   and img.content("Read Me") == hfscheck.Volume(
+                       before.content(name)[at:]).content("Read Me"),
+                   "the image's own file is right")
+
     def lockedkept(self):
         self.kept()
 
@@ -804,6 +1036,8 @@ class LeakBoot(Boot):
                          "locked %d" % (name, fl, fl & 1))
             except (Exception, SystemExit) as exc:   # noqa: BLE001
                 self.say("on the host: %r: no flags (%s)" % (name, exc))
+        self.say("the ring after Shut Down ends: %s"
+                 % " | ".join(self.ring.lines[-12:]))
         self.poll_ring = lambda: True
 
     def lifecycle(self, fname, pre_trash=None, post_trash=None, flags=(),
@@ -1529,7 +1763,9 @@ def main():
     ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
                                          "refused", "refused7",
                                          "mfreuse", "segfinder", "hold",
-                                         "kept", "lockedkept", "fill", "renamed",
+                                         "kept", "lockedkept",
+                                         "write", "writebig", "writedc", "writepart",
+                                         "nohold", "fill", "renamed",
                                          "moved", "movedvisit", "floppy",
                                          "cuekept", "zkept", "copyduring"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)
@@ -1538,6 +1774,7 @@ def main():
     ap.add_argument("--mem", default=None, choices=["512K", "1M", "4M"])
     ap.add_argument("--work", default=None)
     ap.add_argument("--no-multifinder", action="store_true")
+    ap.add_argument("--multifinder", action="store_true")
     ap.add_argument("--speed", default="", choices=["", "1x"],
                     help="the emulator at the Plus's own speed")
     ap.add_argument("--option-open", action="store_true",
@@ -1559,6 +1796,8 @@ def main():
         cfg["mem"] = args.mem
     if args.no_multifinder:
         cfg["multifinder"] = False
+    if args.multifinder:
+        cfg["multifinder"] = True
     home = os.path.join(guard.PROC_TMP, "home")
     os.makedirs(home, exist_ok=True)
     os.environ["HOME"] = home
@@ -1577,7 +1816,12 @@ def main():
     try:
         if args.scenario == "copyduring":
             make_big(s)
+        if args.scenario in ("write", "writebig", "writedc", "writepart",
+                             "nohold"):
+            make_write(s)
         s.prime()
+        if args.scenario == "writepart":
+            wrap_partitioned(s.primed["wpart"])
         b = LeakBoot(s, args.scenario, 1)
         if args.scenario == "copyduring":
             b.big_sources = BIG_SOURCES

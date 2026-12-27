@@ -12,12 +12,12 @@ decision 26.
 
 ## Contents
 
-- 1. Read-only by default (amended by 35: no writable mount offered)
+- 1. Read-only by default (59 says how a mount is made writable)
 - 2. Announce protection: writeProt and wPrErr
 - 3. A disabled control shows its reason
 - 4. Read-only-ness follows the file system, not the container
 - 5. The write choice is never sticky
-- 6. Real writes go to a shadow file (parked, 36)
+- 6. Real writes go to a shadow file (parked, 36; writes go to the image, 59)
 - 7. The shadow is preallocated (parked)
 - 8. Cluster size from FreeMem at mount (parked)
 - 9. First write to a cluster promotes it (parked)
@@ -47,7 +47,7 @@ decision 26.
 - 33. The caller unmounts; the driver tears down; nothing calls back into the driver
 - 34. The floor is a budget; resident growth gets a floor run first
 - 35. The tick box is a choice; a mount holds the image file open and never touches its lock
-- 36. Unreachable code costs system heap; writing's wiring is out
+- 36. Unreachable code costs system heap; the shadow's wiring is out
 - 37. Read the catalog from disk, found by CNID, when FCBs are gone
 - 38. HFS+ as host everywhere; inside an image only where the File Manager reads it
 - 39. Look for known things only behind a check the wrong thing fails
@@ -70,14 +70,16 @@ decision 26.
 - 56. The image file is open for exactly as long as its volume is mounted
 - 57. The driver is opened at startup, by the panel file's own INIT
 - 58. An image file moved on its disk is followed, or its reads are refused
+- 59. An image is written in place, and only where the user asked
 - Scope: the reasoning behind each format line
 
-## 1. Read-only by default (amended by 35: no writable mount offered)
+## 1. Read-only by default (59 says how a mount is made writable)
 
 **Read-only by default, always.** Mounting read/write dirties an image
    even when the user touches nothing: HFS rewrites the MDB, the Finder
-   writes window positions and updates the Desktop DB. *Amended by
-   decision 35: this build does not offer a writable mount at all. The reasoning above is why.*
+   writes window positions and updates the Desktop DB. *Held to by
+   decision 59: a mount is writable only where the user unticked Read-only
+   for that mount.*
 
 ## 2. Announce protection: writeProt and wPrErr
 
@@ -93,10 +95,11 @@ decision 26.
    open elsewhere, intrinsically non-writable format, a layout the extent
    map cannot describe. **Always display the reason next to the disabled
    control.** Fragmentation is not one of them any more (decision 20), and
-   a reason that no longer applies is worse than a missing one. *It is now
-   disabled always, for one reason — decision 35 — but
-   `mm_mac_capture_denial` still computes every one of these for the day
-   writing returns, for MMProbe, which is the one caller that shows it.*
+   a reason that no longer applies is worse than a missing one. *Amended
+   2026-12-27: the panel says one reason, "Locked in Get Info", which the
+   user set and can undo. The others are in the row already (a CD, a
+   compressed image) or on the disk's own icon; `mm_mac_capture_denial`
+   computes them for MMProbe.*
 
 ## 4. Read-only-ness follows the file system, not the container
 
@@ -110,9 +113,9 @@ decision 26.
 
 **The write choice is never sticky per image.** A remembered
    "read/write" flag is exactly the mechanism that causes the accident we
-   are preventing.
+   are preventing. *Unticking the box is for one mount (59).*
 
-## 6. Real writes go to a shadow file (parked, 36)
+## 6. Real writes go to a shadow file (parked, 36; writes go to the image, 59)
 
 **Shadow file for real writes:** writes land in a side file, the
    original is never opened for writing during the session. Merging is a
@@ -257,8 +260,8 @@ ejectable variant, on six tiers (2026-12-11)".
 Nobody edits a CD; everybody wants to save into an 800K image. A
 shadow file for a 1.4 MB image costs nothing, so shadow mode is the
 default whenever a writable image is mounted — protection without
-giving up the capability. *Still the reason writing is worth bringing
-back, and the reason a floppy image should prove it when it is.*
+giving up the capability. *The shadow is parked and an image is written
+in place (59); the first two sentences are why that was worth building.*
 
 ## 18. Eject unmounts and removes the drive queue entry (narrowed by 33)
 
@@ -604,12 +607,7 @@ and the path for reading is kept. The driver opens the file for the Finder
 one for reading, and the hold would go with the panel.
 
 *The tick box* says how the image is mounted, not what the file's locked bit
-is. Ruled the same day, for the day this build can write: ticked, read-only,
-each time an image is loaded or unmounted; unticking it is for the next
-mount alone (5); greyed while mounted and wherever the image cannot be
-written to. Until then it is ticked and greyed, which is
-`MM_WRITE_IMPLEMENTED` being 0 in `mac/mm_cdev.c`: every mount this build
-makes is read-only.
+is: decision 59.
 
 *A file the user locked* is said at the foot of the panel, "Locked in Get
 Info: it can only be read." Unticking the box will not unlock it: the lock
@@ -622,10 +620,10 @@ turn, nothing protects it. A file 0.9.2 or earlier left locked is the user's
 to unlock.
 
 *And the limit.* Neither a lock nor an open file stops a write of ours,
-which would reach the host disk's own driver at composed addresses. The gate
-on those is `MMDevice.writeBlocks` and the constant above.
+which reaches the host disk's own driver at composed addresses. The gates on
+those are decision 59's.
 
-## 36. Unreachable code costs system heap; writing's wiring is out
+## 36. Unreachable code costs system heap; the shadow's wiring is out
 
 **Code for a capability nobody can reach is not free, and the thing it
 costs is the floor.** Decision 35 turned writing off at the panel. The
@@ -646,8 +644,8 @@ decides whether a fragmented image is refused.
 `src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched and
 still pass; that is the logic, the expensive half to rebuild. What
 went is the wiring, which is the cheap half and the half that rots.
-`PARKED.md` §2.4 lists what to reconnect, and `panel.py --write`
-and `probe.py --write` now refuse rather than mislead.
+`PARKED.md` §2.4 lists what to reconnect. Writing itself came back without
+it (59).
 
 The rule this leaves is decision 34's pointed the other way: anything
 that *shrinks* a resident structure gets a run at the floor too — not
@@ -1646,8 +1644,7 @@ by the maintainer, 2026-12-23; how it is held, 2026-12-27.
 (33, 37). An open file cannot be deleted, so those blocks cannot be given
 to another file. A read of
 blocks that changed hands shows wrong data on the mounted volume. A write
-would destroy another file, so a writable mount, if one is ever offered,
-needs this first (`PARKED.md`).
+would destroy another file, so a writable mount rests on this (59).
 
 *What it replaces.* The program that mounted held the file. The system
 closes a program's files with the program: the panel's under 6.0.8's
@@ -1675,8 +1672,8 @@ code, `VERIFIED.md`).
 *Accepted:*
 
 - Between the panel closing and the Finder's next turn, nothing protects
-  the file (6.0.8's MultiFinder and Mac OS 9). A writable mount must refuse
-  a write there.
+  the file (6.0.8's MultiFinder and Mac OS 9). A write there is refused
+  (59).
 - A segmented image's first file is the one held open (47); the others
   are not.
 
@@ -1736,7 +1733,7 @@ again.** Ruled by the maintainer, 2026-12-26.
 *Why.* An open file cannot be deleted (56), but DiskExpress II moves one,
 locked or not, and the driver went on reading the old addresses: wrong
 data, no error (`VERIFIED.md`). For a write it would be another file's
-data destroyed, so a writable mount rests on this.
+data destroyed, so a writable mount rests on this (59).
 
 *How.* The FCB is in memory: no File Manager call, legal in Prime. On Mac
 OS 9 it is not in the array (`FSFCBLen` 4), and `UTResolveFCB` (`$A824`)
@@ -1758,9 +1755,61 @@ kept for the life of the mount.
 *What it does not see:* a move that leaves the first three extents alone; a
 move of any file but the first of several; one made while the file is
 closed (56's gap), until `accRun` opens it again; anything on an HFS+ disk,
-whose FCB does not hold the extents (`VERIFIED.md` § `How Disk Copy finds
-an open file's blocks, and the same two calls on 8.1 and 9.2.2
+whose FCB does not hold the extents. There `accRun` asks the File Manager
+where the file is (`mac/mm_wtmod.c`), after the fact, and one found moved is
+neither read nor written again (59; `VERIFIED.md` § `How Disk Copy finds an
+open file's blocks, and the same two calls on 8.1 and 9.2.2
 (2026-12-26)`).
+
+## 59. An image is written in place, and only where the user asked
+
+**A mount is read-only unless the user unticked the panel's Read-only box
+for that mount. Then what is written to the volume goes straight into the
+image file.** Ruled by the maintainer, 2026-12-26 and 2026-12-27.
+
+*The box:* ticked each time an image is loaded or unmounted; unticking it is
+for the next mount alone (5); grey while the image is mounted and wherever
+it cannot be written to.
+
+*Never written to:* a compressed image; a split one, a Disk Copy set or a
+disc's track files; a CD; a self-mounting image, whose file is also a program
+and may carry a checksum; an image on a locked disk or on a file server; one
+the user locked in Get Info; one another program is writing to (the panel
+says so at Mount).
+
+*Why in place.* The shadow file (6 to 11) protects an image from a mount the
+user did not mean to write to. The box does that, for one mount at a time.
+What the shadow cost: the volume's size in free disk space, a second set of
+extents and a bitmap in system heap (36), and a merge that was never built.
+Disk Copy 6.2, "allow changes" ticked, holds the image itself open
+read/write.
+
+*What a write must find,* at every request, or it fails with `ioErr` and
+nothing is written:
+
+- the image's file open for writing, by its FCB (35, 56). In 56's gap it is
+  not, and the log says `nohold`;
+- the file where it was at mount, or followed there (58);
+- on an HFS+ disk, that `accRun` has not found the file moved
+  (`mac/mm_wtmod.c`). That check comes after the fact: what was written
+  between the move and the check has gone to the old blocks. Accepted by the
+  maintainer with a line for users: do not optimise a disk while an image on
+  it is mounted.
+
+*A Disk Copy 4.2 image's checksum* is made again when the volume is put away
+(`mac/mm_ckmod.c`): the whole image is read once. **Asked at the eject as
+well as at the unmount**: Shut Down with the volume up unmounts it, writes its
+last block and then only ejects. Nothing earlier in a shut down will do: a
+`ShutDwnInstall` procedure runs before the volumes go, and the volume cannot
+be unmounted from there while the Finder holds its Desktop file (-47; 6.0.8).
+A power cut leaves the old checksum. MacMount never checks it; Disk Copy
+does.
+
+*Writes are synchronous*, and one that covers part of a host block is a read,
+a change and a write.
+
+*What it cost,* and the compiler flags that paid for it, are in `VERIFIED.md`
+§ `The bytes that writing cost (2026-12-27)`.
 
 ## Scope: the reasoning behind each format line
 

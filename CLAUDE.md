@@ -60,9 +60,8 @@ typedef struct {
 Byte-addressed, so a seam may fall anywhere: `mm_map_locate` returns a
 short count and `mm_transfer_read` loops. `sectorSize == 0 &&
 dataLength == 0` is a fill extent (zeros, in no file), reported through
-`isFill`, never as an address (44). Readers take an `MMMapRef`; writes
-would use the same map (23), but `writeBlocks` is null on every mount
-(36). A format is supported iff it compiles to this map, or (compressed)
+`isFill`, never as an address (44). Readers and writes take an `MMMapRef`
+(23); `writeBlocks` is null on a read-only mount (59). A format is supported iff it compiles to this map, or (compressed)
 to a chunk list the panel's decoder serves (51).
 
 ## Scope
@@ -78,7 +77,7 @@ is known to be an image loads whatever file system is on it (55).
 
 ## Decisions — do not relitigate
 
-All 58, each with its reason and the values that look like violations,
+All 59, each with its reason and the values that look like violations,
 are in `DECISIONS.md`; its Contents is the one-line index. **Read the
 entry before changing anything it governs.** A decision changes only when
 the maintainer rules, and `CLAUDE.md` and `DECISIONS.md` change with the
@@ -89,7 +88,7 @@ model in the same commit (29).
 Not written here, so it cannot go stale here. Everything through M60 is
 done; do not re-plan or re-run completed milestones. It mounts on 4.1
 (512 KB), 6.0.8, 7.0.1, 7.5.3, 8.1 and 9.2.2 with no code selected by
-version; every mount read-only.
+version; a mount is read-only unless the user unticked the box for it (59).
 
 **Never read a long document whole.** `python3 tools/doc_index.py FILE
 [words] [-2]` prints each section's start line and length; read only that
@@ -101,7 +100,7 @@ range. Every file below over 300 lines is read this way.
 | `VERIFIED.md` | what has run, by tier; `VERIFIED.md` § `Tiers`, § `Never run anywhere` | before claiming anything runs |
 | `MACOS-NOTES.md` | platform facts whose failure stops the machine; the headings are the facts | its index before touching the driver or `mac/`; `MACOS-NOTES.md` § `Debugging a driver that has stopped` |
 | `OPEN_ITEMS.md` | what is out of scope, then `OPEN_ITEMS.md` § `2. Missing` | before proposing a format or feature |
-| `PARKED.md` | built, measured, taken out: `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` | before writing to an image, or deleting `src/mm_shadow.c` / `src/mm_merge.c` |
+| `PARKED.md` | built, measured, taken out: `PARKED.md` § `2.4 Writing into a shadow file — parked, and what bringing it back costs` | before writing to an image, or deleting `src/mm_shadow.c` / `src/mm_merge.c` |
 | `PROGRESS.md` | what each milestone delivered | when a milestone number comes up |
 | `ARCHAEOLOGY.md` | abandoned approaches and the runs behind a number | before retrying something that sounds obvious |
 | `README.md` | what MacMount is, for users; building in short | before changing what users are told |
@@ -177,6 +176,7 @@ an old MacsBug).
 - No double-click-to-mount, drag-onto-icon or type/creator claiming.
   Dragging onto the panel window is FinderDrop's; read
   `finderdrop/PARKED.md` before making it search for offsets again.
+- No writable mount the user did not ask for, and no remembered choice (59).
 - No auto-mount at startup: our `INIT` opens the driver and nothing else (57;
   a mount would be remembered
   state). No "small image in RAM" path for reading a file.

@@ -2397,6 +2397,7 @@ MMStatus mm_mac_capture_open(short vRefNum, long dirID,
     cap->cueState      = kMMCueAbsent;
     cap->spanned       = 0;
     cap->hasTracks     = 0;
+    cap->sheetDue      = kMMSheetNone;
     /* Cleared here and written by mm_mac_capture, which is the only thing
        that knows whether a sheet was used: this function is called two and
        three times for one capture, and the last call is the image. */
@@ -2648,9 +2649,9 @@ MMStatus mm_mac_capture_detect(MMMacWork *work, MMCapture *cap,
          * them, which is the division Apple's own stack drew and the
          * reason the table of contents is the whole of what we owe it.
          */
-        st = capture_audio_disc(cap, sheet, fileIndex, &work->toc);
-        if (st != kMMOk)
-            return st;
+        cap->sheetDue   = kMMSheetAudio;      /* mm_mac_capture_compose */
+        cap->sheetIndex = fileIndex;
+        return kMMOk;
     } else if (sheet != 0) {
         uint16_t track = 0, sectorSize = 0;
 
@@ -2664,8 +2665,8 @@ MMStatus mm_mac_capture_detect(MMMacWork *work, MMCapture *cap,
                for a MODE1/2048 track and not the sheet's for a 2448 one. */
             (void)mm_cue_close_file(sheet, fileIndex, cap->fileBytes,
                                     sectorSize);
-            cap->hasTracks = (uint8_t)mm_cue_census(sheet, track, 0,
-                                                    &cap->trackCensus);
+            cap->sheetDue   = kMMSheetFile;
+            cap->sheetIndex = track;
             cap->cueState = kMMCueUsed;
         } else if (spanning_possible(sheet, fileIndex, &track)) {
             /*
@@ -2707,8 +2708,8 @@ MMStatus mm_mac_capture_detect(MMMacWork *work, MMCapture *cap,
                 for (f = 0; f < sheet->fileCount; f++)
                     (void)mm_cue_close_file(sheet, f, work->segs->size[f],
                                             cap->info.sectorSize);
-                cap->hasTracks = (uint8_t)mm_cue_census(sheet, track, 1,
-                                                        &cap->trackCensus);
+                cap->sheetDue   = kMMSheetDisc;
+                cap->sheetIndex = track;
                 cap->cueState = kMMCueUsed;
                 cap->spanned  = (uint8_t)sheet->fileCount;
             } else if (gs == kMMErrNoSpace) {
@@ -2854,8 +2855,20 @@ MMStatus mm_mac_capture_detect(MMMacWork *work, MMCapture *cap,
 MMStatus mm_mac_capture_compose(MMMacWork *work, MMCapture *cap)
 {
     MMExtentMap *virt = &work->detect.map;
-    MMStatus     st   = mm_mac_container_map(cap, work, virt);
+    MMStatus     st;
 
+    /* What is left to read off the sheet, here because this module has the
+       room and detection's has not (mac/mm_capmod.h). */
+    if (cap->sheetDue == kMMSheetAudio) {
+        st = capture_audio_disc(cap, work->cue, cap->sheetIndex, &work->toc);
+        if (st != kMMOk)
+            return st;
+    } else if (cap->sheetDue != kMMSheetNone)
+        cap->hasTracks = (uint8_t)mm_cue_census(
+            work->cue, cap->sheetIndex, cap->sheetDue == kMMSheetDisc,
+            &cap->trackCensus);
+
+    st = mm_mac_container_map(cap, work, virt);
     if (st != kMMOk)
         return st;
     if (virt->count != 1u)
@@ -3293,13 +3306,16 @@ Boolean mm_mac_box_stop(DialogPtr dlg)
  *
  * Not a file server's: the panel closes that file once the volume is up
  * (decision 53).
+ *
+ * True when it is held for writing, which a writable mount needs.
  */
-void mm_mac_hold_file(MMCapture *cap)
+Boolean mm_mac_hold_file(MMCapture *cap)
 {
     HParamBlockRec hpb;
+    FCBPBRec       fcb;
 
     if (cap->disk.afpFork != 0)
-        return;
+        return false;
     hpb.ioParam.ioCompletion = 0;
     hpb.ioParam.ioNamePtr    = (StringPtr)cap->name;
     hpb.ioParam.ioVRefNum    = cap->vRefNum;
@@ -3307,9 +3323,28 @@ void mm_mac_hold_file(MMCapture *cap)
     hpb.ioParam.ioPermssn    = fsCurPerm;
     hpb.ioParam.ioMisc       = 0;
     if (PBHOpenSync(&hpb) != noErr)
-        return;
+        return false;
     (void)mm_mac_close_file(cap->file.refNum);
     cap->file.refNum = hpb.ioParam.ioRefNum;
+
+    fcb.ioCompletion = 0;
+    fcb.ioNamePtr    = 0;
+    fcb.ioVRefNum    = 0;
+    fcb.ioRefNum     = cap->file.refNum;
+    fcb.ioFCBIndx    = 0;
+    /* ioFCBFlags' high byte is fcbFlags. */
+    return (Boolean)(PBGetFCBInfoSync(&fcb) == noErr
+                     && (fcb.ioFCBFlags & (MM_FCB_CAN_WRITE << 8)) != 0);
+}
+
+/* vcbAtrb bit 15 is the lock a user sets in the Finder, bit 7 the tab on
+   the cartridge. */
+Boolean mm_mac_volume_writable(short vRefNum)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+
+    return (Boolean)(vcb != (const VCB *)0
+                     && (vcb->vcbAtrb & 0x8080) == 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -3318,10 +3353,10 @@ void mm_mac_hold_file(MMCapture *cap)
 
 /*
  * Asked by whoever wants the answer, after a capture, and NOT by every
- * capture: it opens the image read/write to find out, and the panel —
- * which captures on every load and every mount — has no write path to
- * show a reason for (MM_WRITE_IMPLEMENTED).  MMProbe prints it.  It is
- * kept whole for the day writing returns (decisions 3 and 36).
+ * capture: it opens the image read/write to find out.  MMProbe prints it.
+ * The panel asks nothing here: what it greys the box for is in its row
+ * (mm_cdev.c, row_from_capture), and the mount itself finds out whether
+ * the file can be held for writing.
  */
 MMWriteDenial mm_mac_capture_denial(const MMCapture *cap)
 {
@@ -3461,6 +3496,7 @@ short mm_mac_installed_driver(void)
 }
 
 static void colour_icons(short ref);
+static void file_watch(short ref);
 
 #define MM_DCTL_OPENED     0x0020     /* dCtlFlags bit 5 */
 /* The lowest unit a driver of ours may take: below are the system's own
@@ -3609,6 +3645,7 @@ OSErr mm_mac_open_driver(short *drvrRefOut)
     }
     *drvrRefOut = ref;
     colour_icons(ref);
+    file_watch(ref);
     return noErr;
 }
 
@@ -3688,23 +3725,61 @@ static void colour_icons(short ref)
     ReleaseResource(h);
 }
 
+/*
+ * THE CHECK FOR A MOVED FILE ON AN HFS+ DISK (mac/mm_wtmod.c), on a machine
+ * that has such disks: once a boot, as the icons above, and never freed.
+ */
+static MMDriver *drvr_block(short drvrRef);
+
+/* A code resource copied into a system-heap block for the boot, or 0. */
+static void *boot_code(ResType type)
+{
+    Handle h = GetResource(type, 0);
+    Ptr    blk = 0;
+    Size   n;
+
+    if (h == 0)
+        return 0;
+    n   = GetHandleSize(h);
+    blk = NewPtrSys(n);
+    if (blk != 0)
+        BlockMove(*h, blk, n);          /* and flushes the caches */
+    ReleaseResource(h);
+    return blk;
+}
+
+static void file_watch(short ref)
+{
+    MMDriver *st = drvr_block(ref);
+
+    if (st != (MMDriver *)0 && st->watch == 0 && mm_mac_reads_hfs_plus())
+        st->watch = (Boolean (*)(const MMMount *))(uintptr_t)
+                    boot_code('MMwt');
+}
+
 static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
                         short drvrRef, short *driveOut, short *vRefOut);
 
-OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
+OSErr mm_mac_mount(MMCapture *cap, const MMDiscTOC *toc,
                    short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut)
 {
-    /*
-     * A writable mount is refused here rather than made read-only: the
-     * shadow it would have needed is parked, and a caller that asks for
-     * writing has a bug rather than a preference.  The driver refuses it
-     * again on the far side of the Control call — two refusals for one
-     * rule, because one of them is inside a Control call from the other.
-     */
-    if (writable)
-        return paramErr;
+    /* Asked for by the user, for this mount alone (decision 5); the driver
+       refuses it where the image is not one open file on a disk. */
+    if (!mm_mac_hold_file(cap) && writable)
+        return opWrErr;                 /* somebody else writes to it */
+    spec->writeProtected = (uint8_t)(writable ? 0 : 1);
+    spec->dc42 = (uint8_t)(cap->info.container == kMMContainerDiskCopy42);
+    if (writable && spec->dc42) {
+        MMDriver *st = drvr_block(drvrRef);
 
+        if (st != (MMDriver *)0 && st->resum == 0)
+            st->resum = (MMStatus (*)(const MMMapRef *, const MMDevice *,
+                                      uint8_t *, uint32_t))(uintptr_t)
+                        boot_code('MMck');
+        if (st == (MMDriver *)0 || st->resum == 0)
+            return memFullErr;
+    }
     spec->hostDrvrRefNum = cap->disk.drvrRefNum;
     spec->hostDriveNum   = cap->disk.driveNum;
     spec->hostBlockCount = cap->hostBlockCount;
@@ -3783,6 +3858,7 @@ OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
        (decision 53). */
     if (cap->disk.afpFork != 0)
         return extFSErr;
+    (void)mm_mac_hold_file(cap);
 
     /* The identity over the volume: the block serves the expanded
        volume's bytes, so volume byte N is N. */
@@ -3806,6 +3882,8 @@ OSErr mm_mac_mount_demand(void *block, uint32_t bytes, MMCapture *cap,
     spec->imageRefNum    = cap->file.refNum;
     spec->toc            = (const MMDiscTOC *)0;
     spec->demand         = block;
+    spec->writeProtected = 1;
+    spec->dc42           = 0;
 
     /*
      * Where a MOOF's tags go (decision 52): TagData in low memory, as a
@@ -3841,12 +3919,6 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
     spec->version        = MM_MOUNT_SPEC_VERSION;
     spec->driveNumber    = driveNum;
     /*
-     * Read-only always: mm_mac_mount refuses a writable mount before it
-     * gets here, and a remembered read/write flag is the mechanism that
-     * causes the accident this design exists to prevent (decision 5).
-     */
-    spec->writeProtected = 1;
-    /*
      * Which file this is, which the panel needs back after the reference
      * number has stopped meaning anything — see MMMountSpec.  A volume in
      * memory has no file of its own and carries the ARCHIVE's, which is
@@ -3856,6 +3928,8 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
     spec->imageFileID    = cap->fileID;
     for (i = 0; i < MM_FILE_EXT_LONGS; i++)
         spec->fileExt[i] = cap->fileExt[i];
+    if (cap->fileExt[0] == 0)
+        spec->fileExt[1] = spec->demand ? 0 : cap->info.payloadOffset;
     spec->follow         = cap->follow;
     spec->fileKept       = (uint8_t)mm_file_is_finders();
     spec->map            = &cap->composed;

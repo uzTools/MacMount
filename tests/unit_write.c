@@ -603,3 +603,106 @@ void test_shadow_volume(void)
         CHECK_EQ(none.bitmapBytes, 1024);
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* A Disk Copy 4.2 image's checksum, after its volume is written to    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The fixture, laid down in pieces on a disk of noise, written to through
+ * its map, and summed again.  The header must then hold what a sum over
+ * the file says, and nothing else on the disk may have moved but the
+ * bytes written and those four.
+ */
+void test_dc42_resum(void)
+{
+    static const uint32_t kScratch[] = { 512u, 1024u, 2048u };
+    uint8_t         *file, *disk, *want, scratch[2048], put[1536];
+    uint32_t         len, i, k, diskLen, chunk, sum;
+    int              pieces;
+    MMDc42Header     hd;
+    MMImageInfo      info;
+    MMExtentMap      virt, comp;
+    MMFileExtentList host;
+    MMMapRef         ref;
+    MMDevice         dev;
+    RWDisk           rw;
+
+    file = fixture_load("dc42_800k.image", &len);
+    if (!file)
+        return;
+    CHECK_EQ(mm_dc42_parse(file, 512, len, &hd), kMMOk);
+    diskLen = (len + 511u) / 512u * 512u * 2u + 65536u;
+    disk = (uint8_t *)malloc(diskLen);
+    want = (uint8_t *)malloc(diskLen);
+
+    memset(&info, 0, sizeof info);
+    info.container     = kMMContainerDiskCopy42;
+    info.payloadOffset = MM_DC42_HEADER_BYTES;
+    info.payloadBytes  = hd.dataSize;
+    info.sectorSize    = 512;
+    info.dataLength    = 512;
+    CHECK_EQ(mm_build_map(&info, &virt), kMMOk);
+
+    for (pieces = 1; pieces <= 7; pieces += 3) {
+        for (i = 0; i < diskLen; i++)
+            disk[i] = (uint8_t)(i * 31u + (i >> 9));
+        memset(&host, 0, sizeof host);
+        chunk = (len / (uint32_t)pieces) / 512u * 512u;
+        for (k = 0; k < (uint32_t)pieces; k++) {
+            uint32_t at = k * chunk;
+            uint32_t n  = k + 1u == (uint32_t)pieces ? len - at : chunk;
+            uint32_t to = 512u * 5u + k * (chunk + 512u * 9u);
+
+            host.extent[k].fileOffset   = at;
+            host.extent[k].byteCount    = n;
+            host.extent[k].deviceOffset = to;
+            memcpy(disk + to, file + at, n);
+        }
+        host.count      = (uint32_t)pieces;
+        host.totalBytes = len;
+        CHECK_EQ(mm_compose_map(&virt, &host, &comp), kMMOk);
+        mm_map_ref(&comp, &ref);
+        rw_init(&rw, disk, diskLen, &dev);
+
+        for (k = 0; k < sizeof kScratch / sizeof kScratch[0]; k++) {
+            uint8_t *copy = (uint8_t *)malloc(len);
+
+            /* Written across a seam, and over the volume's first block,
+               which shares its device block with the header. */
+            for (i = 0; i < sizeof put; i++)
+                put[i] = (uint8_t)(i * 7u + k + (uint32_t)pieces);
+            CHECK_EQ(mm_transfer_write(&ref, &dev,
+                                       pieces == 1 ? 100u : chunk / 512u - 2u,
+                                       3, put, scratch, sizeof scratch),
+                     kMMOk);
+            CHECK_EQ(mm_transfer_write(&ref, &dev, 0, 1, put, scratch,
+                                       sizeof scratch), kMMOk);
+            memcpy(want, disk, diskLen);
+            CHECK_EQ(mm_dc42_resum(&ref, &dev, scratch, kScratch[k]), kMMOk);
+
+            for (i = 0; i < host.count; i++)
+                memcpy(copy + host.extent[i].fileOffset,
+                       disk + host.extent[i].deviceOffset,
+                       host.extent[i].byteCount);
+            CHECK_EQ(mm_dc42_parse(copy, 512, len, &hd), kMMOk);
+            sum = mm_dc42_checksum(copy + MM_DC42_HEADER_BYTES, hd.dataSize,
+                                   0);
+            CHECK_EQ(hd.dataChecksum, sum);
+            /* And nothing but those four bytes. */
+            memcpy(want + host.extent[0].deviceOffset + 72u,
+                   disk + host.extent[0].deviceOffset + 72u, 4);
+            CHECK(memcmp(want, disk, diskLen) == 0);
+            free(copy);
+        }
+
+        /* Not a Disk Copy header where one should be: nothing written. */
+        disk[host.extent[0].deviceOffset + 83u] ^= 1u;
+        rw.writes = 0;
+        CHECK_EQ(mm_dc42_resum(&ref, &dev, scratch, 2048), kMMErrCorrupt);
+        CHECK_EQ(rw.writes, 0u);
+    }
+    free(want);
+    free(disk);
+    free(file);
+}

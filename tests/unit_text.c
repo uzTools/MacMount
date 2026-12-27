@@ -121,20 +121,12 @@ void test_text(void)
      * one must say why, because that is the whole of decision 3.
      */
     CHECK_STR(mm_write_denial_text(kMMWriteOk), "");
-    for (i = 1; i <= (int)kMMWriteDeniedNotBuilt + 2; i++) {
+    for (i = 1; i <= (int)kMMWriteDeniedTooBigToShadow + 2; i++) {
         const char *s = mm_write_denial_text((MMWriteDenial)i);
 
         CHECK(strlen(s) > 0);
         fits("denial", s);
     }
-
-    /*
-     * There is no write path yet (PARKED.md 2.4), so this is the reason
-     * the panel actually shows, every time.  It is checked by name rather
-     * than by index because the day writing exists, this is the line that
-     * should stop appearing.
-     */
-    CHECK(strlen(mm_write_denial_text(kMMWriteDeniedNotBuilt)) > 0);
 
     /* Containers and file systems: two independent facts, two strings,
        shown side by side on one line — so they are checked against half
