@@ -6701,6 +6701,21 @@ By hand:
 *Not run:* a real optimiser over a writable mount (its moves are decision
 58's, measured for reads), and what is under `Never run anywhere`.
 
+### When other mounters write a Disk Copy 4.2 checksum (2026-12-27)
+
+**Read from their code, not run: each makes the whole sum once, as the image
+is put away, and only if it was written to.** Each has one place that computes
+it, and none does it at a write.
+
+| program | when |
+|---|---|
+| MountImage 1.2ß2 (`INIT` 0, `$1e4`) | in its driver's close of the image, after the unmount; a flag its Prime sets says it was written to |
+| ShrinkWrap 2.0 and 3.5 (`$1e6`, `$522`) | as a drive marked for removal is closed; a "written" flag |
+| DiskDup+ (`DRVR`, `$5bc`) | when the volume has left the volume queue, from `accRun`, the driver's good-bye or a `ShutDwnInstall` procedure; a "written" flag |
+| Disk Copy 6 | never: its help says a mounted Disk Copy 4.2 image cannot be changed (`STR#` 411, 42) |
+
+What each leaves at a Shut Down with the volume up was not run.
+
 ### The bytes that writing cost (2026-12-27)
 
 6.0.8's MultiFinder at 512 KB had under 128 bytes of system heap to spare: a

@@ -1803,7 +1803,9 @@ last block and then only ejects. Nothing earlier in a shut down will do: a
 `ShutDwnInstall` procedure runs before the volumes go, and the volume cannot
 be unmounted from there while the Finder holds its Desktop file (-47; 6.0.8).
 A power cut leaves the old checksum. MacMount never checks it; Disk Copy
-does.
+does. MountImage, ShrinkWrap and DiskDup+ do the same, once as the image is put
+away (`VERIFIED.md` § `When other mounters write a Disk Copy 4.2 checksum
+(2026-12-27)`).
 
 *Writes are synchronous*, and one that covers part of a host block is a read,
 a change and a write.
