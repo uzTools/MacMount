@@ -214,6 +214,33 @@ five on Apple's mirror are compressed (decision 47); the fixture is
 `fixtures/ndif_seg1of3.bin`. *To close:* the box's wording, built, and the
 joined file compared with the parts' volume.
 
+### 2.63 An image of a partitioned disk mounts only its first HFS partition
+
+Asked by the maintainer, 2026-12-27. **Ruled the same day: the partition
+is chosen when the image is mounted, not when it is loaded.** Not built.
+
+*Claim.* An Apple Partition Map with several `Apple_HFS` partitions gives
+the first (`mm_apm_choose`, `src/mm_apm.c`), whose own system would have
+mounted them all; the others cannot be reached. `README.md` says so. The
+row says "partition 2 of 4", and those numbers count the map's entries,
+the map itself and the disk's driver among them, not the volumes.
+
+*Evidence.* Read in the code. No image with two HFS partitions is in
+`fixtures/` and none has been run.
+
+*What follows from the ruling:* one row an image, as now, and nothing
+asked of an image with one volume to offer. Detection has to keep every
+partition that could be mounted, and the mount to build its map for the
+one chosen: today the choice is made in `src/mm_detect.c`, before the row
+exists. A hybrid disc still shows its HFS volume (decision 31).
+
+*Open:* whether two partitions of one image can be mounted at once, which
+one row with one Mount button does not say; how the choice is shown; the
+same for a PC partition map.
+
+*To close:* an image with two HFS partitions, each chosen and mounted, on
+the floor and on 6.0.8.
+
 ### 2.48 Writing an image onto a real floppy — proposed, needs a decision
 
 Asked 2026-11-30 (Disk Copy's "Make a Floppy"). Not built. **Needs a
