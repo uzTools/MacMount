@@ -166,8 +166,11 @@ split one that is not compressed), either is an ordinary image.
   an open file's blocks, and the same two calls on 8.1 and 9.2.2
   (2026-12-26)`), after the fact and not before each write. Not known
   either: whether an optimiser running in the background changes the FCB
-  before it reuses the old blocks. *To decide:* whether an image on an HFS+
-  disk may be mounted writable.
+  before it reuses the old blocks. *Ruled* (the maintainer, 2026-12-27):
+  **an image on an HFS+ disk may be mounted writable**, with two
+  precautions: that check from `accRun`, which stops all writing once the
+  file has moved, and a line for users: do not optimise a disk while an
+  image on it is mounted.
 - **The File Manager's cache of the image file.** Writes by address go
   round it, so what it holds goes stale. Disk Copy flushes the file and
   calls `UTTrashBlocks` at mount and at close (same section); that call is
@@ -176,10 +179,21 @@ split one that is not compressed), either is an ordinary image.
 *Ruled* (the maintainer, 2026-12-26): **straight to the image**, no shadow
 file. **The panel's tick box decides** whether an image is mounted read
 only, and **every image, of any kind, mounts read only unless the user has
-acted.** The box's exact behaviour is still to be discussed.
+acted.**
 
-*To decide:* that behaviour; and self-mounting images, whose file is also a
-program and may carry a checksum. For comparison, on 8.1 the uncompressed
+*The box, ruled* (the maintainer, 2026-12-27): **ticked, read only, each
+time an image is loaded or unmounted; unticking it is for the next mount
+alone; greyed while the image is mounted, and wherever it cannot be written
+to** (compressed, split, a CD, on a locked disk, locked in Get Info). It is
+then a choice and no longer the file's locked bit (decision 35).
+
+*To decide:* whether a mount still locks the image file, and what becomes of
+the lock it had. Proposed, not ruled: no mount touches the bit; the file is
+held open for reading and writing instead, read-only mounts included; a file
+the user locked is held for reading and stays as it is. *Before it is
+built:* that such a hold leaves the file's modification date alone, and what
+0.9.2's own locks, left by a crash, need. Also self-mounting images, whose
+file is also a program and may carry a checksum. For comparison, on 8.1 the uncompressed
 `RadiusWare3.4.1.smi.bin` came up with neither its drive nor its volume
 marked locked, under its own driver and under Disk Copy 6.2 (measured,
 `VERIFIED.md` § `Apple's image drivers beside ours: the byte, the eject,
