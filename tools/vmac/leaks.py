@@ -84,6 +84,9 @@ what it parked.
             panel until one is not; then the panel closed and opened.
             Prints the open files after each.  PASS: no alert on the way,
             and the panel opens again.
+  lockedkept  kept, with the image's locked bit set before the boot, as a
+            user's Get Info sets it.  Held for reading, and still locked at
+            the end (decision 35).
   hold      System 6.0.8 under MultiFinder, 4 MB, one HFS image with its
             locked bit cleared before boot (an ordinary panel sets it
             again at Load).  Mount it, close the Control
@@ -111,7 +114,8 @@ from soak import (Boot, Incident, PASS, FAIL, HARNESS, SETUP,  # noqa: E402
                   VERDICT, IMAGES, SETUPS, REAL)
 from panel import (guard, MOUNT_BTN, CLOSE_BOX,     # noqa: E402
                    MOUNTED_DISK, TRASH, row_click)
-from hfsvol import make_volume                      # noqa: E402
+from hfsvol import (make_volume,                     # noqa: E402
+                    _catalog_file_record)
 
 SEGS = [os.path.join(REAL, "AppleShare_Client_3.8-%dof5.%s.bin"
                      % (i, "smi" if i == 1 else "part"))
@@ -145,6 +149,9 @@ SETUPS["kept"] = dict(system="6", mem="4M", multifinder=True,
 # Eight images, every one mounted that will.
 SETUPS["fill"] = dict(system="7", mem="4M", multifinder=False,
                       extfs=False, images=["hfs"] * 8)
+# The same with the image locked before the boot, as a user locks it.
+SETUPS["lockedkept"] = dict(system="6", mem="4M", multifinder=True,
+                            extfs=False, images=["hfs"])
 for _k in ("renamed", "moved", "movedvisit"):
     SETUPS[_k] = dict(system="6", mem="4M", multifinder=True,
                       extfs=False, images=["hfs"])
@@ -341,6 +348,14 @@ class LeakBoot(Boot):
                 self.finder_size(FINDER_K)
             if self.key == "hold":
                 self.unlock_images()
+            if self.key == "lockedkept":
+                hfs = ["hattrib", "+l", ":A Test.img"]
+                for c in (["hmount", self.imgvol], hfs, ["humount"]):
+                    soak.subprocess.run(c, check=True,
+                                        stdout=soak.subprocess.DEVNULL)
+            if self.key in ("kept", "lockedkept"):
+                self.before = self.host_state("A Test.img")
+                self.say("on the host before: %s" % (self.before,))
             return
         # Five segments, each unpacked into its two forks: a segment is
         # known by its 'bcm#' RESOURCE, so a raw copy would be a set with
@@ -589,20 +604,40 @@ class LeakBoot(Boot):
         self.settle(least=3.0)
         self.shot("reopened")
 
+    def host_state(self, name):
+        """(locked, modification date) of a file, off the host's copy."""
+        data = open(self.imgvol, "rb").read()
+        rec = _catalog_file_record(data, name, self.imgvol)
+        return (data[rec + 2] & 1,
+                int.from_bytes(data[rec + 48:rec + 52], "big"))
+
+    def lockedkept(self):
+        self.kept()
+
     def kept(self):
         """Open while mounted and closed once unmounted, with the panel
-        shut for both (decision 56)."""
+        shut for both (decision 56); held for writing unless the user
+        locked it, and the file itself as it was at the end (35)."""
         name = "A Test.img"
+        want = 0 if self.before[0] else 1
+
+        def held(where):
+            raw = [f for n, f in fcb_dump(self.ram).values() if n == name]
+            self.check([f[4] & 1 for f in raw] == [want],
+                       "%s, %s: held for %s" % (name, where,
+                       "writing" if want else "reading"))
 
         def is_open():
             return [r for r, (n, _) in fcb_dump(self.ram).items()
                     if n == name]
         self.mount_row(0, "mounted")
         self.fcbs("mounted, panel open")
+        held("mounted")
         self.close_panel()
         self.check_machine("closed")
         self.settle(least=3.0)
         self.fcbs("panel closed")
+        held("panel closed")
         self.check(len(is_open()) == 1,
                    "%s open once after the panel closed (%s)"
                    % (name, is_open()))
@@ -627,6 +662,11 @@ class LeakBoot(Boot):
         self.check(self.wait_for(lambda: not is_open(), 60),
                    "%s closed after the panel's Unmount" % name)
         self.shot("unmounted")
+        self.close_panel()
+        self.shutdown_flags([(name, 2)])
+        self.check(self.host_state(name) == self.before,
+                   "locked bit and date as before the boot: %s, %s"
+                   % (self.before, self.host_state(name)))
 
     def open_panel(self):
         if not OPTION_OPEN:
@@ -1489,7 +1529,7 @@ def main():
     ap.add_argument("scenario", choices=["orphans", "segments", "noroom",
                                          "refused", "refused7",
                                          "mfreuse", "segfinder", "hold",
-                                         "kept", "fill", "renamed",
+                                         "kept", "lockedkept", "fill", "renamed",
                                          "moved", "movedvisit", "floppy",
                                          "cuekept", "zkept", "copyduring"])
     ap.add_argument("--panel", default=panel.DEFAULT_PANEL)

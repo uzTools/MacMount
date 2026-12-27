@@ -46,7 +46,7 @@ decision 26.
 - 32. The shadow is the volume's size, preallocated, contiguous if possible (parked)
 - 33. The caller unmounts; the driver tears down; nothing calls back into the driver
 - 34. The floor is a budget; resident growth gets a floor run first
-- 35. Read-only status is the image file's locked bit; a mount locks it, and only our own lock is cleared
+- 35. The tick box is a choice; a mount holds the image file open and never touches its lock
 - 36. Unreachable code costs system heap; writing's wiring is out
 - 37. Read the catalog from disk, found by CNID, when FCBs are gone
 - 38. HFS+ as host everywhere; inside an image only where the File Manager reads it
@@ -77,9 +77,7 @@ decision 26.
 **Read-only by default, always.** Mounting read/write dirties an image
    even when the user touches nothing: HFS rewrites the MDB, the Finder
    writes window positions and updates the Desktop DB. *Amended by
-   decision 35: the checkbox is no longer an opt-in of ours but the image
-   file's own locked bit, and this build does not offer a writable mount
-   at all. The reasoning above is why.*
+   decision 35: this build does not offer a writable mount at all. The reasoning above is why.*
 
 ## 2. Announce protection: writeProt and wPrErr
 
@@ -581,58 +579,51 @@ floor is 512 KB under System 4.1. Where the two disagree the smaller
 one is the floor, and a run at 1 MB is no longer the run this rule
 asks for.
 
-## 35. Read-only status is the image file's locked bit; a mount locks it, and only our own lock is cleared
+## 35. The tick box is a choice; a mount holds the image file open and never touches its lock
 
-**The read-only status is the image file's own locked bit, and the
-file is locked for exactly as long as its volume is up.** Decisions 1
-and 3 described a preference the panel held for the length of a mount.
-What replaced it is smaller and harder to get wrong: there is no
-preference. The checkbox shows bit 0 of the image file's `ioFlAttrib`
-— the bit Get Info shows — read off the file rather than remembered.
-One fact in one place: two mechanisms that could disagree became one
-that cannot.
+**No mount changes the image file. It is held open for reading and writing
+for as long as the volume is up, read-only mounts included, so that nothing
+else can delete it or write to it. A file the user locked in Get Info is
+held for reading, stays locked, and the panel says so.** Ruled by the
+maintainer, 2026-12-27.
 
-*Ruled by the maintainer, 2026-12-12: lock at mount, unlock at
-unmount, and only what MacMount locked.* Loading reads the file and
-changes nothing. Mount locks a file that is not locked and records, in
-the driver's loaded list beside the row (decision 41), that MacMount
-set it. The panel's Unmount clears the bit only when that record says
-so; a lock the user set stays. A volume put away by the Trash, Put
-Away or an eject, with no panel involved, is unlocked at the next
-panel visit, when the row is found no longer mounted. A file on a
-volume that takes no change (a locked disk, a CD) is not tried. Every
-lock and unlock also moves the modification date of the folder that
-holds the file, so a System 6 Finder, which acts on the bit it read
-when it listed the folder, reads it again. What
-it replaced — loading locked, nothing ever unlocked — left every image
-ever loaded locked to every other program, with Get Info the only way
-back; its reason, that a panel cannot tell its own lock from the
-user's, is answered by the record.
+*What it replaced* (2026-12-12): Mount locked a file that was not locked and
+the unmount cleared that lock. It had to be remembered, and a restart with a
+volume up lost the memory: the file stayed locked.
 
-*The record is one bit*, the top bit of the entry's name length byte:
-a Str63's length never reaches 64, so it costs the driver no code and
-its block no byte, and the floor has room for neither (decision 34).
-It lives exactly as long as the session. **The known residue:** a
-restart or a crash while a volume is mounted loses it, and that file
-stays locked; Get Info undoes it. The panel re-reads the bit rather
-than caching it — on load, at mount and unmount, and on activation,
-the last because being brought to the front is when the user may have
-come back from Get Info.
+*Why the hold is enough.* It refuses a deletion and a second writer
+(`VERIFIED.md`, *What an open image file protects*). A rename goes through
+and does no harm: the file is known by its number (41). MountImage and Disk
+Copy 6.2 lock nothing either.
 
-*The panel does not offer to change it*, which is `MM_WRITE_IMPLEMENTED`
-being 0 in `mac/mm_cdev.c`. Every mount this build makes is read-only.
-`do_mount` still asks the question it will always ask, so the line
-that allows writing is written the way it will stay and is simply
-never true. *This does not make decision 5 sticky:* the bit is not the
-write choice, it is a property of the file that the write choice
-consults.
+*How.* `mm_mac_hold_file` opens the file a second time at Mount, with
+`fsCurPerm`, and closes the capture's path. Loading reads and holds nothing.
+Where another program is already writing to the file, `fsCurPerm` is refused
+and the path for reading is kept. The driver opens the file for the Finder
+(56) only once the panel's own is closed: a second open beside a writer is
+one for reading, and the hold would go with the panel.
 
-*And the limit, said once so it is not rediscovered as a bug.*
-`fLock` is a File Manager convention and stops nothing MacMount does:
-our writes reach the host disk's own driver at composed device
-offsets, where nothing consults it. It is what other software sees,
-and what the user sees. The gate on our own writes is
-`MMDevice.writeBlocks` and the constant above, and it always was.
+*The tick box* says how the image is mounted, not what the file's locked bit
+is. Ruled the same day, for the day this build can write: ticked, read-only,
+each time an image is loaded or unmounted; unticking it is for the next
+mount alone (5); greyed while mounted and wherever the image cannot be
+written to. Until then it is ticked and greyed, which is
+`MM_WRITE_IMPLEMENTED` being 0 in `mac/mm_cdev.c`: every mount this build
+makes is read-only.
+
+*A file the user locked* is said at the foot of the panel, "Locked in Get
+Info: it can only be read." Unticking the box will not unlock it: the lock
+is the user's word. The bit is read off the file at load, at mount and
+unmount, and when the panel is activated, never remembered.
+
+*Accepted:* the Finder no longer shows a padlock on a mounted image's file;
+and in decision 56's gap, the panel closed and the Finder not yet given its
+turn, nothing protects it. A file 0.9.2 or earlier left locked is the user's
+to unlock.
+
+*And the limit.* Neither a lock nor an open file stops a write of ours,
+which would reach the host disk's own driver at composed addresses. The gate
+on those is `MMDevice.writeBlocks` and the constant above.
 
 ## 36. Unreachable code costs system heap; writing's wiring is out
 
@@ -798,7 +789,7 @@ once is the machine's answer rather than ours.**
 *The list.* One row per loaded image — a small floppy, the name, and
 what the image is — and the controls under it act on whichever row is
 **selected**: Unload, Mount (retitled Unmount), and the tick box
-showing that image's locked bit. Five rows are visible; the sixth
+saying how it is mounted (35). Five rows are visible; the sixth
 image brings the scroll bar to life. Unload is grey while the selected
 image's volume is up, because the open image file is what stops the
 image being deleted out from under a mounted volume. Selection
@@ -934,9 +925,7 @@ reserve check already decides what the machine can afford.
 
 *What is kept is a location and an identity, and nothing that could be
 displayed:* where the file is, the volume's reference number, and the
-file's catalog node ID. And one bit beside them, never displayed:
-whether MacMount locked the file at mount, so a later visit clears
-only its own lock (decision 35). **The identity is what makes the location
+file's catalog node ID. **The identity is what makes the location
 safe.** Under System 6 Standard File hands back a working directory
 reference number, a table entry with a lifetime of its own, so a
 location resolved a quarter of an hour ago is not promised to still
@@ -1649,13 +1638,13 @@ exactly a floppy's size: detection is by content, and there is none.
 ## 56. The image file is open for exactly as long as its volume is mounted
 
 **Whichever program mounted it, and whether or not the panel is open, the
-image file is open while its volume is up, and is closed, and unlocked if
-the lock was ours (35), once the volume has gone.** Ruled by the
-maintainer, 2026-12-23.
+image file is open while its volume is up, for reading and writing where
+the system allows it (35), and is closed once the volume has gone.** Ruled
+by the maintainer, 2026-12-23; how it is held, 2026-12-27.
 
 *Why.* The driver reads the blocks the image had at mount, by address
 (33, 37). An open file cannot be deleted, so those blocks cannot be given
-to another file; the lock alone is one click in Get Info. A read of
+to another file. A read of
 blocks that changed hands shows wrong data on the mounted volume. A write
 would destroy another file, so a writable mount, if one is ever offered,
 needs this first (`PARKED.md`).
@@ -1663,11 +1652,11 @@ needs this first (`PARKED.md`).
 *What it replaces.* The program that mounted held the file. The system
 closes a program's files with the program: the panel's under 6.0.8's
 MultiFinder and on 9.2.2. And a volume put in the Trash with no panel open
-left its file open and locked until the next visit.
+left its file open until the next visit.
 
 *How: the driver opens it, as the Finder's.* `accRun` finds a mount whose
-file is another program's, and opens the file again while the Finder is
-the current program, which never quits (`mm_file_is_finders`). Without
+file was another program's and has been closed with it, and opens the file
+again while the Finder is the current program, which never quits (`mm_file_is_finders`). Without
 MultiFinder nothing closes a file but its owner, and the panel's own open
 file is kept as it is. A parked file is closed at the next `accRun`,
 whatever program is current.
@@ -1685,9 +1674,9 @@ code, `VERIFIED.md`).
 
 *Accepted:*
 
-- Between the panel closing and the Finder's next turn, the lock is all
-  that protects the file (6.0.8's MultiFinder gives the Finder no time
-  while the panel is in front).
+- Between the panel closing and the Finder's next turn, nothing protects
+  the file (6.0.8's MultiFinder and Mac OS 9). A writable mount must refuse
+  a write there.
 - A segmented image's first file is the one held open (47); the others
   are not.
 

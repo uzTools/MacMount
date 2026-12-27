@@ -95,7 +95,7 @@ UNMOUNT_BTN = MOUNT_BTN
 # Permanently inactive — it shows the image file's own locked bit and the
 # place to change that is Get Info (decision 35). Nothing clicks it; the
 # coordinate is here so the photographs can be checked against it.
-READ_ONLY_CHECK = centre(CP_ORIGIN, _ITEM["Locked"])
+READ_ONLY_CHECK = centre(CP_ORIGIN, _ITEM["Read-only"])
 
 # The panel window and the Mac OS 8 desktop.  All measured off the
 # photographs the steps below leave behind.

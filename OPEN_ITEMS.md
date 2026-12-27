@@ -148,18 +148,10 @@ split one that is not compressed), either is an ordinary image.
 
 *What it needs before a block is written:*
 
-- **The file open for as long as the mount, and open for writing.** The
-  driver writes by address: if the file were deleted under it, the write
-  would land in whatever file took its blocks. Decision 56 holds it open
-  for reading, which refuses a deletion but not a second writer; open for
-  reading and writing refuses both (measured, 6.0.8 and 7.0.1,
-  `VERIFIED.md` § `What an open image file protects, and who closes it
-  (2026-12-07)`).
-- **What takes the lock's place.** The locked bit is the read-only status
-  (decision 35), so a writable image is an unlocked one and the open file
-  is its only protection. Under 6.0.8's MultiFinder there is none between
-  the panel closing and the Finder's next turn (decision 56): a write
-  then has to wait or be refused.
+- **The file open for as long as the mount, and open for writing**: done,
+  for every mount (decisions 35 and 56). Left: under 6.0.8's MultiFinder and
+  on Mac OS 9 it is closed between the panel closing and the Finder's next
+  turn, and a write then has to be refused.
 - **The moves decision 58 does not see**: it lists them, an HFS+ disk among
   them. A write after one destroys another file's data. On HFS+ only
   `MapFBlock` from `accRun` could look (`VERIFIED.md` § `How Disk Copy finds
@@ -184,16 +176,10 @@ acted.**
 *The box, ruled* (the maintainer, 2026-12-27): **ticked, read only, each
 time an image is loaded or unmounted; unticking it is for the next mount
 alone; greyed while the image is mounted, and wherever it cannot be written
-to** (compressed, split, a CD, on a locked disk, locked in Get Info). It is
-then a choice and no longer the file's locked bit (decision 35).
+to** (compressed, split, a CD, on a locked disk, locked in Get Info).
 
-*To decide:* whether a mount still locks the image file, and what becomes of
-the lock it had. Proposed, not ruled: no mount touches the bit; the file is
-held open for reading and writing instead, read-only mounts included; a file
-the user locked is held for reading and stays as it is. *Before it is
-built:* that such a hold leaves the file's modification date alone, and what
-0.9.2's own locks, left by a crash, need. Also self-mounting images, whose
-file is also a program and may carry a checksum. For comparison, on 8.1 the uncompressed
+*To decide:* self-mounting images, whose file is also a program and may
+carry a checksum. For comparison, on 8.1 the uncompressed
 `RadiusWare3.4.1.smi.bin` came up with neither its drive nor its volume
 marked locked, under its own driver and under Disk Copy 6.2 (measured,
 `VERIFIED.md` § `Apple's image drivers beside ours: the byte, the eject,

@@ -3893,7 +3893,7 @@ INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # to change that is the Finder's Get Info — so nothing clicks it; the
 # coordinates are here because the write sequence below still names them
 # and will need them again if writing comes back.
-WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
+WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Read-only"]) for s in CP_ORIGIN}
 
 # The two buttons of ALRT -4044, the box a compressed image puts up at load,
 # in GLOBAL coordinates, worked out from mac/mm_cdev.r rather than measured

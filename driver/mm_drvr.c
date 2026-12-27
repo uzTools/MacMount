@@ -348,6 +348,20 @@ static Boolean drvr_host_present(MMMount *mnt)
     return true;
 }
 
+/* The image's FCB, or 0 when the mount's number no longer names the image:
+   its file was closed with the program that opened it. */
+static const uint8_t *drvr_file_fcb(const MMMount *m)
+{
+    const uint8_t *f = mm_fcb_of(m->imageRefNum);
+
+    if (f == (const uint8_t *)0
+        || *(const uint32_t *)f != m->imageFileID
+        || (*(const VCB *const *)(f + MM_FCB_VPTR_OFFSET))->vcbVRefNum
+           != m->imageVRefNum)
+        return (const uint8_t *)0;
+    return f;
+}
+
 /*
  * HAS THE IMAGE FILE BEEN MOVED UNDER US?  Asked before every read
  * (decision 58).  An open file cannot be deleted, but DiskExpress II moves
@@ -372,14 +386,11 @@ static Boolean drvr_file_stays(MMDriver *st, MMMount *m)
 
     if (m->fileExt[0] == 0 || m->imageRefNum == 0)
         return true;
-    f = mm_fcb_of(m->imageRefNum);
-    if (f == (const uint8_t *)0
-        || *(const uint32_t *)f != m->imageFileID)
+    f = drvr_file_fcb(m);
+    if (f == (const uint8_t *)0)
         return true;
     x = (const uint32_t *)(f + MM_FCB_EXTREC_OFFSET);
     v = *(const VCB *const *)(f + MM_FCB_VPTR_OFFSET);
-    if (v->vcbVRefNum != m->imageVRefNum)
-        return true;
     if (x[0] == m->fileExt[0] && x[1] == m->fileExt[1]
         && x[2] == m->fileExt[2])
         return true;
@@ -1714,14 +1725,14 @@ static short drvr_eject_watch(MMDriver *st, MMMount *m)
  * which no volume of this driver's can be, so nothing comes back here
  * (decision 33).
  *
- *   - a mount whose file is another program's: opened, for reading, when
- *     the Finder is the program asking (mm_file_is_finders).  By then the
- *     other program may have gone and its open file with it -- 6.0.8's
- *     MultiFinder gives the Finder no time while the panel is in front --
- *     so the file is looked for where the loaded list says it is;
- *   - a kept file whose mount has gone: closed, and unlocked if the lock
- *     was MacMount's (decision 35, MM_LOADED_WE_LOCKED).  Whichever
- *     program is asking: a file is closed by its number.
+ *   - a mount whose file was another program's and has been closed with
+ *     that program: opened again when the Finder is the program asking
+ *     (mm_file_is_finders), looked for where the loaded list says it is.
+ *     Not before it is closed: while the panel holds it for writing, a
+ *     second open is one for reading, and the hold would go with the panel
+ *     (decision 35);
+ *   - a kept file whose mount has gone: closed.  Whichever program is
+ *     asking: a file is closed by its number.
  *
  * A volume whose disk is out is left for later: any call about it would
  * stop the machine and ask for the disk.
@@ -1794,19 +1805,24 @@ static __attribute__((noinline)) void drvr_keep_files(MMDriver *st)
     MMFilePB       pb;
     Str255         name;
     MMMount       *m;
-    MMLoadedImage *e;
     int            k;
 
     for (m = st->mount; m < DRVR_END(st); m++) {
         if (m->inUse != MM_SLOT_USED || m->imageRefNum == 0
-            || !mm_file_is_finders() || drvr_disk_is_out(m->imageVRefNum))
+            || !mm_file_is_finders() || drvr_disk_is_out(m->imageVRefNum)
+            || drvr_file_fcb(m) != (const uint8_t *)0)
             continue;
         m->inUse = MM_SLOT_NOFILE;
         if (drvr_find_file(st, m->imageFileID, m->imageVRefNum, &pb, name)) {
             pb.h.ioParam.ioVersNum = 0;
-            pb.h.ioParam.ioPermssn = fsRdPerm;
             pb.h.ioParam.ioMisc    = 0;
-            if (PBHOpenSync(&pb.h) == noErr) {
+            /* As mm_mac_hold_file: whatever is allowed, then reading. */
+            pb.h.ioParam.ioPermssn = fsCurPerm;
+            if (PBHOpenSync(&pb.h) != noErr) {
+                pb.h.ioParam.ioPermssn = fsRdPerm;
+                (void)PBHOpenSync(&pb.h);
+            }
+            if (pb.h.ioParam.ioResult == noErr) {
                 m->imageRefNum = pb.h.ioParam.ioRefNum;
                 m->inUse       = MM_SLOT_KEPT;
             }
@@ -1817,14 +1833,10 @@ static __attribute__((noinline)) void drvr_keep_files(MMDriver *st)
     for (k = 0; k < MM_DRVR_MAX_MOUNTS; k++) {
         short    ref = (short)st->orphanRefNum[k];
         uint32_t id  = st->orphanFileID[k];
-        short    vRef;
-        long     dir;
 
         if ((st->orphanRefNum[k] & MM_ORPHAN_KEPT) == 0)
             continue;
-        /* Closed only while the number still names the image.  The open
-           file also says where the image is NOW: the Finder may have
-           renamed it or moved it to another folder since the mount. */
+        /* Closed only while the number still names the image. */
         pb.fcb.ioCompletion = 0;
         pb.fcb.ioNamePtr    = name;
         pb.fcb.ioVRefNum    = 0;
@@ -1832,28 +1844,9 @@ static __attribute__((noinline)) void drvr_keep_files(MMDriver *st)
         pb.fcb.ioFCBIndx    = 0;
         if (PBGetFCBInfoSync(&pb.fcb) == noErr
             && (uint32_t)pb.fcb.ioFCBFlNm == id) {
-            vRef = pb.fcb.ioFCBVRefNum;
-            dir  = pb.fcb.ioFCBParID;
-            if (drvr_disk_is_out(vRef))
+            if (drvr_disk_is_out(pb.fcb.ioFCBVRefNum))
                 continue;
             (void)PBCloseSync((ParmBlkPtr)&pb);
-            e = drvr_entry(st, id, vRef);
-            if (e != 0 && (e->name[0] & MM_LOADED_WE_LOCKED) != 0) {
-                e->name[0] &= (uint8_t)~MM_LOADED_WE_LOCKED;
-                pb.h.fileParam.ioNamePtr = name;
-                pb.h.fileParam.ioVRefNum = vRef;
-                pb.h.fileParam.ioDirID   = dir;
-                (void)PBHRstFLockSync(&pb.h);
-                /* The folder's date moves, or a System 6 Finder goes on
-                   showing the lock (mm_mac_file_lock). */
-                pb.ci.dirInfo.ioNamePtr   = 0;
-                pb.ci.dirInfo.ioFDirIndex = -1;
-                pb.ci.dirInfo.ioDrDirID   = dir;
-                if (PBGetCatInfoSync(&pb.ci) == noErr) {
-                    pb.ci.dirInfo.ioDrMdDat = LMGetTime();
-                    (void)PBSetCatInfoSync(&pb.ci);
-                }
-            }
         }
         st->orphanRefNum[k] = 0;
         st->orphanFileID[k] = 0;

@@ -226,9 +226,8 @@ void test_text(void)
      */
     /*
      * What a mounted row says, both ways.  The short one is what every
-     * system says; the long one is Mac OS 9, where the panel is its own
-     * process and closing it closes the image file, so the file's locked
-     * bit is what is left protecting it.  Both have to fit a ROW, and the
+     * system says; the long one is a volume whose image file nothing holds
+     * open, so nothing protects it.  Both have to fit a ROW, and the
      * long one must actually say something different -- a version that
      * quietly returned the same string would pass every other check here.
      */
@@ -236,7 +235,7 @@ void test_text(void)
     fits_row("mounted", mm_mounted_text(1));
     fits_row("mounted, own process", mm_mounted_text(0));
     CHECK(strcmp(mm_mounted_text(0), mm_mounted_text(1)) != 0);
-    CHECK(strstr(mm_mounted_text(0), "lock") != NULL);
+    CHECK(strstr(mm_mounted_text(0), "not held") != NULL);
 
     /* A refused mount, in its two pieces.  Every file system has the
        first but HFS, which needs nothing anywhere; the second is empty

@@ -406,6 +406,16 @@ set 1, read after lock 0, RstFLock 0, bit after reset 0`. The lock stops
 nothing we do (our I/O goes to the disk driver). *Where:* `mac/mm_probe.c`,
 `say_flock_spike`.
 
+### `fsCurPerm` beside a writer is one of two things, and neither is a hold
+
+On the Plus ROM an open with `fsCurPerm` (0) writes if nobody else does; a
+file whose locked bit is set opens for reading; beside another path that
+writes it is refused. *Read:* the ROM's `PermssnChk`. *Measured* (6.0.8,
+7.0.1, 4.1): an unlocked file opens for writing, a locked one for reading,
+and closing a path that wrote nothing leaves the file's modification date.
+The refusal beside a writer is read, not run. *Where:* `mac/mm_mac.c`
+`mm_mac_hold_file`; `driver/mm_drvr.c` `drvr_keep_files`.
+
 ### `MapFBlock` cannot be called from a driver's Prime
 
 The File Manager's `MapFBlock` (vector `$6FC`) says where any byte of an
@@ -678,14 +688,13 @@ deleted the image under its mounted volume; an unlock after that left
 the Finder refusing the unlocked file. Get Info, or closing and
 reopening the folder's window, re-reads the bit. So does moving the
 modification date of the folder that holds the file (`ioDrMdDat`, the
-root included), which is what the panel now does with every lock and
-unlock it makes: the drag is refused while mounted and taken after
+root included), which is what the panel did with every lock and
+unlock it made (none since decision 35 changed, 2026-12-27): the drag is refused while mounted and taken after
 Unmount, with the window open throughout, in the root and in a folder,
 Finder alone and MultiFinder. 7.5.3 moves a locked file to the Trash
 and Empty Trash refuses: "The Trash cannot be emptied, because all of
 the items in it (other than folders) are locked. To delete locked
-items, hold down the Option key while you choose Empty Trash." *Where:*
-`mm_mac_file_lock` (`mac/mm_mac.c`).
+items, hold down the Option key while you choose Empty Trash."
 
 ### An open file's control block follows it when the Finder moves it
 

@@ -79,12 +79,12 @@ A Plus at 1 MB with 36 volumes through one `DRVR`, from a build with the
 count raised; 36 is where the harness stopped. The shipped 8 and 24 are a
 choice (decision 40; limits in `MACOS-NOTES.md`).
 
-### Read-only, and locked
+### Read-only
 
-Every mount is read-only, and the image file is locked while it is
-mounted: the file's own locked bit, shown by Get Info and by the panel's
-checkbox. The Finder will not let it be thrown away under the volume.
-Unmounting clears the lock again, unless you had locked the file first.
+Every mount is read-only, and mounting changes nothing in the image file,
+its date and its lock included. The file is kept open while its volume is
+up, so nothing else can delete it or write to it. An image you locked in Get
+Info stays locked, and the panel says so.
 Writing into a shadow file was built and measured, and is parked for
 system heap: `PARKED.md` §2.4.
 

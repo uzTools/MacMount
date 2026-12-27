@@ -625,17 +625,9 @@ MMStatus mm_mac_find_file(short hostVRefNum, uint32_t fileID,
 /* A progress box's Cancel (item 1), Escape or Command-period, polled. */
 Boolean mm_mac_box_stop(DialogPtr dlg);
 
-/*
- * Set or clear the image file's locked bit, by location (decision 35: a
- * mount locks it, and the panel clears only the lock it set).  It is
- * what other software sees; it stops nothing MacMount does.
- */
-OSErr mm_mac_file_lock(short vRefNum, long dirID, ConstStr255Param name,
-                       Boolean lock);
-
-/* Whether the volume takes a change at all: not locked by the user or by
-   its tab, and not a CD. */
-Boolean mm_mac_volume_writable(short vRefNum);
+/* The capture's file held for a mount: open for reading and writing where
+   the system allows it, so that nobody else can write (decision 35). */
+void mm_mac_hold_file(MMCapture *cap);
 
 /*
  * Why writing into this image would be refused, or kMMWriteOk — asked
@@ -1087,8 +1079,7 @@ short mm_mac_volume_dated(uint32_t date, short notDrvr);
  */
 
 /* Whether the driver holds the image file of the mount on this drive open
-   for as long as the volume is up (drvr_keep_files), so that the lock is
-   not all that protects it. */
+   for as long as the volume is up (drvr_keep_files). */
 Boolean mm_mac_mount_kept(short drvrRef, short driveNum);
 
 /* MultiFinder or System 7 running: _OSDispatch implemented. */

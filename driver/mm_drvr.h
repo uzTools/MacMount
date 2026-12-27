@@ -563,7 +563,7 @@ typedef struct {
     /*
      * Whether that open file is already the Finder's (mm_file_is_finders):
      * it then lasts as long as the mount.  Otherwise it goes when the
-     * program that opened it does, and the driver's accRun opens the
+     * program that opened it does, and the driver's accRun then opens the
      * driver's own (`drvr_keep_files`).
      */
     uint8_t     fileKept;
@@ -604,17 +604,9 @@ typedef struct {
 
 struct MMDriver;
 
-/*
- * WHETHER MACMOUNT LOCKED THE IMAGE FILE, kept in the entry's name
- * length byte (decision 35).  The name is a Str63, so its length never
- * reaches 64 and the top bit is free: the flag costs the driver no code
- * and its block no byte (decision 34 -- the floor has no room for
- * either).  Written by mm_cdev.c's save_loaded; read by its
- * restore_loaded and, when a mount goes, by the driver's accRun, which
- * unlocks the file and clears the bit (drvr_file_release).
- */
-#define MM_LOADED_WE_LOCKED   0x80
-/* And whether the file was on a file server, which is what the row says
+/* The loaded entry's name is a Str63, so its length byte has its top two
+   bits free. */
+/* Whether the file was on a file server, which is what the row says
    while that server's volume is not mounted (the name never reaches 64,
    so this bit is free too). */
 #define MM_LOADED_ON_SERVER   0x40

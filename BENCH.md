@@ -74,12 +74,12 @@ same panel; rewrite them on the LC475.
 
 - [ ] **Unmount at once.** Mount an image, then the panel's Unmount
       straight away: the volume gone, no alert, the row says Mount.
-- [ ] **Locked only while mounted.** Load an image that is not locked:
-      Locked box clear. Mount: ticked, and the Finder's Get Info says
-      Locked. Unmount: both clear. Mount, drag the volume to the
-      **Trash**, close and reopen the panel: clear.
-- [ ] **A lock of yours stays.** Lock an image in Get Info, Load, Mount,
-      Unmount: still locked.
+- [ ] **The file left alone.** Mount an image that is not locked: Get Info
+      does not say Locked. Unmount: not locked, its Modified date as
+      before.
+- [ ] **A lock of yours stays, and is said.** Lock an image in Get Info,
+      Load: "Locked in Get Info: it can only be read." at the foot of the
+      panel. Mount, Unmount: still locked.
 - [ ] **The walk's box.** Drag the hard disk's icon onto the panel:
       within a second a box naming what is being looked at, "Disk images
       found: N", Cancel. Click **Cancel**: "Stopped after looking at N
@@ -142,14 +142,14 @@ swap. Read each floppy back on the Plus before trusting it.
 With a panel built from `main` once it is there, the panel CLOSED for
 every step after the mount.
 
-- [ ] **Plus, 6.0.8**: mount an image, close the panel, unlock the image
-      in Get Info, drag it to the Trash; expect the Finder to refuse.
-      Drag the volume to the Trash; the image's Get Info is unlocked.
+- [ ] **Plus, 6.0.8**: mount an image, close the panel, drag the image to
+      the Trash; expect the Finder to refuse. Drag the volume to the
+      Trash, then the image: it goes.
 - [ ] **LC475, 7.6.1**: the same; then a long Finder copy out of one
       image while another's volume goes to the Trash; expect the copy to
       end and compare (copy-back).
 - [ ] **iMac G3, OS 9**: the same as the Plus, with the image on the hard
-      disk: the unlocking has not been seen on 9.
+      disk.
 
 ## Session 16 — the driver opened at startup (decision 57)
 

@@ -274,15 +274,14 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     {
     /*
      * The one static text here with words in it, and it carries two
-     * things the rows cannot: that every mount is read-only, which is
-     * why the tick box is inactive (decision 3 wants the reason for a
-     * disabled control displayed, and this reason is the same for every
-     * image), and that the image file is locked while its volume is up,
-     * which the tick box shows (decision 35).
+     * things the rows cannot: what to do, and that every mount is
+     * read-only, which is why the tick box is inactive (decision 3 wants
+     * the reason for a disabled control displayed, and this reason is the
+     * same for every image).
      */
     /*  1 */ {  2,  89,  28, 318}, StaticText{ disabled,
                  "Load an image and mount it: its volume appears "
-                 "read-only and its file is locked." },
+                 "read-only." },
     /*
      * Load, and it is the only button up here now.  Install went with
      * the installer application, which is a separate program and is also
@@ -355,15 +354,13 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * taken from somewhere that was not using it.
      */
     /* 16 */ {203,  89, 223, 157}, Button    { enabled,  "Unload" },
-    /* 17 */ {203, 165, 223, 233}, Button    { enabled,  "Mount" },
+    /* 17 */ {203, 161, 223, 229}, Button    { enabled,  "Mount" },
     /*
-     * "Locked" rather than "Read-only", because the space left beside two
-     * buttons is 77 pixels and because it is the more accurate word: what
-     * the box shows is bit 0 of the file's ioFlAttrib, which is the bit
-     * the Finder's Get Info calls Locked.  A mount sets it on a file that
-     * was not locked, and Unmount clears it again (decision 35).
+     * How the selected image is mounted (decision 35).  85 pixels: the
+     * title is Chicago 12, and Mount gives up four of the eight that were
+     * between it and Unload.
      */
-    /* 18 */ {205, 241, 221, 318}, CheckBox  { enabled,  "Locked" },
+    /* 18 */ {205, 233, 221, 318}, CheckBox  { enabled,  "Read-only" },
 
     /*
      * The frame, the divider, the small floppies, a box around each

@@ -1516,7 +1516,7 @@ boots a read-only CD and has no live mode over a writable host).
 | 7.5.3 plain locked file | taken | refused: "The Trash cannot be emptied, because all of the items in it (other than folders) are locked. To delete locked items, hold down the Option key while you choose Empty Trash." (`lock-753-plain-empty-refused.png`) | stays in the Trash |
 | 7.5.3 mounted locked image, file held open | taken | refused, same text (`lock-753-mounted-empty-refused.png`) | volume still mounted |
 
-**The lock with the folder's date moved (`mm_mac_file_lock`, decision 35).**
+**The lock with the folder's date moved (`PBHSetFLock`, decision 35).**
 Same machine, 6.0.8 unless named, MMTest's window opened BEFORE the
 panel and left open through the mount, the panel closed, the drag made
 (the case the rows above left the file deletable in). Stock = the panel
@@ -6504,6 +6504,36 @@ compressed. 8.1 and 9.2.2 by their photographs.
 Not run: DiskExpress II in the background, a move while a read is in
 flight, a file left in two or three pieces, any optimiser above 6.0.8
 against this build, real hardware.
+
+### A mount holds the image file and leaves its lock alone (decision 35, 2026-12-27)
+
+**Measured, emulated, one run each: the image file is open for writing while
+its volume is up, panel or no panel, and for reading where the user had
+locked it; its locked bit and modification date after Shut Down are those
+from before the boot.** Mount, panel closed, volume to the Trash, panel
+opened, Mount, Unmount, Shut Down (`tools/vmac/leaks.py kept` and
+`lockedkept`): the open file's `fcbFlags` read out of RAM, bit and date off
+the host's catalog.
+
+| tier | file | held | bit and date |
+|---|---|---|---|
+| 6.0.8, MultiFinder, 4 MB | not locked | for writing; the driver's own once the panel has closed (`keep 7 2`) | unchanged |
+| the same | locked by the user | for reading, the same way | unchanged, locked |
+| 4.1, 512 KB | not locked | for writing | unchanged |
+| 7.0.1 | not locked; locked | for writing; for reading | unchanged |
+| 8.1 | not locked | open with the panel closed, closed after the Trash | not locked on the host |
+| 9.2.2, HFS+ disk | not locked | log `keep 2 2`, `close 194` | Get Info while mounted and after: not locked, same dates |
+
+- Compressed (`zkept`) and by its cue sheet (`cuekept`), 6.0.8: open once
+  while mounted, closed after.
+- A locked file's row: "Locked in Get Info: it can only be read." at the
+  foot, photographed on 6.0.8 and 7.0.1. "Read-only" fits beside Unmount,
+  photographed on 4.1, 6.0.8, 7.0.1, 8.1 and 9.2.2.
+- `.MacMount` 9694 → 9646 bytes, the panel 34102 → 33444; 4.1 at 512 KB
+  `open -32 8`; 6.0.8's MultiFinder at 512 KB loads and mounts two in turn.
+
+Not run: an image another program is already writing to; the message with
+both lines of the foot in use; a file locked by 0.9.2; real hardware.
 
 ### Mac OS 9.2.2: a moved image followed on HFS, and Speed Disk 5.0 on HFS+ (2026-12-27)
 

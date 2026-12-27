@@ -492,7 +492,7 @@ const char *mm_mounts_full_text(void)
 const char *mm_mounted_text(int fileOutlivesPanel)
 {
     return fileOutlivesPanel ? "Mounted."
-                             : "Mounted. Only its lock protects it.";
+                             : "Mounted. Its file is not held open.";
 }
 
 const char *mm_filesystem_text(MMFilesystem fs)

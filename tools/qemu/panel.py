@@ -198,6 +198,7 @@ DESKTOP = (200, 450)
 CD_TITLE = (220, 71)
 CD_TITLE_MOVED = (560, 320)
 IMAGE_IN_WINDOW = (110, 51)      # Test.img, relative to the title bar
+IMAGE_IN_WINDOW_KEPT = (-22, 175)   # and with MMLog beside it (--kept)
 PANEL_TITLE = (215, 88)
 
 # The Special menu, and how far down "Empty Trash" is.  Measured off the
@@ -422,7 +423,8 @@ def check_copied(disk, image_path, stem):
             "pointer actually was" % stem)
 
 
-def copy_image(mac, stem, volume, disk, image_path, fragment=False):
+def copy_image(mac, stem, volume, disk, image_path, fragment=False,
+               kept=False):
     """Have the Finder put Test.img on the host disk.
 
     Nothing on Linux writes HFS+, so an image reaches a Mac OS Extended
@@ -447,9 +449,9 @@ def copy_image(mac, stem, volume, disk, image_path, fragment=False):
 
     # Off the panel before anything else happens.
     mac.drag(CD_TITLE[0], CD_TITLE[1], CD_TITLE_MOVED[0], CD_TITLE_MOVED[1])
+    inside = IMAGE_IN_WINDOW_KEPT if kept else IMAGE_IN_WINDOW
     image = IMAGE_ICON_FRAG if fragment else (
-        CD_TITLE_MOVED[0] + IMAGE_IN_WINDOW[0],
-        CD_TITLE_MOVED[1] + IMAGE_IN_WINDOW[1])
+        CD_TITLE_MOVED[0] + inside[0], CD_TITLE_MOVED[1] + inside[1])
 
     # The destination, open and out of the panel's way, before anything is
     # dragged at it.
@@ -874,7 +876,8 @@ def run(args, work):
         volume = BOOT_VOLUME
         if args.host_disk:
             copy_image(mac, stem, args.host_volume, host, args.image,
-                       fragment=args.fragment_host)
+                       fragment=args.fragment_host,
+                       kept=args.kept)
             volume = args.host_volume
 
         if args.survive:
