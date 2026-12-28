@@ -6701,6 +6701,37 @@ By hand:
 *Not run:* a real optimiser over a writable mount (its moves are decision
 58's, measured for reads), and what is under `Never run anywhere`.
 
+### Writing to Disk Copy 6 Read/Write images, PC and ProDOS disks (2026-12-28)
+
+**Measured, emulated: a Disk Copy 6 Read/Write image, a PC's disk and a
+ProDOS one take what the Finder writes, and are whole afterwards.** The host
+read each after Shut Down: HFS with `tools/vmac/hfscheck.py`, FAT and ProDOS
+with a checker written for the run (both FATs, chains, bitmap, counts).
+
+*What Disk Copy 6.2 makes* (8.1, Create New Image, 10 MB; `Untitled.img`):
+type `dimg`, a `'bcem'` of one stored chunk and the end marker, checksum 0. The same image
+converted to Read-Only: type `rohd`, two stored and one empty chunk before
+the tail, a checksum. Disk Copy mounts by the type: a one-chunk image without
+a checksum typed `rohd` came up locked there, and has its box free here.
+
+| 8.1, Quadra, by hand | written | after |
+|---|---|---|
+| `Untitled.img` | folder; 838484-byte file | whole, the file equal; Disk Copy mounted it, "Checksum: none", between the two |
+| FAT16, 19.5 MB, partition 1 | the same | whole, the file equal, nothing outside the partition changed |
+| FAT12, 720K | file, folders, one before a Shut Down with it up | whole |
+| ProDOS 800K in Disk Copy 4.2 | the same | whole, the header's checksum the data's |
+| the Read-Only conversion, `RadiusWare3.4.1.smi.bin` | box grey | the `.smi` unchanged |
+
+A second New Folder on the ProDOS disk fails with -37: "untitled folder 2" is
+longer than the 15 characters ProDOS allows.
+
+`leaks.py writendif` (800K; `write`'s runs): PASS on 6.0.8 at 1 MB and 7.0.1 at 4 MB. `'MMcp'`
+grew by 148 bytes, and 6.0.8's MultiFinder at 512 KB still mounts three
+images (`--fill`).
+
+*Not run:* PC and ProDOS disks written on 7.5.3 or 9.2.2; a disk a PC or an
+Apple II made; FAT32; a Read/Write image of ShrinkWrap's.
+
 ### When other mounters write a Disk Copy 4.2 checksum (2026-12-27)
 
 **Read from their code, not run: each makes the whole sum once, as the image

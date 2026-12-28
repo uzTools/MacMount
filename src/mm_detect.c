@@ -1007,6 +1007,8 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
        what the mount compares its own compilation against. */
     info->ndifVolumeBytes = map->totalBytes;
     info->ndifMapInDataFork = (uint8_t)(inDataFork ? 1 : 0);
+    info->ndifReadWrite = (uint8_t)mm_ndif_read_write(
+        rsrc, rsrcAt, rsrcLen, buf, MM_SCRATCH_MIN, map, &info->ndifSeg);
     return kMMOk;
 }
 
@@ -1584,6 +1586,9 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
     case kMMFSHFS:
     case kMMFSHFSPlus:
     case kMMFSMFS:
+    /* Through whatever extension mounts them: PC Exchange (decision 55). */
+    case kMMFSFAT:
+    case kMMFSProDOS:
         return kMMWriteOk;
     case kMMFSISO9660:
     case kMMFSHighSierra:

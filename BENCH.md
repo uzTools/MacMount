@@ -176,6 +176,8 @@ host's check (`tools/vmac/hfscheck.py`).
 - [ ] **LC475, 7.6.1**: the same two, and a long Finder copy in while MMLog
       is open.
 - [ ] **iMac G3, OS 9**: a raw image on the HFS+ disk, both ways of ending.
+- [ ] **LC475**: a "Read/Write" image made in Disk Copy 6, written to, then
+      opened in Disk Copy again; and a PC floppy image, where PC Exchange is.
 - [ ] **Lock an image in Get Info**: the box is grey and the panel says so.
 
 ## Session 4 — the iMac G3, no drive

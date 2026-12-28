@@ -1031,7 +1031,8 @@ static void known(const char *name, MMFilesystem fs, MMContainer container,
     CHECK_EQ(info.payloadBytes, payload);
     CHECK_EQ(mm_media_kind(&info), kind);
     CHECK_STR(info.volName, volName);
-    CHECK(info.denial != kMMWriteOk);
+    CHECK_EQ(info.denial == kMMWriteOk,
+             fs == kMMFSFAT || fs == kMMFSProDOS || fs == kMMFSHFSPlus);
     CHECK(mm_mount_what_text(info.fs)[0] != '\0');
 }
 
@@ -2576,6 +2577,8 @@ void test_detect_real(void)
         CHECK_EQ(info.fs, kMMFSHFS);
         CHECK_STR(info.volName, "RadiusWare v3.4.1");
         CHECK_EQ(len, 1494528);
+        /* A read/write image's map, and a program: never written to. */
+        CHECK_EQ(info.ndifReadWrite, 0);
 
         /* The whole disk is in the file, which is what "uncompressed"
            means here, and the volume is the floppy less its tail. */

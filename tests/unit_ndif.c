@@ -593,6 +593,44 @@ void test_ndif_detect(void)
         CHECK(info.ndifDataBytes < info.payloadBytes);
         CHECK_EQ(info.ndifMapInDataFork, 1);
         CHECK_STR(info.volName, "Test Volume");
+        CHECK_EQ(info.ndifReadWrite, 0);
+    }
+    /* A read/write image, and what is not one: with gaps, with a checksum,
+       with a program in its fork. */
+    CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.ndifReadWrite, 0);
+    {
+        uint32_t len, i, at;
+        uint8_t *b = fixture_load("ndif_800k_rw.bin", &len);
+        uint8_t  scratch[MM_SCRATCH_MIN];
+        MemImage img;
+        MMReader r;
+
+        CHECK(b != NULL);
+        if (b) {
+            img.data = b; img.len = len; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_detect(&r, scratch, sizeof scratch, &g_dw, &info),
+                     kMMOk);
+            CHECK_EQ(info.container, kMMContainerNDIF);
+            CHECK_EQ(info.denial, kMMWriteOk);
+            CHECK_EQ(info.ndifReadWrite, 1);
+
+            at = info.ndifMapOffset + 80u;
+            b[at + 3] = 1;
+            CHECK_EQ(mm_detect(&r, scratch, sizeof scratch, &g_dw, &info),
+                     kMMOk);
+            CHECK_EQ(info.ndifReadWrite, 0);
+            b[at + 3] = 0;
+
+            for (i = at; i + 4u <= len; i++)
+                if (memcmp(b + i, "vers", 4) == 0)
+                    memcpy(b + i, "CODE", 4);
+            CHECK_EQ(mm_detect(&r, scratch, sizeof scratch, &g_dw, &info),
+                     kMMOk);
+            CHECK_EQ(info.ndifReadWrite, 0);
+            free(b);
+        }
     }
 }
 

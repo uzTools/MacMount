@@ -1160,6 +1160,13 @@ typedef struct {
                                       512 bytes of it */
     uint8_t       ndifMapInDataFork;
     /*
+     * A Disk Copy 6 READ/WRITE image, which is an NDIF made to be written
+     * to: the whole disk stored in one piece, no checksum in the block
+     * map, not cut into segments, and no program in the resource fork (a
+     * self-mounting image can have the other three; decision 59).
+     */
+    uint8_t       ndifReadWrite;
+    /*
      * WHICH SEGMENT of WHICH SET this file is, or a count of zero for
      * the ordinary image that was never cut up.
      *
@@ -1453,6 +1460,15 @@ MMStatus mm_build_map_udif(const MMImageInfo *info, const MMReader *r,
 MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
                           void *scratch, uint32_t scratchLen,
                           uint32_t *mapAt, uint32_t *mapBytes);
+
+/*
+ * Is the block map in buf, which compiled to map, a Disk Copy 6
+ * read/write image's?  See MMImageInfo.ndifReadWrite.  buf is used up:
+ * the resource fork is walked through it for a program.
+ */
+int mm_ndif_read_write(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
+                       void *buf, uint32_t bufLen, const MMExtentMap *map,
+                       const MMNdifSegment *seg);
 
 /*
  * Compile a 'bcem' block map into the virtual extent map.

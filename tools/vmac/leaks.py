@@ -93,6 +93,7 @@ what it parked.
             Unmount and by Shut Down with the volume up: the checksum in
             the header is the data's at the end.
   writepart  write with a partitioned disk inside a MacBinary file.
+  writendif  write with a Disk Copy 6 read/write image.
   nohold    only with a driver built never to open the file again: a write
             while nothing holds the file is refused (decision 56).
   writebig  the same with a 4 MB image that has a Desktop file, which
@@ -177,6 +178,11 @@ SETUPS["writepart"] = dict(system="6", mem="1M", multifinder=False,
                            extfs=False, images=["wpart"])
 IMAGES["wpart"] = (IMAGES["hfs"][0], "partitioned raw HFS in MacBinary",
                    False, True, False)
+# A Disk Copy 6 read/write image, both forks.
+SETUPS["writendif"] = dict(system="6", mem="1M", multifinder=False,
+                           extfs=False, images=["wndif"])
+IMAGES["wndif"] = (IMAGES["hfs"][0], "Disk Copy 6 read/write", True, True,
+                   False)
 # Where the volume begins in the image file.
 VOLUME_AT = {"writedc": 84, "writepart": 128 + 64 * 512}
 SETUPS["nohold"] = dict(system="6", mem="4M", multifinder=True,
@@ -248,8 +254,21 @@ def make_write(soak_):
     big = os.path.join(soak_.work, "wbig.img")
     make_volume(big, 4096, "Test Volume", [(small, "Read Me")])
     IMAGES["wbig"] = (big,) + IMAGES["wbig"][1:]
-    for k in ("whfs", "wbig", "wdc", "wpart"):
+    for k in ("whfs", "wbig", "wdc", "wpart", "wndif"):
         soak.COMPANIONS[k] = pay
+
+
+def wrap_ndif(path):
+    """The primed HFS volume at PATH, made the Disk Copy 6 read/write image
+    fixtures/ndif_800k_rw.bin is, in MacBinary for the copy onto the disk."""
+    sys.path.insert(0, os.path.join(panel.REPO, "tools"))
+    from make_fixtures import build_ndif, NDIF_STORED
+    with open(path, "rb") as f:
+        vol = f.read()
+    with open(path, "wb") as f:
+        f.write(build_ndif("A Test.img", vol,
+                           chunks=[(0, NDIF_STORED, len(vol) // 512)],
+                           ftype=b"dimg"))
 
 
 def wrap_partitioned(path):
@@ -687,6 +706,9 @@ class LeakBoot(Boot):
                 int.from_bytes(data[rec + 48:rec + 52], "big"))
 
     def writebig(self):
+        self.write()
+
+    def writendif(self):
         self.write()
 
     def writepart(self):
@@ -1765,6 +1787,7 @@ def main():
                                          "mfreuse", "segfinder", "hold",
                                          "kept", "lockedkept",
                                          "write", "writebig", "writedc", "writepart",
+                                         "writendif",
                                          "nohold", "fill", "renamed",
                                          "moved", "movedvisit", "floppy",
                                          "cuekept", "zkept", "copyduring"])
@@ -1817,11 +1840,13 @@ def main():
         if args.scenario == "copyduring":
             make_big(s)
         if args.scenario in ("write", "writebig", "writedc", "writepart",
-                             "nohold"):
+                             "writendif", "nohold"):
             make_write(s)
         s.prime()
         if args.scenario == "writepart":
             wrap_partitioned(s.primed["wpart"])
+        if args.scenario == "writendif":
+            wrap_ndif(s.primed["wndif"])
         b = LeakBoot(s, args.scenario, 1)
         if args.scenario == "copyduring":
             b.big_sources = BIG_SOURCES

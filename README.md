@@ -87,9 +87,11 @@ its row before pressing Mount: what you save on its volume then goes straight
 into the image file. The box is ticked again as soon as the volume is
 unmounted, so the next mount is read-only unless you untick it again.
 
-Raw images and Disk Copy 4.2 images can be written to. The box stays grey for
-CDs, compressed, split and self-mounting images, images on a file server or
-on a locked disk, and an image you locked in Get Info.
+Raw images, Disk Copy 4.2 images and Disk Copy 6 images made as "Read/Write"
+can be written to, PC and Apple II (ProDOS) disks included where PC Exchange
+mounts them. The box stays grey for CDs, for Disk Copy 6 images made as
+"Read-Only", for compressed, split and self-mounting images, for images on a
+file server or on a locked disk, and for an image you locked in Get Info.
 
 - Unmount before you restart or switch off, as you would with any disk.
 - **Do not run a disk optimiser on a disk while an image on it is mounted.**

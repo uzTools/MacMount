@@ -3551,6 +3551,7 @@ static void row_from_capture(MMPanel *pan, MMRow *r)
        what the driver writes to (drvr_mount). */
     r->mayWrite    = (Boolean)(pan->cap.info.denial == kMMWriteOk
                                && (pan->cap.info.container == kMMContainerRaw
+                                   || pan->cap.info.ndifReadWrite
                                    || dc42_whole(&pan->cap.info))
                                && pan->cap.follow && !r->onServer
                                && pan->cap.cueName[0] == 0

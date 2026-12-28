@@ -311,6 +311,7 @@ int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b)
 /* ------------------------------------------------------------------ */
 
 #define BCEM_SECTORS_OFF   68      /* uint32: the volume, in sectors     */
+#define BCEM_CRC_OFF       80      /* uint32: 0 in a read/write image    */
 #define BCEM_COUNT_OFF    124      /* uint32: how many entries follow    */
 #define BCEM_ENTRIES_OFF  128
 #define BCEM_ENTRY_BYTES   12      /* start and kind, offset, length     */
@@ -540,6 +541,26 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
        sink handed every chunk to the caller as it went and has nothing
        of its own left to check. */
     return map ? mm_map_validate(map) : kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
+/* A read/write image                                                  */
+/* ------------------------------------------------------------------ */
+
+int mm_ndif_read_write(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
+                       void *buf, uint32_t bufLen, const MMExtentMap *map,
+                       const MMNdifSegment *seg)
+{
+    uint32_t at, bytes;
+
+    /* One run in the file, and not of zeros that are in no file. */
+    if (map->count != 1u || map->extent[0].dataLength == 0
+        || seg->count != 0
+        || mm_be32((const uint8_t *)buf + BCEM_CRC_OFF) != 0)
+        return 0;
+    /* Only a fork that was read and has no program in it. */
+    return find_resource(r, rsrcAt, rsrcLen, "CODE", buf, bufLen, &at, &bytes)
+           == kMMErrNotFound;
 }
 
 /* ------------------------------------------------------------------ */

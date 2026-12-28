@@ -1771,7 +1771,14 @@ image file.** Ruled by the maintainer, 2026-12-26 and 2026-12-27.
 for the next mount alone (5); grey while the image is mounted and wherever
 it cannot be written to.
 
-*Never written to:* a compressed image; a split one, a Disk Copy set or a
+*Written to:* a raw image, a Disk Copy 4.2 one, and a Disk Copy 6 one made
+**Read/Write**: the whole disk in one piece, no checksum in its block map
+(`mm_ndif_read_write`). Whatever is on it that a Macintosh writes to: HFS,
+HFS+, MFS, and a PC's or an Apple II's disk through PC Exchange (55), which
+does the writing. The last two ruled 2026-12-27.
+
+*Never written to:* a compressed image; a Disk Copy 6 one made Read-Only,
+which has a checksum; a split one, a Disk Copy set or a
 disc's track files; a CD; a self-mounting image, whose file is also a program
 and may carry a checksum; an image on a locked disk or on a file server; one
 the user locked in Get Info; one another program is writing to (the panel

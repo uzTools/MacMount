@@ -797,7 +797,7 @@ def build_bcem(name, raw, chunks):
     return bytes(body) + entries, fork
 
 
-def build_ndif(name, raw, chunks=None, kinds=None):
+def build_ndif(name, raw, chunks=None, kinds=None, ftype=b"rohd"):
     """A whole NDIF, as a MacBinary file so that both forks survive being
     a fixture on a machine that has no resource forks.
 
@@ -814,7 +814,7 @@ def build_ndif(name, raw, chunks=None, kinds=None):
             word = struct.unpack_from(">I", bcem, at)[0]
             struct.pack_into(">I", bcem, at, (word & ~0xFF) | kind)
         bcem = bytes(bcem)
-    return build_macbinary(name, fork, ftype=b"rohd", creator=b"ddsk",
+    return build_macbinary(name, fork, ftype=ftype, creator=b"ddsk",
                            rsrc=build_resource_fork([
                                (b"bcem", bcem),
                                (b"vers", b"\x00" * 8),
@@ -2606,6 +2606,14 @@ def main():
         # bytes at an offset that looks right.
         write(out_dir, "ndif_800k.bin",
               build_ndif("Disk Copy 6 Image", raw800))
+
+        # A READ/WRITE one, as Disk Copy 6 makes it: the whole disk one
+        # stored chunk and no checksum.  The only kind that is written to
+        # (decision 59).
+        write(out_dir, "ndif_800k_rw.bin",
+              build_ndif("Disk Copy 6 Image", raw800,
+                         chunks=[(0, NDIF_STORED, len(raw800) // 512)],
+                         ftype=b"dimg"))
 
         # The same file with one chunk saying it needs a decoder.  It
         # differs from the one above in ONE BYTE — the kind of the second
