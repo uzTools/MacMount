@@ -716,8 +716,8 @@ resource 'BNDL' (-4064, purgeable) {
  * server (decision 53, experimental).
  */
 resource 'vers' (1, purgeable) {
-    0x00, 0x92, beta, 0x00, verUS, "0.9.2",
-    "MacMount 0.9.2"
+    0x00, 0x93, beta, 0x00, verUS, "0.9.3",
+    "MacMount 0.9.3"
 };
 
 /*

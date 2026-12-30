@@ -315,7 +315,7 @@ made with now.
 68020. **◆** can carry compressed blocks (MacMount's compressed tick:
 6.0.8 and 7.0.1, what has run). **§** needs an external file system on
 6 and 7.0.1. **‡** macOS dropped these Mac formats at 10.7–11.0. **¶**
-Windows presents the disc but cannot read HFS. **†** read-only.
+Windows presents the disc but cannot read HFS. **†** read-only unless you untick the box.
 
 **Only the first column has been run here** (`VERIFIED.md`); the rest is
 each tool's documentation and the community's record.

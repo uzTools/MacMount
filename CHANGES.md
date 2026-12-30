@@ -18,7 +18,7 @@ What each released version changed, newest first, from that version's release no
 - The panel's box says Read-only, and an image you locked in Get Info is said to be locked under the list.
 - An image whose file is moved while it is mounted, by a disk optimiser that moves open files (DiskExpress II does), goes on being read correctly. Before, its volume silently gave wrong data. A few kinds of image give a disk error instead: unmount and mount again.
 
-## 0.9.2 (not yet released)
+## 0.9.2 (2026-12-22)
 
 - A Finder copy out of an image on a file server no longer freezes System 7.5.3: the driver waits for a file server's late reads, so the Finder sees a finished read (measured in emulation over AppleTalk and TCP). A Finder double-click that froze an LC475 under 7.6.1 opens the file (that LC475, over TCP).
 - The driver's log is a little shorter, to keep eight mounts on a 512 KB Macintosh.

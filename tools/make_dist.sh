@@ -69,16 +69,22 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One control panel, the same on every machine from
 a Macintosh Plus running System 4.1 or 6 to a G4 running Mac OS 9.2.2.
 
-New in 0.9.2: copying a file out of an image on a file server in the
-Finder no longer freezes System 7.5.3. The panel's driver now waits for
-a file server's reads to arrive before answering, as a local disk
-would, which a 7.5.3 Finder needs; local images are unaffected.
+New in 0.9.3:
 
-New in 0.9.1: a mounted image shows its own icon, a floppy, CD or hard
-disk with a page on it, in colour on Mac OS 8.5 and later (seen on
-9.2.2), while a volume with a custom icon keeps it; images on a file
-server reached over TCP/IP; a lost connection to a file server is said
-and its images unmounted; a folder dragged from a file server is loaded.
+- Images can be written to: untick Read-only in an image's row before
+  mounting it. Every mount is read-only unless you do, each time.
+- If a disk optimiser moves the file of a mounted image, as DiskExpress
+  II does, the image goes on being read correctly, or gives a disk error.
+  Before, its volume silently gave wrong data.
+- Works beside MountImage and other extensions that load a driver, where
+  every mount could fail with "error -17".
+- Loads images again on System 6.0.8 under MultiFinder with 512 KB.
+- PC disks, Apple II (ProDOS) disks and any other disk image load, and
+  mount where an extension such as PC Exchange reads them.
+- A mounted image's file is kept open instead of locked, and is let go
+  when its volume goes, with the panel open or not.
+- The driver loads at startup. On System 6 and earlier that takes about
+  13 KB more application memory. Restart after installing.
 
 WHAT TO DOWNLOAD
 
@@ -93,9 +99,8 @@ WHAT TO DOWNLOAD
 INSTALLING
 
 Drag MacMount into your System Folder -- the Control Panels folder if
-your System has one -- and restart. MacMount asks the System for the
-memory its mounts need as the machine starts up, so until the first
-restart it holds fewer.
+your System has one -- and restart. MacMount's driver loads, and asks the
+System for the memory its mounts need, as the machine starts up.
 
 USING IT
 
@@ -104,17 +109,36 @@ list, or drag image files onto the panel's window: several at once, a
 folder (the images in it are found, eight folders deep), or a whole
 disk. Select a row and press Mount; the volume appears on the desktop.
 Unmount, or dragging the volume to the Trash, puts it away. Up to 24
-images in the list and 8 mounted at once; a machine too small for eight
-is told when it runs out.
+images in the list and 8 mounted at once. On System 6 and earlier the
+other disks in use count too: seven images with two disks. When no more
+fit, Mount is grey and the panel says so.
 
 Dragging works on every System. From 7.5 on, and on 7.0 or 7.1 with
 Apple's Drag and Drop extension, it goes through Apple's Drag Manager.
 On System 4.1 to 6.0.8 the panel patches two traps so that the
 Finder's own drag reaches it.
 
-Every mount is READ-ONLY. While an image is mounted its file is locked,
-so the Finder will not let it be thrown away under the volume; Unmount
-clears the lock again, unless the file was locked before you loaded it.
+WRITING TO AN IMAGE
+
+A mount is READ-ONLY and changes nothing in the image file, unless you
+untick Read-only in its row before pressing Mount: what you save on the
+volume then goes straight into the image. The box is ticked again as
+soon as the volume is unmounted.
+
+Raw images, Disk Copy 4.2 images and Disk Copy 6 images made as
+"Read/Write" can be written to. The box stays grey for CDs, for
+"Read-Only" Disk Copy 6 images, for compressed, split and self-mounting
+images, for images on a file server or a locked disk, and for an image
+you locked in Get Info.
+
+Unmount before you restart or switch off, as with any disk. DO NOT RUN A
+DISK OPTIMISER on a disk while an image on it is mounted. Keep a copy of
+an image that matters: writing has run in emulation only so far, not yet
+on a real Macintosh.
+
+The image file is kept open while its volume is up, so nothing else can
+delete it or write to it. A file that 0.9.2 or earlier left locked can be
+unlocked in Get Info.
 
 WHAT IT MOUNTS
 
@@ -144,7 +168,8 @@ Finder shows its tracks. No sound file is made.
 What is inside can be HFS, MFS, ISO 9660 or High Sierra. Mac OS Extended
 (HFS+) inside an image mounts on Mac OS 8.1 and later, which read it
 themselves, and is refused earlier. MFS mounts on System 7 and earlier;
-Mac OS 8 removed it.
+Mac OS 8 removed it. A PC or Apple II (ProDOS) disk mounts where
+something on the Macintosh reads it; Apple's PC Exchange reads both.
 
 A COMPRESSED IMAGE -- a compressed DART, Disk Copy 6 image or .dmg, as
 most .smi files and Disk Utility's .dmg files are -- is asked about when
@@ -161,7 +186,7 @@ AN IMAGE ON A FILE SERVER -- EXPERIMENTAL
 An image on an AppleShare volume mounts, read through AppleShare's own
 connection; its row says "on a file server (experimental)". Over
 AppleTalk (LocalTalk, PhoneNet, EtherTalk) it has run on a Macintosh
-Plus and an SE/30 under System 6.0.8; over TCP/IP, new in 0.9.1, on an
+Plus and an SE/30 under System 6.0.8; over TCP/IP, on an
 LC475 under System 7.6.1: eight images at once, and a folder dragged
 from the share loads the images in it. It relies on undocumented details
 of AppleShare, so treat it as a trial.
@@ -193,7 +218,7 @@ kind of extension is missing. On System 6, Foreign File Access takes
 
 WHERE IT HAS RUN
 
-On real machines: a Macintosh LC475 under System 7.6.1 (mounting,
+On real machines, with earlier versions: a Macintosh LC475 under System 7.6.1 (mounting,
 unmounting, eight volumes at once, compressed images mounted and
 expanded, dragging, a file server over TCP/IP), an SE/30 under
 System 6.0.8 (mounting, the Trash, a file server), and a Macintosh Plus

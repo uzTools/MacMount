@@ -41,14 +41,15 @@ tools/bench/copyback.py "<share>/3-TestImages/Real/X.cue" "<share>/5-Reports/…
 PASS: every file matches, both forks. A file the Finder will not copy is
 a result — photograph the alert.
 
-## Session 13 — 0.9.2, the release
+## Session 13 — 0.9.3, the release candidate
 
-**`MacMount.bin` in `2-Programs` is 154624 bytes, built 20 December at
-20:30**, the 0.9.2 download; Get Info on the decoded panel says
-**0.9.2**. On every machine, **delete every decoded MacMount first**
-("MacMount", "MacMount with dragging", "MacMount AFP test"), install
-this one, restart. The five Plus floppies in `1-Plus Floppies` carry the
-same panel; rewrite them on the LC475.
+**`MacMount.bin` in `2-Programs` is 165632 bytes, built 30 December at 09:40**, 0.9.3
+before its tag; Get Info on the decoded panel says **0.9.3**. On every
+machine, **delete every decoded MacMount first** ("MacMount", "MacMount
+with dragging", "MacMount AFP test"), install this one, restart. The five
+Plus floppies in `1-Plus Floppies` carry the same panel; rewrite them on
+the LC475. Sessions 15, 16 and 17 use this same build: do 16 first, it
+is the restart.
 
 **LC475, 7.6.1**
 
@@ -66,9 +67,10 @@ same panel; rewrite them on the LC475.
       corner, in black and white on 7.6.1, the ISO 9660 one no longer a
       blank document; Get Info on each says "MacMount image".
 
-- [ ] **A PC disk and an Apple II disk** (decision 55; a build after
-      0.9.2): an image of a floppy a PC really wrote, and a ProDOS one.
-      Mount, open a file, Unmount. PC Exchange has to be on.
+- [ ] **A PC disk and an Apple II disk** (decision 55): `PC 720K.img` and
+      `ProDOS 800K.image` in `3-TestImages`, then an image of a
+      floppy a PC really wrote, if there is one. Mount, open a file,
+      Unmount. PC Exchange has to be on.
 
 **SE/30, 6.0.8, Finder alone, from its hard disk**
 
@@ -130,8 +132,8 @@ swap. Read each floppy back on the Plus before trusting it.
       compressed; photograph, Cancel. `NDIF other codec`: refused by
       method.
 - [ ] **Floppy 3.** `ISO 9660.iso` and `NRG tao.nrg` each mount as a CD.
-- [ ] **Floppy 4.** `ISO 9660.iso`: error -57, "No File Access extension
-      for CD-ROM is installed." `High Sierra.iso`: "MACMOUNT TEST" as a
+- [ ] **Floppy 4.** `ISO 9660.iso`: "This Macintosh cannot access a CD-ROM
+      (error -57). Please install a CD-ROM driver." `High Sierra.iso`: "MACMOUNT TEST" as a
       CD.
 - [ ] **The file-server floppy**, `MacMount AFP Plus 6.0.8`: Chooser,
       AppleShare, the LC, log in; then the same steps as the SE/30's file
@@ -139,8 +141,7 @@ swap. Read each floppy back on the Plus before trusting it.
 
 ## Session 15 — the image file kept open (decision 56)
 
-With a panel built from `main` once it is there, the panel CLOSED for
-every step after the mount.
+The panel CLOSED for every step after the mount.
 
 - [ ] **Plus, 6.0.8**: mount an image, close the panel, drag the image to
       the Trash; expect the Finder to refuse. Drag the volume to the
@@ -153,7 +154,7 @@ every step after the mount.
 
 ## Session 16 — the driver opened at startup (decision 57)
 
-Build after 0.9.2. **Keep a startup disk without it**: a fault here stops
+**Keep a startup disk without it**: a fault here stops
 the machine starting up. Install, restart twice.
 
 - [ ] **Plus, 6.0.8** and **SE/30, 6.0.8 with AppleShare**: starts up; open
@@ -163,7 +164,7 @@ the machine starting up. Install, restart twice.
 
 ## Session 17 — writing to an image (decision 59)
 
-Build after 0.9.2. Work on a **copy** of each image. For each: load, untick
+Work on a **copy** of each image. For each: load, untick
 Read-only, Mount, copy a file of 200K or more in, make a folder, unmount;
 the box must be ticked again. Then copy the image back to the share for the
 host's check (`tools/vmac/hfscheck.py`).
