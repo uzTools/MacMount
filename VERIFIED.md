@@ -5772,6 +5772,19 @@ Apple's own AppleShare SMI: 23 s to mount here.
 | the progress box, `AUX ReadMe SE.dart` Expand… | as expected |
 | the folder Real dragged from the share | as expected ("no disk driver", nothing loaded) |
 
+### Session 16 on the LC475 (7.6.1), the 0.9.3 candidate (2026-12-30)
+
+**The driver opened at startup starts up normally on a real 68040, and
+mounts.** The build of 30 December, 09:40 (165632 bytes):
+
+- Two restarts, both normal. MMLog before the panel was opened: `open -32
+  8` (decision 57).
+- `HFS 800K.img` loaded and mounted from the panel: `mount 2 1600`, every
+  logged read `readnow ... 0`; "Test Volume" on the desktop.
+- Its icon is the floppy with a page, in black and white, beside a real
+  floppy's (decision 54; photographed). A CD's and a hard disk's: not yet.
+- System heap with it mounted: 13648 free, 7888 the largest.
+
 ### A row drawn in one pass, in emulation (2026-12-17)
 
 The rows' text items are always hidden; `draw_list` draws each row's

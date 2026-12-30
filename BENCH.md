@@ -159,7 +159,7 @@ the machine starting up. Install, restart twice.
 
 - [ ] **Plus, 6.0.8** and **SE/30, 6.0.8 with AppleShare**: starts up; open
       MMLog before the panel: it shows `open -32 8`. Then load and mount.
-- [ ] **LC475, 7.6.1** and **iMac G3, OS 9**: the same.
+- [ ] **iMac G3, OS 9**: the same.
 - [ ] **Plus or SE/30, MountImage installed too**: both mount.
 
 ## Session 17 — writing to an image (decision 59)
