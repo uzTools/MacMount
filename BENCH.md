@@ -43,11 +43,12 @@ a result — photograph the alert.
 
 ## Session 13 — 0.9.3, the release candidate
 
-**`MacMount.bin` in `2-Programs` is 166400 bytes, built 31 December at
-14:43**, 0.9.3 before its tag; Get Info on the decoded panel says **0.9.3**
+**`MacMount.bin` in `2-Programs` is 166656 bytes, built 31 December at
+22:58**, 0.9.3 before its tag; Get Info on the decoded panel says **0.9.3**
 and that date. On every machine, **delete every decoded MacMount first**
 ("MacMount", "MacMount with dragging", "MacMount AFP test"), install this
-one, restart. The floppy images in `1-Plus Floppies` carry the same panel.
+one, restart. The floppy images in `1-Plus Floppies` carry the
+build of 14:43, which differs only in a Macintosh CD's icon.
 Sessions 15, 16 and 17 use this same build: do 16 first, it is the restart.
 
 **LC475, 7.6.1**: done, but for a look at the final build: the panel still
@@ -80,8 +81,7 @@ loaded alone, a floppy's at once.
 - [ ] **A file server** (experimental): Chooser, AppleShare, the LC, log
       in. Load an image from the share: its row ends "on a file server
       (experimental)". Mount, open a file, Unmount with the button, Mount
-      again, drag the volume to the Trash. Then two or three images from
-      the share mounted at once.
+      again, drag the volume to the Trash.
 - [ ] **A lost server** (SE/30, over LocalTalk): mount an image from the
       share, then turn File Sharing off on the LC. At the next click in
       the panel: the box "…its connection to the file server was lost.",
@@ -116,8 +116,6 @@ The panel CLOSED for every step after the mount.
 **Keep a startup disk without it**: a fault here stops
 the machine starting up. Install, restart twice.
 
-- [ ] **SE/30, 6.0.8 with AppleShare**: starts up; open
-      MMLog before the panel: it shows `open -32 8`. Then load and mount.
 - [ ] **iMac G3, OS 9**: the same.
 - [ ] **Plus or SE/30, MountImage installed too**: both mount.
 

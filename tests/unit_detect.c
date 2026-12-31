@@ -2715,6 +2715,10 @@ void test_detect_real(void)
     if (fixture_exists("real/imac-cards-casino.iso")) {
         CHECK_EQ(detect_fixture_big("real/imac-cards-casino.iso", &info,
                                     &len), kMMOk);
+        /* Macintosh only, and a CD by its map: it drew a hard disk
+           (the maintainer, 2026-12-31). */
+        CHECK_EQ(info.discMap, 1);
+        CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
         CHECK_EQ(info.container, kMMContainerRaw);
         CHECK_EQ(info.fs, kMMFSHFS);
         CHECK_EQ(info.hasPartitionMap, 1);

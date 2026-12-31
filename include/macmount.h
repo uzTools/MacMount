@@ -1058,6 +1058,7 @@ typedef struct {
     uint32_t      windowStart;
 
     uint8_t       hasPartitionMap;
+    uint8_t       discMap;         /* and it is a CD's: mm_apm_is_disc     */
     uint16_t      partIndex;       /* which map entry we exposed           */
     uint16_t      partCount;
 
@@ -3275,6 +3276,10 @@ MMStatus mm_apm_parse_entry(const uint8_t *buf, uint32_t len,
    can present, skipping drivers, free space and the map itself.  Returns
    kMMErrNotFound if the map holds nothing mountable. */
 MMStatus mm_apm_choose(const MMPartitionMap *map, uint16_t *index);
+
+/* Whether the map says it is a CD's: Apple's own CD driver among the
+   partitions, or one named by Toast. */
+int mm_apm_is_disc(const MMPartitionMap *map);
 
 /* ------------------------------------------------------------------ */
 /* Cue sheets                                                          */

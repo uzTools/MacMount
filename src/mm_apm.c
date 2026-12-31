@@ -153,3 +153,26 @@ MMStatus mm_apm_choose(const MMPartitionMap *map, uint16_t *index)
     }
     return kMMErrNotFound;
 }
+
+/*
+ * A CD's map, by what only a CD's holds: the driver partition a Macintosh
+ * starts up from a CD with, or a partition Toast has put its name to
+ * ("Toast 3.0 PPC HFS Builder", on a disc with no driver at all).  Silence
+ * is not a hard disk's answer: it is no answer, and mm_media_kind goes on.
+ */
+int mm_apm_is_disc(const MMPartitionMap *map)
+{
+    uint16_t i;
+
+    if (!map)
+        return 0;
+    for (i = 0; i < map->count; i++) {
+        const char *n = map->part[i].name;
+
+        if (apm_type_is(map->part[i].type, "Apple_Driver43_CD")
+            || (n[0] == 'T' && n[1] == 'o' && n[2] == 'a' && n[3] == 's'
+                && n[4] == 't' && n[5] == ' '))
+            return 1;
+    }
+    return 0;
+}

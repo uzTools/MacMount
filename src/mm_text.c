@@ -796,6 +796,11 @@ MMMediaKind mm_media_kind(const MMImageInfo *info)
                           | MM_FSBIT_UDF)) != 0)
         return kMMMediaCD;
 
+    /* 2a. A Macintosh-only disc holds none of those, and its partition
+           map says what it is. */
+    if (info->discMap)
+        return kMMMediaCD;
+
     /* 3.  Both formats exist only for floppies. */
     if (info->container == kMMContainerDiskCopy42
      || info->container == kMMContainerRaw524)

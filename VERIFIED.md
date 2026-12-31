@@ -5876,6 +5876,17 @@ build of 31 December, 01:08, booted from it, photographed:
   refused at load, "It is compressed with a method MacMount does not have."
   (6.0.8, 1 MB, emulated).
 
+### Session 13 on the SE/30 (6.0.8), over LocalTalk from the LC475 (2026-12-31)
+
+The build of 31 December, 14:43; reported by the maintainer, not photographed:
+
+- `open -32 8`, from memory, with AppleShare on the machine.
+- **Several server images up at the same time**: `Jurassic Park.dmg` and
+  `RadiusWare 3.4.1.smi.bin` among them. `DiskCopy 6.2.smi.bin` and the two
+  iMac Cards images mounted and were put away by the Finder for want of a
+  `Desktop` file (`MACOS-NOTES.md`); `Firmware Restore.dmg` was refused for a
+  CD-ROM driver, as it should be.
+
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
 **On 8.1 and 9.2.2 the panel is the theme's grey and its list white, and its

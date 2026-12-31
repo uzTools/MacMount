@@ -722,7 +722,11 @@ away — reads as a failed mount. Same for a real locked floppy. *Read in the
 catalogs, against what 6.0.8 did on a real machine (2026-12-31):* RadiusWare
 3.4.1 and Jurassic Park have a `Desktop` (`FNDR`/`ERIK`) and mount; Cards &
 Casino Games (1999) has only System 7's `Desktop DB` and `Desktop DF`, and
-Disk Copy 6.2's volume has neither, and both are refused. For a hand-made
+Disk Copy 6.2's volume has neither, and both are refused. **Apple's own CD
+driver does nothing about it**: `Apple CD-ROM` 5.0.1 on 6.0.8 (an SE/30 in
+Snow, the disc in an emulated SCSI drive), Cards & Casino Games gets the same
+alert, with Foreign File Access installed and without (measured, emulated,
+2026-12-31). For a hand-made
 one, let a Finder write it once while the image is writable. The harness primes each image
 as a writable floppy for one boot, then Trashes it (a volume still mounted
 at emulator stop has "unmounted cleanly" clear). *Where:*

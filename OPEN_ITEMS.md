@@ -83,6 +83,11 @@ with its number. **An item says what is missing.**
   §2.48.
 - **Contiguous copy of a fragmented image** (`kMMErrFragmented`): needs
   the removed write machinery (decision 36); a Finder copy does it.
+- **A locked volume with no `Desktop` file on System 6.** Its Finder
+  refuses one from a real CD drive under Apple's driver too
+  (`MACOS-NOTES.md` § `A System 6 Finder cannot create a desktop file on a
+  read-only volume`), so it is a CD driver's to answer, not this program's
+  (maintainer, 2026-12-31).
 - **Auto-mount at startup**: it spends a scarce mount and is the first
   persistent state. The `INIT` opens the driver only (decision 57).
 - **A second image-access engine "for modern systems".** The System 6

@@ -1820,6 +1820,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
         info->fsFound = whole->fsFound;
 
         info->hasPartitionMap = 1;
+        info->discMap         = (uint8_t)mm_apm_is_disc(pm);
         info->partCount       = pm->count;
         work->partsFit = (uint8_t)partitions_fit(pm, map->totalBytes);
 
