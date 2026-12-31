@@ -5842,6 +5842,18 @@ The build of 30 December, 09:40:
   emulated, the same file has a floppy's at once, before the correction and
   after.
 
+### Session 13 on the Macintosh Plus (6.0.8, 1 MB): the first local mount (2026-12-31)
+
+**A real Macintosh Plus mounts an image off its own floppy.** Floppy 1, the
+build of 31 December, 01:08, booted from it, photographed:
+
+- MMLog before the panel was opened: `open -32 8` (decision 57), system heap
+  9024 free, 8824 the largest.
+- `NDIF 800K` mounted: "Test Volume" on the desktop with the floppy and page,
+  the box grey and ticked; its **Read Me** opened in TeachText and read.
+- `NDIF seg 1of3`, `SMI 800K` and `UDIF 800K.dmg` loaded beside it, each with
+  a floppy's icon.
+
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
 **On 8.1 and 9.2.2 the panel is the theme's grey and its list white, and its
