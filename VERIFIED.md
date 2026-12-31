@@ -5854,8 +5854,10 @@ build of 31 December, 01:08, booted from it, photographed:
 - `NDIF seg 1of3`, `SMI 800K` and `UDIF 800K.dmg` loaded beside it, each with
   a floppy's icon.
 - **Eject** (Command-E) puts the volume straight back, as in emulation (16);
-  Put Away is grey, as 6.0.8's Finder has it for a disk. Whether the volume
-  reads after the Eject: not said yet.
+  Put Away is grey, as 6.0.8's Finder has it for a disk. The volume's window
+  and its file open after it.
+- **The Trash** unmounts it. **Dragging**: the four images dropped together
+  gave four rows, the Finder alone, FinderDrop's own route.
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
