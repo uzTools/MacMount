@@ -4861,9 +4861,21 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * dragged onto the LC475's panel stopped on two offers and came
          * out with two volumes nobody had asked for.
          */
+        Boolean fits = false;
+
+        /*
+         * ONE WE CANNOT DECODE IS REFUSED HERE, with the scan's reason in
+         * expandWhy (a method we have not got, a damaged block map): asked
+         * about, it was offered an expansion and MultiFinder, and neither
+         * would have helped (a real Plus, 2026-12-31).
+         */
         if (expandable(pan->cap.info.refused)) {
+            pan->expandWhy[0] = 0;      /* no module, no reason given */
+            fits = demand_fits(pan);
+        }
+        if (expandable(pan->cap.info.refused) && pan->expandWhy[0] == 0) {
             Boolean srv = on_server(vRefNum);
-            short   how = ask_compressed(pan, !srv && demand_fits(pan), srv);
+            short   how = ask_compressed(pan, (Boolean)(!srv && fits), srv);
 
             if (how == kAskCompressed) {
                 r = compressed_row(pan, 0, vRefNum, dirID, nm, 0);

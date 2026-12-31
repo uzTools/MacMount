@@ -43,14 +43,12 @@ a result — photograph the alert.
 
 ## Session 13 — 0.9.3, the release candidate
 
-**`MacMount.bin` in `2-Programs` is 166400 bytes, built 31 December at 10:18**, 0.9.3
-before its tag; its box says **Locked**, where the build of the day before
-says Read-only; Get Info on the decoded panel says **0.9.3**. On every
-machine, **delete every decoded MacMount first** ("MacMount", "MacMount
-with dragging", "MacMount AFP test"), install this one, restart. The five
-Plus floppies in `1-Plus Floppies` carry the build of 01:08 the same day,
-which differs only in a compressed image's icon. Sessions 15, 16 and 17 use this same build: do 16 first, it
-is the restart.
+**`MacMount.bin` in `2-Programs` is 166400 bytes, built 31 December at
+14:43**, 0.9.3 before its tag; Get Info on the decoded panel says **0.9.3**
+and that date. On every machine, **delete every decoded MacMount first**
+("MacMount", "MacMount with dragging", "MacMount AFP test"), install this
+one, restart. The floppy images in `1-Plus Floppies` carry the same panel.
+Sessions 15, 16 and 17 use this same build: do 16 first, it is the restart.
 
 **LC475, 7.6.1**: done, but for a look at the final build: the panel still
 white, the Locked box, and `AppleShare 3.8.smi.bin` mounted compressed with a
@@ -89,7 +87,7 @@ loaded alone, a floppy's at once.
       the panel: the box "…its connection to the file server was lost.",
       the volume unmounted, the row "Its file server is not connected.".
       Turn File Sharing on, log in again: the row comes back by itself;
-      Mount reads. The same on the Plus's file-server floppy.
+      Mount reads.
 - [ ] **A Finder copy out of a server image**: mount an image from the
       share that holds a file of 100 KB or more; drag that file from the
       mounted volume to the internal disk. Expect it to copy (the LC475
@@ -98,32 +96,16 @@ loaded alone, a floppy's at once.
 
 **Plus, 1 MB, 6.0.8**
 
-The image must stay in the drive while its volume is up, so each floppy
-boots and carries its own images: boot the one the step needs and never
-swap. Read each floppy back on the Plus before trusting it.
-
-- [ ] **Floppy 2.** `MFS 56K.img` mounts ("MFS Disk"); again with Locked
-      unticked, a folder made, there at the next mount. `NDIF ADC`: the
-      box at load says there is not enough system memory to mount it
-      compressed; photograph, Cancel. `NDIF other codec`: refused by
-      method.
-- [ ] **Floppy 3.** `ISO 9660.iso` and `NRG tao.nrg` each mount as a CD.
-- [ ] **Floppy 4.** `ISO 9660.iso`: "This Macintosh cannot access a CD-ROM
-      (error -57). Please install a CD-ROM driver." `High Sierra.iso`: "MACMOUNT TEST" as a
-      CD.
-- [ ] **The file-server floppy**, `MacMount AFP Plus 6.0.8`: Chooser,
-      AppleShare, the LC, log in; then the same steps as the SE/30's file
-      server, the Finder copy included.
+Its four floppies are done. The file server is the SE/30's to test: this
+Plus's serial ports are not reliable (the maintainer, 2026-12-31).
 
 ## Session 15 — the image file kept open (decision 56)
 
 The panel CLOSED for every step after the mount.
 
-- [ ] **Plus, 6.0.8**: mount an image, close the panel, drag the image to
-      the Trash; expect the Finder to refuse. Drag the volume to the
-      Trash, then the image: it goes.
-- [ ] **iMac G3, OS 9**: the same as the Plus, with the image on the hard
-      disk.
+- [ ] **iMac G3, OS 9**: mount an image on the hard disk, close the panel,
+      drag the image to the Trash; expect the Finder to refuse. Drag the
+      volume to the Trash, then the image: it goes.
 - [ ] **iMac G3, OS 9**: a long Finder copy out of one image while
       another's volume goes to the Trash; expect the copy to end and
       compare (copy-back). Not on the LC475: System 7.6.1's Finder does

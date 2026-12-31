@@ -5860,6 +5860,21 @@ build of 31 December, 01:08, booted from it, photographed:
   gave four rows, the Finder alone, FinderDrop's own route.
 - **All four up at once** (photographed): four "Test Volume" on the desktop,
   each row shaded; the `.smi` and the split image among them.
+- **The image's file, the panel closed**: refused by the Finder while its
+  volume was up, and gone once the volume was (decision 56; reported).
+- **An image written to**, floppy 2: `MFS 56K.img` with Locked unticked, a
+  folder made; the box ticked again after the unmount, and the folder there at
+  the next mount (decision 59; reported).
+- `NDIF ADC`: "not enough system memory to mount it compressed", photographed.
+- **CD images** (photographed), with Apple's File Access modules: floppy 3's
+  `ISO 9660.iso` and `NRG tao.nrg` up together, floppy 4's `High Sierra.iso`,
+  each "MACMOUNT TEST" with a CD's icon; without the ISO module, floppy 4's
+  `ISO 9660.iso` is refused: "This Macintosh cannot access a CD-ROM (error
+  -57). Please install a CD-ROM driver."
+- **Found:** `NDIF other codec`, a method we have not got, was asked about in
+  the same words instead of being refused. Corrected after this build:
+  refused at load, "It is compressed with a method MacMount does not have."
+  (6.0.8, 1 MB, emulated).
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
