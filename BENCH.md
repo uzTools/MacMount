@@ -96,23 +96,14 @@ loaded alone, a floppy's at once.
       does under 0.9.2); a freeze, clock and pointer stopped, is the
       result to photograph.
 
-**Plus, 1 MB, 6.0.8 — the first local mount on the primary target**
+**Plus, 1 MB, 6.0.8**
 
 The image must stay in the drive while its volume is up, so each floppy
 boots and carries its own images: boot the one the step needs and never
 swap. Read each floppy back on the Plus before trusting it.
 
-- [ ] **Floppy 1.** Control Panel ▸ MacMount ▸ Load Image… ▸
-      `NDIF 800K` ▸ Mount: "Test Volume" on the desktop, padlocked, its
-      window holding **Read Me**; open it in TeachText. Then `SMI 800K`,
-      `NDIF seg 1of3` ("3 segments" on its row), `UDIF 800K.dmg`, one at
-      a time. Then drag `NDIF 800K` and `SMI 800K` together from the
-      floppy's window onto the panel: two rows. **MMLog**: write down
-      `open -32 N` (expect 8).
-- [ ] **Floppy 1, the Trash and Eject.** Mount `NDIF 800K`, drag "Test
-      Volume" to the Trash: gone, no alert, row says Mount. Mount again,
-      select it, **Command-E**: the icon stays and its window reads.
-- [ ] **Floppy 2.** `MFS 56K.img` mounts ("MFS Disk"). `NDIF ADC`: the
+- [ ] **Floppy 2.** `MFS 56K.img` mounts ("MFS Disk"); again with Locked
+      unticked, a folder made, there at the next mount. `NDIF ADC`: the
       box at load says there is not enough system memory to mount it
       compressed; photograph, Cancel. `NDIF other codec`: refused by
       method.
@@ -143,7 +134,7 @@ The panel CLOSED for every step after the mount.
 **Keep a startup disk without it**: a fault here stops
 the machine starting up. Install, restart twice.
 
-- [ ] **Plus, 6.0.8** and **SE/30, 6.0.8 with AppleShare**: starts up; open
+- [ ] **SE/30, 6.0.8 with AppleShare**: starts up; open
       MMLog before the panel: it shows `open -32 8`. Then load and mount.
 - [ ] **iMac G3, OS 9**: the same.
 - [ ] **Plus or SE/30, MountImage installed too**: both mount.

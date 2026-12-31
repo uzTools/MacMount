@@ -5858,6 +5858,8 @@ build of 31 December, 01:08, booted from it, photographed:
   and its file open after it.
 - **The Trash** unmounts it. **Dragging**: the four images dropped together
   gave four rows, the Finder alone, FinderDrop's own route.
+- **All four up at once** (photographed): four "Test Volume" on the desktop,
+  each row shaded; the `.smi` and the split image among them.
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
