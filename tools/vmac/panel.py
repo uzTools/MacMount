@@ -3803,7 +3803,7 @@ ALERT_OK_LOGGED = alert_ok(SAY_LOG_ALERT)
 INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # And the read-only checkbox, one per row: leaks.py's writing runs untick
 # it.
-WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Read-only"]) for s in CP_ORIGIN}
+WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
 
 # The two buttons of ALRT -4044, the box a compressed image puts up at load,
 # in GLOBAL coordinates, worked out from mac/mm_cdev.r rather than measured

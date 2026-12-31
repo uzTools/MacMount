@@ -280,7 +280,7 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * same for every image).
      */
     /*  1 */ {  2,  89,  28, 318}, StaticText{ disabled,
-                 "Load an image and mount it. Untick Read-only to "
+                 "Load an image and mount it. Untick Locked to "
                  "write to the image itself." },
     /*
      * Load, and it is the only button up here now.  Install went with
@@ -354,13 +354,14 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * taken from somewhere that was not using it.
      */
     /* 16 */ {203,  89, 223, 157}, Button    { enabled,  "Unload" },
-    /* 17 */ {203, 161, 223, 229}, Button    { enabled,  "Mount" },
+    /* 17 */ {203, 165, 223, 233}, Button    { enabled,  "Mount" },
     /*
-     * How the selected image is mounted (decision 35).  85 pixels: the
-     * title is Chicago 12, and Mount gives up four of the eight that were
-     * between it and Unload.
+     * How the selected image is mounted (decision 59): "Locked" as a floppy
+     * is, which is shorter than "Read-only" beside two buttons in Chicago
+     * 12.  Not the file's own lock, which the foot of the panel speaks of
+     * (decision 35).
      */
-    /* 18 */ {205, 233, 221, 318}, CheckBox  { enabled,  "Read-only" },
+    /* 18 */ {205, 241, 221, 318}, CheckBox  { enabled,  "Locked" },
 
     /*
      * The frame, the divider, the small floppies, a box around each
@@ -615,6 +616,20 @@ resource 'DITL' (-4046, "MacMount is looking", purgeable) {
     /*  3 */ { 29,  10,  45, 270}, UserItem  { disabled }
     }
 };
+
+/*
+ * THE BOXES IN THE SYSTEM'S OWN COLOURS on Mac OS 8 and 9 (decision 40):
+ * the Dialog Manager looks for an 'alrx' or a 'dlgx' beside the 'ALRT' or
+ * the 'DLOG' it is opening, and nothing before 8 looks.  Byte for byte what
+ * Apple's own alerts carry on Mac OS 8.1 (-4045 there): a version, the
+ * flags as a long — 1 the theme's background, 8 the theme's controls — and
+ * for an alert a refCon, 1 for the theme's window, a filler and no title.
+ */
+data 'alrx' (-4047, purgeable) { $"0000 0000 0009 0000 0000 0100 00" };
+data 'alrx' (-4044, purgeable) { $"0000 0000 0009 0000 0000 0100 00" };
+data 'alrx' (-4043, purgeable) { $"0000 0000 0009 0000 0000 0100 00" };
+data 'dlgx' (-4045, purgeable) { $"0000 0000 0009" };
+data 'dlgx' (-4046, purgeable) { $"0000 0000 0009" };
 
 /* ------------------------------------------------------------------ */
 /* Icons                                                               */

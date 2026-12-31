@@ -79,13 +79,14 @@ A Plus at 1 MB with 36 volumes through one `DRVR`, from a build with the
 count raised; 36 is where the harness stopped. The shipped 8 and 24 are a
 choice (decision 40; limits in `MACOS-NOTES.md`).
 
-### Read-only, unless you say otherwise
+### Locked, unless you say otherwise
 
 An image is mounted read-only, and mounting changes nothing in its file, its
-date and its lock included. To write to an image, untick **Read-only** in
+date and its lock included. To write to an image, untick **Locked** in
 its row before pressing Mount: what you save on its volume then goes straight
 into the image file. The box is ticked again as soon as the volume is
-unmounted, so the next mount is read-only unless you untick it again.
+unmounted or another image is selected, so a mount is read-only unless you
+have just unticked it.
 
 Raw images, Disk Copy 4.2 images and Disk Copy 6 images made as "Read/Write"
 can be written to, PC and Apple II (ProDOS) disks included where PC Exchange
@@ -315,7 +316,7 @@ made with now.
 68020. **◆** can carry compressed blocks (MacMount's compressed tick:
 6.0.8 and 7.0.1, what has run). **§** needs an external file system on
 6 and 7.0.1. **‡** macOS dropped these Mac formats at 10.7–11.0. **¶**
-Windows presents the disc but cannot read HFS. **†** read-only unless you untick the box.
+Windows presents the disc but cannot read HFS. **†** read-only unless you untick Locked.
 
 **Only the first column has been run here** (`VERIFIED.md`); the rest is
 each tool's documentation and the community's record.

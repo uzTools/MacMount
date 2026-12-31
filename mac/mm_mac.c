@@ -3950,9 +3950,8 @@ static OSErr mount_spec(const MMCapture *cap, MMMountSpec *spec,
      * disk — is allowed here for the reason stated where it lives: the
      * kind reaches an icon and nothing else, so a 650 MB raw HFS image
      * that was really somebody's CD-ROM is a wrong picture and never a
-     * wrong mount.  A volume in memory asks with the ARCHIVE's info,
-     * which is all there is, and is a floppy on every machine that can
-     * hold one.
+     * wrong mount.  A compressed image asks with the ARCHIVE's info and
+     * its expanded size (mm_cdev.c).
      */
     switch (mm_media_kind(&cap->info)) {
     case kMMMediaCD:       spec->mediaKind = MM_MEDIA_DISC;     break;

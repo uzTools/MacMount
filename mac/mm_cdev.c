@@ -487,10 +487,10 @@ typedef struct {
     /*
      * Whether this image can be written to at all, settled by its last
      * capture (row_from_capture), and whether the user has unticked
-     * Read-only for the NEXT mount.  Zero in a new row, zero again once a
-     * mount has used it and when the volume goes, and never kept with the
-     * list: every mount is read-only unless somebody asked for that one
-     * (decisions 5 and 35).
+     * Locked for the NEXT mount.  Zero in a new row, zero again once a
+     * mount has used it, when the volume goes and when another row is
+     * selected (refresh), and never kept with the list: every mount is
+     * read-only unless somebody asked for that one (decisions 5 and 59).
      */
     Boolean     mayWrite;
     Boolean     wantWrite;
@@ -2034,6 +2034,61 @@ static Boolean icon_in_colour(const Rect *where)
     return (*(*gd)->gdPMap)->pixelSize >= kIconDepthMin;
 }
 
+/*
+ * THE SYSTEM'S OWN BACKGROUND, where it has one: on Mac OS 8 and 9 the
+ * window is the theme's dialog grey and the list is the theme's white
+ * (decision 40).  No colour is named here: the Appearance Manager is
+ * handed the number of a brush, and it is the one that knows.
+ *
+ * _AppearanceDispatch, $AA74, the selector in D0.  Retro68 declares none
+ * of it.  Selector 2 sets the current port's background and selector 4 a
+ * window's, which is what the Window Manager erases an uncovered part
+ * with.  Both answer a LONG, and selector 2 takes a depth and a Boolean
+ * besides the brush: declared shorter, either one leaves the stack wrong.
+ */
+#define kTrapThemeDispatch   0xAA74u
+#define kBrushDialog         1
+#define kBrushList           7
+
+static pascal long theme_port_back(short brush, short depth, Boolean colour)
+    M68K_INLINE(0x303C, 0x0002, 0xAA74);
+static pascal long theme_window_back(WindowPtr w, short brush, Boolean update)
+    M68K_INLINE(0x303C, 0x0004, 0xAA74);
+
+/*
+ * Whether there is a theme to ask, for this window.  A plain GrafPort has
+ * no background a brush could be put in, and a colour one says there is
+ * Color QuickDraw (icon_in_colour, 2).  Then the trap, and the size of the
+ * trap table first: a 512-entry one wraps $AA74 round onto a trap that is
+ * there and is another, and two traps a table apart answering alike say
+ * that it is the short one.
+ */
+static Boolean has_theme(WindowPtr wp)
+{
+    if (((GrafPtr)wp)->portBits.rowBytes >= 0)
+        return false;
+    if (GetToolTrapAddress(0xA86Eu) == GetToolTrapAddress(0xAA6Eu))
+        return false;
+    return (Boolean)(GetToolTrapAddress(kTrapThemeDispatch)
+                     != GetToolTrapAddress(kTrapUnimplemented));
+}
+
+/*
+ * Once, before the first item is drawn, and the port is left on the grey:
+ * what the Dialog Manager erases for a line of text, and what a control
+ * erases for its title, is then grey the first time.  The erase is for a
+ * window already on the screen, which was white; one that is not yet
+ * shown clips it away.
+ */
+static void theme_window(DialogPtr dlg)
+{
+    if (!has_theme((WindowPtr)dlg))
+        return;
+    (void)theme_window_back((WindowPtr)dlg, kBrushDialog, false);
+    (void)theme_port_back(kBrushDialog, 8, true);
+    EraseRect(&((GrafPtr)dlg)->portRect);
+}
+
 /* Where a kind's art starts in the blob.  Unknown is last and has none
    of Apple's, because "nothing we can name" is not a medium anybody
    drew: it gets ours, one bit, at every depth. */
@@ -2233,6 +2288,55 @@ static void row_extent(DialogPtr dlg, short base, short slot, Rect *out)
     UnionRect(&name, &type, out);
 }
 
+/*
+ * The list's ground, in white, where the window's is not: everything
+ * inside the list's box that nothing below draws over — so no pixel is
+ * erased and then drawn, which is what a flicker is.  An occupied row's
+ * icon, its two lines and its box are left out, each being drawn whole in
+ * its final colour.
+ */
+static void white_ground(DialogPtr dlg, short base, const Rect *list)
+{
+    RgnHandle all = NewRgn(), one = NewRgn();
+    short     slot, which;
+    Rect      r;
+
+    if (all != 0 && one != 0) {
+        r = *list;
+        InsetRect(&r, 1, 1);
+        RectRgn(all, &r);
+        for (slot = 0; slot < kRowsVisible; slot++) {
+            Rect line, icon;
+
+            if (!row_occupied(dlg, base, slot))
+                break;
+            (void)row_line(dlg, base, slot, kRowName, &line);
+            SetRect(&icon, (short)(line.left - 4 - kIconSize), line.top,
+                    (short)(line.left - 4), (short)(line.top + kIconSize));
+            row_extent(dlg, base, slot, &r);
+            UnionRect(&r, &icon, &r);
+            InsetRect(&r, -2, -2);
+            RectRgn(one, &r);
+            DiffRgn(all, one, all);
+            InsetRect(&r, 1, 1);
+            RectRgn(one, &r);
+            UnionRgn(all, one, all);
+            RectRgn(one, &icon);
+            DiffRgn(all, one, all);
+            for (which = 0; which < kRowItems; which++) {
+                (void)row_line(dlg, base, slot, which, &line);
+                RectRgn(one, &line);
+                DiffRgn(all, one, all);
+            }
+        }
+        EraseRgn(all);
+    }
+    if (all != 0)
+        DisposeRgn(all);
+    if (one != 0)
+        DisposeRgn(one);
+}
+
 static pascal void draw_list(WindowPtr wp, short item)
 {
     DialogPtr dlg  = (DialogPtr)wp;
@@ -2245,6 +2349,7 @@ static pascal void draw_list(WindowPtr wp, short item)
     CTabHandle ct      = 0;      /* the icons' colour table, in colour  */
     Ptr        pixels  = 0;      /* and the 256 bytes an icon is built in */
     Handle     icons   = 0;      /* 'MMic' (0), locked while it is read  */
+    Boolean    theme   = has_theme(wp);
 
     /*
      * The list's rectangle is this item's left and right and the scroll
@@ -2256,6 +2361,14 @@ static pascal void draw_list(WindowPtr wp, short item)
     (void)item_handle(dlg, base, kScrollBar, &bar);
 
     PenNormal();
+
+    /* The list is white and the window round it is not: the port's
+       background is the list's from here to the end of this routine. */
+    if (theme) {
+        (void)theme_port_back(kBrushList, 8, true);
+        SetRect(&box, frame.left, bar.top, (short)(bar.left + 1), bar.bottom);
+        white_ground(dlg, base, &box);
+    }
 
     /*
      * FIRST, whatever is left below the last occupied row: an unloaded
@@ -2464,6 +2577,8 @@ static pascal void draw_list(WindowPtr wp, short item)
         DisposePtr(pixels);
     if (icons != 0 && *icons != 0)
         HUnlock(icons);
+    if (theme)
+        (void)theme_port_back(kBrushDialog, 8, true);
 }
 
 /*
@@ -2811,13 +2926,19 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     /*
      * The tick box: how the selected image will be mounted, ticked unless
      * the user has unticked it for the next mount; and while it is
-     * mounted, how it IS, read off the volume (decision 28).  Not the
-     * file's locked bit (decision 35): a file the user locked is said at
-     * the foot, below.
+     * mounted, how it IS, read off the volume (decision 28).  Ticked with
+     * nothing selected too.  Not the file's locked bit (decision 35): a
+     * file the user locked is said at the foot, below.
+     *
+     * An unticked box lasts as long as its row is selected (decision 59),
+     * and every change of selection comes through here.
      */
+    for (slot = 0; slot < pan->nRows; slot++)
+        if (slot != pan->sel)
+            pan->row[slot].wantWrite = false;
     item_set(dlg, base, kLockCheck, kSetValue,
-             (short)(sel != 0
-                     && (mounted ? !mm_mac_volume_writable(sel->volRef)
+             (short)(sel == 0
+                     || (mounted ? !mm_mac_volume_writable(sel->volRef)
                                  : !(sel->wantWrite && row_can_write(sel)))),
              0);
     item_set(dlg, base, kLockCheck, kSetHilite,
@@ -4516,6 +4637,11 @@ static short mount_compressed_now(MMPanel *pan, MMRow *row, OSErr *refusal)
 
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err == noErr) {
+        /* The expanded size, which the scan did not know and the icon goes
+           by (mm_media_kind): a 9.4 MB image came up as a floppy on the
+           LC475. */
+        if (pan->cap.info.payloadBytes == 0)
+            pan->cap.info.payloadBytes = volumeBytes;
         r = compressed_row(pan, row, row->vRefNum, row->dirID, row->fileName,
                     volumeBytes);
         err = memFullErr;
@@ -5380,7 +5506,7 @@ static void do_mount_held(MMPanel *pan, short index)
 
     /*
      * writable is decided here, passed, and never remembered (decision 5):
-     * the user unticked Read-only for this mount, the capture just made
+     * the user unticked Locked for this mount, the capture just made
      * says the image can still be written to, and the file is held open
      * for writing.  Where somebody else writes to it already, that is
      * said and nothing is mounted: read-only is not what was asked for.
@@ -6542,6 +6668,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         long made;
 
         use_panel_font(dlg);
+        theme_window(dlg);
         made = panel_init(dlg, numItems);
         /*
          * And the drag sender, if this system has no Drag Manager of its

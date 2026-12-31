@@ -5,7 +5,8 @@ becomes a mounted volume. **Primary target: System 6.0.8 on a Macintosh
 Plus**; when versions conflict, the Plus wins. **Floor: System 4.1 at
 512 KB** (no `cdev` below it; 4.0 is not a target). Every budget
 decision (34, 40, 42) is measured against the floor. The product is one
-file and one identical interface on every machine, 4.1 to 9.2.2. Built
+file and one identical interface on every machine, 4.1 to 9.2.2 (in the
+System's own colours on 8 and 9, 40). Built
 on Linux with Retro68; validated in Mini vMac, Basilisk II, QEMU, Snow
 and on real hardware.
 

@@ -5,7 +5,7 @@ What each released version changed, newest first, from that version's release no
 
 ## 0.9.3 (not yet released)
 
-- Images can be written to. Untick Read-only in an image's row before mounting it, and what you save goes straight into the image. Raw images, Disk Copy 4.2 images and Disk Copy 6 "Read/Write" images, with a Macintosh disk on them or, where PC Exchange mounts it, a PC or Apple II (ProDOS) one; every mount is still read-only unless you untick the box, each time. Do not run a disk optimiser on a disk while an image on it is mounted.
+- Images can be written to. Untick Locked in an image's row before mounting it, and what you save goes straight into the image. Raw images, Disk Copy 4.2 images and Disk Copy 6 "Read/Write" images, with a Macintosh disk on them or, where PC Exchange mounts it, a PC or Apple II (ProDOS) one; every mount is still read-only unless you untick the box, each time. Do not run a disk optimiser on a disk while an image on it is mounted.
 - MacMount works beside MountImage and other extensions that load a driver: before, every mount could fail with "error -17".
 - MacMount's driver now loads at startup, so extensions that load after it cannot take the memory it needs. It costs about 13 KB more application memory on System 6 and earlier. Restart after installing.
 - When there is still not enough system memory, the message says what to do.
@@ -15,7 +15,9 @@ What each released version changed, newest first, from that version's release no
 - On System 6 and earlier, Mount is grey when the system has no open files left for another disk, instead of the Finder saying there is not enough memory.
 - The driver's log is shorter, to keep eight mounts on a 512 KB Macintosh.
 - Mounting no longer locks the image file: it is kept open instead, so nothing else can delete it or write to it, and a restart no longer leaves it locked. A file an earlier version left locked can be unlocked in Get Info.
-- The panel's box says Read-only, and an image you locked in Get Info is said to be locked under the list.
+- An image mounted compressed has a hard disk's icon when it is bigger than a floppy.
+- On Mac OS 8 and 9 the panel and its messages take the System's own background; the list stays white.
+- The panel's Locked box says how an image is mounted, not whether its file is locked; an image you locked in Get Info is said to be locked under the list.
 - An image whose file is moved while it is mounted, by a disk optimiser that moves open files (DiskExpress II does), goes on being read correctly. Before, its volume silently gave wrong data. A few kinds of image give a disk error instead: unmount and mount again.
 
 ## 0.9.2 (2026-12-22)

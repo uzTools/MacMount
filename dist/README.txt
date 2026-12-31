@@ -8,7 +8,7 @@ a Macintosh Plus running System 4.1 or 6 to a G4 running Mac OS 9.2.2.
 
 New in 0.9.3:
 
-- Images can be written to: untick Read-only in an image's row before
+- Images can be written to: untick Locked in an image's row before
   mounting it. Every mount is read-only unless you do, each time.
 - If a disk optimiser moves the file of a mounted image, as DiskExpress
   II does, the image goes on being read correctly, or gives a disk error.
@@ -20,6 +20,8 @@ New in 0.9.3:
   mount where an extension such as PC Exchange reads them.
 - A mounted image's file is kept open instead of locked, and is let go
   when its volume goes, with the panel open or not.
+- On Mac OS 8 and 9 the panel and its messages take the System's own
+  background.
 - The driver loads at startup. On System 6 and earlier that takes about
   13 KB more application memory. Restart after installing.
 
@@ -58,9 +60,9 @@ Finder's own drag reaches it.
 WRITING TO AN IMAGE
 
 A mount is READ-ONLY and changes nothing in the image file, unless you
-untick Read-only in its row before pressing Mount: what you save on the
+untick Locked in its row before pressing Mount: what you save on the
 volume then goes straight into the image. The box is ticked again as
-soon as the volume is unmounted.
+soon as the volume is unmounted or another image is selected.
 
 Raw images, Disk Copy 4.2 images and Disk Copy 6 images made as
 "Read/Write" can be written to. The box stays grey for CDs, for
@@ -70,8 +72,8 @@ you locked in Get Info.
 
 Unmount before you restart or switch off, as with any disk. DO NOT RUN A
 DISK OPTIMISER on a disk while an image on it is mounted. Keep a copy of
-an image that matters: writing has run in emulation only so far, not yet
-on a real Macintosh.
+an image that matters: on real machines, writing has run on an LC475 under
+System 7.6.1 only.
 
 The image file is kept open while its volume is up, so nothing else can
 delete it or write to it. A file that 0.9.2 or earlier left locked can be

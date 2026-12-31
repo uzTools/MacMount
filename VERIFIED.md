@@ -896,8 +896,8 @@ reported a correct mount as wrong); the run prints which it used.
 
 | what was on the volume | what the panel says |
 |---|---|
-| segments 1 and 2 of 3 | *Disk Copy 6 image: segments are missing. Nothing was loaded. Put every segment in one folder, beside the first.* |
-| segment 2 alone | *Disk Copy 6 image: a segment of a bigger one. Nothing was loaded. Load the first segment: it names the others.* |
+| segments 1 and 2 of 3 | refused: parts are missing (the words are 2026-12-31's since) |
+| segment 2 alone | refused: one part of a split image, load the first |
 
 (Previously "Not a recognised disk image" and "damaged block map".)
 
@@ -3031,9 +3031,9 @@ are unrun.
 
 ## Never run anywhere
 
-- **Writing to an image, on a real Macintosh**, and in emulation on 7.5.3, on a mounted HFS+ volume, on a removable host disk and with a real optimiser over a writable mount (decision 59).
+- **Writing to an image, on a real Macintosh other than the LC475**, and in emulation on 7.5.3, on a mounted HFS+ volume, on a removable host disk and with a real optimiser over a writable mount (decision 59).
 - **Anything above Mac OS 9.2.2** — the ceiling.
-- **The "cannot be found" box anywhere but 6.0.8's MultiFinder** (2026-12-12): Mac OS 9.2.2, where closing the panel also closes the image, is the other system it is for; its Finder was not driven to delete a file there. The search by number on an HFS+ host (`mm_hfsplus_catalog_parent`) is host-tested only.
+- **The "cannot be found" box on Mac OS 9.2.2**: its Finder was not driven to delete a file there. Run on 6.0.8's MultiFinder, 7.5.3, 8.1 and a real LC475 (7.6.1). The search by number on an HFS+ host (`mm_hfsplus_catalog_parent`) is host-tested only.
 - **The walk's box on 7.5.3, 8.1 and 9.2.2**: their walks finished before a photograph could catch it, so Cancel and Command-period there are unrun.
 - **A four-bit or two-bit screen.** Same code branches as deep colour / one bit (`kIconDepthMin` is 4); at four bits beige and silver-blue both go light grey.
 - **System 7.5.5** (7.5.3 is run; 7.5.5 is an updater).
@@ -5784,6 +5784,79 @@ mounts.** The build of 30 December, 09:40 (165632 bytes):
 - Its icon is the floppy with a page, in black and white, beside a real
   floppy's (decision 54; photographed). A CD's and a hard disk's: not yet.
 - System heap with it mounted: 13648 free, 7888 the largest.
+
+### Session 17 on the LC475 (7.6.1): an image written to (2026-12-31)
+
+**A real Macintosh writes into a raw image and into a Disk Copy 4.2 one, and
+both are whole afterwards.** The 0.9.3 build of 30 December, 09:40; the two
+images brought back and read on the host with `tools/vmac/hfscheck.py`:
+
+| image | written by the Finder | after |
+|---|---|---|
+| `HFS 800K.img` | a folder; files of 409600 and 124928 bytes in it | whole; both data forks equal to the originals |
+| `DC42 800K.image` | a 234413-byte file; two folders, the second before a Shut Down with it mounted | whole; the file equal; the header's checksum `0267B095` is the data's; tags untouched |
+
+- Both volumes say "unmounted cleanly". Disk Copy opened the second with no
+  complaint, and the box was ticked again after each unmount (reported by
+  the maintainer). The log has no `nohold` and no error; each writable mount
+  ends `eject`, `resum`, `unmount`.
+- **A PC disk and a ProDOS one, through PC Exchange**, written to the same
+  day: `PC 720K.img` (both FATs alike, every cluster owned once, a
+  234413-byte file equal to its original) and `ProDOS 800K.image` (bitmap
+  and blocks agree, `MacMount Log` equal, the header's checksum
+  `D4B9688D` the data's). `NorbikNudleys_Icons.sit` onto the ProDOS disk is
+  refused with -37: 23 characters, where ProDOS takes 15.
+- **A 1.4 MB Read/Write image made in Disk Copy 6** (`dimg`): a folder and a
+  234413-byte file written to it; whole, unmounted cleanly, the file equal.
+  Disk Copy opened it afterwards with no complaint.
+- **The image's file cannot be thrown away while its volume is up**, the
+  panel closed (decision 56): emptying the Trash says `DC42 800K.image` is
+  in use, and it stays there. With the volume put in the Trash, it goes.
+- **A loaded image deleted with the panel closed, and the same bytes copied
+  back under its name**: the panel, opened, says it cannot be found. The
+  copy is another file, with another number (41).
+- **An image locked in Get Info**: the box is grey and the foot of the panel
+  says "Locked in Get Info".
+- `Chipwits400k.DSK`'s 323-byte resource fork differs in four bytes, 92 to
+  95: the part of a resource header kept for the System, after the file's
+  type, creator and flags, so the icon's position (*hypothesis*: the
+  Finder's). Every byte from 96 on is equal.
+
+### Session 13 on the LC475 (7.6.1), the 0.9.3 candidate (2026-12-31)
+
+The build of 30 December, 09:40:
+
+- **Compressed, mounted**: `AUX ReadMe SE.dart` mounts and its files read.
+- **Dragging**: several images at once, and a folder of them, load.
+- **Eight at once** (photographed): the ninth's Mount is grey, "All mount
+  slots in use: unmount one first."
+- **Icons** (photographed): a floppy, a CD and a hard disk, each with a page
+  in the corner, in black and white, beside a real floppy's.
+- **Found:** `AppleShare 3.8.smi.bin`, 9.4 MB mounted compressed, had a
+  floppy's icon: its expanded size was not known to the icon. Corrected
+  after this build: a hard disk's on 8.1, emulated.
+
+### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
+
+**On 8.1 and 9.2.2 the panel is the theme's grey and its list white, and its
+boxes follow the theme on 8.1 (decision 40).** Photographed:
+
+| | 8.1, Basilisk II | 9.2.2, QEMU |
+|---|---|---|
+| the panel empty, loaded, mounted, behind another window | grey, the list white | loaded: the same |
+| a refusal; the compressed image's question | grey, the System's coloured icons and frame | not run |
+| the expansion's box and the walk's, held still by a build not kept | grey, text and bar right | not run |
+
+*Not seen:* a flash of white as the panel opens (a photograph cannot show
+one); a theme that is not Platinum; real hardware.
+
+**The box is ticked with nothing loaded, and forgets an untick when another
+row is selected (decision 59)**: 6.0.8 at 1 MB, two images: A unticked, B
+selected, A selected: ticked, and A mounts read-only. B unticked and mounted
+at once comes up writable, its box grey and clear.
+
+**At 512 KB** the same build (166400 bytes): 4.1 answers `open -32 8`, and
+6.0.8's MultiFinder loads and mounts three images.
 
 ### A row drawn in one pass, in emulation (2026-12-17)
 

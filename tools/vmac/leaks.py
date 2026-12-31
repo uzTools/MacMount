@@ -84,7 +84,7 @@ what it parked.
             panel until one is not; then the panel closed and opened.
             Prints the open files after each.  PASS: no alert on the way,
             and the panel opens again.
-  write     an image mounted with Read-only unticked, three times over: a
+  write     an image mounted with Locked unticked, three times over: a
             300 KB file copied onto it by the Finder (6 and 7), a folder
             made, the volume to the Trash.  After Shut Down the image and
             its disk are checked on the host (hfscheck.py), the copy and

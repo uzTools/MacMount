@@ -29,7 +29,7 @@ with its number. **An item says what is missing.**
 
 - **A segmented image still in MacBinary wrappers.** Downloaded `.bin`
   segments have empty resource forks, so no `bcm#`: segment 1 says
-  "segments are missing". Apple's mirror serves every set this way. Fix:
+  parts are missing, and to decode them. Apple's mirror serves every set this way. Fix:
   read the wrapper in the scan and where each segment's data fork begins.
   Until then the user decodes the set first (`BENCH.md` Session 7).
 - **Codecs we do not have:** bzip2, LZFSE, LZMA in a UDIF; NDIF kinds

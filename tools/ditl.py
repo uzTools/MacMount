@@ -53,7 +53,7 @@ _ITEM = re.compile(
 # What a harness clicks.  Named here so that a rename in the resource file
 # fails loudly with the list of what IS there, rather than quietly
 # producing a click at (0, 0).
-WANTED = ("Load Image", "Unload", "Mount", "Read-only")
+WANTED = ("Load Image", "Unload", "Mount", "Locked")
 
 
 def _body(text, resource, ident):

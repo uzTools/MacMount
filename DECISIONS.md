@@ -78,7 +78,7 @@ decision 26.
 **Read-only by default, always.** Mounting read/write dirties an image
    even when the user touches nothing: HFS rewrites the MDB, the Finder
    writes window positions and updates the Desktop DB. *Held to by
-   decision 59: a mount is writable only where the user unticked Read-only
+   decision 59: a mount is writable only where the user unticked Locked
    for that mount.*
 
 ## 2. Announce protection: writeProt and wPrErr
@@ -798,6 +798,15 @@ user cannot see, so `refresh` scrolls the selection into view before
 it draws. The index is **not** the state decision 28 forbids: it is
 validated against the list on every refresh, because a volume dragged
 to the Trash takes its row with it.
+
+*On Mac OS 8 and 9 the panel and its boxes take the System's own colours,
+and the list stays white* (the maintainer, 2026-12-31). No colour is named:
+the Appearance Manager is handed the number of a brush, the dialog's for the
+window and the list's for the list, and is asked for by its trap (13); the
+boxes carry the `'alrx'` or `'dlgx'` Apple's own do. The window has its brush
+before the first item is drawn, and inside the list only what nothing draws
+over is filled, so nothing is erased and then drawn. Before Mac OS 8 there is
+nobody to ask and the panel is white. The layout is the same everywhere.
 
 *A row is not a capture, and that is what makes a dozen of them
 affordable.* An `MMCapture` carries a whole `MMExtentMap` and is the
@@ -1763,13 +1772,16 @@ open file's blocks, and the same two calls on 8.1 and 9.2.2
 
 ## 59. An image is written in place, and only where the user asked
 
-**A mount is read-only unless the user unticked the panel's Read-only box
+**A mount is read-only unless the user unticked the panel's Locked box
 for that mount. Then what is written to the volume goes straight into the
 image file.** Ruled by the maintainer, 2026-12-26 and 2026-12-27.
 
-*The box:* ticked each time an image is loaded or unmounted; unticking it is
-for the next mount alone (5); grey while the image is mounted and wherever
-it cannot be written to.
+*The box* says Locked, as a floppy is (the maintainer, 2026-12-31): the
+volume, not the file's own lock (35). It is always ticked, with nothing selected too. Unticking it counts
+for the next mount alone (5), and only while that image stays selected:
+selecting another forgets it (the maintainer, 2026-12-30). Grey while the
+image is mounted, when it shows how the volume is mounted, and wherever it
+cannot be written to.
 
 *Written to:* a raw image, a Disk Copy 4.2 one, and a Disk Copy 6 one made
 **Read/Write**: the whole disk in one piece, no checksum in its block map

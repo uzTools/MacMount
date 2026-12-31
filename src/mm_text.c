@@ -179,12 +179,14 @@ const char *mm_format_text(MMFormatId id)
      * The two segment answers.  Neither says "not supported": a
      * segmented image mounts when its set is complete, so both of these
      * are statements about what is in front of us rather than about the
-     * format, and each has a hint under it saying what to do.
+     * format, and each has a hint under it saying what to do.  "Part"
+     * and not "segment", which is Disk Copy's word and told a user
+     * nothing (the maintainer, 2026-12-31).
      */
     case kMMFormatNDIFSegment:
-        return "Disk Copy 6 image: a segment of a bigger one";
+        return "It is one part of a split disk image";
     case kMMFormatNDIFSegments:
-        return "Disk Copy 6 image: segments are missing";
+        return "Parts of this split disk image are missing";
     case kMMFormatStuffIt:
         return "StuffIt archive, not a disk image";
     case kMMFormatBinHex:
@@ -309,12 +311,13 @@ const char *mm_format_hint_text(MMFormatId id)
      * spending a line on — the segments are matched by the identifier
      * every one of them carries and never by their names, so they may be
      * called anything, and the only thing the user has to get right is
-     * where they are.
+     * where they are — and that they are decoded: in its MacBinary
+     * wrapper a part does not show what set it is of.
      */
     case kMMFormatNDIFSegment:
-        return "Load the first segment: it names the others.";
+        return "Load the first part instead.";
     case kMMFormatNDIFSegments:
-        return "Put every segment in one folder, beside the first.";
+        return "Put them all in one folder, decoded if they are .bin files.";
     /* The only one of the three Nero refusals with an action behind it,
        and it is the ordinary way such a disc is held anyway: a rip is
        made per session, because no drive hands over a lead-in. */

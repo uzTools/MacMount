@@ -43,34 +43,18 @@ a result — photograph the alert.
 
 ## Session 13 — 0.9.3, the release candidate
 
-**`MacMount.bin` in `2-Programs` is 165632 bytes, built 30 December at 09:40**, 0.9.3
-before its tag; Get Info on the decoded panel says **0.9.3**. On every
+**`MacMount.bin` in `2-Programs` is 166400 bytes, built 31 December at 01:08**, 0.9.3
+before its tag; its box says **Locked**, where the build of the day before
+says Read-only; Get Info on the decoded panel says **0.9.3**. On every
 machine, **delete every decoded MacMount first** ("MacMount", "MacMount
 with dragging", "MacMount AFP test"), install this one, restart. The five
 Plus floppies in `1-Plus Floppies` carry the same panel; rewrite them on
 the LC475. Sessions 15, 16 and 17 use this same build: do 16 first, it
 is the restart.
 
-**LC475, 7.6.1**
-
-- [ ] **Compressed, mounted.** Load `AUX ReadMe SE.dart`, choose to
-      mount it compressed, Mount: its window opens and a file reads.
-- [ ] **Dragging**: three images at once from a Finder window, then a
-      folder of them: one row each.
-- [ ] **Eight at once**: mount eight; the ninth's Mount is grey with
-      its reason.
-
-- [ ] **Desktop icons** (decision 54). A real floppy in the drive, and
-      mounted beside it: a floppy image (`NDIF 800K`), an ISO 9660 CD
-      image and a hard-disk-sized HFS image. Photograph the four icons
-      together: each image should show its medium with a page in the
-      corner, in black and white on 7.6.1, the ISO 9660 one no longer a
-      blank document; Get Info on each says "MacMount image".
-
-- [ ] **A PC disk and an Apple II disk** (decision 55): `PC 720K.img` and
-      `ProDOS 800K.image` in `3-TestImages`, then an image of a
-      floppy a PC really wrote, if there is one. Mount, open a file,
-      Unmount. PC Exchange has to be on.
+**LC475, 7.6.1**: done, but for a look at the final build: the panel still
+white, the Locked box, and `AppleShare 3.8.smi.bin` mounted compressed with a
+hard disk's icon.
 
 **SE/30, 6.0.8, Finder alone, from its hard disk**
 
@@ -146,11 +130,12 @@ The panel CLOSED for every step after the mount.
 - [ ] **Plus, 6.0.8**: mount an image, close the panel, drag the image to
       the Trash; expect the Finder to refuse. Drag the volume to the
       Trash, then the image: it goes.
-- [ ] **LC475, 7.6.1**: the same; then a long Finder copy out of one
-      image while another's volume goes to the Trash; expect the copy to
-      end and compare (copy-back).
 - [ ] **iMac G3, OS 9**: the same as the Plus, with the image on the hard
       disk.
+- [ ] **iMac G3, OS 9**: a long Finder copy out of one image while
+      another's volume goes to the Trash; expect the copy to end and
+      compare (copy-back). Not on the LC475: System 7.6.1's Finder does
+      nothing else while it copies.
 
 ## Session 16 — the driver opened at startup (decision 57)
 
@@ -165,21 +150,16 @@ the machine starting up. Install, restart twice.
 ## Session 17 — writing to an image (decision 59)
 
 Work on a **copy** of each image. For each: load, untick
-Read-only, Mount, copy a file of 200K or more in, make a folder, unmount;
-the box must be ticked again. Then copy the image back to the share for the
+Locked, Mount, copy a file of 200K or more in, make a folder, unmount;
+the box must be ticked again. Untick it and select another image, then the
+first again: ticked. Then copy the image back to the share for the
 host's check (`tools/vmac/hfscheck.py`).
 
 - [ ] **Plus, 6.0.8**: a raw 800K image and a Disk Copy 4.2 one, on a floppy
       or the hard disk. Expect the folder and the file there at the next
-      mount.
-- [ ] **The Disk Copy 4.2 one again, and Shut Down with it mounted**; then
-      open it in Disk Copy 4.2 or 6: no checksum complaint.
-- [ ] **LC475, 7.6.1**: the same two, and a long Finder copy in while MMLog
-      is open.
+      mount. The Disk Copy 4.2 one again, and Shut Down with it mounted;
+      then open it in Disk Copy 4.2: no checksum complaint.
 - [ ] **iMac G3, OS 9**: a raw image on the HFS+ disk, both ways of ending.
-- [ ] **LC475**: a "Read/Write" image made in Disk Copy 6, written to, then
-      opened in Disk Copy again; and a PC floppy image, where PC Exchange is.
-- [ ] **Lock an image in Get Info**: the box is grey and the panel says so.
 
 ## Session 4 — the iMac G3, no drive
 
