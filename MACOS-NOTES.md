@@ -718,9 +718,12 @@ before closing it (`row_relocate`, `mac/mm_cdev.c`).
 ### A System 6 Finder cannot create a desktop file on a read-only volume
 
 It alerts "Please unlock the disk … and try again" and puts the volume
-away — reads as a failed mount. Same for a real locked floppy; images made
-from real disks already have a Desktop file; for a hand-made one, let a
-Finder write it once while the image is writable. The harness primes each image
+away — reads as a failed mount. Same for a real locked floppy. *Read in the
+catalogs, against what 6.0.8 did on a real machine (2026-12-31):* RadiusWare
+3.4.1 and Jurassic Park have a `Desktop` (`FNDR`/`ERIK`) and mount; Cards &
+Casino Games (1999) has only System 7's `Desktop DB` and `Desktop DF`, and
+Disk Copy 6.2's volume has neither, and both are refused. For a hand-made
+one, let a Finder write it once while the image is writable. The harness primes each image
 as a writable floppy for one boot, then Trashes it (a volume still mounted
 at emulator stop has "unmounted cleanly" clear). *Where:*
 `tools/vmac/panel.py`, `prime_desktop_file`.

@@ -329,8 +329,14 @@ each tool's documentation and the community's record.
   too little of it even when About the Finder shows plenty free. MacMount
   then says "Not enough system memory for MacMount (error -108)": restart,
   and if it comes back, remove an extension.
-- **Writing** has run in emulation only, on Systems 4.1, 6.0.8,
-  7.0.1, 8.1 and 9.2.2 (`VERIFIED.md`); not yet on a real Macintosh.
+- **Writing**, on real machines, has run on an LC475 under System 7.6.1 and
+  a little on a Plus under 6.0.8; in emulation, on Systems 4.1, 6.0.8,
+  7.0.1, 8.1 and 9.2.2 (`VERIFIED.md`).
+- **"Please unlock the disk" on System 6 and earlier.** That Finder keeps a
+  file named `Desktop` on every disk, and will not show a locked disk without
+  one. Disks and CDs made for System 7 or later often have none: it asks for
+  the disk to be unlocked and puts the volume away. Where the image can be
+  written to, untick Locked for one mount and the Finder makes the file.
 - **Server images under System 7.** Before 0.9.2, copying a file out of
   an image on a file server in the Finder could freeze System 7.5.3, and
   a double-click froze an LC475 under 7.6.1; 0.9.2 waits for the
