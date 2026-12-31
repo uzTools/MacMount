@@ -5853,6 +5853,9 @@ build of 31 December, 01:08, booted from it, photographed:
   the box grey and ticked; its **Read Me** opened in TeachText and read.
 - `NDIF seg 1of3`, `SMI 800K` and `UDIF 800K.dmg` loaded beside it, each with
   a floppy's icon.
+- **Eject** (Command-E) puts the volume straight back, as in emulation (16);
+  Put Away is grey, as 6.0.8's Finder has it for a disk. Whether the volume
+  reads after the Eject: not said yet.
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
