@@ -43,18 +43,19 @@ a result — photograph the alert.
 
 ## Session 13 — 0.9.3, the release candidate
 
-**`MacMount.bin` in `2-Programs` is 166400 bytes, built 31 December at 01:08**, 0.9.3
+**`MacMount.bin` in `2-Programs` is 166400 bytes, built 31 December at 10:18**, 0.9.3
 before its tag; its box says **Locked**, where the build of the day before
 says Read-only; Get Info on the decoded panel says **0.9.3**. On every
 machine, **delete every decoded MacMount first** ("MacMount", "MacMount
 with dragging", "MacMount AFP test"), install this one, restart. The five
-Plus floppies in `1-Plus Floppies` carry the same panel; rewrite them on
-the LC475. Sessions 15, 16 and 17 use this same build: do 16 first, it
+Plus floppies in `1-Plus Floppies` carry the build of 01:08 the same day,
+which differs only in a compressed image's icon. Sessions 15, 16 and 17 use this same build: do 16 first, it
 is the restart.
 
 **LC475, 7.6.1**: done, but for a look at the final build: the panel still
 white, the Locked box, and `AppleShare 3.8.smi.bin` mounted compressed with a
-hard disk's icon.
+hard disk's icon as soon as it is loaded; then `RadiusWare 3.4.1.smi.bin`
+loaded alone, a floppy's at once.
 
 **SE/30, 6.0.8, Finder alone, from its hard disk**
 

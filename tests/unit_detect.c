@@ -2575,6 +2575,7 @@ void test_detect_real(void)
         CHECK_EQ(info.container, kMMContainerNDIF);
         CHECK_EQ(info.refused, kMMFormatUnknown);
         CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(mm_media_kind(&info), kMMMediaFloppy);
         CHECK_STR(info.volName, "RadiusWare v3.4.1");
         CHECK_EQ(len, 1494528);
         /* A read/write image's map, and a program: never written to. */
@@ -2647,6 +2648,7 @@ void test_detect_real(void)
         CHECK_EQ(len, 141440);
         CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
         CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+        CHECK_EQ(mm_media_kind(&info), kMMMediaFloppy);
         CHECK(strlen(mm_format_text(info.refused)) > 0);
         /*
          * 0x83, and the reason that number is worth pinning is a census

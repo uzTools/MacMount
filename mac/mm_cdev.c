@@ -4637,11 +4637,6 @@ static short mount_compressed_now(MMPanel *pan, MMRow *row, OSErr *refusal)
 
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err == noErr) {
-        /* The expanded size, which the scan did not know and the icon goes
-           by (mm_media_kind): a 9.4 MB image came up as a floppy on the
-           LC475. */
-        if (pan->cap.info.payloadBytes == 0)
-            pan->cap.info.payloadBytes = volumeBytes;
         r = compressed_row(pan, row, row->vRefNum, row->dirID, row->fileName,
                     volumeBytes);
         err = memFullErr;

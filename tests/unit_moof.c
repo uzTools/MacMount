@@ -458,6 +458,7 @@ static uint32_t moof_check(const char *name, const uint8_t *file,
     CHECK_EQ(mm_detect_forks(&dr, (const MMReader *)0, scratch,
                              MM_SCRATCH_MIN, &dw, &info), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatMOOF);
+    CHECK_EQ(mm_media_kind(&info), kMMMediaFloppy);
     if (info.refused != kMMFormatMOOF)
         goto done;
     CHECK_EQ(mm_image_expand_scan(x, &info, &dr, (const MMReader *)0,

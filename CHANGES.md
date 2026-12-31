@@ -15,7 +15,7 @@ What each released version changed, newest first, from that version's release no
 - On System 6 and earlier, Mount is grey when the system has no open files left for another disk, instead of the Finder saying there is not enough memory.
 - The driver's log is shorter, to keep eight mounts on a 512 KB Macintosh.
 - Mounting no longer locks the image file: it is kept open instead, so nothing else can delete it or write to it, and a restart no longer leaves it locked. A file an earlier version left locked can be unlocked in Get Info.
-- An image mounted compressed has a hard disk's icon when it is bigger than a floppy.
+- A compressed image has the icon of its disk from the moment it is loaded, a hard disk's when it is bigger than a floppy.
 - On Mac OS 8 and 9 the panel and its messages take the System's own background; the list stays white.
 - The panel's Locked box says how an image is mounted, not whether its file is locked; an image you locked in Get Info is said to be locked under the list.
 - An image whose file is moved while it is mounted, by a disk optimiser that moves open files (DiskExpress II does), goes on being read correctly. Before, its volume silently gave wrong data. A few kinds of image give a disk error instead: unmount and mount again.

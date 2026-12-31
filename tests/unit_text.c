@@ -726,9 +726,9 @@ void test_media_kind(void)
      * visit, with no image file behind it and no capture that could ever
      * be run — and a zero payload is a capture that found no volume.
      *
-     * mm_media_kind is over a SUCCESSFUL detection.  It is not given the
-     * status and does not guess at one: a refused image never reaches it,
-     * because the panel only asks after a capture returned kMMOk.
+     * A compressed image has no payload either, and is known by the size
+     * in its own header: unit_ndif.c, unit_detect.c and unit_moof.c ask
+     * it of real ones.
      */
     CHECK_EQ(mm_media_kind(NULL), kMMMediaUnknown);
     memset(&info, 0, sizeof info);

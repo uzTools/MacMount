@@ -5833,8 +5833,14 @@ The build of 30 December, 09:40:
 - **Icons** (photographed): a floppy, a CD and a hard disk, each with a page
   in the corner, in black and white, beside a real floppy's.
 - **Found:** `AppleShare 3.8.smi.bin`, 9.4 MB mounted compressed, had a
-  floppy's icon: its expanded size was not known to the icon. Corrected
-  after this build: a hard disk's on 8.1, emulated.
+  floppy's icon on the desktop, and the unknown one in its row until it was
+  mounted: `mm_media_kind` did not look at the size in a compressed image's
+  own header. Corrected after this build: a hard disk's in both, from the
+  load on (8.1, emulated).
+- **Reported, not reproduced:** `RadiusWare 3.4.1.smi.bin`, which is not
+  compressed, with the unknown icon until mounted. Loaded alone on 8.1,
+  emulated, the same file has a floppy's at once, before the correction and
+  after.
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 

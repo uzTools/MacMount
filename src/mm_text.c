@@ -766,8 +766,20 @@ const char *mm_write_denial_text(MMWriteDenial why)
  */
 MMMediaKind mm_media_kind(const MMImageInfo *info)
 {
+    uint32_t bytes;
+
     if (info == 0)
         return kMMMediaUnknown;
+
+    /* A compressed image has no payload to measure, and its own header
+       says how big the disk is.  A MOOF is a floppy and nothing else. */
+    bytes = info->payloadBytes;
+    if (bytes == 0)
+        bytes = info->ndifVolumeBytes;
+    if (bytes == 0)
+        bytes = info->udifVolumeBytes;
+    if (info->refused == kMMFormatMOOF)
+        return kMMMediaFloppy;
 
     /* 0.  An audio CD is a disc whatever its size: five short tracks
            are smaller than a floppy, and drew as one (LC475, 2026-10-27). */
@@ -795,11 +807,11 @@ MMMediaKind mm_media_kind(const MMImageInfo *info)
 
     /* 5.  The guess: past the largest floppy that ever existed, which is
            the 2.88 MB one nobody had. */
-    if (info->payloadBytes > 2949120uL)
+    if (bytes > 2949120uL)
         return kMMMediaHardDisk;
 
     /* 6.  Something, and small.  Nothing at all is not a medium. */
-    if (info->payloadBytes != 0)
+    if (bytes != 0)
         return kMMMediaFloppy;
 
     return kMMMediaUnknown;

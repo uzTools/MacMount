@@ -1499,6 +1499,8 @@ static void expand_case(const char *name, MMFormatId want)
     CHECK_EQ(detect_fixture(name, &info, (uint32_t *)0), kMMErrUnsupported);
     CHECK_EQ(info.refused, want);
     CHECK(info.compressedBytes != 0);
+    /* All of them 800K: known before anything is expanded. */
+    CHECK_EQ(mm_media_kind(&info), kMMMediaFloppy);
 
     img.data = arc; img.len = len; img.reads = 0;
     mem_reader(&img, &rd);
@@ -1993,6 +1995,8 @@ void test_ndif_segments_real(void)
         CHECK_EQ(mm_detect_forks(&tdr, &trr, scratch, MM_SCRATCH_MIN,
                                  &g_dw, &info), kMMErrUnsupported);
         CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+        /* 9.4 MB: it drew a floppy on the LC475 (2026-12-31). */
+        CHECK_EQ(mm_media_kind(&info), kMMMediaHardDisk);
         /* Not a set: the twin carries no 'bcm#' at all. */
         CHECK_EQ(info.ndifSeg.count, 0);
 
