@@ -5893,6 +5893,8 @@ The build of 31 December, 14:43; reported by the maintainer, not photographed:
   touched: after 1 min 55 s AppleShare says the connection to the LC475 has
   unexpectedly closed down, and the share leaves the desktop; the image's
   volume stays.
+- The volume double-clicked after that: at once, "The folder/disk “Test
+  Volume” couldn't be opened (-65).", `offLinErr`, no wait (photographed).
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
