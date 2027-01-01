@@ -5894,7 +5894,12 @@ The build of 31 December, 14:43; reported by the maintainer, not photographed:
   unexpectedly closed down, and the share leaves the desktop; the image's
   volume stays.
 - The volume double-clicked after that: at once, "The folder/disk “Test
-  Volume” couldn't be opened (-65).", `offLinErr`, no wait (photographed).
+  Volume” couldn't be opened (-65).", `offLinErr`, no wait (photographed);
+  the same every time.
+- The panel opened after it (photographed): the row says "Its file server is
+  not connected.", with Unmount, and no box until the first click. At the
+  click: "“HFS 800K.img” cannot be read: its connection to the file server was
+  lost.", and the volume is unmounted, the row kept, Mount grey.
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
