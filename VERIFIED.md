@@ -5886,6 +5886,9 @@ The build of 31 December, 14:43; reported by the maintainer, not photographed:
   iMac Cards images mounted and were put away by the Finder for want of a
   `Desktop` file (`MACOS-NOTES.md`); `Firmware Restore.dmg` was refused for a
   CD-ROM driver, as it should be.
+- **A Finder copy out of a server image**: `Chipwits400k.DSK` (409600 bytes)
+  from inside `HFS 800K.img` to the internal disk went through, "a little
+  slow"; not timed, not compared (2027-01-01).
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 

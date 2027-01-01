@@ -88,11 +88,6 @@ loaded alone, a floppy's at once.
       the volume unmounted, the row "Its file server is not connected.".
       Turn File Sharing on, log in again: the row comes back by itself;
       Mount reads.
-- [ ] **A Finder copy out of a server image**: mount an image from the
-      share that holds a file of 100 KB or more; drag that file from the
-      mounted volume to the internal disk. Expect it to copy (the LC475
-      does under 0.9.2); a freeze, clock and pointer stopped, is the
-      result to photograph.
 
 **Plus, 1 MB, 6.0.8**
 
