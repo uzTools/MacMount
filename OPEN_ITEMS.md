@@ -246,6 +246,27 @@ file it cannot mount, and whether it is a separate program (decision 43)
 or shipped beside the panel.
 
 
+### 2.64 A lost server's image unmounted with the panel closed — proposed, needs a decision
+
+Asked by the maintainer, 2027-01-01: when the Macintosh says the connection
+is closed, the driver should unmount the images that came over it. Today the
+panel does, at its next click or opening; until then the volume stays on the
+desktop, its reads refused.
+
+*What is there:* `accRun` already finds the server's volume gone and marks
+the mount (`hostGone`, `driver/mm_drvr.c`). Such a mount is always read-only,
+so an unmount writes nothing.
+
+*What stands in the way:* decision 16 (no unmount from inside the driver,
+ruled after `drvr_eject` froze on one) and decision 56 (`accRun` never calls
+the File Manager about a volume of ours). `accRun` is not `drvr_eject`: it
+comes from `SystemTask`, with no call waiting (*read, not run* for an
+unmount). On System 6 the Finder's open `Desktop` refuses it (-47), and
+whether any Finder takes the icon away is not known.
+
+*To close:* a trial build on 6.0.8, 7.5.3 and 8.1, the server killed with the
+panel closed, and with a file of the image's open.
+
 ### 2.53 A compressed image's decoder reads synchronously — proposed, later
 
 The decoder block (decision 51) reads the compressed file from the host
