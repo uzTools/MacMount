@@ -702,6 +702,31 @@ folder's Finder info and block 2's (*read*, off an image the LC475 wrote).
 - An open folder's window has `windowKind` 16 and its record in the `refCon`;
   the record's word at 34 is the volume's reference number.
 
+### Under 6.0.8's MultiFinder nothing of ours is called in the Finder's layer behind the Control Panel
+
+*Measured, 6.0.8 MultiFinder, 4 MB, emulated, 2027-01-02*, telling the layers
+apart by A5 (`CurApName` stays "DA Handler"):
+
+- a driver's accRun, and an event filter (`$29A`) set as the driver opens at
+  startup, are called with the DA Handler's A5 and MultiFinder's own, never
+  the Finder's, while the Control Panel is in front; the filter is called with
+  the Finder's when the Finder is;
+- a `diskEvt` posted from the panel does not change that, and the driver gets
+  an eject with the DA Handler's A5;
+- the Finder does run there as a volume is mounted: it asks the driver for the
+  icon (Control 22) with its own A5, in the middle of taking the volume in.
+
+An event filter set by a running application is called for that application
+only.
+
+### A System 7 Finder puts a disk away when asked by Apple event
+
+*Measured once, 7.0.1, emulated, 2027-01-02:* class `'FNDR'`, ID `'sput'`
+(`kAEPutAwaySelection`), sent from an application to signature `'MACS'` with
+an alias to the volume as the direct object and a list holding the same alias
+under `'fsel'`: the volume was unmounted and its icon went. Not run: from the
+panel, on any later System, on a writable volume with windows open.
+
 ### A System 6 Finder closes a vanished volume's Desktop by the refNum it kept, up to a second after the volume went
 
 *Measured, 6.0.8 Plus, Finder alone, 1 MB and 4 MB:* after the panel's

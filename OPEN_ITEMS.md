@@ -270,27 +270,28 @@ gesture made for the user (a press on the icon, a release over the Trash);
 closing the `Desktop` and waiting for the Finder's next pass; and writing the
 list of open windows ourselves.
 
-*Proposed, not ruled and not run:* **call the routine the Trash calls**
-(`MACOS-NOTES.md` § `How a System 6 Finder lets go of a volume, and when it
-saves its windows`), then unmount. One routine does both halves, and no
-trap, event or volume attribute reaches it with the windows saved. What it
-takes:
+*Proposed, not ruled:* **call the routine the Trash calls** (`MACOS-NOTES.md`
+§ `How a System 6 Finder lets go of a volume, and when it saves its
+windows`), then unmount, found by its code and not by a version or an address
+(13); where it is not found, Unmount does what it does today. Tried in a
+throw-away build, 6.0.8, emulated, 2027-01-02, from the driver's accRun:
 
-- **finding it by its code, not by a version or an address** (13): the same
-  instructions are in every Finder from System 4.1's to 6.0.8's, and where
-  they are not found Unmount does what it does today;
-- **finding the Finder's record of the volume**, its one argument;
-- **the Finder's own context.** With the Finder alone a desk accessory runs in
-  it (*hypothesis* for the routine's own needs: stack, and a window list with
-  the Control Panel in front). Under MultiFinder the Control Panel is in the
-  DA Handler's layer: the code has to be run inside the Finder's event call,
-  and the driver's accRun is being tried for that. An event filter (`$29A`)
-  installed by a running application is called in that application's layer
-  only (*measured*, 6.0.8 MultiFinder, emulated, 2027-01-02).
+- **the Finder alone: works** (*measured*): an MFS image at 1 MB and an HFS
+  one, each unmounted by the button, mounted again and unmounted again, one
+  run each, both images locked;
+- **MultiFinder, the Control Panel in front: does not** (*measured*): nothing
+  tried runs in the Finder's layer there (`MACOS-NOTES.md` § `Under 6.0.8's
+  MultiFinder nothing of ours is called in the Finder's layer behind the
+  Control Panel`). What is left is a trap patched at startup, against 57.
 
-*To close:* the maintainer's ruling on calling a private routine; then an MFS
-and an HFS image, the second writable with its windows closed, unmounted by
-the button and mounted again, on 4.1 and 6.0.8; and two volumes of one name.
+*On System 7* the Finder has an Apple event for it (`MACOS-NOTES.md` § `A
+System 7 Finder puts a disk away when asked by Apple event`). Whether the
+button lacks anything there that the Trash does is not known.
+
+*To close:* the maintainer's ruling on calling a private routine, for the
+Finder alone; then a writable image with its windows closed, 4.1 at 512 KB,
+two volumes of one name, a file open on the volume, and a real Plus and
+SE/30.
 
 ### 2.53 A compressed image's decoder reads synchronously — proposed, later
 
