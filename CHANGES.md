@@ -16,6 +16,12 @@ What each released version changed, newest first, from that version's release no
 - The driver's log is shorter, to keep eight mounts on a 512 KB Macintosh.
 - Mounting no longer locks the image file: it is kept open instead, so nothing else can delete it or write to it, and a restart no longer leaves it locked. A file an earlier version left locked can be unlocked in Get Info.
 - An image compressed with a method MacMount does not have is refused when it is loaded, with the reason; it used to be offered an expansion that could not work.
+- When the connection to a file server is lost, the image's row says so and nothing else happens: no message, and a mounted image is no longer unmounted for you. Unmount works while the server is away. Log in again and open the panel, and a mounted image can be read again where it was.
+- An image whose file is gone keeps its row, "File not found.", until you unload it: no message, and nothing leaves the list by itself. One renamed on a file server is found again in its folder.
+- On System 6, an image on a file server can be mounted again once you have logged in again. Before, its row stayed "not connected".
+- The list shows its images as soon as the panel opens, and describes them a moment later. Before, it stayed empty while they were read.
+- A row says "Mounted." as soon as its image is mounted, and not only once the panel is opened again.
+- A mounted image keeps its disk's icon in the list when the panel is opened again.
 - A Macintosh-only CD saved as a plain `.iso` has a CD's icon, where its partition map says it is a CD.
 - A compressed image has the icon of its disk from the moment it is loaded, a hard disk's when it is bigger than a floppy.
 - On Mac OS 8 and 9 the panel and its messages take the System's own background; the list stays white.

@@ -193,10 +193,11 @@ LC475 under System 7.6.1: eight images at once, and a folder dragged
 from the share loads the images in it. It relies on undocumented details
 of AppleShare, so treat it as a trial.
 
-If the connection to the server is lost, a mounted image cannot be
-read: the panel says so ("its connection to the file server was lost"),
-unmounts it and keeps its row, which comes back by itself when you
-reconnect. While the server does not answer -- a cable pulled -- the
+If the connection to the server is lost, the image's row says "Its file
+server is not connected." A mounted image stays on the desktop but cannot
+be read. Log in again and open the panel, and it goes on where it was; if
+the image has changed meanwhile, its row says "Connection lost. Mount
+again." While the server does not answer -- a cable pulled -- the
 Macintosh waits, as AppleShare itself does. A compressed image on a
 server cannot be mounted where it is: the panel offers to expand it.
 

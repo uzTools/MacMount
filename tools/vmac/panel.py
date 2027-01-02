@@ -1544,21 +1544,15 @@ def sequence(mac, system, rows, unload_only=False,
         mac.shot("panel-reactivated", settle=3.0)
 
     def unlock_and_stay():
-        """Untick Locked in the Finder's Get Info, and leave the window.
+        """The Finder's Get Info, photographed and closed.
 
-        Nothing in this run is about the lock.  It is in the way: loading
-        the image set the file's locked bit (decision 35), and a locked
-        file cannot be put in the Trash and emptied — so without this the
-        Finder would refuse for a reason that has nothing to do with
-        whether MacMount let the file go, which is a run that photographs
-        a failure and proves nothing.
-
-        `unlock_in_get_info` is the same three clicks and closes the
-        volume's window afterwards, which the step after this one needs
-        open to drag out of.
+        The image is NOT locked there: a mount stopped locking its file on
+        2026-12-27 (decision 35).  This used to click Locked to clear the
+        bit, which since then set it, and the Finder refused the delete for
+        that.  `unlock_in_get_info` closes the volume's window afterwards,
+        which the step after this one needs open to drag out of.
         """
-        mac.click(*GET_INFO_LOCKED[system])
-        mac.shot("unlocked-in-get-info", settle=2.0)
+        mac.shot("not-locked-in-get-info", settle=2.0)
         mac.click(*GET_INFO_CLOSE[system])
         mac.shot("get-info-closed", settle=2.0)
 

@@ -224,6 +224,8 @@
  */
 #define kRefMounted     0x08L
 #define kRefKindOnly    0x07L
+/* A row not read yet: no icon, rather than the one that says unknown. */
+#define kRefNoKind      0x07L
 
 #define kUnloadBtn      (kScrollBar + 1)
 #define kMountBtn       (kScrollBar + 2)
@@ -430,9 +432,6 @@ typedef struct {
      */
     uint32_t    hostCrDate;
     Boolean     onServer;
-    /* Its server was lost under its mounted volume and that has been
-       said (report_missing): once, until the volume is back. */
-    Boolean     lostSaid;
 
     /*
      * WHAT MEDIUM the image is of, for the icon drawn in front of the
@@ -497,11 +496,10 @@ typedef struct {
     /*
      * Its file cannot be found: not where the row says, and no file on
      * its volume has its number any more (or the volume has gone).  Set
-     * wherever that is found out — on a null event too — and SAID only at
-     * a moment a box is safe (report_missing): at a click, a key, or the
-     * panel's activation, never from a null event, where a modal box
-     * re-enters the cdev under System 6 (MACOS-NOTES.md).  Until then the
-     * row says so on its own line.  Not kept between visits.
+     * wherever that is found out, on a null event too, and said on
+     * its second line, "File not found.", with Mount grey: the row stays
+     * until the user unloads it, so that they see what went (the
+     * maintainer, 2027-01-01).  Not kept between visits.
      */
     Boolean     missing;
     /*
@@ -549,6 +547,8 @@ typedef struct {
        a disk ejected or put back while the panel is open changes no
        drive of ours, so reconcile would not notice (row_away). */
     long        awayMask;
+    uint32_t    volumesMark;    /* the volumes when a lost server's rows
+                                   were last looked for (row_rebind)   */
     short       framedRows;
     unsigned char framedSig[kRowsVisible];
     /*
@@ -597,6 +597,8 @@ typedef struct {
      * anything about the machine, which is what decision 28 is about.
      */
     Boolean     restorePending;
+    Boolean     describePending;  /* shown, and not yet read: the next
+                                     null event's                      */
 #if FDROP_DIAG
     short       diag[FDROP_DIAG_WORDS];  /* the sender's state, last logged */
 #endif
@@ -1687,7 +1689,14 @@ static Boolean row_gone(const MMRow *r)
 
 /*
  * And back: the volume mounted again, found by its date, perhaps under
- * another reference number.  Its folders and files keep their numbers
+ * another reference number.
+ *
+ * OR, FOR A FILE SERVER'S, BY THE IMAGE ITSELF: on System 6 the date of
+ * a server's volume is when it was mounted, and is another at the next log
+ * in (a real SE/30, 2027-01-01; `VERIFIED.md`).  That asks the server, so only with `look`, which is set
+ * when a volume has come or gone since the last time.
+ *
+ * Its folders and files keep their numbers
  * (measured, `VERIFIED.md` § `The file server on System 7.5.3, and a
  * moved file, emulated (2026-12-18)`), so the row's folder is still
  * right and only the volume changes.  Only a row whose location is the
@@ -1695,22 +1704,63 @@ static Boolean row_gone(const MMRow *r)
  * did not outlive its volume.  The description is cleared, so the row
  * is captured again, and the capture's identity check decides.
  */
-static Boolean row_rebind(MMPanel *pan, MMRow *r)
+static Boolean row_rebind(MMPanel *pan, MMRow *r, Boolean look)
 {
     short v;
 
     if (!row_gone(r) || r->vRefNum != r->hostVRefNum)
         return false;
     v = mm_mac_volume_dated(r->hostCrDate, pan->drvrRef);
+    if (v == 0 && look && r->onServer && hold_module(pan, kModMount)) {
+        v = pan->mt.holding(r->dirID, r->fileName, r->fileID, pan->drvrRef);
+        release_module(pan, kModMount);
+    }
     if (v == 0)
         return false;
     r->vRefNum     = v;
     r->hostVRefNum = v;
-    r->lostSaid    = false;
+    r->hostCrDate  = mm_mac_volume_date(v);
+    r->missing     = false;
     r->typeText[0]    = 0;
     r->infoText[0][0] = 0;
     r->infoText[1][0] = 0;
     return true;
+}
+
+static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
+                            ConstStr255Param name);
+
+/*
+ * And its volume, where the image was still mounted when the server went:
+ * the file is captured again over the new connection and the mount is
+ * given it (mm_mac_mount_rejoin), so the user goes on working in the
+ * windows they had open (the maintainer, 2027-01-01).  Whatever does not
+ * match is left lost, and the row says to mount it again.
+ */
+static Boolean row_rejoin(MMPanel *pan, MMRow *r)
+{
+    short   xpp, sess, fork;
+    Boolean ok = false;
+
+    if (!r->onServer || r->driveNum == 0 || row_gone(r)
+        || r->vRefNum != r->hostVRefNum
+        || !mm_mac_mount_host_lost(pan->drvrRef, r->driveNum))
+        return false;
+    if (capture_row(pan, r->vRefNum, r->dirID, r->fileName) == kMMOk
+        && hold_module(pan, kModMount)) {
+        xpp  = pan->cap.disk.drvrRefNum;
+        sess = pan->cap.disk.afpSession;
+        fork = pan->cap.disk.afpFork;
+        ok   = pan->mt.rejoin(&pan->cap, pan->drvrRef, r->driveNum);
+        release_module(pan, kModMount);
+        if (ok) {
+            r->afpXpp  = xpp;
+            r->afpSess = sess;
+            r->afpFork = fork;
+        }
+    }
+    mm_mac_capture_close(&pan->cap);
+    return ok;
 }
 
 /* A row whose file cannot be reached now, for either reason: not
@@ -2488,7 +2538,9 @@ static pascal void draw_list(WindowPtr wp, short item)
                 if (icons != 0 && *icons != 0)
                     HLock(icons);
             }
-            if (icons != 0 && *icons != 0)
+            if ((nib & kRefKindOnly) == kRefNoKind)
+                EraseRect(&icon);
+            else if (icons != 0 && *icons != 0)
                 draw_media_icon((const unsigned char *)*icons, &icon,
                                 (MMMediaKind)(nib & kRefKindOnly),
                                 (Boolean)((nib & kRefMounted) != 0), ct,
@@ -2581,6 +2633,14 @@ static pascal void draw_list(WindowPtr wp, short item)
         (void)theme_port_back(kBrushDialog, 8, true);
 }
 
+/* "Mounted." or "Mounted compressed, 9.4M": a line that says it already. */
+static Boolean says_mounted(const unsigned char *s)
+{
+    return (Boolean)(s[0] >= 7 && s[1] == 'M' && s[2] == 'o' && s[3] == 'u'
+                     && s[4] == 'n' && s[5] == 't' && s[6] == 'e'
+                     && s[7] == 'd');
+}
+
 /*
  * One slot, showing one image — or nothing, in which case both of its
  * lines are empty: that is how draw_list tells an occupied row from an
@@ -2661,7 +2721,16 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
        file on it was open as the connection died (7.5.3, emulated,
        2026-12-18): a server row says the same either way. */
     if (r->onServer && row_unreachable(r)) {
-        pstr(s, kSServerNotConnected);
+        /* With another server's volume up, or this one's without the
+           file, "not connected" would be a guess. */
+        pstr(s, mm_mac_server_up(pan->drvrRef) ? kSNotOnAServer
+                                               : kSServerNotConnected);
+        fit_line(s, (short)(box.right - box.left));
+    } else if (r->onServer && row_mounted(r)
+               && mm_mac_mount_host_lost(pan->drvrRef, r->driveNum)) {
+        /* The server is back and this volume still reads over the
+           connection that was lost, which does not come back. */
+        pstr(s, kSServerRemount);
         fit_line(s, (short)(box.right - box.left));
     } else if (row_away(r, s)) {
         pcat_str(s, kSIsNotInADrive);
@@ -2669,6 +2738,12 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     } else if (row_gone(r)) {
         pstr(s, r->onServer ? kSServerNotConnected : kSDiskNotMounted);
         fit_line(s, (short)(box.right - box.left));
+    } else if (row_mounted(r) && !r->adopted && !says_mounted(r->typeText)) {
+        /* Mounted in this visit: the same line as at the next one, and not
+           the image's description until it is unmounted (the maintainer,
+           2027-01-02). */
+        pset(s, mm_mounted_text(mm_mac_mount_kept(pan->drvrRef,
+                                                  r->driveNum)));
     } else
         pcopy(s, r->typeText, (unsigned char)(sizeof r->typeText - 1));
     if (item_set(dlg, base, kRowItem(slot, kRowType), kSetText, 0, s))
@@ -2783,7 +2858,8 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
                 if (idx >= 0 && idx < pan->nRows) {
                     const MMRow *rr = &pan->row[idx];
 
-                    kind = row_mounted(rr) ? (long)rr->kind | kRefMounted
+                    kind = pan->describePending ? kRefNoKind
+                         : row_mounted(rr) ? (long)rr->kind | kRefMounted
                          : row_unreachable(rr) ? (long)kMMMediaUnknown
                          : (long)rr->kind;
                 }
@@ -2914,7 +2990,8 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
        The row's own second line says so (decision 3). */
     item_set(dlg, base, kMountBtn, kSetHilite,
              (short)(sel != 0 && !full
-                     && (mounted || stranded || !row_unreachable(sel))
+                     && (mounted || stranded
+                         || (!row_unreachable(sel) && !sel->missing))
                      ? 0 : 255), 0);
     {
         Str255 title;
@@ -2979,6 +3056,10 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             if (sel != 0 && (row_mounted(sel) || !row_unreachable(sel)))
                 pcopy(line, sel->infoText[n],
                       (unsigned char)(sizeof line - 1));
+            /* The rest of a description the row does not show now. */
+            if (sel != 0 && row_mounted(sel) && line[0] != 0
+                && line[1] == 0xC9)
+                line[0] = 0;
             /* And why Mount is grey, beside it (decision 3), on the last
                line — which is where a greyed button's reason had nowhere
                to go when the LC475 met it with eight up, 2026-10-27. */
@@ -3554,6 +3635,11 @@ static short file_by_number(MMPanel *pan, const MMRow *r, long *parID,
 
     if (r->fileID == 0 || r->hostVRefNum == 0)
         return -1;
+    /* A file server has no catalog here to walk: the row's own folder is
+       looked through, which is where a file renamed still is. */
+    *parID = r->dirID;
+    if (r->onServer)
+        goto folder;
     mm_mac_capture_close(&pan->cap);
     if (!need_work(pan) || !hold_module(pan, kModHost))
         return -1;
@@ -3577,6 +3663,7 @@ static short file_by_number(MMPanel *pan, const MMRow *r, long *parID,
         return 0;
     if (st != kMMOk)
         return -1;
+folder:
     for (i = 1; ; i++) {
         ci.hFileInfo.ioCompletion = 0;
         ci.hFileInfo.ioNamePtr    = name;
@@ -3607,10 +3694,11 @@ static void row_moved(MMPanel *pan, MMRow *r, long parID,
     save_loaded(pan);
 }
 
-/* Not found: the row says so until a box may (report_missing). */
+/* Not found: the row says so, and stays. */
 static void row_missing(MMRow *r)
 {
     r->missing         = true;
+    r->mayWrite        = false;
     pstr(r->typeText, kSCannotBeFoundRow);
     r->infoText[0][0]  = 0;
     r->infoText[1][0]  = 0;
@@ -3810,14 +3898,20 @@ static Boolean describe_rows(MMPanel *pan)
                its own 254, so it is the sentences that are short). */
             pset(r->typeText, mm_mounted_text(
                      mm_mac_mount_kept(pan->drvrRef, r->driveNum)));
+            /* Its file is not read while it is mounted (decision 41); the
+               mount knows what the desktop's icon shows. */
+            if (r->kind == (unsigned char)kMMMediaUnknown)
+                r->kind = (unsigned char)mm_mac_mount_media(pan->drvrRef,
+                                                            r->driveNum);
             i++;
             continue;
         }
         /* Its volume gone: kept, saying so, unless it is back. */
-        if (row_gone(r) && !row_rebind(pan, r)) {
+        if (row_gone(r) && !row_rebind(pan, r, false)) {
             i++;
             continue;
         }
+        r->missing = false;
         if (row_away(r, 0) || describe_row(pan, r)) {
             i++;
             continue;
@@ -3825,10 +3919,8 @@ static Boolean describe_rows(MMPanel *pan)
         /*
          * Not where the row says, or the location names another file now:
          * looked for by its number, on its volume.  Found, the row follows
-         * it; gone, the row says so and the box waits for a safe moment
-         * (report_missing).  A file server's row cannot be asked about
-         * (its volume has no catalog to walk, decision 53), so it is not
-         * where the row says and says so, as gone.  Any other row that
+         * it; gone, the row says so and stays.  A file server's is looked
+         * for in its folder alone (file_by_number).  Any other row that
          * could not be asked about, or whose file is there and still will
          * not describe, is dropped as it always was — see describe_row.
          */
@@ -3897,82 +3989,17 @@ static void check_mounted_files(MMPanel *pan)
            by number: left as it is. */
         if (got > 0 && !there)
             row_moved(pan, r, par, nm);
-        else if (got == 0)
+        else if (got == 0 && !r->onServer) {
+            /* Its blocks may be another file's by now: nothing more is
+               read from them, and the volume is the user's to unmount.  A
+               server goes on serving the file it opened, by any name. */
             row_missing(r);
+            mm_mac_mount_refuse(pan->drvrRef, r->driveNum);
+        }
     }
 }
 
 static void do_unmount(MMPanel *pan, short index);
-
-/*
- * THE BOX FOR A FILE THAT CANNOT BE FOUND, said only where a box is safe:
- * at a click, a key or the panel's activation, and at Mount — never from
- * a null event, where under System 6 a modal box re-enters the cdev
- * (MACOS-NOTES.md).  One box a row, and the row goes.  A row whose volume
- * is still up has nothing behind it any more, so it is unmounted the way
- * the panel's Unmount does it (decision 33) — as an adopted row, which
- * do_unmount takes out of the list once its volume is down; if the
- * unmount is refused, the row stays and still offers Unmount.  True when
- * anything was said.
- */
-static Boolean report_missing(MMPanel *pan)
-{
-    short   i;
-    Boolean any = false;
-    Str255  s;
-
-    for (i = 0; i < pan->nRows; ) {
-        MMRow *r = &pan->row[i];
-        short  had;
-
-        /*
-         * A MOUNTED image whose file server has gone is a volume nothing
-         * can be read from: said, and unmounted, as a file that cannot
-         * be found is.  So is one whose server came back while the panel
-         * was closed: its volume is there again, but the mount's session
-         * is the dead one, and the driver has latched it.  The row stays, saying its server is not
-         * connected, because the server may come back (row_rebind).
-         */
-        if (!r->missing && r->onServer && !r->lostSaid && row_mounted(r)
-            && (row_unreachable(r)
-                || mm_mac_mount_host_lost(pan->drvrRef, r->driveNum))) {
-            any         = true;
-            r->lostSaid = true;
-            pset(s, "\xD2");
-            pcatp(s, r->fileName);
-            pcat_str(s, kSServerLost);
-            say(pan, s);
-            do_unmount(pan, i);
-            i++;
-            continue;
-        }
-        if (!r->missing) {
-            i++;
-            continue;
-        }
-        any        = true;
-        r->missing = false;
-        pset(s, "\xD2");
-        pcatp(s, r->fileName);
-        pcat_str(s, kSCannotBeFound);
-        say(pan, s);
-        if (row_mounted(r) || row_stranded(r)) {
-            had = pan->nRows;
-            r->adopted  = true;
-            do_unmount(pan, i);
-            if (pan->nRows == had)
-                i++;
-            continue;
-        }
-        row_remove(pan, i);
-    }
-    if (any) {
-        if (pan->sel >= pan->nRows)
-            pan->sel = (short)(pan->nRows - 1);
-        save_loaded(pan);
-    }
-    return any;
-}
 
 static void save_loaded(MMPanel *pan)
 {
@@ -4022,12 +4049,13 @@ static void save_loaded(MMPanel *pan)
 /*
  * And the same list, coming back.
  *
- * Every entry is captured before it is shown, which does three things at
+ * Every entry is captured before it is described, which does three things at
  * once and is the reason nothing is stored but a location and an
  * identity: it proves the file is still there, it proves the location
  * still names the same file, and it produces the line the row displays.
- * An entry that fails any of that is dropped and never drawn — the panel
- * cannot show a row it could not verify, which is the whole difference
+ * Its name alone is shown before that, for the moment the reading takes
+ * (cdev_sync_rows).  An entry that fails any of it is dropped — the panel
+ * describes no row it could not verify, which is the whole difference
  * between remembering where a file was and remembering what it said.
  * The dropping is describe_rows', which runs after reconcile; this only
  * takes the list back.
@@ -5300,7 +5328,7 @@ static void do_mount(MMPanel *pan, short index)
     OSErr  err;
 
     if (index < 0 || index >= pan->nRows
-        || row_unreachable(&pan->row[index]))
+        || row_unreachable(&pan->row[index]) || pan->row[index].missing)
         return;
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
@@ -5470,8 +5498,7 @@ static void do_mount_held(MMPanel *pan, short index)
     /*
      * Not captured, and not because of what is in it: the file may have
      * moved while nothing held it open, or gone.  Looked for by number;
-     * found, it is captured where it is now; gone, it is said here, at
-     * the click, and the row goes (report_missing).
+     * found, it is captured where it is now; gone, the row says so.
      */
     if (status != kMMOk && !expandable(pan->cap.info.refused)) {
         long  par;
@@ -5480,7 +5507,6 @@ static void do_mount_held(MMPanel *pan, short index)
 
         if (got == 0) {
             row_missing(r);
-            (void)report_missing(pan);
             return;
         }
         if (got > 0 && (par != r->dirID || r->vRefNum != r->hostVRefNum
@@ -5556,9 +5582,6 @@ static void do_mount_held(MMPanel *pan, short index)
     r->afpFork          = pan->cap.disk.afpFork;
     pan->cap.file.refNum = 0;
 
-    /* A new mount is a new connection's to lose: a loss said for the last
-       one must not keep this one's quiet (report_missing). */
-    r->lostSaid = false;
     /*
      * A FILE SERVER'S IMAGE IS NOT KEPT OPEN through the File Manager:
      * the driver reads its own fork, which also keeps writers out, and
@@ -5633,8 +5656,9 @@ static void do_mount_held(MMPanel *pan, short index)
  * a Desktop in another layer's chain (MultiFinder) is not closed, and a
  * user's open document keeps the refusal.  The Finder notices the volume
  * gone and drops its icon; if the unmount still fails it reopens its
- * Desktop by itself (measured).  The volume is
- * read-only (decision 35), so nothing the Finder held is unwritten.
+ * Desktop by itself (measured).  On a volume mounted writable the Finder
+ * is not given the time to write which windows are open, which it does as
+ * it puts a volume in the Trash (a real SE/30, 2027-01-02).
  */
 static Boolean close_finder_desktop(short vol)
 {
@@ -5643,6 +5667,12 @@ static Boolean close_finder_desktop(short vol)
     short    i, k, n = 0;
     short    desk[4];
 
+    /* NOT AN MFS VOLUME'S.  Its Desktop can be known by its number (its
+       control block has no name) and closed, and the unmount then goes
+       through; but the Finder keeps the icon, and the next mount stops the
+       machine, illegal instruction (6.0.8, emulated, 2027-01-02). */
+    if (mm_mac_volume_is_mfs(vol))
+        return false;
     for (i = 1; ; i++) {
         f.ioCompletion = 0;
         f.ioNamePtr    = name;
@@ -5695,7 +5725,8 @@ static void do_unmount(MMPanel *pan, short index)
              * the user's to close.  Saying so is the difference between
              * a refusal and a dead end.
              */
-            pstr(s, kSAFileOnThe);
+            pstr(s, mm_mac_volume_is_mfs(r->volRef) ? kSMfsToTheTrash
+                                                    : kSAFileOnThe);
         } else {
             s[0] = 0;
             pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
@@ -6584,9 +6615,23 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
              * reconcile BEFORE describe_rows, because which rows may be
              * captured is decided by which of them are mounted, and that
              * is what reconcile works out.
+             *
+             * AND THE NAMES ARE SHOWN NOW, out of memory: describing them
+             * reads every file, a second and a half for one on a file
+             * server, and an empty list all that while reads as a list
+             * that was lost (the maintainer, 2027-01-01).  The update this
+             * asks for comes before the next null event, which does the
+             * rest.
              */
             (void)reconcile(pan);
             mm_cdev_mark(10);
+            pan->describePending = true;
+            refresh(pan, dlg, numItems);
+            return;
+        }
+        if (pan->describePending) {
+            pan->describePending = false;
+            (void)reconcile(pan);
             check_mounted_files(pan);
             if (describe_rows(pan))
                 save_loaded(pan);   /* the pruned list, said once */
@@ -6600,19 +6645,29 @@ static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
             refresh(pan, dlg, numItems);
         }
         {
-            long  m = 0;
-            short i;
+            long     m = 0;
+            short    i;
+            uint32_t mark = mm_mac_volumes_mark();
+            Boolean  look = (Boolean)(mark != pan->volumesMark);
+            Boolean  back = false;
 
+            pan->volumesMark = mark;
             /* A gone volume that has come back is taken back here; the
                change of mask then describes the row again. */
             for (i = 0; i < pan->nRows && i < 32; i++) {
-                (void)row_rebind(pan, &pan->row[i]);
+                if (row_rebind(pan, &pan->row[i], look))
+                    back = true;
+                if (look && row_rejoin(pan, &pan->row[i]))
+                    back = true;
                 if (row_unreachable(&pan->row[i]))
                     m |= 1L << i;
             }
-            if (m != pan->awayMask) {
+            /* A row taken back is under another volume now, and so is its
+               mount: saved, or the next visit does not know the one for
+               the other's and shows both (a real SE/30, 2027-01-01). */
+            if (m != pan->awayMask || back) {
                 pan->awayMask = m;
-                if (describe_rows(pan))
+                if (describe_rows(pan) || back)
                     save_loaded(pan);
                 refresh(pan, dlg, numItems);
             }
@@ -6735,21 +6790,6 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         pan->depth = 1;
     }
 
-    /*
-     * A file found missing since the last box (report_missing) is said
-     * before the click or key is acted on, and the click is then spent:
-     * the list it was aimed at has just changed under it.
-     */
-    if ((message == hitDev || message == keyEvtDev)
-        && report_missing(pan)) {
-        if (message == keyEvtDev)
-            event->what = nullEvent;
-        refresh(pan, dlg, numItems);
-        pan->depth = 0;
-        drop_work(pan);
-        return cdevValue;
-    }
-
     switch (message) {
     case hitDev:
         if (!cdev_hit(pan, dlg, item, numItems, event)) {
@@ -6796,12 +6836,8 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * entries.  Cheaper than being wrong.
          */
         cdev_sync_rows(pan, dlg, numItems);
-        if (message == activDev) {
+        if (message == activDev && !pan->describePending) {
             cdev_reread_locks(pan, dlg, numItems);
-            if (report_missing(pan)) {
-                use_panel_font(dlg);
-                refresh(pan, dlg, numItems);
-            }
         }
         break;
 

@@ -246,26 +246,51 @@ file it cannot mount, and whether it is a separate program (decision 43)
 or shipped beside the panel.
 
 
-### 2.64 A lost server's image unmounted with the panel closed — proposed, needs a decision
+### 2.64 A mounted image that reads again with the panel closed — proposed, later
 
-Asked by the maintainer, 2027-01-01: when the Macintosh says the connection
-is closed, the driver should unmount the images that came over it. Today the
-panel does, at its next click or opening; until then the volume stays on the
-desktop, its reads refused.
+After a lost connection and a new log in, a mounted image reads again when
+the panel is opened (decision 53), and not before: a Finder copy meanwhile
+fails with "unknown error". The driver could do it from `accRun`, which may
+ask the File Manager about the host's volume (56). *Cost:* the file's open,
+the search for it and the comparison in the driver, in system heap at the
+floor (34). *Not built.*
 
-*What is there:* `accRun` already finds the server's volume gone and marks
-the mount (`hostGone`, `driver/mm_drvr.c`). Such a mount is always read-only,
-so an unmount writes nothing.
+### 2.65 Unmount does what the Trash does, under a System 6 Finder
 
-*What stands in the way:* decision 16 (no unmount from inside the driver,
-ruled after `drvr_eject` froze on one) and decision 56 (`accRun` never calls
-the File Manager about a volume of ours). `accRun` is not `drvr_eject`: it
-comes from `SystemTask`, with no call waiting (*read, not run* for an
-unmount). On System 6 the Finder's open `Desktop` refuses it (-47), and
-whether any Finder takes the icon away is not known.
+Asked by the maintainer, 2027-01-02, after the SE/30. Two things the button
+does not do that the Trash does (`MACOS-NOTES.md` § `An MFS volume's Desktop
+must not be closed under a System 6 Finder` and the section after it):
 
-*To close:* a trial build on 6.0.8, 7.5.3 and 8.1, the server killed with the
-panel closed, and with a file of the image's open.
+- **an MFS volume** is refused; unmounted behind the Finder it stops the
+  machine at the next mount;
+- **on a volume mounted writable, which windows are open is not saved.**
+
+Three ways were proposed and refused by the maintainer the same day: the
+gesture made for the user (a press on the icon, a release over the Trash);
+closing the `Desktop` and waiting for the Finder's next pass; and writing the
+list of open windows ourselves.
+
+*Proposed, not ruled and not run:* **call the routine the Trash calls**
+(`MACOS-NOTES.md` § `How a System 6 Finder lets go of a volume, and when it
+saves its windows`), then unmount. One routine does both halves, and no
+trap, event or volume attribute reaches it with the windows saved. What it
+takes:
+
+- **finding it by its code, not by a version or an address** (13): the same
+  instructions are in every Finder from System 4.1's to 6.0.8's, and where
+  they are not found Unmount does what it does today;
+- **finding the Finder's record of the volume**, its one argument;
+- **the Finder's own context.** With the Finder alone a desk accessory runs in
+  it (*hypothesis* for the routine's own needs: stack, and a window list with
+  the Control Panel in front). Under MultiFinder the Control Panel is in the
+  DA Handler's layer: the code has to be run inside the Finder's event call,
+  and the driver's accRun is being tried for that. An event filter (`$29A`)
+  installed by a running application is called in that application's layer
+  only (*measured*, 6.0.8 MultiFinder, emulated, 2027-01-02).
+
+*To close:* the maintainer's ruling on calling a private routine; then an MFS
+and an HFS image, the second writable with its windows closed, unmounted by
+the button and mounted again, on 4.1 and 6.0.8; and two volumes of one name.
 
 ### 2.53 A compressed image's decoder reads synchronously — proposed, later
 

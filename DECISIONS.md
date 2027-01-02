@@ -978,20 +978,20 @@ System 6 there is no way out of that wait (`MACOS-NOTES.md`). It says
 which disk is out, and Unload and Unmount still work.
 
 *A file that moved while nothing held it open is found again by its
-number; one that is gone is SAID, and its row goes (ruled by the
-maintainer, 2026-12-12).* Under 6.0.8's MultiFinder and on Mac OS 9
+number; one that is gone is SAID (ruled by the maintainer,
+2026-12-12).* Under 6.0.8's MultiFinder and on Mac OS 9
 the panel's files close with the panel, so a loaded or mounted image
 can be moved or deleted where no control block follows it. The row's
 file number is looked for in the host volume's catalog by decision
 37's walk — one reader, and no second way of asking on the Systems
 that would offer one (decision 12) — and the File Manager is then asked
 for that number in that folder before the row believes it. A file no
-longer there, or on a volume that has gone, puts up "“name” cannot be
-found." and the row is removed, its volume unmounted first if it was
-up (decision 33). The box waits for a moment a box is safe — a click,
-a key, the panel's activation, or Mount — and never comes from a null
-event, where a modal box re-enters the cdev under System 6; until then
-the row says its file cannot be found. A row that could not be asked
+longer there is said in its row, "File not found.", with Mount grey, **and the row
+stays until the user unloads it, with no box** (the maintainer, 2027-01-01,
+in place of the box and the removal he ruled in 2026): a list that empties
+itself hides that something went wrong. If its volume is up, nothing more is
+read through it, its blocks being perhaps another file's by now, and the
+unmount is the user's. Opening the panel looks again. A row that could not be asked
 about (no memory, a host no disk driver serves) is still dropped
 without a box.
 
@@ -1534,6 +1534,19 @@ open, that file outlives a lost connection and AppleShare 3.5 cannot
 put its volume away, so it refuses every reconnect until the client
 restarts; closed, it reconnects (emulated 7.5.3, `VERIFIED.md` § `The
 file server on System 7.5.3, and a moved file, emulated (2026-12-18)`).
+*A lost connection unmounts nothing* (the maintainer, 2027-01-01). The row
+says it, and the volume stays until the user unmounts it: the loss may be
+brief, and they may be working in its windows. No box, and no unmount from
+the driver either. This replaces the box and the unmount at the next click.
+*And it reads again once the server is back* (the maintainer, 2027-01-01),
+at the panel's opening or at once if it is open: the file is opened over the
+new connection and its fork given to the mount (`mm_mac_mount_rejoin`). Only
+the same file, of the same length, whose block 2 is the volume the File
+Manager still has: its cached blocks would be another disk's otherwise. So
+HFS and MFS only. What does not match stays lost, and its row says
+"Connection lost. Mount again."
+*A file renamed on the server* goes on being read, by its fork, and after the
+unmount is found again by its number if it is in the same folder (41).
 *User-facing caveat* (measured on a 1 MB Plus, 6.0.8, Finder alone): a
 System 6 machine that loads AppleShare may need a larger system heap than
 the boot blocks' 128 KB for `.MacMount` to open ("The driver would not

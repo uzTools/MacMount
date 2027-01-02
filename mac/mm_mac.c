@@ -715,6 +715,13 @@ Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name)
     return true;
 }
 
+Boolean mm_mac_volume_is_mfs(short vRefNum)
+{
+    const VCB *vcb = vcb_for_vrefnum(vRefNum);
+
+    return (Boolean)(vcb != 0 && vcb->vcbSigWord == 0xD2D7u);
+}
+
 uint32_t mm_mac_volume_date(short vRefNum)
 {
     const VCB *vcb = vcb_for_vrefnum(vRefNum);
@@ -736,6 +743,64 @@ short mm_mac_volume_dated(uint32_t date, short notDrvr)
             return v->vcbVRefNum;
     }
     return 0;
+}
+
+Boolean mm_mac_server_up(short notDrvr)
+{
+    QHdrPtr q = &LMGetVCBQHdr();
+    VCB    *v;
+
+    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink)
+        if (v->vcbFSID != 0 && v->vcbDrvNum != 0
+            && v->vcbDRefNum != notDrvr)
+            return true;
+    return false;
+}
+
+uint32_t mm_mac_volumes_mark(void)
+{
+    QHdrPtr  q    = &LMGetVCBQHdr();
+    VCB     *v;
+    uint32_t mark = 1;
+
+    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink)
+        mark = ((mark << 1) | (mark >> 31)) + (uint32_t)v->vcbCrDate
+             + (uint32_t)(uint16_t)v->vcbVRefNum;
+    return mark;
+}
+
+short mm_mac_volume_holding(long dirID, const unsigned char *name,
+                            uint32_t fileID, short notDrvr)
+{
+    CInfoPBRec ci;
+    Str63      nm;
+    short      n, i;
+
+    /* By position and not by pointer: the call below waits for a server,
+       and a volume can leave the queue while it does. */
+    for (n = 0; ; n++) {
+        QHdrPtr q = &LMGetVCBQHdr();
+        VCB    *v = (VCB *)q->qHead;
+
+        for (i = 0; i < n && v != 0; i++)
+            v = (VCB *)v->qLink;
+        if (v == 0)
+            return 0;
+        if (v->vcbFSID == 0 || v->vcbDRefNum == notDrvr
+            || (v->vcbDrvNum == 0 && v->vcbDRefNum > 0))
+            continue;
+        for (i = 0; i <= (short)name[0] && i < (short)sizeof nm; i++)
+            nm[i] = name[i];
+        ci.hFileInfo.ioCompletion = 0;
+        ci.hFileInfo.ioNamePtr    = nm;
+        ci.hFileInfo.ioVRefNum    = v->vcbVRefNum;
+        ci.hFileInfo.ioDirID      = dirID;
+        ci.hFileInfo.ioFDirIndex  = 0;
+        if (PBGetCatInfoSync(&ci) == noErr
+            && (ci.hFileInfo.ioFlAttrib & 0x10) == 0
+            && (uint32_t)ci.hFileInfo.ioDirID == fileID)
+            return ci.hFileInfo.ioVRefNum;
+    }
 }
 
 static DrvQEl *drive_entry(short driveNum)
@@ -4307,6 +4372,121 @@ short mm_mac_mount_afp(short drvrRef, short driveNum, short *xpp,
     *xpp  = m->hostDrvrRefNum;
     *sess = m->afpSession;
     return m->afpFork;
+}
+
+void mm_mac_mount_refuse(short drvrRef, short driveNum)
+{
+    MMDriver *st = drvr_block(drvrRef);
+    short     i;
+
+    for (i = 0; st != (MMDriver *)0 && i < st->maxMounts; i++)
+        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum)
+            st->mount[i].hostGone = 1;
+}
+
+MMMediaKind mm_mac_mount_media(short drvrRef, short driveNum)
+{
+    const MMMount *m = mount_on_drive(drvrRef, driveNum);
+
+    if (m == (const MMMount *)0)
+        return kMMMediaUnknown;
+    return m->mediaKind == MM_MEDIA_DISC     ? kMMMediaCD
+         : m->mediaKind == MM_MEDIA_HARDDISK ? kMMMediaHardDisk
+         :                                     kMMMediaFloppy;
+}
+
+/* A server volume's stamp, as the driver makes it (drvr_host_stamp). */
+static uint32_t server_stamp(const VCB *v, Boolean tcp)
+{
+    uint32_t       stamp = (uint32_t)v->vcbCrDate;
+    const uint8_t *rec   = *(const uint8_t *const *)(const void *)
+        ((const uint8_t *)v + (tcp ? MM_VCB_AFP_TCP_SERVER
+                                   : MM_VCB_AFP_SERVER));
+
+    if (rec != 0 && ((uint32_t)(uintptr_t)rec & 1u) == 0) {
+        rec += tcp ? MM_AFP_TCP_SERVER_SESS : MM_AFP_SERVER_SESS;
+        stamp ^= ((uint32_t)rec[0] << 24) | ((uint32_t)rec[1] << 16);
+    }
+    return stamp;
+}
+
+/* Whether block 2, as read, is the volume the File Manager has in `v`: a
+   volume control block holds the master directory block's first 64 bytes
+   at 8, in order.  The attributes and the allocation pointer are its own. */
+static Boolean same_volume(const VCB *v, const uint8_t *mdb)
+{
+    const uint8_t *c   = (const uint8_t *)v + 8;
+    short          end = (short)(37 + c[36]);
+    short          i;
+
+    if (c[36] > 27 || (mm_be16(mdb) != 0x4244u && mm_be16(mdb) != 0xD2D7u))
+        return false;
+    for (i = 0; i < end; i++) {
+        if (i == 10 || i == 11 || i == 16 || i == 17)
+            continue;
+        if (c[i] != mdb[i])
+            return false;
+    }
+    return true;
+}
+
+Boolean mm_mac_mount_rejoin(MMCapture *cap, short drvrRef, short driveNum)
+{
+    MMDriver  *st   = drvr_block(drvrRef);
+    const VCB *host = vcb_for_vrefnum(cap->hostVRefNum);
+    QHdrPtr    q    = &LMGetVCBQHdr();
+    MMMount   *m    = 0;
+    VCB       *v;
+    MMMount    was;
+    Ptr        buf;
+    short      i;
+    Boolean    same = false;
+
+    if (st == 0 || host == 0 || driveNum == 0 || cap->disk.afpFork == 0)
+        return false;
+    for (i = 0; i < st->maxMounts; i++)
+        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum)
+            m = &st->mount[i];
+    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink)
+        if (v->vcbDrvNum == driveNum && v->vcbDRefNum == drvrRef)
+            break;
+    if (m == 0 || v == 0 || v->vcbFSID != 0 || !m->hostGone
+        || m->afpFork == 0 || m->imageFileID != cap->fileID
+        || m->hostBlockCount != cap->hostBlockCount)
+        return false;
+    buf = NewPtr(512);
+    if (buf == 0)
+        return false;
+
+    was = *m;
+    m->hostDrvrRefNum = cap->disk.drvrRefNum;
+    m->hostDriveNum   = cap->disk.driveNum;
+    m->afpSession     = cap->disk.afpSession;
+    m->afpFork        = cap->disk.afpFork;
+    m->afpTcp         = (uint8_t)!afp_is_xpp(cap->disk.drvrRefNum);
+    m->imageVRefNum   = cap->hostVRefNum;
+    m->hostVolStamp   = server_stamp(host, (Boolean)(m->afpTcp != 0));
+    m->hostGone       = 0;
+    {
+        ParamBlockRec pb;
+
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = drvrRef;
+        pb.ioParam.ioVRefNum    = driveNum;
+        pb.ioParam.ioBuffer     = buf;
+        pb.ioParam.ioReqCount   = 512;
+        pb.ioParam.ioPosMode    = fsFromStart;
+        pb.ioParam.ioPosOffset  = 1024;
+        if (PBReadSync(&pb) == noErr && pb.ioParam.ioActCount == 512)
+            same = same_volume(v, (const uint8_t *)buf);
+    }
+    DisposePtr(buf);
+    if (!same) {
+        *m = was;
+        return false;
+    }
+    cap->disk.afpFork = 0;              /* the mount's now */
+    return true;
 }
 
 Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum)

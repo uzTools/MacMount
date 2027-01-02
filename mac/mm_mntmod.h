@@ -27,6 +27,11 @@ typedef struct MMMountModuleTag {
     OSErr    (*mountDemand)(void *block, uint32_t bytes, MMCapture *cap,
                             short drvrRef, MMMountSpec *spec,
                             short *driveOut, short *vRefOut);
+    /* A lost file server come back: seldom wanted, and the panel's own code
+       is what has to fit beside the largest module at 512 KB. */
+    short    (*holding)(long dirID, const unsigned char *name,
+                        uint32_t fileID, short notDrvr);
+    Boolean  (*rejoin)(MMCapture *cap, short drvrRef, short driveNum);
 } MMMountModule;
 
 /* The module's entry: fill the table.  At offset 0 of 'MMmt' (0). */

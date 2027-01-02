@@ -916,6 +916,24 @@ short mm_mac_mount_file_ref(short drvrRef, short driveNum);
  */
 Boolean mm_mac_mount_host_lost(short drvrRef, short driveNum);
 
+/* No more reads or writes through a mount: each fails as off line, as when
+   its disk has gone.  Until it is unmounted. */
+void mm_mac_mount_refuse(short drvrRef, short driveNum);
+
+/* The medium a mount was given at Mount, as its icon on the desktop shows
+   it; kMMMediaUnknown for no mount of ours. */
+MMMediaKind mm_mac_mount_media(short drvrRef, short driveNum);
+
+/*
+ * A MOUNT WHOSE SERVER WAS LOST, READING AGAIN over the connection `cap`
+ * was just made over (decision 53): the same file, of the same length, and
+ * its block 2, read through the mount, the volume the File Manager still
+ * has.  True when it does; the mount then owns the capture's fork.  False
+ * leaves the mount as it was, lost.  HFS and MFS volumes only: there is
+ * nothing to hold another's against.
+ */
+Boolean mm_mac_mount_rejoin(MMCapture *cap, short drvrRef, short driveNum);
+
 /*
  * Whether a volume with no disk driver is a file server MacMount reads
  * (decision 53): its session answers, on .XPP or .AFPTranslator.  So a
@@ -1073,6 +1091,8 @@ Boolean mm_mac_volume_ejected(short vRefNum, unsigned char *name);
  */
 uint32_t mm_mac_volume_date(short vRefNum);
 
+Boolean mm_mac_volume_is_mfs(short vRefNum);
+
 /*
  * The reference number of a mounted volume created at `date`, or 0.  A
  * volume that is ejected, whose VCB stays with no drive, is not one:
@@ -1083,6 +1103,20 @@ uint32_t mm_mac_volume_date(short vRefNum);
  * share a date; the capture that follows checks the file's identity.
  */
 short mm_mac_volume_dated(uint32_t date, short notDrvr);
+
+/* A number that changes when a volume comes or goes; never 0 but by
+   chance. */
+uint32_t mm_mac_volumes_mark(void);
+
+/* Whether any external file system's volume, a file server's, is up; not
+   one of `notDrvr`'s. */
+Boolean mm_mac_server_up(short notDrvr);
+
+/* The external file system's volume (a file server's) that holds this very
+   file: the folder's number, the name in it and the file's number.  0 for
+   none.  Asks each server, so not on every null event. */
+short mm_mac_volume_holding(long dirID, const unsigned char *name,
+                            uint32_t fileID, short notDrvr);
 
 /*
  * Installing things is not here, or anywhere near here, or anywhere in

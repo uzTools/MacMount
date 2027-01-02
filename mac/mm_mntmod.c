@@ -12,4 +12,6 @@ void mm_mntmod_fill(MMMountModule *m)
     m->compose     = mm_mac_capture_compose;
     m->mount       = mm_mac_mount;
     m->mountDemand = mm_mac_mount_demand;
+    m->holding     = mm_mac_volume_holding;
+    m->rejoin      = mm_mac_mount_rejoin;
 }

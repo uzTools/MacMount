@@ -43,12 +43,13 @@ a result — photograph the alert.
 
 ## Session 13 — 0.9.3, the release candidate
 
-**`MacMount.bin` in `2-Programs` is 166656 bytes, built 31 December at
-22:58**, 0.9.3 before its tag; Get Info on the decoded panel says **0.9.3**
+**`MacMount.bin` in `2-Programs` is 168064 bytes, built 2 January
+2027 at 00:31**, 0.9.3 before its tag; Get Info on the decoded panel says **0.9.3**
 and that date. On every machine, **delete every decoded MacMount first**
-("MacMount", "MacMount with dragging", "MacMount AFP test"), install this
+("MacMount", "MacMount trial", "MacMount with dragging"), install this
 one, restart. The floppy images in `1-Plus Floppies` carry the
-build of 14:43, which differs only in a Macintosh CD's icon.
+build of 31 December, 14:43: without the later work on lost file servers,
+missing files and a Macintosh CD's icon.
 Sessions 15, 16 and 17 use this same build: do 16 first, it is the restart.
 
 **LC475, 7.6.1**: done, but for a look at the final build: the panel still
@@ -56,38 +57,7 @@ white, the Locked box, and `AppleShare 3.8.smi.bin` mounted compressed with a
 hard disk's icon as soon as it is loaded; then `RadiusWare 3.4.1.smi.bin`
 loaded alone, a floppy's at once.
 
-**SE/30, 6.0.8, Finder alone, from its hard disk**
-
-- [ ] **Unmount at once.** Mount an image, then the panel's Unmount
-      straight away: the volume gone, no alert, the row says Mount.
-- [ ] **The file left alone.** Mount an image that is not locked: Get Info
-      does not say Locked. Unmount: not locked, its Modified date as
-      before.
-- [ ] **A lock of yours stays, and is said.** Lock an image in Get Info,
-      Load: "Locked in Get Info: it can only be read." at the foot of the
-      panel. Mount, Unmount: still locked.
-- [ ] **The walk's box.** Drag the hard disk's icon onto the panel:
-      within a second a box naming what is being looked at, "Disk images
-      found: N", Cancel. Click **Cancel**: "Stopped after looking at N
-      files: M disk images loaded.", rows so far kept. Again with
-      **Command-period**.
-- [ ] **No image in it.** Drag a folder holding no disk image onto the
-      panel: "“(folder)” was not loaded. It holds no disk image the panel
-      can load."
-- [ ] **An image on a floppy**: copy `NDIF 800K` to a floppy, Load it,
-      close the panel, eject the floppy with **Command-E**, reopen the
-      panel: no "Please insert the disk"; the row says "(the floppy's
-      name) is not in a drive.", Mount grey; Unload works.
-- [ ] **A file server** (experimental): Chooser, AppleShare, the LC, log
-      in. Load an image from the share: its row ends "on a file server
-      (experimental)". Mount, open a file, Unmount with the button, Mount
-      again, drag the volume to the Trash.
-- [ ] **A lost server** (SE/30, over LocalTalk): mount an image from the
-      share, then turn File Sharing off on the LC. At the next click in
-      the panel: the box "…its connection to the file server was lost.",
-      the volume unmounted, the row "Its file server is not connected.".
-      Turn File Sharing on, log in again: the row comes back by itself;
-      Mount reads.
+**SE/30, 6.0.8**: done.
 
 **Plus, 1 MB, 6.0.8**
 

@@ -270,9 +270,10 @@ over TCP/IP it has run on a real LC475 under 7.6.1, with eight images at
 once, and a folder dragged from the share loads the images in it. It
 relies on undocumented details of AppleShare, so treat it as a trial.
 
-If the connection is lost, the panel says so ("its connection to the file
-server was lost"), unmounts the image and keeps its row, which comes back
-by itself when you reconnect. While the server does not answer (a cable
+If the connection is lost, the image's row says "Its file server is not
+connected." A mounted image stays on the desktop but cannot be read. Log in
+again and open the panel, and it goes on where it was; if the image has
+changed meanwhile, its row says "Connection lost. Mount again." While the server does not answer (a cable
 pulled) the Macintosh waits, as AppleShare itself does. A compressed
 image on a server cannot be mounted where it is: the panel offers to
 expand it.
@@ -332,6 +333,10 @@ each tool's documentation and the community's record.
 - **Writing**, on real machines, has run on an LC475 under System 7.6.1 and
   a little on a Plus under 6.0.8; in emulation, on Systems 4.1, 6.0.8,
   7.0.1, 8.1 and 9.2.2 (`VERIFIED.md`).
+- **Unmounting under the System 6 Finder.** An MFS disk (400K, 1984-85) can
+  only be put away by dragging it to the Trash. And with an image mounted
+  unlocked, drag it to the Trash rather than press Unmount if you want its
+  windows to be as you left them: files are safe either way.
 - **"Please unlock the disk" on System 6 and earlier.** That Finder keeps a
   file named `Desktop` on every disk, and will not show a locked disk without
   one. Disks and CDs made for System 7 or later often have none: it asks for

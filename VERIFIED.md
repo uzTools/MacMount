@@ -5900,6 +5900,75 @@ The build of 31 December, 14:43; reported by the maintainer, not photographed:
   not connected.", with Unmount, and no box until the first click. At the
   click: "“HFS 800K.img” cannot be read: its connection to the file server was
   lost.", and the volume is unmounted, the row kept, Mount grey.
+- The cable pulled with the volume's window in use: its window and a folder
+  still open (from memory), and a copy out of it stops with "couldn't be read
+  and was skipped (unknown error)" (photographed). No freeze.
+- The box and the unmount at a click are gone since (decision 53).
+- **Found: the row never came back** (photographed). Logged in again, the
+  share on the desktop, the panel reopened: still "not connected". The row
+  was looked for by its volume's creation date, and **AppleShare on System 6
+  has there the time the volume was mounted**: in the two probe reports of
+  2026-12-13 the same share is dated 2026-12-13 14:14:08 on the SE/30 and
+  1926-12-13 13:15:52 on the Plus, whose report was saved some two minutes
+  later by the server's clock. The emulated clients that had passed are 7.5.3
+  and 8.1, where the date does not move. Corrected after this build: a
+  server's row is found by the image's folder, name and file number.
+- **With that correction the row came back by itself** at the log in from the
+  Chooser, and could be mounted (a trial build of 2027-01-01; reported).
+- **A short break is ridden out**: the cable out, a Finder copy started from
+  the image's volume to the local disk, its window up and not moving, no
+  error; the cable back after a few seconds, and the copy ends with no error
+  (reported).
+- **A mount does not outlive a closed connection**: cable out until
+  AppleShare's message, cable back, logged in again from the Chooser, the
+  panel never opened: a copy out of the volume, still on the desktop, fails
+  with "couldn't be read and was skipped (unknown error)" (photographed).
+- **Since then it goes on** (emulated, 2027-01-01: 8.1, netatalk over TCP, a
+  build that cannot know the volume by its date): mounted, the server
+  stopped, AppleShare's alert; clicks on the row and the list do nothing, the
+  row "Its file server is not connected."; the server started, logged in from
+  the Chooser with the panel open: the row is the image's again, and its
+  `Read Me`, not opened before, opens from the volume that was never
+  unmounted.
+- **The same on the real SE/30**, the panel opened after the log in: the row
+  is back, and a copy out of the volume that stayed mounted succeeds.
+- **Another image put under the same name on the server meanwhile** (SE/30):
+  the mount is not given it, and a copy out of the volume is refused. *Found:*
+  two rows, the image "not connected" and the volume "Mounted before this
+  visit." (photographed): a row taken back was not saved, so the next visit
+  knew it by the old connection's volume number and the mount by the new one.
+  Corrected since (emulated, 8.1 over TCP): one row after the reconnection,
+  and one after the panel is closed and opened again; with the image swapped
+  while the server was away, one row, "Connection lost. Mount again.", with
+  Unmount, the same after the panel is opened again.
+- **The same swap on the real SE/30** with that correction: one row; after
+  the unmount, the box "cannot be found" and the row gone. Changed since: the
+  row stays, "File not found." (41; emulated, 8.1 over TCP, the file removed
+  from the server: so after the unmount, and when the panel is opened again).
+- **Swapped within AppleShare's two minutes** (SE/30): the cable out, the
+  image renamed on the LC475 and another given its name, the cable back before
+  any message: the volume goes on reading the renamed image (reported). The
+  row keeps the old name until the unmount.
+- **An image renamed on the server is found again** in its folder by its
+  number (SE/30, 2027-01-02, a trial build; reported).
+- **The list on opening** (emulated, 6.0.8 and 8.1, `--survive`): two images
+  come back, one mounted, each on its row. That their names show before they
+  are read is not caught by a photograph.
+
+### The rest of Session 13 on the SE/30 (6.0.8, Finder alone; 2027-01-02)
+
+A trial build of 00:04 or 00:10, reported, 4 to 6 photographed:
+
+1. Unmount straight after Mount, over and over: nothing goes wrong, on HFS.
+   **On an MFS disk** (Chipwits, 400K) the button refuses, "A file on the
+   volume is still open."; the Trash unmounts it. The words are others since.
+2. Get Info on an image, before and after a mount: no change.
+3. An image locked in Get Info: said at the foot of the panel.
+4. The hard disk dragged on, Cancel: "Stopped after looking at 22 files: 0
+   disk images loaded."
+5. A folder with no image: said so.
+6. An image on a floppy, the floppy put away: no request for the disk, the
+   row says so, Mount grey, Unload works ("Disk not found." since).
 
 ### The panel in the System's colours, and the Locked box (emulated, 2026-12-31)
 
@@ -5922,6 +5991,11 @@ at once comes up writable, its box grey and clear.
 
 **At 512 KB** the same build (166400 bytes): 4.1 answers `open -32 8`, and
 6.0.8's MultiFinder loads and mounts three images.
+
+**What the panel's code may be there** (2027-01-01): at 34404 bytes, with
+its largest module of 23276, 6.0.8's MultiFinder at 512 KB loaded no image
+("There is not enough memory to read the image file."); at 33466 it loads and
+mounts three. A lost server's code is in `'MMmt'` for that.
 
 ### A row drawn in one pass, in emulation (2026-12-17)
 

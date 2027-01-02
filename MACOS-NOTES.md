@@ -654,6 +654,54 @@ DA Handler layer, where the Finder's `Desktop` is in another chain; how
 it gets past the patch is not known. System 7 and Mac OS 9.2.2 hold no
 `Desktop`. *Where:* `mac/mm_cdev.c` (`close_finder_desktop`).
 
+### An MFS volume's Desktop must not be closed under a System 6 Finder
+
+*Measured, 6.0.8, Finder alone, 1 MB, emulated, 2027-01-02:* closed with
+`CloseResFile` as an HFS volume's is, the unmount goes through, the icon
+stays on the desktop, and mounting the volume again stops the machine with an
+illegal instruction. The Trash unmounts it cleanly. Its open files have no
+name in their control blocks (*read from RAM*). So the panel's Unmount
+refuses there and names the Trash. *Where:* `close_finder_desktop`.
+
+### A System 6 Finder writes which windows are open as it puts a volume away
+
+*Measured, a real SE/30, 6.0.8, 2027-01-02:* on a volume mounted writable,
+windows closed and then the panel's Unmount: they open again at the next
+mount; the same with the Trash: they stay closed. The list is in the root
+folder's Finder info and block 2's (*read*, off an image the LC475 wrote).
+
+### How a System 6 Finder lets go of a volume, and when it saves its windows
+
+*Read from the Finder (6.1.8, `CODE` 2; not run):*
+
+- **One routine lets go of a volume** (`$7130`): its windows closed, the
+  record saved, the `Desktop` closed, the icon dropped. Saving is skipped
+  where bit 7 of the record's byte 94 says the volume is locked.
+- **The Trash** calls it and then `_Eject` and `_UnmountVol` (`$2D66`), with
+  that bit as it is: so the windows are saved.
+- **A pass over the mounted volumes** (`$5EF8`) marks the record of each, and
+  lets go of every record not marked, *after setting bit 7* (`$610A`): a
+  volume that is gone is let go of with nothing saved. That is the panel's
+  Unmount, today.
+- **That pass also passes over, unmarked, a volume whose `Desktop` file is no
+  longer open** (`$5F3C`: the control block of the refNum it kept is free),
+  though the volume is still mounted; and one that is mounted with no record
+  is taken in again (`$6038`), at the next pass.
+- **The same routine is in every Finder of System 4.1 to 6.0.8** (*read* off
+  the disks of 4.1, 4.2, 4.3, 6.0, 6.0.2 to 6.0.5, 6.0.7 and 6.0.8): one
+  argument on the stack, the handle of the volume's record; the same
+  instructions but for their displacements, and the same record offsets. The
+  Trash's branch calls it in each. System 7.0.1's Finder is not known: its
+  code resources are compressed, so a search of the disk proves nothing.
+- **Two routes that do not reach it with the windows saved.** A volume gone
+  offline whose `PBHGetVolParms` attributes carry `bTrshOffLine` is ejected
+  and unmounted by the pass (`$5F72`), then let go of as a vanished one. One
+  ejected without it is saved and greyed (`$71EE`), and unmounted only if
+  Option was down at the last event; the save is then a call on an ejected
+  volume, which asks for the disk.
+- An open folder's window has `windowKind` 16 and its record in the `refCon`;
+  the record's word at 34 is the volume's reference number.
+
 ### A System 6 Finder closes a vanished volume's Desktop by the refNum it kept, up to a second after the volume went
 
 *Measured, 6.0.8 Plus, Finder alone, 1 MB and 4 MB:* after the panel's
